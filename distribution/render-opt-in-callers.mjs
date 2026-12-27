@@ -177,6 +177,8 @@ jobs:
 `;
 }
 
+const PULL_REQUEST_TARGET_KIND = "pr";
+
 export function renderPreviewDeploy(ciUses) {
   return `name: On Preview Deploy
 
@@ -202,7 +204,7 @@ on:
         type: string
         default: dist
       target_number:
-        description: Optional Issue or pull request number for sticky automation-preview:v1 comment upsert.
+        description: Optional Issue or pull request number that receives the preview as a native GitHub artifact.
         required: false
         type: string
         default: ""
@@ -238,7 +240,7 @@ jobs:
       build-dir: \${{ inputs.build_dir || 'dist' }}
       target-number: \${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}
       commit-sha: \${{ github.event.pull_request.head.sha || github.sha }}
-      options-json: \${{ format('{{"preview-alias":{0}}}', toJSON(inputs.preview_alias)) }}
+      options-json: \${{ format('{{"preview-alias":{0},"target-kind":{1}}}', toJSON(inputs.preview_alias), toJSON(github.event_name == 'pull_request' && '${PULL_REQUEST_TARGET_KIND}' || '')) }}
     secrets:
       PREVIEW_DEPLOY_TOKEN: \${{ secrets.PREVIEW_DEPLOY_TOKEN }}
       PREVIEW_DEPLOY_ACCOUNT_ID: \${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}

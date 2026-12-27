@@ -22,4 +22,5 @@ Opt-in, sync-managed thin caller workflow (`.github/workflows/on-preview-deploy.
 
 - Delegates to `melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@main` (`actions.lock: []`) with provider `cloudflare-workers-assets`, `contents: read`, `issues: write`, `pull-requests: write`, and optional de-vendored secrets `PREVIEW_DEPLOY_TOKEN` and `PREVIEW_DEPLOY_ACCOUNT_ID`.
 - When secrets are absent, the reusable workflow fails soft as `outcome=skipped-unconfigured` with zero CI failure and `$0` cost.
-- Published previews upsert a sticky `<!-- automation-preview:v1 ... -->` comment (including `lifecycle=ephemeral|persistent`) on the target Issue or PR, automatically discovered by `automation-console`. Gate `melodic-previews-shared` and `melodic-previews-private` behind Cloudflare Zero Trust Access (Free tier).
+- Published previews attach a native GitHub PR Artifact or Issue Artifact named `preview-<project>.<alias>` (`preview-<project>` for `persistent`) to the target, and `automation-console` discovers it automatically. Manual runs need only `target_number`; the reusable workflow determines whether it is an Issue or a PR.
+- Gate `melodic-previews-shared` and `melodic-previews-private` behind Cloudflare Zero Trust Access (Free tier).

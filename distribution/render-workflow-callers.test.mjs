@@ -659,16 +659,21 @@ const formatExpression = (template, ...values) =>
     index === undefined ? token[0] : values[index],
   );
 
+const evaluateWorkflowValue = (value, contexts) =>
+  evaluateExpression(value.slice("${{".length, -"}}".length), {
+    format: formatExpression,
+    toJSON: JSON.stringify,
+    ...contexts,
+  });
+
 const gardeningInputsOf = ({ schedule, inputs = {} }) => {
   const { with: values } = gardening.jobs["run-gardening-schedule"];
   const contexts = {
-    format: formatExpression,
-    toJSON: JSON.stringify,
     github: { event: { schedule } },
     inputs,
     vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
   };
-  const evaluate = (value) => evaluateExpression(value.slice("${{".length, -"}}".length), contexts);
+  const evaluate = (value) => evaluateWorkflowValue(value, contexts);
   return {
     capability: evaluate(values.capability),
     mode: evaluate(values.mode),
@@ -711,9 +716,12 @@ test("a gardening run without a known schedule or a chosen mode stays readonly",
   }
 });
 
+const previewDeploySource = "components/preview-deploy/on-preview-deploy.yml";
+const previewDeploy = parse(outputs[previewDeploySource]);
+
 test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {
-  const source = "components/preview-deploy/on-preview-deploy.yml";
-  const workflow = parse(outputs[source]);
+  const source = previewDeploySource;
+  const workflow = previewDeploy;
   assert.deepEqual(Object.keys(workflow.on), ["pull_request", "workflow_dispatch"]);
   assert.deepEqual(workflow.on.pull_request, {
     types: ["labeled", "synchronize", "reopened"],
@@ -753,10 +761,6 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     job.with["target-number"],
     `\${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}`,
   );
-  assert.equal(
-    job.with["options-json"],
-    `\${{ format('{{"preview-alias":{0}}}', toJSON(inputs.preview_alias)) }}`,
-  );
   assert.deepEqual(job.secrets, {
     PREVIEW_DEPLOY_TOKEN: `\${{ secrets.PREVIEW_DEPLOY_TOKEN }}`,
     PREVIEW_DEPLOY_ACCOUNT_ID: `\${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}`,
@@ -769,6 +773,26 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     [],
   );
 });
+
+for (const { trigger, github, inputs, expected } of [
+  {
+    trigger: "a pull request event names its target kind",
+    github: { event_name: "pull_request" },
+    inputs: { preview_alias: null },
+    expected: { "preview-alias": null, "target-kind": "pr" },
+  },
+  {
+    trigger: "a manual run leaves the target kind to the called workflow",
+    github: { event_name: "workflow_dispatch" },
+    inputs: { preview_alias: "demo" },
+    expected: { "preview-alias": "demo", "target-kind": "" },
+  },
+]) {
+  test(`preview-deploy-caller options: ${trigger}`, () => {
+    const optionsJson = previewDeploy.jobs["deploy-preview"].with["options-json"];
+    assert.deepEqual(JSON.parse(evaluateWorkflowValue(optionsJson, { github, inputs })), expected);
+  });
+}
 
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
