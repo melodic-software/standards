@@ -5,7 +5,6 @@
       "entry": [
         "components/actions-lock/verify-actions-lock.mjs",
         "components/api-rate-guard/rate-guard.mjs",
-        "components/dependabot-policy/dependabot-policy-core.mjs",
         "components/github-api-client/{github-client-core,github-request-core,retry-core}.mjs",
         "components/lefthook/lib/{automation-conventions-query,biome-policy,policy-ratchets-staged}.mjs",
         "components/preflight-providers/provider.mjs",
@@ -14,6 +13,10 @@
         "components/vendor-module-purity/vendor-module-purity.mjs"
       ],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]
+    },
+    "components/dependabot-policy": {
+      "entry": ["dependabot-policy-core.mjs"],
+      "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!fixtures/**"]
     },
     "components/*": {
       "entry": [],

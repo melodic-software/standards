@@ -5,7 +5,11 @@ const FROM_SPEC_PATTERN = /\b(?:import|export)\b[^;]*?\bfrom\s*@S(\d+)@/g;
 const SIDE_EFFECT_SPEC_PATTERN = /(?:^|[;\n{}])\s*import\s*@S(\d+)@/g;
 const FORBIDDEN_DYNAMIC_PATTERN = /\bimport\s*\(|\brequire\s*\(|\b(?:eval|Function)\s*\(/;
 const FORBIDDEN_GLOBALS_PATTERN = /\b(?:process|fetch|WebSocket|XMLHttpRequest|child_process)\b/;
-const REGEX_PREV_CHAR = /[([{:;,=!?&|~^+\-*%<>}\n]/;
+const REGEX_PREV_CHAR = /[([{:;,=!?&|~^+\-*%<>]/;
+const BUNDLE_ROOT_PREFIX = "/__bundle_root__/";
+const BUNDLE_ROOT_URL = new URL(`file://${BUNDLE_ROOT_PREFIX}`);
+const FORBIDDEN_SPEC_CHARS = /[\\?#\0]/;
+const ENCODED_SEPARATOR_PATTERN = /%(?:2f|5c)/i;
 
 /** @typedef {{ source: string, out: { stripped: string, skeleton: string }, literals: string[], tplBraces: number[] }} ScanState */
 
@@ -22,6 +26,39 @@ function scanQuotedLiteral(source, start, quote) {
     else i += 1;
   }
   return source.length;
+}
+
+const SIMPLE_ESCAPES = Object.freeze({
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  v: "\v",
+  0: "\0",
+});
+
+/**
+ * @param {string} raw
+ */
+function decodeJsStringContent(raw) {
+  return raw.replace(
+    /\\(?:\r\n|[\n\r\u2028\u2029]|u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)/g,
+    (match) => {
+      const body = match.slice(1);
+      if (/^(?:\r\n|[\n\r\u2028\u2029])$/.test(body)) return "";
+      if (body.startsWith("u{")) {
+        const cp = Number.parseInt(body.slice(2, -1), 16);
+        return cp <= 0x10ffff ? String.fromCodePoint(cp) : "\ufffd";
+      }
+      if (body.startsWith("u") || body.startsWith("x")) {
+        return String.fromCharCode(Number.parseInt(body.slice(1), 16));
+      }
+      return Object.hasOwn(SIMPLE_ESCAPES, body)
+        ? SIMPLE_ESCAPES[/** @type {keyof typeof SIMPLE_ESCAPES} */ (body)]
+        : body;
+    },
+  );
 }
 
 /**
@@ -94,16 +131,27 @@ function findCommentEnd(source, start) {
 }
 
 /**
+ * @param {string} prevNonWs
+ * @param {string} prevTwoNonWs
+ */
+function canStartRegex(prevNonWs, prevTwoNonWs) {
+  if (prevNonWs === "") return true;
+  if (prevTwoNonWs === "++" || prevTwoNonWs === "--") return false;
+  return REGEX_PREV_CHAR.test(prevNonWs);
+}
+
+/**
  * @param {ScanState} state
  * @param {number} i
  * @param {string} prevNonWs
+ * @param {string} prevTwoNonWs
  */
-function scanCodeToken(state, i, prevNonWs) {
+function scanCodeToken(state, i, prevNonWs, prevTwoNonWs) {
   const { source, literals, tplBraces } = state;
   const commentEnd = findCommentEnd(source, i);
   if (commentEnd !== null) {
     emit(state, " ");
-    return { nextIndex: commentEnd, prevNonWs };
+    return { nextIndex: commentEnd, prevNonWs, prevTwoNonWs };
   }
   const ch = source[i];
   if (ch === "'" || ch === '"') {
@@ -111,19 +159,19 @@ function scanCodeToken(state, i, prevNonWs) {
     const raw = source.slice(i, end);
     const idx = literals.length;
     const contentEnd = raw.endsWith(ch) && raw.length > 1 ? -1 : raw.length;
-    literals.push(raw.slice(1, contentEnd));
+    literals.push(decodeJsStringContent(raw.slice(1, contentEnd)));
     emit(state, raw, `@S${idx}@`);
-    return { nextIndex: end, prevNonWs: ch };
+    return { nextIndex: end, prevNonWs: ch, prevTwoNonWs: `${prevNonWs}${ch}` };
   }
   if (ch === "`") {
     emit(state, ch);
     tplBraces.push(0);
-    return { nextIndex: scanTemplateSegment(state, i + 1), prevNonWs: "`" };
+    return { nextIndex: scanTemplateSegment(state, i + 1), prevNonWs: "`", prevTwoNonWs: "`" };
   }
-  if (ch === "/" && (prevNonWs === "" || REGEX_PREV_CHAR.test(prevNonWs))) {
+  if (ch === "/" && canStartRegex(prevNonWs, prevTwoNonWs)) {
     const end = scanRegexLiteral(source, i);
     emit(state, source.slice(i, end), "/re/");
-    return { nextIndex: end, prevNonWs: "/" };
+    return { nextIndex: end, prevNonWs: "/", prevTwoNonWs: "/" };
   }
   return null;
 }
@@ -159,11 +207,13 @@ export function scanJsModule(source) {
     tplBraces: [],
   };
   let prevNonWs = "";
+  let prevTwoNonWs = "";
   for (let i = 0; i < source.length; ) {
-    const special = scanCodeToken(state, i, prevNonWs);
+    const special = scanCodeToken(state, i, prevNonWs, prevTwoNonWs);
     if (special !== null) {
       i = special.nextIndex;
       prevNonWs = special.prevNonWs;
+      prevTwoNonWs = special.prevTwoNonWs;
       continue;
     }
     const ch = source[i];
@@ -172,9 +222,11 @@ export function scanJsModule(source) {
     if (tplResume !== null) {
       i = tplResume;
       prevNonWs = "`";
+      prevTwoNonWs = "`";
       continue;
     }
     if (!/\s/.test(ch)) {
+      prevTwoNonWs = `${prevNonWs}${ch}`;
       prevNonWs = ch;
     }
     i += 1;
@@ -190,8 +242,28 @@ function validateRelativeSpecifier(fileName, spec) {
   if (!spec.startsWith("./") && !spec.startsWith("../")) {
     throw new Error(`${fileName}: non-relative import "${spec}" is forbidden`);
   }
-  const normalized = posix.normalize(posix.join(posix.dirname(fileName), spec));
-  if (normalized.startsWith("..") || normalized.startsWith("/")) {
+  if (FORBIDDEN_SPEC_CHARS.test(spec) || ENCODED_SEPARATOR_PATTERN.test(spec)) {
+    throw new Error(`${fileName}: parent escape import "${spec}" is forbidden`);
+  }
+  const moduleUrl = new URL(fileName.replace(/^\/+/, ""), BUNDLE_ROOT_URL);
+  /** @type {URL} */
+  let resolved;
+  try {
+    resolved = new URL(spec, moduleUrl);
+  } catch {
+    throw new Error(`${fileName}: parent escape import "${spec}" is forbidden`);
+  }
+  if (resolved.protocol !== "file:" || !resolved.pathname.startsWith(BUNDLE_ROOT_PREFIX)) {
+    throw new Error(`${fileName}: parent escape import "${spec}" is forbidden`);
+  }
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(resolved.pathname);
+  } catch {
+    throw new Error(`${fileName}: parent escape import "${spec}" is forbidden`);
+  }
+  const normalized = posix.normalize(decodedPath);
+  if (!normalized.startsWith(BUNDLE_ROOT_PREFIX)) {
     throw new Error(`${fileName}: parent escape import "${spec}" is forbidden`);
   }
 }

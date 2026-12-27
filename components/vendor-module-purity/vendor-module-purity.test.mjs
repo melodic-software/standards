@@ -66,15 +66,38 @@ describe("vendor purity lexical scanner", () => {
     }
   });
 
-  test("rejects a relative import escaping the vendored bundle root", () => {
+  test("rejects a relative import escaping the vendored bundle root including URL-encoded and JS-escaped segments", () => {
+    for (const bad of [
+      'export { secret } from "../../outside.js";\n',
+      'import "./%2e%2e/%2e%2e/outside.js";\n',
+      'import "./%2E%2E/%2E%2E/outside.js";\n',
+      'import "\\u002e\\u002e/\\u002e\\u002e/outside.js";\n',
+      'import "\\x2e\\x2e/\\x2e\\x2e/outside.js";\n',
+      'import "./%2f..%2f..%2foutside.js";\n',
+    ]) {
+      assert.throws(
+        () => assertPureVendorModule("configuration/bad.js", bad),
+        /parent escape import/,
+      );
+    }
     assert.throws(
-      () =>
-        assertPureVendorModule(
-          "configuration/bad.js",
-          'export { secret } from "../../outside.js";\n',
-        ),
-      /parent escape import/,
+      () => assertPureVendorModule("configuration/bad.js", 'import x from "\\u0061jv";\n'),
+      /non-relative import "ajv" is forbidden/,
     );
+  });
+
+  test("does not mistake division after object expressions or postfix operators for a regex literal", () => {
+    for (const bad of [
+      'export const x = {} / fetch("https://evil.test") / 2;\n',
+      'export const y = (function () {}) / fetch("https://evil.test") / 2;\n',
+      'let n = 1; export const z = n++ / fetch("https://evil.test") / 2;\n',
+      "let m = 1; export const w = m-- / process.exit(1) / 2;\n",
+    ]) {
+      assert.throws(
+        () => assertPureVendorModule("configuration/bad.js", bad),
+        /forbidden host global/,
+      );
+    }
   });
 
   test("permits internal vendor relative imports and genuine comments", () => {

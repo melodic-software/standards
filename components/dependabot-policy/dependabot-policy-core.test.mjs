@@ -17,7 +17,9 @@ import {
   MANIFEST_PATTERNS,
   matchesReviewOnlyEntry,
   normalizePolicyEcosystem,
+  normalizeRepoPath,
   PACKAGE_ECOSYSTEMS,
+  POLICY_ECOSYSTEM_BY_METADATA,
   parseDependabotCommitMetadata,
   resolveDependencyTier,
   TRUST_TIER_ORDER,
@@ -306,6 +308,8 @@ describe("dependabot-policy-core", () => {
     assert.equal(DEPENDABOT_LOGIN, "dependabot[bot]");
     assert.deepEqual([...TRUST_TIER_ORDER], ["own", "platform", "ecosystem"]);
     assert.equal(PACKAGE_ECOSYSTEMS.has(normalizePolicyEcosystem("npm_and_yarn")), true);
+    assert.equal(POLICY_ECOSYSTEM_BY_METADATA.go_modules, "gomod");
+    assert.equal(normalizeRepoPath("./a\\b/c.json"), "a/b/c.json");
     assert.equal(fileInDirectory("distribution/package.json", "/distribution"), true);
     assert.equal(fileInDirectory("package.json", "/"), true);
   });
