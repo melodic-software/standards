@@ -495,6 +495,8 @@ printf 'standards_repository: melodic-software/standards\n' >"$REPO/docs/convent
 expect "a repository that names standards and has no org file blocks under the shipped baseline" \
   "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 mkdir -p "$WORK/partial/components"
+git init -q "$WORK/partial"
+git -C "$WORK/partial" remote add origin https://github.com/melodic-software/standards
 cp -R "$PLUGIN" "$WORK/partial/components/lefthook"
 got="$(CHECK="$WORK/partial/components/lefthook/comment-lint/comment-lint.sh" check "$REPO")"
 expect "a missing shipped baseline fails instead of reading as off" "2|yes" \
