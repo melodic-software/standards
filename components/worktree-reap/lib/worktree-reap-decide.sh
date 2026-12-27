@@ -359,21 +359,6 @@ worktree_sweep_empty_parents() {
   done
 }
 
-worktree_delete_branch_at_tip() {
-  local repo="$1" br="$2" expected_tip="$3" wf_script wt_list="" _wp _wh wb _b _wl _lk _lr _pr
-  [[ -n "$br" && -n "$expected_tip" ]] || return 1
-  [[ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null || true)" == "refs/heads/$br" ]] && return 1
-  wf_script="${scripts:-${BASH_SOURCE[0]%/*}/..}/lib/worktree-facts.sh"
-  wt_list="$(bash "$wf_script" list "$repo" 2>/dev/null)" || return 1
-  while IFS=$'\t' read -r _wp _wh wb _b _wl _lk _lr _pr; do
-    [[ "$_wp" == path ]] && continue
-    [[ "${wb#refs/heads/}" == "$br" ]] && return 1
-  done <<<"$wt_list"
-  git -C "$repo" update-ref -d "refs/heads/$br" "$expected_tip" >/dev/null 2>&1 || return 1
-  git -C "$repo" config --remove-section "branch.$br" >/dev/null 2>&1 || true
-  return 0
-}
-
 worktree_content_fingerprint() {
   local wt="$1"
   {
