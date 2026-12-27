@@ -611,37 +611,44 @@ test("ad-hoc-agent-caller forwards context_repos, context_repo_ids, and prefetch
   );
 });
 
+const gardeningSource = "components/gardening-schedule/on-gardening-schedule.yml";
+const gardening = parse(outputs[gardeningSource]);
+const expectedGardeningRuns = [
+  { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 3", capability: "perf-hill-climb", mode: "readonly" },
+  { schedule: "17 6 * * 4", capability: "retro-audit", mode: "readonly" },
+  { schedule: "17 6 * * 5", capability: "doc-ablation", mode: "readonly" },
+];
+
 test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
-  const source = "components/gardening-schedule/on-gardening-schedule.yml";
-  const workflow = parse(outputs[source]);
-  assert.deepEqual(workflow.on.schedule, [
-    { cron: "17 6 * * 1" },
-    { cron: "17 6 * * 2" },
-    { cron: "17 6 * * 3" },
-    { cron: "17 6 * * 4" },
-    { cron: "17 6 * * 5" },
-  ]);
-  assert.deepEqual(workflow.concurrency, {
+  assert.deepEqual(
+    gardening.on.schedule,
+    expectedGardeningRuns.map(({ schedule }) => ({ cron: schedule })),
+  );
+  assert.deepEqual(gardening.concurrency, {
     group: `\${{ github.workflow }}`,
     "cancel-in-progress": false,
     queue: "max",
   });
-  assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
-  assert.equal(workflow.on.workflow_dispatch.inputs.mode.default, "readonly");
-  const job = workflow.jobs["run-gardening-schedule"];
+  const { capability, mode } = gardening.on.workflow_dispatch.inputs;
+  assert.equal(capability.default, "simplify-code");
+  assert.deepEqual(capability.options, [
+    ...expectedGardeningRuns.map((run) => run.capability),
+    "scan-architecture",
+  ]);
+  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
+  assert.equal(mode.default, "readonly");
+  const job = gardening.jobs["run-gardening-schedule"];
   assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@main"));
   assert.ok(
     job.if.includes(
       "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
     ),
   );
-  assert.equal(
-    job.with.capability,
-    `\${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
-  );
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[source] },
+      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[gardeningSource] },
     ]),
     [],
   );
@@ -653,9 +660,7 @@ const formatExpression = (template, ...values) =>
   );
 
 const gardeningInputsOf = ({ schedule, inputs = {} }) => {
-  const { with: values } = jobsOf("components/gardening-schedule/on-gardening-schedule.yml")[
-    "run-gardening-schedule"
-  ];
+  const { with: values } = gardening.jobs["run-gardening-schedule"];
   const contexts = {
     format: formatExpression,
     toJSON: JSON.stringify,
@@ -671,13 +676,7 @@ const gardeningInputsOf = ({ schedule, inputs = {} }) => {
   };
 };
 
-for (const { schedule, capability, mode } of [
-  { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
-  { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
-  { schedule: "17 6 * * 3", capability: "perf-hill-climb", mode: "readonly" },
-  { schedule: "17 6 * * 4", capability: "retro-audit", mode: "readonly" },
-  { schedule: "17 6 * * 5", capability: "doc-ablation", mode: "readonly" },
-]) {
+for (const { schedule, capability, mode } of expectedGardeningRuns) {
   test(`the gardening schedule ${schedule} runs ${capability} in ${mode} mode with at most one open pull request`, () => {
     assert.deepEqual(gardeningInputsOf({ schedule }), {
       capability,
@@ -693,15 +692,23 @@ for (const { schedule, capability, mode } of [
   });
 }
 
-test("a manual gardening run keeps the mode that the operator chose", () => {
-  for (const mode of ["readonly", "draft-pr"]) {
-    const inputs = { capability: "simplify-code", mode };
-    assert.equal(gardeningInputsOf({ inputs }).mode, mode);
+test("a manual gardening run keeps the operator's choices", () => {
+  const { inputs } = gardening.on.workflow_dispatch;
+  for (const capability of inputs.capability.options) {
+    for (const mode of inputs.mode.options) {
+      const run = gardeningInputsOf({ inputs: { capability, mode } });
+      assert.equal(run.capability, capability);
+      assert.equal(run.mode, mode);
+    }
   }
 });
 
 test("a gardening run without a known schedule or a chosen mode stays readonly", () => {
-  assert.equal(gardeningInputsOf({ schedule: "0 0 * * 0" }).mode, "readonly");
+  for (const schedule of [undefined, "0 0 * * 0"]) {
+    const run = gardeningInputsOf({ schedule });
+    assert.equal(run.capability, "simplify-code");
+    assert.equal(run.mode, "readonly");
+  }
 });
 
 test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {

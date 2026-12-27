@@ -1,6 +1,6 @@
 # Gardening schedule caller
 
-Sync-managed thin caller workflow (`.github/workflows/on-gardening-schedule.yml`) rendered from `GARDENING_LANES` in [`distribution/render-opt-in-callers.mjs`](../../distribution/render-opt-in-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to public (`$0` Actions) repositories for weekly scheduled gardening and performance hill-climb passes.
+[`GARDENING_LANES`](../../distribution/render-opt-in-callers.mjs) defines the weekday schedule. `npm run lint:workflow-callers` checks both generated copies.
 
 ## Ownership and delivery
 
@@ -10,8 +10,8 @@ Sync-managed thin caller workflow (`.github/workflows/on-gardening-schedule.yml`
 
 ## Contract
 
-- Enrolled strictly on public (`$0` GitHub Actions) repositories; private repositories remain `workflow_dispatch`-only via `ad-hoc-agent-caller` so private Actions compute budgets stay protected.
-- Runs one capability per weekday. Monday `simplify-code` and Tuesday `tidy-code` run in `draft-pr` mode; Wednesday `perf-hill-climb`, Thursday `retro-audit`, and Friday `doc-ablation` run in `readonly` mode. A `workflow_dispatch` run uses the chosen mode (default `readonly`).
-- `max-open-prs: 1` skips a `draft-pr` run while the repository still has an open pull request from the same capability. A draft gets no AI review and cannot auto-merge until a person marks it ready.
-- Starts no runner unless both lane switches are on and the ref is the default branch.
+- The [sync manifest](../../distribution/sync-manifest.yml) enrolls only public repositories. Runs require both lane switches and the default branch.
+- Monday `simplify-code` and Tuesday `tidy-code` run in `draft-pr` mode. Wednesday `perf-hill-climb`, Thursday `retro-audit`, Friday `doc-ablation` and unrecognized schedules stay `readonly`.
+- Manual runs use the operator's chosen mode, defaulting to `readonly`.
+- `max-open-prs: 1` skips a `draft-pr` run while the repository has an open pull request from the same capability.
 - Delegates directly to `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`) with least-privilege permissions (`actions: read`, `contents: read`, `id-token: write`, `issues: read`, `pull-requests: read`) and the `automations` role secrets.

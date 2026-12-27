@@ -117,6 +117,7 @@ function renderLaneChoice(field, fallback) {
 }
 
 export function renderGardeningSchedule(ciUses) {
+  const capabilities = [...GARDENING_LANES.map((lane) => lane.capability), "scan-architecture"];
   return `name: On Gardening Schedule
 
 on:
@@ -125,19 +126,14 @@ ${GARDENING_LANES.map(({ cron }) => `    - cron: "${cron}"`).join("\n")}
   workflow_dispatch:
     inputs:
       capability:
-        description: Scheduled gardening capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, or perf-hill-climb).
+        description: Gardening capability to run.
         required: false
         type: choice
         options:
-          - simplify-code
-          - tidy-code
-          - scan-architecture
-          - doc-ablation
-          - retro-audit
-          - perf-hill-climb
+${capabilities.map((capability) => `          - ${capability}`).join("\n")}
         default: ${DEFAULT_GARDENING_CAPABILITY}
       mode:
-        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        description: ${READONLY_MODE} emits artifacts only. ${DRAFT_PR_MODE} opens a draft PR for verified changes.
         required: false
         type: choice
         options: [${READONLY_MODE}, ${DRAFT_PR_MODE}]
