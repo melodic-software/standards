@@ -73,8 +73,9 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 MESSAGES = {
     "necessary": (
         "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
-        "a test, or cite the outside source that forces this code in at most {max_lines} comment "
-        "lines; /code-tidying:remove-comments fixes it"
+        "a test, or state a concise local invariant (Why: / Invariant:) or cite the outside "
+        "source that forces this code in at most {max_lines} comment lines; "
+        "/code-tidying:remove-comments fixes it"
     ),
     "none": (
         "comment outside the none posture: delete it and hold its rule in a name, a type or a "
@@ -140,6 +141,10 @@ PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
 LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
+LOCAL_RATIONALE = re.compile(
+    r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:why|invariant|safety|constraint):\s*\S",
+    re.IGNORECASE,
+)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
@@ -381,13 +386,20 @@ class _FileLayout(_LayoutParts):
     def linked(self) -> set[int]:
         found: set[int] = set()
         for run in _groups(self.run_of):
-            if not any(LINK.search(self.lines[n].comment) for n in run):
+            if not any(
+                LINK.search(self.lines[n].comment)
+                or LOCAL_RATIONALE.match(self.lines[n].comment)
+                for n in run
+            ):
                 continue
             linked = [
                 n
                 for paragraph in self._paragraphs_of(run)
                 if len(paragraph) <= self.max_lines
-                and any(LINK.search(self.lines[m].comment) for m in paragraph)
+                and (
+                    any(LINK.search(self.lines[m].comment) for m in paragraph)
+                    or bool(LOCAL_RATIONALE.match(self.lines[paragraph[0]].comment))
+                )
                 for n in paragraph
             ]
             found.update(linked)

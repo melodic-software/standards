@@ -19,6 +19,40 @@ const FILE = "src/flags.ts";
 const comparisons = (...names) =>
   names.map((name) => `export const ${name}Off = ${name} === false;\n`).join("");
 
+const TEST_RULES_DIR = fs.mkdtempSync(
+  path.join(process.env.TMPDIR || "/tmp", "ast-grep-test-cfg-"),
+);
+process.on("exit", () => fs.rmSync(TEST_RULES_DIR, { recursive: true, force: true }));
+writeFiles(TEST_RULES_DIR, {
+  "sgconfig.yaml": "ruleDirs:\n  - rules\n",
+  "rules/test-error-ts.yaml": [
+    "id: no-boolean-literal-equality-ts",
+    "language: TypeScript",
+    "severity: error",
+    'message: "Do not compare with boolean literal. Not a fix: an `ast-grep-ignore` comment."',
+    "rule:",
+    "  pattern: $EXPR === false",
+    "",
+  ].join("\n"),
+  "rules/test-error-go.yaml": [
+    "id: positive-condition-first-go",
+    "language: Go",
+    "severity: error",
+    'message: "Negated condition with else."',
+    "rule:",
+    "  pattern: if !$X { $$$A } else { $$$B }",
+    "---",
+    "id: positive-condition-first-go-error-check",
+    "language: Go",
+    "severity: error",
+    'message: "Error check with else."',
+    "rule:",
+    "  pattern: if err != nil { $$$A } else { $$$B }",
+    "",
+  ].join("\n"),
+});
+const TEST_CONFIG = path.join(TEST_RULES_DIR, "sgconfig.yaml");
+
 function stage(rootDir, files) {
   writeFiles(rootDir, files);
   git(rootDir, "add", "-A");
@@ -28,11 +62,13 @@ function runHookWith(env, rootDir, files) {
   return spawnSync(process.execPath, [COMMAND, ...files], {
     cwd: rootDir,
     encoding: "utf8",
-    env: { ...GIT_ENV, ...env },
+    env: { ...GIT_ENV, STANDARDS_AST_GREP_CONFIG: TEST_CONFIG, ...env },
   });
 }
 
 const runHook = (rootDir, ...files) => runHookWith({}, rootDir, files);
+const runOrgHook = (rootDir, ...files) =>
+  runHookWith({ STANDARDS_AST_GREP_CONFIG: "" }, rootDir, files);
 
 function assertPasses(run) {
   assert.deepEqual([run.status, run.stderr], [0, ""]);
@@ -316,18 +352,19 @@ const NON_JS_RULES = [
   },
 ];
 
-for (const { name, file, rule, bad, good } of NON_JS_RULES) {
-  test(`non-JS ast-grep rule enforces ${name} violations and allows positive conditions`, (t) => {
+for (const { name, file, bad, good } of NON_JS_RULES) {
+  test(`org ast-grep config treats ${name} positive-condition-first warnings as non-blocking`, (t) => {
     const { rootDir } = useRepository(t);
     commitFiles(rootDir, { [file]: good });
-    assertPasses(runHook(rootDir, file));
+    assertPasses(runOrgHook(rootDir, file));
 
     stage(rootDir, { [file]: bad });
-    const { status, stderr } = runHook(rootDir, file);
-    assert.equal(status, 1);
-    assert.match(stderr, new RegExp(`\\[${rule}\\]`, "u"));
-
-    stage(rootDir, { [file]: good });
-    assertPasses(runHook(rootDir, file));
+    assertPasses(runOrgHook(rootDir, file));
   });
 }
+
+test("org ast-grep config allows JS/TS union and JSON === false comparisons without blocking", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: comparisons("a") });
+  assertPasses(runOrgHook(rootDir, FILE));
+});

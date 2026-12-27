@@ -122,24 +122,26 @@ runs:
   );
 });
 
-test("evaluateWorkflowComments flags comments and ignores while allowing 40-hex SHA version tags", () => {
+test("evaluateWorkflowComments flags inline linter suppressions while allowing concise invariant comments and SHA version tags", () => {
   const files = [
     {
       path: ".github/workflows/clean-and-dirty.yml",
       content: `name: Demo
-# stale prose comment
+# Invariant: cancel-in-progress stays false so check-suite IDs never invert.
 jobs:
   build:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.base/.github/actions/foo # zizmor: ignore[self-repository]
+      # actionlint: ignore-next-line expression
+      - run: echo ok
 `,
     },
   ];
   const findings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     findings.map((f) => f.line),
-    [2, 7],
+    [7, 8],
   );
 });
 
@@ -155,7 +157,7 @@ test("evaluateWorkflowLineCount and evaluatePolicyRatchets enforce monotonic wor
       {
         path: ".github/workflows/demo.yml",
         content:
-          "name: Demo\n# comment\njobs:\n  a:\n    if: a && b && c && d && e && f\n    steps:\n      - run: echo ok\n",
+          "name: Demo\n# zizmor: ignore[unpinned-uses]\njobs:\n  a:\n    if: a && b && c && d && e && f\n    steps:\n      - run: echo ok\n",
       },
     ],
     ratchets: {
@@ -283,11 +285,12 @@ test("evaluateWorkflowComments catches comments inside run/script blocks while i
     "  build:",
     "    steps:",
     "      - run: |",
-    "          # shellcheck source=/dev/null",
+    "          # zizmor: ignore[template-injection]",
+    "          # ordinary invariant comment",
     "          arr=(a b)",
     `          echo "\${#arr[@]}"`,
     "          cat <<'EOF'",
-    "          # markdown heading inside heredoc",
+    "          # zizmor: ignore[inside-heredoc]",
     "          EOF",
   );
   const findings = evaluateWorkflowComments(files, "error");
@@ -440,23 +443,19 @@ test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonic
   assert.equal(configEnforcing.ok, false);
 });
 
-test("zero-workflow-comments skips standards sync-managed caller workflows while still flagging arbitrary workflows", () => {
+test("zero-workflow-comments skips standards sync-managed caller workflows while still flagging unapproved suppressions in arbitrary workflows", () => {
   const managedLinks = {
     path: ".github/workflows/maintenance-check-links-online.yml",
     content: [
       "name: Maintenance Check Links Online",
       "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.",
       "permissions:",
-      "  contents: read # managed permission note",
+      "  contents: read # zizmor: ignore[managed-note]",
     ].join("\n"),
   };
   const spoofed = {
     path: ".github/workflows/custom.yml",
-    content: [
-      "name: Custom",
-      "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.",
-      "jobs: {}",
-    ].join("\n"),
+    content: ["name: Custom", "# zizmor: ignore[unpinned-uses]", "jobs: {}"].join("\n"),
   };
   assert.deepEqual(evaluateWorkflowComments([managedLinks], "error"), []);
   const findings = evaluateWorkflowComments([spoofed], "error");
@@ -476,14 +475,14 @@ test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and 
     "      - if: >-",
     "          github.ref == 'refs/heads/main'",
     "        uses: evil/action@v1",
-    "        # smuggled comment after sequence block scalar",
+    "        # zizmor: ignore[unpinned-uses]",
     "      -   if: |-",
     "            github.event_name == 'push'",
     "          uses: another-evil/action@main",
     "      - if: >-",
     "          github.ref == 'refs/heads/main'",
     "        name: |-",
-    "          # prose inside consecutive block scalar",
+    "          # zizmor: ignore[inside-name-block]",
   );
 
   const pinFindings = evaluateActionShaPins(files, "error");

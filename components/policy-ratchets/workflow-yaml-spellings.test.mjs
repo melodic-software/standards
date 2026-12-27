@@ -14,6 +14,14 @@ function blockingRules(...lines) {
   return blockingFindings.map((finding) => finding.rule);
 }
 
+function advisoryRules(...lines) {
+  const { advisoryFindings } = evaluatePolicyRatchets({
+    files: [{ path: WORKFLOW, content: `${lines.join("\n")}\n` }],
+    baseFiles: [],
+  });
+  return advisoryFindings.map((finding) => finding.rule);
+}
+
 const inSteps = (...lines) => [...HEADER, "    steps:", ...lines];
 const FOUR_LINES = ["a", "b", "c", "d"].map((name) => `          echo ${name}`);
 
@@ -27,8 +35,8 @@ for (const header of [
   "run: echo start &&",
   "run:",
 ]) {
-  test(`an inline run over the cap is blocked when written as ${header}`, () => {
-    assert.deepEqual(blockingRules(...inSteps(`      - ${header}`, ...FOUR_LINES)), [
+  test(`an inline run over the cap is reported as advisory when written as ${header}`, () => {
+    assert.deepEqual(advisoryRules(...inSteps(`      - ${header}`, ...FOUR_LINES)), [
       "max-inline-run-lines",
     ]);
   });
@@ -37,9 +45,12 @@ for (const header of [
 test("an anchored run block counts only its content", () => {
   const atLimit = inSteps("      - run: &greet |", ...FOUR_LINES.slice(1));
   assert.deepEqual(blockingRules(...atLimit), []);
-  assert.deepEqual(blockingRules(...atLimit, "          # greet"), [
-    "max-inline-run-lines",
+  assert.deepEqual(advisoryRules(...atLimit), []);
+  assert.deepEqual(blockingRules(...atLimit, "          # zizmor: ignore[template-injection]"), [
     "zero-workflow-comments",
+  ]);
+  assert.deepEqual(advisoryRules(...atLimit, "          # zizmor: ignore[template-injection]"), [
+    "max-inline-run-lines",
   ]);
 });
 
@@ -87,9 +98,15 @@ test("a job, input or defaults block named run, script or uses is not inline cod
   );
 });
 
-test("a comment in a quoted run block is blocked", () => {
+test("an unapproved suppression comment in a quoted run block is blocked", () => {
   assert.deepEqual(
-    blockingRules(...inSteps("      - 'run': |", "          # greet", "          echo hi")),
+    blockingRules(
+      ...inSteps(
+        "      - 'run': |",
+        "          # actionlint: ignore-next-line",
+        "          echo hi",
+      ),
+    ),
     ["zero-workflow-comments"],
   );
 });
@@ -135,9 +152,9 @@ for (const [call, inputs, quote] of [
   ['"workflow_call":', "inputs:", ""],
   ["workflow_call: &call", "'inputs':", "'"],
 ]) {
-  test(`too many inputs are blocked under ${call} ${inputs} with ${quote || "no"} quotes`, () => {
+  test(`too many inputs are reported as advisory under ${call} ${inputs} with ${quote || "no"} quotes`, () => {
     const names = Array.from({ length: 8 }, (_, index) => `      ${quote}in-${index}${quote}: {}`);
-    assert.deepEqual(blockingRules("on:", `  ${call}`, `    ${inputs}`, ...names), [
+    assert.deepEqual(advisoryRules("on:", `  ${call}`, `    ${inputs}`, ...names), [
       "max-workflow-inputs",
     ]);
   });

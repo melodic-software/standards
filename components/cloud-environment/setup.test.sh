@@ -70,6 +70,18 @@ declared STAMP '.*' 'setup.sh declares a stamp path' '...'
 assert_contains 'README documents the stamp path the script writes' \
   "$readme_text" "$decl"
 
+declared STATUS_JSON '.*' 'setup.sh declares a degraded-tool status JSON path' '...'
+assert_contains 'README documents the status JSON path the script writes' \
+  "$readme_text" "$decl"
+
+status_ln="$(grep -n 'write_status_json "\$DEGRADED_EVENTS"' "$script" | head -n 1 | cut -d: -f1)"
+if [[ -n "$status_ln" && -n "$stamp_ln" && "$status_ln" -lt "$stamp_ln" ]]; then
+  pass 'degraded-tool status JSON is written atomically before the completion stamp'
+else
+  fail 'degraded-tool status JSON is written atomically before the completion stamp' \
+    "status write at line '${status_ln:-none}', stamp write at line '${stamp_ln:-none}'"
+fi
+
 grep -q 'apt-get install -y gh' "$script"
 rc=$?
 assert_exit 'setup.sh does not install gh from the Ubuntu archive' 1 "$rc"
@@ -408,5 +420,30 @@ for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_
   assert_contains "the script runs $step" "$main_flow" "$step"
 done
 assert_not_contains 'setup.sh leaves core.hooksPath alone, because lefthook install fails when it is set' "$script_text" 'hooksPath'
+
+status_tmp="$(mktemp -d "$TEST_TMPDIR/status_tmp.XXXXXX")" || exit 2
+status_ok="$status_tmp/ok.json"
+DEGRADED_EVENTS="$status_tmp/empty.tsv"
+: >"$DEGRADED_EVENTS"
+write_status_json "$DEGRADED_EVENTS" '2026-12-27T16:00:00Z' "$status_ok"
+rc=$?
+assert_exit 'write_status_json succeeds when no tools are degraded' 0 "$rc"
+ok_summary="$(node -e "const d = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); console.log([d.schemaVersion, d.status, d.degradedCount, d.degradedTools.length, d.completedAt].join('|'));" "$status_ok")"
+assert_eq 'clean status JSON records ok and 0 degraded tools' \
+  '1|ok|0|0|2026-12-27T16:00:00Z' "$ok_summary"
+
+status_deg="$status_tmp/degraded.json"
+DEGRADED_EVENTS="$status_tmp/degraded.tsv"
+: >"$DEGRADED_EVENTS"
+record_degraded_tool 'biome' 'download failed: "403" \ timeout'
+report_hook_tool 'ruff' 1 >/dev/null 2>&1
+write_status_json "$DEGRADED_EVENTS" '2026-12-27T16:05:00Z' "$status_deg"
+rc=$?
+assert_exit 'write_status_json succeeds with degraded tools and JSON-escaped characters' 0 "$rc"
+deg_summary="$(node -e "const d = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); console.log([d.status, d.degradedCount, d.degradedTools.map(t => t.tool + '=' + t.reason).join(';')].join('|'));" "$status_deg")"
+assert_eq 'degraded status JSON records each degraded tool and escaped reason' \
+  'degraded|2|biome=download failed: "403" \ timeout;ruff=ruff was not installed' "$deg_summary"
+assert_eq 'atomic status JSON write leaves no temp files behind' '' \
+  "$(find "$status_tmp" -maxdepth 1 -name '*.tmp.*')"
 
 [[ $FAILED -eq 0 ]] || exit 1

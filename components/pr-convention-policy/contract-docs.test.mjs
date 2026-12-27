@@ -26,7 +26,11 @@ test("the committed records validate", () => {
 
 test("guidance keys that differ from requiredSections are rejected", () => {
   const errors = validateInputs(
-    withBody({ requiredSections: ["Summary", "Risk"], sectionGuidance: { Summary: "s" } }),
+    withBody({
+      requiredSections: ["Summary", "Risk"],
+      sectionAliases: undefined,
+      sectionGuidance: { Summary: "s" },
+    }),
   );
   assert.equal(errors.length, 1);
   assert.match(errors[0], /sectionGuidance keys \[Summary\] must equal .*\[Summary, Risk\]/);
@@ -56,7 +60,11 @@ test("the guide describes each allowed title type on its own line", () => {
 
 test("guidance in a different order than requiredSections is rejected", () => {
   const errors = validateInputs(
-    withBody({ requiredSections: ["A", "B"], sectionGuidance: { B: "b", A: "a" } }),
+    withBody({
+      requiredSections: ["A", "B"],
+      sectionAliases: undefined,
+      sectionGuidance: { B: "b", A: "a" },
+    }),
   );
   assert.equal(errors.length, 1);
 });

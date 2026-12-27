@@ -403,7 +403,7 @@
     "WinGet Configuration",
     "Windows"
   ],
-  "displayNameLevel": "error",
+  "displayNameLevel": "warning",
   "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "exemptions": [

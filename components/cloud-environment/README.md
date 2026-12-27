@@ -62,7 +62,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
   - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**
 - **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The reasons, and the exception for an account with sensitive material, are in [Cloud fleet setup](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time).
-- **Logs & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removes temp installers. Absence of both stamp files means the cache build was interrupted.
+- **Logs, status JSON & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes a machine-readable degraded-tool summary atomically to `/opt/melodic-env-setup-status.json` (fallback `/tmp/melodic-env-setup-status.json`) recording `{ schemaVersion, scriptVersion, completedAt, logPath, status, degradedCount, degradedTools }` before writing `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removing temp installers. Absence of both stamp files means the cache build was interrupted.
 
 ## Update lifecycle
 

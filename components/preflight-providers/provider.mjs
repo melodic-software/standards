@@ -10,7 +10,6 @@ import { parseArgs } from "node:util";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
 import { runBiomeCheck } from "./biome-check.mjs";
-import { runCommentHygiene } from "./comment-hygiene.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
@@ -28,18 +27,10 @@ import { runTyCheck } from "./ty-check.mjs";
 export const SCHEMA_VERSION = "preflight.provider.v1";
 
 const MANIFEST_PATH = path.join(import.meta.dirname, "manifest.json");
-const LITERAL_BAN_DIR = path.resolve(import.meta.dirname, "../literal-ban-policy");
-const LITERAL_BAN_POLICIES = [
-  path.join(LITERAL_BAN_DIR, "policy.json"),
-  path.join(LITERAL_BAN_DIR, "model-version.json"),
-];
-const BINARY_EXT_RE =
-  /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
 const VALID_VISIBILITIES = new Set(["auto", "public", "private"]);
 const VISIBILITY_ENV_KEYS = ["CI_REPOSITORY_VISIBILITY", "PREFLIGHT_VISIBILITY"];
 
 let cachedManifest = null;
-let cachedLiteralBan = null;
 
 export async function loadManifest() {
   if (cachedManifest !== null) {
@@ -164,49 +155,6 @@ async function runVarsRegistry({ repoRoot, files }) {
       remediation:
         "Register repo-local variables in .github/repo-vars.json or org variables in standards components/configuration-switches/.",
     }),
-  );
-}
-
-async function loadLiteralBanState() {
-  if (cachedLiteralBan !== null) {
-    return cachedLiteralBan;
-  }
-  const [engine, ...rawPolicies] = await Promise.all([
-    import("../literal-ban-policy/check-literal-bans.mjs"),
-    ...LITERAL_BAN_POLICIES.map((policyPath) => readFile(policyPath, "utf8")),
-  ]);
-  cachedLiteralBan = {
-    scanRepository: engine.scanRepository,
-    policies: rawPolicies.map((raw, index) =>
-      engine.validatePolicy(JSON.parse(raw), LITERAL_BAN_POLICIES[index]),
-    ),
-  };
-  return cachedLiteralBan;
-}
-
-async function runLiteralBan({ repoRoot, files }) {
-  const filtered = Array.isArray(files) ? files.filter((file) => !BINARY_EXT_RE.test(file)) : null;
-  if (filtered !== null && filtered.length === 0) {
-    return [];
-  }
-  const { scanRepository, policies } = await loadLiteralBanState();
-  const results = await Promise.all(
-    policies.map((policy) => scanRepository({ root: repoRoot, policy, files: filtered })),
-  );
-  return results.flatMap(({ findings }) =>
-    findings.map((item) =>
-      makeDiagnostic({
-        checkId: "literal-ban",
-        rule: item.rule,
-        severity: "error",
-        file: item.file,
-        line: item.line,
-        message: item.message,
-        remediation: item.sourceStandard
-          ? `See ${item.sourceStandard} for the required replacement.`
-          : "",
-      }),
-    ),
   );
 }
 
@@ -359,7 +307,6 @@ async function runGlossaryPolicy({ repoRoot, files }) {
 const CHECK_HANDLERS = new Map([
   ["runner-roles", runRunnerRoles],
   ["vars-registry", runVarsRegistry],
-  ["literal-ban", runLiteralBan],
   ["policy-ratchets", runPolicyRatchetsCheck],
   ["workflow-policies", runWorkflowPolicies],
   ["naming-lint", runNamingLint],
@@ -372,7 +319,6 @@ const CHECK_HANDLERS = new Map([
   ["lychee-offline", runLycheeOffline],
   ["ty", runTyCheck],
   ["max-file-lines", runMaxFileLines],
-  ["comment-hygiene", runCommentHygiene],
   ["automation-schema", runAutomationSchema],
   ["biome", runBiomeCheck],
   ["ruff", runRuffCheck],

@@ -57,12 +57,7 @@ test("resolveRepoPrContract defaults to standards policy.json when repo has no o
 
     assert.equal(resolved.contract.title.source, "standards:policy.json");
     assert.equal(resolved.contract.body.templateSource, "standards:policy.json");
-    assert.deepEqual(resolved.contract.body.requiredSections, [
-      "Summary",
-      "Fix",
-      "Verification",
-      "Related",
-    ]);
+    assert.deepEqual(resolved.contract.body.requiredSections, ["Summary", "Fix", "Verification"]);
     assert.equal(resolved.contract.title.requireScope, false);
     assert.equal(resolved.contract.body.linkageMode, "advisory");
     assert.equal(resolved.contract.lifecycle.draft, "allow");

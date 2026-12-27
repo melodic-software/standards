@@ -28,9 +28,14 @@ The comment lint's resolver,
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. The code-tidying plugin in
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
-them, so change them here. List keys are the union of both files, org entries first; a
-repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
-`doc_max_lines`, never loosen them. `class_c_max_lines` sets how many lines one linked
+them, so change them here. List keys are the union of both files, org entries first; legacy YAML files may
+tighten `comment_lint`, `comment_posture`, `doc_scope` or `doc_max_lines`, never
+loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
+may opt `comment_lint` down from `block` to `report` (never `off`) or raise
+`doc_max_lines` (up to the schema ceiling of `40`). Under `necessary`, concise
+local invariant/"why" comments starting with `Why:`, `Invariant:`, `Safety:`, or
+`Constraint:` (at most `class_c_max_lines` lines) pass without requiring an
+external URL. `class_c_max_lines` sets how many lines one linked or local-invariant
 comment may hold; its default is our own judgment, since no source gives a number. Keys and
 value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json)
@@ -130,9 +135,10 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 - Here: a value every repository takes, and an allow pattern for a marker
   used in two or more repositories.
-- A repository's own [settings](#what-reads-it): its stricter values, and its own
-  allow, exclude and keep-opening entries, each with a linked reason. A
-  repository with none omits those keys.
+- A repository's own [settings](#what-reads-it): its stricter values, optional
+  `automation.json` opt-downs (`conventions.commentPolicy.lint: "report"` or a higher
+  `docMaxLines`), and its own allow, exclude and keep-opening entries, each with a
+  linked reason. A repository with none omits those keys.
 
 ## Changing it
 

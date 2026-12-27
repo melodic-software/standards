@@ -19,13 +19,17 @@ function workflowOfLines(count) {
   return `${jobs}${"\n".repeat(count - 4)}name: Sample\n`;
 }
 
+function advisoryRules(input) {
+  return evaluatePolicyRatchets(input).advisoryFindings.map((finding) => finding.rule);
+}
+
 test("a contextBudgetsKb override keeps the default budgets it does not name", () => {
   const files = [{ path: "AGENTS.md", content: "x".repeat(9_000) }];
-  assert.deepEqual(blockingRules({ files, ratchets: { contextBudgetsKb: { prompts: 3 } } }), [
+  assert.deepEqual(advisoryRules({ files, ratchets: { contextBudgetsKb: { prompts: 3 } } }), [
     "context-budget",
   ]);
   assert.deepEqual(
-    blockingRules({ files, ratchets: { contextBudgetsKb: { "AGENTS.md": 9 } } }),
+    advisoryRules({ files, ratchets: { contextBudgetsKb: { "AGENTS.md": 9 } } }),
     [],
   );
 });
@@ -51,10 +55,10 @@ test("a repository can raise or lower the shared line limit", () => {
   assert.deepEqual(withLimit(100, 101), ["context-budget"]);
 });
 
-test("the line limit leaves the byte limit and its override in force", () => {
+test("the line limit leaves the advisory byte limit and its override in force", () => {
   const files = [{ path: "AGENTS.md", content: "x".repeat(3_000) }];
-  assert.deepEqual(blockingRules({ files }), []);
-  assert.deepEqual(blockingRules({ files, ratchets: { contextBudgetsKb: { "AGENTS.md": 2 } } }), [
+  assert.deepEqual(advisoryRules({ files }), []);
+  assert.deepEqual(advisoryRules({ files, ratchets: { contextBudgetsKb: { "AGENTS.md": 2 } } }), [
     "context-budget",
   ]);
 });
@@ -65,7 +69,7 @@ for (const path of ["CLAUDE.md", "src/AGENTS.md"]) {
     const contextBudgets = { "AGENTS.md": { maxBytes: 9_000 } };
     assert.deepEqual(blockingRules({ files, ratchets: { contextBudgets } }), []);
     assert.deepEqual(
-      blockingRules({ files, ratchets: { contextBudgets, contextBudgetsKb: { [path]: 2 } } }),
+      advisoryRules({ files, ratchets: { contextBudgets, contextBudgetsKb: { [path]: 2 } } }),
       ["context-budget"],
     );
   });
@@ -130,6 +134,7 @@ const TWO_LIMITS = [
   },
   {
     file: { path: "AGENTS.md", content: "x".repeat(9_000) },
+    advisory: true,
     settings: [1, 2].map((budget) => ({ contextBudgetsKb: { "AGENTS.md": budget } })),
   },
   {
@@ -142,13 +147,14 @@ const TWO_LIMITS = [
   },
 ];
 
-for (const { file, settings } of TWO_LIMITS) {
+for (const { file, settings, advisory = false } of TWO_LIMITS) {
   test(`one finding is reported once under ${settings.map((s) => JSON.stringify(s)).join(" and ")}`, () => {
     const [base, head] = settings.map((ratchets) =>
       evaluatePolicyRatchets({ files: [file], ratchets }),
     );
-    assert.notEqual(base.blockingFindings[0].message, head.blockingFindings[0].message);
-    assert.deepEqual(mergeEvaluations(base, head).blockingFindings, base.blockingFindings);
+    const bucket = advisory ? "advisoryFindings" : "blockingFindings";
+    assert.notEqual(base[bucket][0].message, head[bucket][0].message);
+    assert.deepEqual(mergeEvaluations(base, head)[bucket], base[bucket]);
   });
 }
 

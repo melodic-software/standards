@@ -104,7 +104,7 @@ function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   return own ? { ...shared, ...own } : shared;
 }
 
-function evaluateExactBudget(normalized, content, actualBytes, budget) {
+function evaluateExactBudget(normalized, content, actualBytes, budget, lineSeverity = "error") {
   const hits = [];
   const { maxBytes, maxLines } = budget;
   if (typeof maxBytes === "number" && maxBytes >= 1 && actualBytes > maxBytes) {
@@ -125,7 +125,7 @@ function evaluateExactBudget(normalized, content, actualBytes, budget) {
       hits.push(
         Object.freeze({
           rule: "context-budget",
-          severity: "error",
+          severity: lineSeverity,
           file: normalized,
           actualBytes,
           actualLines,
@@ -149,7 +149,11 @@ export function evaluateContextBudgets(
     const actualBytes = Buffer.byteLength(file.content, "utf8");
     const exact = resolveExactBudget(normalized, contextBudgets, budgetsKb);
     if (exact) {
-      findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
+      const hasOwnLineBudget = typeof contextBudgets?.[normalized]?.maxLines === "number";
+      const lineSeverity = hasOwnLineBudget || isInstructionFile(normalized) ? "error" : "warning";
+      findings.push(
+        ...evaluateExactBudget(normalized, file.content, actualBytes, exact, lineSeverity),
+      );
       if (typeof exact.maxBytes === "number") continue;
     }
     const limitKb = resolveLimitKb(normalized, budgetsKb);
@@ -159,7 +163,7 @@ export function evaluateContextBudgets(
       findings.push(
         Object.freeze({
           rule: "context-budget",
-          severity: "error",
+          severity: "warning",
           file: normalized,
           actualBytes,
           maxBytes,

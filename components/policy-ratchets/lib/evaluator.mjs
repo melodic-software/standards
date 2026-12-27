@@ -159,8 +159,9 @@ function classifyDirectFindings({ bidiFindings, budgetFindings, baseBudgetByFile
   for (const item of budgetFindings) {
     const base = baseBudgetByFile?.get(item.file);
     const isBlocking =
-      mode === "enforcing" ||
-      (mode === "auto" && baseBudgetByFile !== null && budgetFindingGrew(item, base));
+      item.severity !== "warning" &&
+      (mode === "enforcing" ||
+        (mode === "auto" && baseBudgetByFile !== null && budgetFindingGrew(item, base)));
     if (isBlocking) {
       buckets.blockingFindings.push(item);
     } else {

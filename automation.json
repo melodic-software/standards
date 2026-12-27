@@ -35,15 +35,18 @@
     "stages": {
       "work-implementation": {
         "profile": { "workType": "coding" },
+        "effort": "high",
         "maxTurns": 100,
         "prePushSimplify": false
       },
       "code-review": {
         "profile": { "workType": "review" },
+        "effort": "medium",
         "maxTurns": 50
       },
       "security-review": {
         "profile": { "workType": "security" },
+        "effort": "high",
         "maxTurns": 50
       }
     }
@@ -66,7 +69,7 @@
     "pull-request-unblocking": { "enabled": false },
     "pull-request-merging": { "enabled": false },
     "merge": { "enabled": false },
-    "telemetry-analysis": { "enabled": false }
+    "telemetry-analysis": { "enabled": true }
   },
   "capabilities": {
     "run-checks": {
@@ -108,7 +111,7 @@
       }
     },
     "analyze-telemetry": {
-      "enabled": false,
+      "enabled": true,
       "allowedEffects": ["read-only", "comment", "issue-write"]
     },
     "recover-red-main": {

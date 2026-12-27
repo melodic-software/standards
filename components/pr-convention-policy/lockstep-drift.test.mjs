@@ -42,10 +42,12 @@ test("policy fixture agreement: every good fixture matches policy.json", () => {
 });
 
 test("parsers extract the narrow surfaces", () => {
-  assert.deepEqual(
-    parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"),
-    POLICY.body.requiredSections,
-  );
+  assert.deepEqual(parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
   assert.deepEqual(
     parseCompositeTypes(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.allowedTypes,
@@ -54,7 +56,12 @@ test("parsers extract the narrow surfaces", () => {
     parseCompositeRequireScope(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.requireScope,
   );
-  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), POLICY.body.requiredSections);
+  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
 });
 
 test("mutated composite section list is reported", () => {
@@ -92,7 +99,12 @@ END {
 '
 }
 `;
-  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), POLICY.body.requiredSections);
+  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
   assert.throws(
     () =>
       parseCompositeSections(

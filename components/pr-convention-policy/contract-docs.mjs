@@ -108,6 +108,21 @@ export function validateInputs(policy) {
       `policy.json body.optionalSections overlaps body.requiredSections: [${overlap.join(", ")}]`,
     );
   }
+  for (const [canonical, aliases] of Object.entries(body.sectionAliases ?? {})) {
+    if (!body.requiredSections.includes(canonical)) {
+      errors.push(
+        `policy.json body.sectionAliases key "${canonical}" is not in body.requiredSections`,
+      );
+    }
+    const colliding = aliases.filter(
+      (alias) => body.requiredSections.includes(alias) || optionalSections.includes(alias),
+    );
+    if (colliding.length > 0) {
+      errors.push(
+        `policy.json body.sectionAliases.${canonical} overlaps declared sections: [${colliding.join(", ")}]`,
+      );
+    }
+  }
   if (!body.noIssueMarkers.includes(NO_ISSUE_MARKER)) {
     errors.push(`policy.json body.noIssueMarkers no longer accepts "${NO_ISSUE_MARKER}"`);
   }

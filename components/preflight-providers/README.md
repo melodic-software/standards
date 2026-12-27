@@ -8,8 +8,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | --- | --- | --- | --- |
 | `runner-roles` | `fast`, `full` | `workflows` | [`check-runner-roles.mjs`](../runner-roles/check-runner-roles.mjs) |
 | `vars-registry` | `fast`, `full` | `workflows`, `actions`, `repo-vars` | [`check-vars-registry.mjs`](../configuration-switches/check-vars-registry.mjs) |
-| `literal-ban` | `fast`, `full` | `code`, `docs` | [`check-literal-bans.mjs`](../literal-ban-policy/check-literal-bans.mjs) |
-| `policy-ratchets` | `fast`, `full` | `code`, `workflows` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
+| `policy-ratchets` | `fast`, `full` | `code`, `docs`, `workflows` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) (includes `literal-ban` and `model-version`) |
 | `workflow-policies` | `fast`, `full` | `workflows` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
 | `naming-lint` | `fast`, `full` | `workflows`, `actions`, `yaml` | [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) |
 | `managed-files-guard` | `fast`, `full` | `all` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
@@ -17,11 +16,10 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `glossary-policy` | `fast`, `full` | `docs`, `glossaries` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
 | `exec-bit` | `fast`, `full` | `scripts`, `code` | [`exec-bit.mjs`](exec-bit.mjs) (shebang vs git index/filesystem executable bit) |
 | `pre-commit-content` | `fast`, `full` | `code`, `docs`, `security` | [`pre-commit-content.mjs`](pre-commit-content.mjs) (delegates to [`pre-commit-content.sh`](../lefthook/guardrails/pre-commit-content.sh) + [`pre-push-content.sh`](../lefthook/guardrails/pre-push-content.sh)) |
-| `comment-lint` | `fast`, `full` | `code` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh) + [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh)) |
+| `comment-lint` | `fast`, `full` | `code` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh), [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh), and [`comment-hygiene.mjs`](comment-hygiene.mjs), one `awk` for all files) |
 | `lychee-offline` | `fast`, `full` | `docs` | [`lychee-offline.mjs`](lychee-offline.mjs) (`lychee --offline` layered with [`lychee.toml`](../../lychee.toml) + `automation.json`) |
 | `ty` | `fast`, `full` | `python` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
 | `max-file-lines` | `fast`, `full` | `code`, `docs` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
-| `comment-hygiene` | `fast`, `full` | `code` | [`comment-hygiene.mjs`](comment-hygiene.mjs) (wraps [`comment-hygiene-patterns.sh`](../comment-hygiene/comment-hygiene-patterns.sh), one `awk` for all files) |
 | `automation-schema` | `fast`, `full` | `config` | [`automation-schema.mjs`](automation-schema.mjs) (validates `automation.json` against `ci-workflows/schemas/v1/automation.schema.json`) |
 | `biome` | `fast`, `full` | `javascript`, `typescript`, `json` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
 | `ruff` | `fast`, `full` | `python` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
@@ -30,7 +28,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## PR Contract Policy SSOT
 
-[`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix`, `Verification`, `Related`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`.
+[`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix` / `Changes`, `Verification`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`.
 
 ## Policies for the built-in checks
 

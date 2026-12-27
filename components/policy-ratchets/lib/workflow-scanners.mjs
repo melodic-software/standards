@@ -35,7 +35,7 @@ const ENV_KEY_BLOCK_RE = new RegExp(
   "u",
 );
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
-const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
+const UNAPPROVED_WORKFLOW_SUPPRESSION_RE = /#\s*(?:zizmor\s*:\s*ignore\b|actionlint\s*[:-])/iu;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
@@ -69,7 +69,7 @@ export function countPhysicalLines(text) {
   return body === "" ? 0 : body.split("\n").length;
 }
 
-function scanInlineCode({ files, keyPattern, limit, rule, describe }) {
+function scanInlineCode({ files, keyPattern, limit, rule, severity = "error", describe }) {
   if (limit <= 0) return [];
   return scanWorkflowsAndActions(files, (file, lines, findings) => {
     for (let i = 0; i < lines.length; i += 1) {
@@ -79,7 +79,15 @@ function scanInlineCode({ files, keyPattern, limit, rule, describe }) {
       if (!scalar) continue;
       const actual = scalar.valueLines.length;
       if (actual > limit) {
-        findings.push({ rule, file, line: i + 1, actual, limit, message: describe(actual) });
+        findings.push({
+          rule,
+          severity,
+          file,
+          line: i + 1,
+          actual,
+          limit,
+          message: describe(actual),
+        });
       }
       i = scalar.nextIndex - 1;
     }
@@ -92,6 +100,7 @@ export function evaluateInlineRunLines(files, limit = DEFAULT_RATCHETS.maxInline
     keyPattern: RUN_KEY_RE,
     limit,
     rule: "max-inline-run-lines",
+    severity: "warning",
     describe: (actual) =>
       `inline run block has ${String(actual)} non-empty lines (max ${String(limit)}). Fix: move the commands to a tested script file and call it. Not a fix: joining commands with ; or &&, or raising maxInlineRunLines.`,
   });
@@ -352,7 +361,7 @@ function countChildKeysAtIndent(lines, startIndex, parentIndent) {
 function makeWorkflowInputFinding(file, line, count, limit) {
   return {
     rule: "max-workflow-inputs",
-    severity: "error",
+    severity: "warning",
     file,
     line,
     actual: count,
@@ -392,7 +401,7 @@ function scanActionInputs(file, lines, limit) {
     if (count <= limit) return null;
     return {
       rule: "max-action-inputs",
-      severity: "error",
+      severity: "warning",
       file,
       line: i + 1,
       actual: count,
@@ -436,7 +445,7 @@ function hasDisallowedInlineComment(line) {
     if (ch === "'" && !inDouble) inSingle = !inSingle;
     else if (ch === '"' && !inSingle) inDouble = !inDouble;
     else if (ch === "#" && !inSingle && !inDouble && i > 0 && /\s/u.test(line[i - 1] ?? "")) {
-      return !SHA_PIN_COMMENT_RE.test(line);
+      return UNAPPROVED_WORKFLOW_SUPPRESSION_RE.test(line.slice(i));
     }
   }
   return false;
@@ -451,8 +460,18 @@ function makeCommentFinding(normalized, line, severity) {
     actual: 1,
     limit: 0,
     message:
-      "workflow and action YAML allows no comment except the version after a 40-character SHA pin. Fix: delete it and put any reason in the commit message; if it suppresses a linter, fix what the linter reports. Not a fix: moving the text into a name, description or variable.",
+      "workflow and action YAML forbids inline linter-suppression comments (# zizmor: ignore, # actionlint:). Fix: fix what the linter reports instead of suppressing it inline. Not a fix: moving the suppression to another comment or line.",
   };
+}
+
+function inspectScriptLine({ normalized, trimmed, lineNumber, severity, findings }) {
+  if (!trimmed.startsWith("#")) {
+    return HEREDOC_START_RE.exec(trimmed)?.[1] ?? null;
+  }
+  if (UNAPPROVED_WORKFLOW_SUPPRESSION_RE.test(trimmed)) {
+    findings.push(makeCommentFinding(normalized, lineNumber, severity));
+  }
+  return null;
 }
 
 function scanScriptBlockComments({
@@ -471,11 +490,15 @@ function scanScriptBlockComments({
     if (indentOf(raw) <= blockIndent) return index;
     if (heredocDelimiter !== null) {
       if (trimmed === heredocDelimiter) heredocDelimiter = null;
-    } else if (trimmed.startsWith("#")) {
-      findings.push(makeCommentFinding(normalized, index + 1, severity));
-    } else {
-      heredocDelimiter = HEREDOC_START_RE.exec(trimmed)?.[1] ?? null;
+      continue;
     }
+    heredocDelimiter = inspectScriptLine({
+      normalized,
+      trimmed,
+      lineNumber: index + 1,
+      severity,
+      findings,
+    });
   }
   return lines.length;
 }
@@ -518,7 +541,10 @@ function scanFileComments(normalized, lines, severity, findings) {
       i = handleRunOrScriptCommentLine({ normalized, lines, index: i, line, severity, findings });
       continue;
     }
-    if (trimmed.startsWith("#") || hasDisallowedInlineComment(line)) {
+    if (
+      (trimmed.startsWith("#") && UNAPPROVED_WORKFLOW_SUPPRESSION_RE.test(trimmed)) ||
+      hasDisallowedInlineComment(line)
+    ) {
       findings.push(makeCommentFinding(normalized, i + 1, severity));
     }
   }
