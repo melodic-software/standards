@@ -1,17 +1,14 @@
-# Let our own and official vendor actions float, and pin the rest by commit
+# Pin third-party actions in YAML, lock trusted step actions, and float own reusable workflows
 
-Common advice is to pin every GitHub Action to a full commit SHA. We require that only for publishers outside our own organization and a short list of official vendors. Our own actions and reusable workflows are called at a moving `@main`, and actions published by GitHub, Microsoft, Anthropic, OpenAI and Google (`google/*`, `google-github-actions/*`) may use the vendor's major tag.
-
-Floating our own code is an accepted risk, not what GitHub advises. A pin would hold a bad merge to `ci-workflows` back from a caller until that caller is bumped. GitHub asks for a [full commit SHA on every job-level call to a reusable workflow](https://github.com/github/github-well-architected/blob/main/content/library/collaboration/recommendations/scaling-actions-reusability.md), because [`actions.lock` covers only step-level actions](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles). We float because the code moves fast: 540 commits changed the workflows and actions of `ci-workflows` in the 30 days to 2026-12-23, so pins would need constant bumps. Weighing that cost above the risk is judgment.
+Workflow YAML requires commit SHAs only for third-party actions, preserving defense in depth and Dependabot cooldowns everywhere. In workflows onboarded to [`.github/workflows/actions.lock`](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles), first-party and official-vendor step actions (listed in [`.github/zizmor.yaml`](../../.github/zizmor.yaml) and [`components/dependabot-policy/policy.json`](../../components/dependabot-policy/policy.json)) keep readable refs in YAML while the lockfile pins runtime commits. Cross-repository reusable workflow calls to `ci-workflows` float at `@main` because `actions.lock` covers only step actions and `ci-workflows` churn makes job-level SHA pins impractical despite GitHub advice, making a bad merge reaching callers an accepted risk.
 
 ## Considered options
 
-- **Pin our own actions too.** The earlier approach in `claude-code-plugins`. It needed a daily repin workflow, a release App token and a daily pull request.
-- **Pin official vendors too.** We accept these vendors as trusted publishers. The accepted risk is that a major tag can move between two runs.
-- **Use exact version tags for vendors.** Dependabot would open a pull request for every patch release that the major tag already carries.
+- **Inline commit SHAs for own actions.** Earlier approach; rapid churn required daily repin pull requests and dedicated App tokens.
+- **Exact patch tags for vendors.** Forces Dependabot pull requests for patch releases that locked major tags already absorb.
+- **Canary-promoted tag for reusable workflows.** Reduces blast radius per [GitHub guidance](https://github.com/github/github-well-architected/blob/main/content/library/collaboration/recommendations/scaling-actions-reusability.md); tracked as a follow-up, not yet enforced.
 
 ## Consequences
 
-- A merge to `ci-workflows` reaches repositories that call its reusable workflows at `@main` on their next run, with no review there, so the pull request rules and checks in `ci-workflows` are the gate. Our actions recorded in a sync target's `actions.lock` wait for its next standards sync pull request. This repository is not a sync target, so its own entry moves in an ordinary pull request.
-- `ci-workflows` is the exception. Its GitHub settings, managed in `github-iac`, require a full commit SHA for every action it uses, vendors included, because every other repository's CI runs its code.
-- zizmor also accepts a SHA on a vendor action, so finding one does not mean the policy changed.
+- `ci-workflows` merges reach reusable-workflow callers immediately, making its pull-request checks the gate; locked step actions move only through a pull request (relock, standards sync, or Dependabot).
+- `ci-workflows` itself is the exception: `github-iac` enforces commit SHAs for all actions it runs, vendors included, because every consumer's CI runs its code.
