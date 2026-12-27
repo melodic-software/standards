@@ -4,11 +4,30 @@ import { posix } from "node:path";
 const FROM_SPEC_PATTERN = /\b(?:import|export)\b[^;]*?\bfrom\s*@S(\d+)@/g;
 const SIDE_EFFECT_SPEC_PATTERN = /(?<!\.)\bimport\s*@S(\d+)@/g;
 const COMPUTED_LITERAL_ACCESS_PATTERN = /\[\s*@S(\d+)@\s*\]/g;
+const COMPUTED_TEMPLATE_START_PATTERN = /\[\s*`@T@/g;
 const LINE_TERMINATOR_PATTERN = /[\n\r\u2028\u2029]/;
 const UNICODE_ESCAPE_PATTERN = /\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g;
-const FORBIDDEN_DYNAMIC_PATTERN = /\bimport\s*\(|\b(?:require|eval|Function)\b|\.\s*constructor\b/;
+const FORBIDDEN_DYNAMIC_PATTERN =
+  /\bimport\s*\(|\b(?:require|eval|Function)\b|\.\s*constructor\b|\bconstructor\s*[:=,}\])]/;
 const FORBIDDEN_GLOBALS_PATTERN =
   /\b(?:process|fetch|WebSocket|XMLHttpRequest|child_process|globalThis|global|self)\b/;
+const NON_MEMBER_ARRAY_KEYWORDS = new Set([
+  "return",
+  "throw",
+  "yield",
+  "await",
+  "typeof",
+  "void",
+  "delete",
+  "in",
+  "of",
+  "instanceof",
+  "new",
+  "case",
+  "else",
+  "export",
+  "default",
+]);
 const FORBIDDEN_COMPUTED_PROPS = new Set([
   "constructor",
   "__proto__",
@@ -40,6 +59,9 @@ const REGEX_PREV_KEYWORDS = new Set([
   "do",
   "yield",
   "await",
+  "break",
+  "continue",
+  "debugger",
 ]);
 const IDENT_CHAR_PATTERN = /[\w$]/;
 const BUNDLE_ROOT_PREFIX = "/__bundle_root__/";
@@ -48,7 +70,7 @@ const FORBIDDEN_SPEC_CHARS = /[\\?#\0]/;
 const ENCODED_SEPARATOR_PATTERN = /%(?:2f|5c)/i;
 
 /** @typedef {{ source: string, out: { stripped: string, skeleton: string }, literals: string[], tplBraces: number[] }} ScanState */
-/** @typedef {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, regexAfterClose: boolean, regexAfterKeyword: boolean }} TokenContext */
+/** @typedef {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, sawNewline: boolean, regexAfterClose: boolean, regexAfterKeyword: boolean, regexAfterNewline: boolean }} TokenContext */
 
 /**
  * @param {string} source
@@ -58,8 +80,9 @@ const ENCODED_SEPARATOR_PATTERN = /%(?:2f|5c)/i;
 function scanQuotedLiteral(source, start, quote) {
   let i = start + 1;
   while (i < source.length) {
-    if (source[i] === "\\") i += 2;
-    else if (source[i] === quote) return i + 1;
+    if (source[i] === "\\") {
+      i += source[i + 1] === "\r" && source[i + 2] === "\n" ? 3 : 2;
+    } else if (source[i] === quote) return i + 1;
     else if (LINE_TERMINATOR_PATTERN.test(source[i])) return i;
     else i += 1;
   }
@@ -179,10 +202,13 @@ function canStartRegex(ctx) {
     prevTwoNonWs,
     prevIdent,
     prevIdentIsMember,
+    sawNewline,
     regexAfterClose,
     regexAfterKeyword,
+    regexAfterNewline,
   } = ctx;
   if (prevNonWs === "") return true;
+  if (regexAfterNewline && sawNewline) return true;
   if (
     regexAfterKeyword &&
     !prevIdentIsMember &&
@@ -203,12 +229,19 @@ function canStartRegex(ctx) {
  */
 function scanCodeToken(state, i, ctx) {
   const { source, literals, tplBraces } = state;
-  const { prevNonWs, prevTwoNonWs, prevIdent, prevIdentIsMember } = ctx;
+  const { prevNonWs, prevTwoNonWs, prevIdent, prevIdentIsMember, sawNewline } = ctx;
   const commentEnd = findCommentEnd(source, i);
   if (commentEnd !== null) {
     const hasNewline = LINE_TERMINATOR_PATTERN.test(source.slice(i, commentEnd));
     emit(state, hasNewline ? "\n" : " ");
-    return { nextIndex: commentEnd, prevNonWs, prevTwoNonWs, prevIdent, prevIdentIsMember };
+    return {
+      nextIndex: commentEnd,
+      prevNonWs,
+      prevTwoNonWs,
+      prevIdent,
+      prevIdentIsMember,
+      sawNewline: sawNewline || hasNewline,
+    };
   }
   const ch = source[i];
   if (ch === "'" || ch === '"') {
@@ -224,6 +257,7 @@ function scanCodeToken(state, i, ctx) {
       prevTwoNonWs: `${prevNonWs}${ch}`,
       prevIdent: "",
       prevIdentIsMember: false,
+      sawNewline: false,
     };
   }
   if (ch === "`") {
@@ -236,6 +270,7 @@ function scanCodeToken(state, i, ctx) {
       prevTwoNonWs: seg.prevChar,
       prevIdent: "",
       prevIdentIsMember: false,
+      sawNewline: false,
     };
   }
   if (ch === "/" && canStartRegex(ctx)) {
@@ -247,6 +282,7 @@ function scanCodeToken(state, i, ctx) {
       prevTwoNonWs: "/",
       prevIdent: "",
       prevIdentIsMember: false,
+      sawNewline: false,
     };
   }
   return null;
@@ -275,7 +311,7 @@ function stepTemplateBrace(state, i, ch) {
 
 /**
  * @param {string} ch
- * @param {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, inIdent: boolean }} cursor
+ * @param {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, sawNewline: boolean, inIdent: boolean }} cursor
  */
 function advancePlainChar(ch, cursor) {
   if (IDENT_CHAR_PATTERN.test(ch)) {
@@ -286,25 +322,31 @@ function advancePlainChar(ch, cursor) {
       cursor.prevIdentIsMember = cursor.prevNonWs === ".";
     }
     cursor.inIdent = true;
+    cursor.sawNewline = false;
     cursor.prevTwoNonWs = `${cursor.prevNonWs}${ch}`;
     cursor.prevNonWs = ch;
     return;
   }
   cursor.inIdent = false;
-  if (/\s/.test(ch)) return;
+  if (/\s/.test(ch)) {
+    if (LINE_TERMINATOR_PATTERN.test(ch)) cursor.sawNewline = true;
+    return;
+  }
   cursor.prevIdent = "";
   cursor.prevIdentIsMember = false;
+  cursor.sawNewline = false;
   cursor.prevTwoNonWs = `${cursor.prevNonWs}${ch}`;
   cursor.prevNonWs = ch;
 }
 
 /**
  * @param {string} source
- * @param {{ regexAfterClose?: boolean, regexAfterKeyword?: boolean }} [options]
+ * @param {{ regexAfterClose?: boolean, regexAfterKeyword?: boolean, regexAfterNewline?: boolean }} [options]
  */
 export function scanJsModule(source, options = {}) {
   const regexAfterClose = Boolean(options.regexAfterClose);
   const regexAfterKeyword = options.regexAfterKeyword ?? true;
+  const regexAfterNewline = Boolean(options.regexAfterNewline);
   /** @type {ScanState} */
   const state = {
     source,
@@ -317,16 +359,29 @@ export function scanJsModule(source, options = {}) {
     prevTwoNonWs: "",
     prevIdent: "",
     prevIdentIsMember: false,
+    sawNewline: false,
     inIdent: false,
   };
-  for (let i = 0; i < source.length; ) {
-    const special = scanCodeToken(state, i, { ...cursor, regexAfterClose, regexAfterKeyword });
+  let startIndex = 0;
+  if (source.startsWith("#!")) {
+    const offset = source.search(LINE_TERMINATOR_PATTERN);
+    startIndex = offset === -1 ? source.length : offset;
+    emit(state, " ");
+  }
+  for (let i = startIndex; i < source.length; ) {
+    const special = scanCodeToken(state, i, {
+      ...cursor,
+      regexAfterClose,
+      regexAfterKeyword,
+      regexAfterNewline,
+    });
     if (special !== null) {
       i = special.nextIndex;
       cursor.prevNonWs = special.prevNonWs;
       cursor.prevTwoNonWs = special.prevTwoNonWs;
       cursor.prevIdent = special.prevIdent;
       cursor.prevIdentIsMember = special.prevIdentIsMember;
+      cursor.sawNewline = special.sawNewline;
       cursor.inIdent = false;
       continue;
     }
@@ -339,6 +394,7 @@ export function scanJsModule(source, options = {}) {
       cursor.prevTwoNonWs = tplResume.prevChar;
       cursor.prevIdent = "";
       cursor.prevIdentIsMember = false;
+      cursor.sawNewline = false;
       cursor.inIdent = false;
       continue;
     }
@@ -393,6 +449,22 @@ function decodeUnicodeIdentifierEscapes(text) {
 }
 
 /**
+ * @param {string} skeleton
+ * @param {number} bracketIndex
+ */
+function isMemberBracket(skeleton, bracketIndex) {
+  let i = bracketIndex - 1;
+  while (i >= 0 && /\s/.test(skeleton[i])) i -= 1;
+  if (i < 0) return false;
+  const ch = skeleton[i];
+  if (ch === ")" || ch === "]" || ch === "`" || ch === "@") return true;
+  if (!IDENT_CHAR_PATTERN.test(ch)) return false;
+  let start = i;
+  while (start > 0 && IDENT_CHAR_PATTERN.test(skeleton[start - 1])) start -= 1;
+  return !NON_MEMBER_ARRAY_KEYWORDS.has(skeleton.slice(start, i + 1));
+}
+
+/**
  * @param {string} fileName
  * @param {{ stripped: string, skeleton: string, literals: string[] }} scanned
  */
@@ -424,6 +496,12 @@ function assertScanPure(fileName, scanned) {
       throw new Error(`${fileName}: forbidden computed access "${prop}"`);
     }
   }
+  COMPUTED_TEMPLATE_START_PATTERN.lastIndex = 0;
+  for (const match of skeleton.matchAll(COMPUTED_TEMPLATE_START_PATTERN)) {
+    if (isMemberBracket(skeleton, match.index)) {
+      throw new Error(`${fileName}: forbidden template-keyed computed access`);
+    }
+  }
 }
 
 /**
@@ -433,10 +511,18 @@ function assertScanPure(fileName, scanned) {
 export function assertPureVendorModule(fileName, sourceText) {
   assertScanPure(
     fileName,
-    scanJsModule(sourceText, { regexAfterClose: false, regexAfterKeyword: false }),
+    scanJsModule(sourceText, {
+      regexAfterClose: false,
+      regexAfterKeyword: false,
+      regexAfterNewline: false,
+    }),
   );
   assertScanPure(
     fileName,
-    scanJsModule(sourceText, { regexAfterClose: true, regexAfterKeyword: true }),
+    scanJsModule(sourceText, {
+      regexAfterClose: true,
+      regexAfterKeyword: true,
+      regexAfterNewline: true,
+    }),
   );
 }
