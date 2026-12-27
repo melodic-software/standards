@@ -177,6 +177,8 @@ jobs:
 `;
 }
 
+const DEFAULT_PREVIEW_BUILD_DIR = "dist";
+const DEFAULT_PREVIEW_LIFECYCLE = "ephemeral";
 const PULL_REQUEST_TARGET_KIND = "pr";
 
 export function renderPreviewDeploy(ciUses) {
@@ -188,13 +190,13 @@ on:
   workflow_dispatch:
     inputs:
       lifecycle:
-        description: Preview lifecycle (ephemeral for 30-day aliased Version URLs on shared pools, persistent for 100% production deploy on a dedicated Worker).
+        description: Ephemeral previews default to a shared pool. Persistent previews deploy to production on a dedicated Worker.
         required: false
         type: choice
-        options: [ephemeral, persistent]
-        default: ephemeral
+        options: [${DEFAULT_PREVIEW_LIFECYCLE}, persistent]
+        default: ${DEFAULT_PREVIEW_LIFECYCLE}
       project_name:
-        description: Optional preview project name override (defaults by repository visibility).
+        description: Required for persistent deployments. For ephemeral previews, leave blank to select by repository visibility.
         required: false
         type: string
         default: ""
@@ -202,14 +204,14 @@ on:
         description: Relative subdirectory containing built static/prototype assets.
         required: false
         type: string
-        default: dist
+        default: ${DEFAULT_PREVIEW_BUILD_DIR}
       target_number:
-        description: Optional Issue or pull request number that receives the preview as a native GitHub artifact.
+        description: Optional issue or pull request number for the native GitHub preview artifact.
         required: false
         type: string
         default: ""
       preview_alias:
-        description: Optional preview alias override (namespaced cleanly for shared hosting).
+        description: Optional alias for ephemeral previews. Leave blank for persistent deployments.
         required: false
         type: string
         default: ""
@@ -235,12 +237,12 @@ jobs:
     uses: ${ciUses(".github/workflows/release-deploy-preview.yml")}
     with:
       provider: cloudflare-workers-assets
-      lifecycle: \${{ inputs.lifecycle || 'ephemeral' }}
+      lifecycle: \${{ inputs.lifecycle || '${DEFAULT_PREVIEW_LIFECYCLE}' }}
       project-name: \${{ inputs.project_name || '' }}
-      build-dir: \${{ inputs.build_dir || 'dist' }}
+      build-dir: \${{ inputs.build_dir || '${DEFAULT_PREVIEW_BUILD_DIR}' }}
       target-number: \${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}
       commit-sha: \${{ github.event.pull_request.head.sha || github.sha }}
-      options-json: \${{ format('{{"preview-alias":{0},"target-kind":{1}}}', toJSON(inputs.preview_alias), toJSON(github.event_name == 'pull_request' && '${PULL_REQUEST_TARGET_KIND}' || '')) }}
+      options-json: \${{ format('{{"preview-alias":{0},"target-kind":{1}}}', toJSON(inputs.preview_alias || ''), toJSON(github.event_name == 'pull_request' && '${PULL_REQUEST_TARGET_KIND}' || '')) }}
     secrets:
       PREVIEW_DEPLOY_TOKEN: \${{ secrets.PREVIEW_DEPLOY_TOKEN }}
       PREVIEW_DEPLOY_ACCOUNT_ID: \${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}

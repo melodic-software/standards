@@ -716,12 +716,13 @@ test("a gardening run without a known schedule or a chosen mode stays readonly",
   }
 });
 
-const previewDeploySource = "components/preview-deploy/on-preview-deploy.yml";
-const previewDeploy = parse(outputs[previewDeploySource]);
+const previewDeploy = callers.find(
+  ({ source }) => source === "components/preview-deploy/on-preview-deploy.yml",
+);
+const previewJob = previewDeploy.workflow.jobs["deploy-preview"];
 
 test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {
-  const source = previewDeploySource;
-  const workflow = previewDeploy;
+  const { workflow, text } = previewDeploy;
   assert.deepEqual(Object.keys(workflow.on), ["pull_request", "workflow_dispatch"]);
   assert.deepEqual(workflow.on.pull_request, {
     types: ["labeled", "synchronize", "reopened"],
@@ -744,55 +745,85 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     workflow.concurrency.group,
     `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
   );
-  const job = workflow.jobs["deploy-preview"];
-  assert.ok(job.uses.endsWith("/release-deploy-preview.yml@main"));
-  assert.deepEqual(job.permissions, {
+  assert.ok(previewJob.uses.endsWith("/release-deploy-preview.yml@main"));
+  assert.deepEqual(previewJob.permissions, {
     contents: "read",
     issues: "write",
     "pull-requests": "write",
   });
-  assert.ok(job.if.includes("github.event_name == 'workflow_dispatch'"));
-  assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
-  assert.ok(job.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
-  assert.equal(job.with.provider, "cloudflare-workers-assets");
-  assert.equal(job.with.lifecycle, `\${{ inputs.lifecycle || 'ephemeral' }}`);
-  assert.equal(job.with["project-name"], `\${{ inputs.project_name || '' }}`);
-  assert.equal(
-    job.with["target-number"],
-    `\${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}`,
+  assert.ok(previewJob.if.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(
+    previewJob.if.includes("github.event.pull_request.head.repo.full_name == github.repository"),
   );
-  assert.deepEqual(job.secrets, {
+  assert.ok(previewJob.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
+  assert.deepEqual(previewJob.secrets, {
     PREVIEW_DEPLOY_TOKEN: `\${{ secrets.PREVIEW_DEPLOY_TOKEN }}`,
     PREVIEW_DEPLOY_ACCOUNT_ID: `\${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}`,
   });
-  assert.doesNotMatch(outputs[source], /CLOUDFLARE_/u);
+  assert.doesNotMatch(text, /CLOUDFLARE_/u);
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-preview-deploy.yml", content: outputs[source] },
+      { path: ".github/workflows/on-preview-deploy.yml", content: text },
     ]),
     [],
   );
 });
 
-for (const { trigger, github, inputs, expected } of [
-  {
-    trigger: "a pull request event names its target kind",
-    github: { event_name: "pull_request" },
-    inputs: { preview_alias: null },
-    expected: { "preview-alias": null, "target-kind": "pr" },
-  },
-  {
-    trigger: "a manual run leaves the target kind to the called workflow",
-    github: { event_name: "workflow_dispatch" },
-    inputs: { preview_alias: "demo" },
-    expected: { "preview-alias": "demo", "target-kind": "" },
-  },
-]) {
-  test(`preview-deploy-caller options: ${trigger}`, () => {
-    const optionsJson = previewDeploy.jobs["deploy-preview"].with["options-json"];
-    assert.deepEqual(JSON.parse(evaluateWorkflowValue(optionsJson, { github, inputs })), expected);
-  });
+function previewInputsOf(github, inputs = {}) {
+  const values = {};
+  for (const [key, value] of Object.entries(previewJob.with)) {
+    values[key] = value.startsWith("${{")
+      ? evaluateWorkflowValue(value, { github, inputs })
+      : value;
+  }
+  return { ...values, "options-json": JSON.parse(values["options-json"]) };
 }
+
+test("a preview on a pull request targets its head without dispatch inputs", () => {
+  const github = {
+    event_name: "pull_request",
+    event: { pull_request: { number: 42, head: { sha: "head" } } },
+    sha: "merge",
+  };
+  assert.deepEqual(previewInputsOf(github), {
+    provider: "cloudflare-workers-assets",
+    lifecycle: "ephemeral",
+    "project-name": "",
+    "build-dir": "dist",
+    "target-number": "42",
+    "commit-sha": "head",
+    "options-json": { "preview-alias": "", "target-kind": "pr" },
+  });
+});
+
+const manualPreview = { event_name: "workflow_dispatch", sha: "dispatch" };
+
+test("a manual preview leaves the target kind to the reusable workflow", () => {
+  const inputs = {
+    lifecycle: "persistent",
+    project_name: "docs-site",
+    build_dir: "public",
+    target_number: "24",
+    preview_alias: "",
+  };
+  assert.deepEqual(previewInputsOf(manualPreview, inputs), {
+    provider: "cloudflare-workers-assets",
+    lifecycle: "persistent",
+    "project-name": "docs-site",
+    "build-dir": "public",
+    "target-number": "24",
+    "commit-sha": "dispatch",
+    "options-json": { "preview-alias": "", "target-kind": "" },
+  });
+});
+
+test("a manual preview without a target keeps the alias in a single JSON value", () => {
+  for (const alias of ["", "demo", 'demo"\\\n{1}","target-kind":"pr']) {
+    const values = previewInputsOf(manualPreview, { preview_alias: alias, target_number: "" });
+    assert.equal(values["target-number"], "");
+    assert.deepEqual(values["options-json"], { "preview-alias": alias, "target-kind": "" });
+  }
+});
 
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
