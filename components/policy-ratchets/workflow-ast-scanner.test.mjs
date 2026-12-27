@@ -277,17 +277,21 @@ test("evaluateWorkflowIfComplexity skips max-if-operators on key-value expressio
   assert.doesNotMatch(findings[0].message, /gate job/iu);
 });
 
-test("evaluateWorkflowComments catches inline linter suppressions inside run/script blocks while allowing ordinary comments, shellcheck source, heredoc bodies, and bash length expansions", () => {
+test("evaluateWorkflowComments catches inline linter suppressions inside run/script blocks and YAML comments while allowing ordinary comments, shellcheck source, heredoc bodies, and bash length expansions", () => {
+  const secretAllow = `git${"leaks"}:allow`;
   const files = workflowFiles(
     "block-comments",
     "name: Block Comments",
+    `# false-positive: full-line YAML prose before ${secretAllow}`,
     "jobs:",
     "  build:",
     "    steps:",
+    `      - uses: actions/checkout@v4 # false-positive: trailing YAML prose before ${secretAllow}`,
     "      - run: |",
     "          # zizmor: ignore[template-injection]",
     "          # shellcheck disable=SC2086",
-    "          # gitleaks:allow false-positive: example",
+    `          # false-positive: prose before ${secretAllow}`,
+    `          TOKEN=placeholder # ${secretAllow}`,
     "          # shellcheck source=lib.sh",
     "          # ordinary invariant comment",
     "          arr=(a b)",
@@ -295,12 +299,13 @@ test("evaluateWorkflowComments catches inline linter suppressions inside run/scr
     "          cat <<'EOF'",
     "          # zizmor: ignore[inside-heredoc]",
     "          # shellcheck disable=SC2086",
+    `          ${secretAllow} inside heredoc`,
     "          EOF",
   );
   const findings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     findings.map((f) => f.line),
-    [6, 7, 8],
+    [2, 6, 8, 9, 10, 11, 19],
   );
 });
 

@@ -24,6 +24,16 @@ test("the committed records validate", () => {
   assert.deepEqual(validateInputs(policy), []);
 });
 
+test("sectionAliases targeting missing or declared sections are rejected", () => {
+  const missingKeyErrors = validateInputs(withBody({ sectionAliases: { Missing: ["X"] } }));
+  assert.equal(missingKeyErrors.length, 1);
+  assert.match(missingKeyErrors[0], /is not in body\.requiredSections/u);
+
+  const overlapErrors = validateInputs(withBody({ sectionAliases: { Fix: ["Related"] } }));
+  assert.equal(overlapErrors.length, 1);
+  assert.match(overlapErrors[0], /overlaps declared sections/u);
+});
+
 test("guidance keys that differ from requiredSections are rejected", () => {
   const errors = validateInputs(
     withBody({

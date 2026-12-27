@@ -70,16 +70,14 @@ check_yamllint() {
 check_yamllint
 
 check_ast_grep() {
-  local job=standards-ast-grep rules_dir
+  local job=standards-ast-grep test_rule
   assert_contains "$job says to change the code" "$(stated_text standards-ast-grep)" \
     'Change the code at a file:line above as its message says, until each count is back to the number before'
   printf 'export const isOff = (on) => on === false;\n' >"$consumer/app.js"
   expect_stated_fix_passes 'JS boolean comparison is allowed by org ast-grep rules' "$job" app.js
 
-  rules_dir="$work/ast-grep-error-rules"
-  mkdir -p "$rules_dir/rules"
-  printf 'ruleDirs:\n  - rules\n' >"$rules_dir/sgconfig.yaml"
-  cat >"$rules_dir/rules/test-error-js.yaml" <<'YAML'
+  test_rule="$remote/components/ast-grep/rules/test-error-js.yaml"
+  cat >"$test_rule" <<'YAML'
 id: test-no-debugger-js
 language: JavaScript
 severity: error
@@ -88,12 +86,11 @@ rule:
   pattern: debugger
 YAML
   printf 'export const debug = () => { debugger; };\n' >"$consumer/app.js"
-  STANDARDS_AST_GREP_CONFIG="$rules_dir/sgconfig.yaml" \
-    expect_job_fails 'an error-severity ast-grep finding' 'app.js:1: [test-no-debugger-js]' "$job" app.js
+  expect_job_fails 'an error-severity ast-grep finding' 'app.js:1: [test-no-debugger-js]' "$job" app.js
   assert_contains "$job gives the counts" "$out" 'app.js: [test-no-debugger-js] 0 before, 1 now.'
   printf 'export const debug = () => {};\n' >"$consumer/app.js"
-  STANDARDS_AST_GREP_CONFIG="$rules_dir/sgconfig.yaml" \
-    expect_stated_fix_passes 'removing the error finding' "$job" app.js
+  expect_stated_fix_passes 'removing the error finding' "$job" app.js
+  rm -f "$test_rule"
 }
 check_ast_grep
 

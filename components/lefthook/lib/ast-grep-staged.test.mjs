@@ -395,3 +395,37 @@ test("org ast-grep config allows JS/TS union and JSON === false comparisons with
   stage(rootDir, { [FILE]: comparisons("a") });
   assertPasses(runOrgHook(rootDir, FILE));
 });
+
+test("ast-grep-staged entrypoint executes when invoked through a symlinked directory", (t) => {
+  const { rootDir } = useRepository(t);
+  const tempDir = fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "ast-grep-symlink-"));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const binDir = path.join(tempDir, "bin");
+  fs.mkdirSync(binDir);
+  const fakeAstGrep = path.join(binDir, "ast-grep");
+  fs.writeFileSync(
+    fakeAstGrep,
+    [
+      "#!/usr/bin/env node",
+      'process.stdout.write(JSON.stringify([{ file: "src/flags.ts", ruleId: "symlink-entrypoint-proof", severity: "error", message: "ran via symlink", range: { start: { line: 0 } } }]));',
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const symlinkDir = path.join(tempDir, "lib-link");
+  fs.symlinkSync(path.dirname(COMMAND), symlinkDir);
+  const symlinkCommand = path.join(symlinkDir, path.basename(COMMAND));
+  commitFiles(rootDir, { [FILE]: "export const on = true;\n" });
+  stage(rootDir, { [FILE]: comparisons("a") });
+  const run = spawnSync(process.execPath, [symlinkCommand, FILE], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+  });
+  assert.equal(
+    run.status,
+    1,
+    `expected symlinked entrypoint to execute ast-grep, stderr: ${run.stderr}`,
+  );
+  assert.match(run.stderr, /src\/flags\.ts:1: \[symlink-entrypoint-proof\] ran via symlink/u);
+});

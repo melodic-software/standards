@@ -68,6 +68,18 @@ test("mutated composite section list is reported", () => {
   const errors = mutate("gateRun", 'section_report("Fix")', 'section_report("Patch")');
   assert.equal(errors.filter((e) => e.startsWith("gate composite:")).length, 1, errors.join("; "));
   assert.match(errors[0], /Patch/);
+
+  const optionalErrors = mutate(
+    "gateRun",
+    'section_report("Related")',
+    'section_report("Follow-ups")',
+  );
+  assert.equal(
+    optionalErrors.filter((e) => e.startsWith("gate composite:")).length,
+    1,
+    optionalErrors.join("; "),
+  );
+  assert.match(optionalErrors[0], /Follow-ups/);
 });
 
 test("dynamic PR-template SSOT composite sections parse fallback defaults and fail closed on drift", () => {

@@ -36,7 +36,8 @@ const ENV_KEY_BLOCK_RE = new RegExp(
 );
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
 const UNAPPROVED_WORKFLOW_SUPPRESSION_RE =
-  /#\s*(?:zizmor\s*:\s*ignore\b|actionlint\s*[:-]|shellcheck\s+(?:[\w-]+=\S+\s+)*disable\s*=|gitleaks\s*:\s*allow\b)/iu;
+  /#\s*(?:zizmor\s*:\s*ignore\b|actionlint\s*[:-]|shellcheck\s+(?:[\w-]+=\S+\s+)*disable\s*=)/iu;
+const WORKFLOW_SECRET_ALLOW_RE = /gitleaks\s*:\s*allow\b/iu;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
@@ -465,7 +466,11 @@ function makeCommentFinding(normalized, line, severity) {
   };
 }
 
-function inspectScriptLine({ normalized, trimmed, lineNumber, severity, findings }) {
+function inspectScriptLine({ normalized, raw, trimmed, lineNumber, severity, findings }) {
+  if (WORKFLOW_SECRET_ALLOW_RE.test(raw)) {
+    findings.push(makeCommentFinding(normalized, lineNumber, severity));
+    return trimmed.startsWith("#") ? null : (HEREDOC_START_RE.exec(trimmed)?.[1] ?? null);
+  }
   if (!trimmed.startsWith("#")) {
     return HEREDOC_START_RE.exec(trimmed)?.[1] ?? null;
   }
@@ -490,11 +495,15 @@ function scanScriptBlockComments({
     if (trimmed.length === 0) continue;
     if (indentOf(raw) <= blockIndent) return index;
     if (heredocDelimiter !== null) {
+      if (WORKFLOW_SECRET_ALLOW_RE.test(raw)) {
+        findings.push(makeCommentFinding(normalized, index + 1, severity));
+      }
       if (trimmed === heredocDelimiter) heredocDelimiter = null;
       continue;
     }
     heredocDelimiter = inspectScriptLine({
       normalized,
+      raw,
       trimmed,
       lineNumber: index + 1,
       severity,
@@ -512,7 +521,7 @@ function isSyncManagedCaller(normalized, lines) {
 }
 
 function handleRunOrScriptCommentLine({ normalized, lines, index, line, severity, findings }) {
-  if (hasDisallowedInlineComment(line)) {
+  if (WORKFLOW_SECRET_ALLOW_RE.test(line) || hasDisallowedInlineComment(line)) {
     findings.push(makeCommentFinding(normalized, index + 1, severity));
   }
   return (
@@ -527,6 +536,14 @@ function handleRunOrScriptCommentLine({ normalized, lines, index, line, severity
   );
 }
 
+function hasUnapprovedWorkflowLineSuppression(line, trimmed) {
+  return (
+    WORKFLOW_SECRET_ALLOW_RE.test(line) ||
+    (trimmed.startsWith("#") && UNAPPROVED_WORKFLOW_SUPPRESSION_RE.test(trimmed)) ||
+    hasDisallowedInlineComment(line)
+  );
+}
+
 function scanFileComments(normalized, lines, severity, findings) {
   if (isSyncManagedCaller(normalized, lines)) return;
   let blockIndent = -1;
@@ -535,17 +552,19 @@ function scanFileComments(normalized, lines, severity, findings) {
     const trimmed = line.trim();
     if (trimmed.length === 0) continue;
     const blockState = advanceNestedBlock(line, indentOf(line), blockIndent);
-    if (blockState.skip) continue;
+    if (blockState.skip) {
+      if (WORKFLOW_SECRET_ALLOW_RE.test(line)) {
+        findings.push(makeCommentFinding(normalized, i + 1, severity));
+      }
+      continue;
+    }
     blockIndent = blockState.nestedBlockIndent;
     if (RUN_OR_SCRIPT_BLOCK_RE.test(trimmed)) {
       blockIndent = -1;
       i = handleRunOrScriptCommentLine({ normalized, lines, index: i, line, severity, findings });
       continue;
     }
-    if (
-      (trimmed.startsWith("#") && UNAPPROVED_WORKFLOW_SUPPRESSION_RE.test(trimmed)) ||
-      hasDisallowedInlineComment(line)
-    ) {
+    if (hasUnapprovedWorkflowLineSuppression(line, trimmed)) {
       findings.push(makeCommentFinding(normalized, i + 1, severity));
     }
   }

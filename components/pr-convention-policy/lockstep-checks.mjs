@@ -72,9 +72,13 @@ function assertNegation(actual, policy, location) {
   }
 }
 
+const TRANSITIONAL_LEGACY_SECTIONS = new Set(["Related"]);
+
 function assertCompatibleSections(actual, required, optional, location) {
-  const optionalSet = new Set(optional ?? []);
-  const unexpected = actual.filter((name) => !required.includes(name) && !optionalSet.has(name));
+  const transitional = new Set(
+    (optional ?? []).filter((name) => TRANSITIONAL_LEGACY_SECTIONS.has(name)),
+  );
+  const unexpected = actual.filter((name) => !required.includes(name) && !transitional.has(name));
   const actualRequiredOrder = actual.filter((name) => required.includes(name));
   if (unexpected.length > 0 || JSON.stringify(actualRequiredOrder) !== JSON.stringify(required)) {
     throw new DriftError(
