@@ -27,7 +27,7 @@ const CALLER_CHOICE = {
   label: "a role its caller chooses",
   traits: { small: true },
 };
-const PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
+export const PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
 const RETIRED_INPUTS = ["runner", "agent-runner", "control-runner"];
 const MOVABLE_WRITES = new Set(["issues", "pull-requests"]);
 const NAMED_ROLE = /^\$\{\{ vars\.RUNNER_ROLE_([A-Z_]+) \|\| '([^']+)' \}\}$/u;

@@ -40,6 +40,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
         with:
           live-repositories: |
+            melodic-software/.github
             melodic-software/ci-workflows
             melodic-software/claude-code-plugins
           skippable-jobs: |
@@ -363,11 +364,12 @@ jobs:
   check-policies:
     name: Check Policies
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"policies":"false"') }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.detect-changes.outputs.run-url != '' || !contains(needs.detect-changes.outputs.results, '"policies":"false"')) }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
     with:
+      earlier-pass: ${{ needs.detect-changes.outputs.run-url != '' }}
       run-shell: ${{ !contains(needs.detect-changes.outputs.results, '"shell":"false"') }}
       run-powershell: ${{ !contains(needs.detect-changes.outputs.results, '"powershell":"false"') }}
       run-typescript: ${{ !contains(needs.detect-changes.outputs.results, '"typescript":"false"') }}

@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { parse } from "yaml";
 
+import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import { auditRepository } from "./runner-policy.mjs";
 import {
   createTestHarness,
@@ -219,7 +220,11 @@ test("every synced workflow caller audits clean", async () => {
   }
 });
 
-const PUBLIC_PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
+const PUBLIC_ARM_WORKFLOW_JOBS = new Set([
+  ".github/workflows/_pr-policy-checks.yml#check-policies",
+  ".github/workflows/_pr-policy-checks.yml#check-callers",
+  ".github/workflows/_pr-policy-checks.yml#check-core-languages",
+]);
 
 test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
   const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
@@ -236,7 +241,7 @@ test("every synced caller and repository workflow aligns its runner role fallbac
       if (typeof job["runs-on"] !== "string") {
         continue;
       }
-      if (file.startsWith(".github/workflows/") && PUBLIC_PLATFORM_LABELS.has(job["runs-on"])) {
+      if (PUBLIC_ARM_WORKFLOW_JOBS.has(`${file}#${jobId}`) && PLATFORM_LABELS.has(job["runs-on"])) {
         continue;
       }
       const match = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"]);
