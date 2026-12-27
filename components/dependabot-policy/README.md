@@ -22,6 +22,8 @@ This analyzer runs only from this repository: `lint:dependabot-policy` checks `s
 
 Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 
+`dependabot-policy-core.mjs` provides the pure synchronous zero-dependency ESM policy and metadata helper core (consumable via ESM `import` or Node 24 CommonJS `require()`) distributed via the `dependabot-policy-runtime` component in `distribution/sync-manifest.yml` to `melodic-software/ci-workflows` and `melodic-software/claude-code-plugins`.
+
 ## The standard
 
 Each `updates` entry in `.github/dependabot.yml` must:

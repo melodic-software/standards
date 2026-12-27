@@ -65,11 +65,12 @@
     "test:configuration-switches": "node --test components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs components/configuration-switches/switch-docs.test.mjs",
     "test:ecosystem-radar": "node --test components/ecosystem-radar/check-ecosystem-radar.test.mjs",
     "test:contract-docs": "node --test components/pr-convention-policy/contract-docs.test.mjs",
-    "test:dependabot-policy": "node --test components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
+    "test:dependabot-policy": "node --test components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/dependabot-policy-core.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
     "test:dest-paths": "node --test distribution/dest-paths.test.mjs",
     "test:distributed-workflows": "node --test distribution/audit-distributed-workflows.test.mjs",
     "test:factory-handoff-contract": "node --test components/factory-handoff-contract/validate.test.mjs",
     "test:github-actions-conventions": "node --test \"components/github-actions-conventions/*.test.mjs\"",
+    "test:github-api-client": "node --test \"components/github-api-client/*.test.mjs\"",
     "test:glossary-policy": "node --test components/glossary-policy/check-glossaries.test.mjs",
     "test:issue-fields": "node --test components/issue-fields/fields.test.mjs",
     "test:issue-forms": "node --test components/issue-body-contract/issue-forms.test.mjs",
@@ -86,6 +87,7 @@
     "test:repo-contracts": "node --test harness/contracts/check-repo-contracts.test.mjs",
     "test:runner-policy": "node --test \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --test \"components/runner-roles/*.test.mjs\"",
+    "test:vendor-module-purity": "node --test components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"
   },
   "overrides": {

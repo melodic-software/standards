@@ -68,6 +68,9 @@ components:
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
+  dependabot-policy-runtime:
+    files:
+      components/dependabot-policy/dependabot-policy-core.mjs: .github/scripts/standards-engines/dependabot-policy/dependabot-policy-core.mjs
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.production.txt: eng/dotnet-analysis/BannedSymbols.production.txt
@@ -91,6 +94,13 @@ components:
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
+  github-api-client:
+    requires:
+      - api-rate-guard
+    files:
+      components/github-api-client/github-client-core.mjs: .github/scripts/standards-engines/github-api-client/github-client-core.mjs
+      components/github-api-client/github-request-core.mjs: .github/scripts/standards-engines/github-api-client/github-request-core.mjs
+      components/github-api-client/retry-core.mjs: .github/scripts/standards-engines/github-api-client/retry-core.mjs
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -222,9 +232,15 @@ components:
   trusted-actors:
     files:
       components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
+  trusted-actors-runtime:
+    files:
+      components/trusted-actors/trusted-actors-core.mjs: .github/scripts/standards-engines/trusted-actors/trusted-actors-core.mjs
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
+  vendor-module-purity:
+    files:
+      components/vendor-module-purity/vendor-module-purity.mjs: .github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs
   winget-exit-codes:
     files:
       components/winget-exit-codes/WinGetExitCodes.json: .github/standards/winget-exit-codes/WinGetExitCodes.json
@@ -332,6 +348,7 @@ targets:
       - stateful-verify-caller
       - telemetry-schedule-caller
       - tsconfig
+      - vendor-module-purity
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
@@ -351,6 +368,10 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+      - vendor-module-purity
+    dest-overrides:
+      vendor-module-purity:
+        components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
   melodic-software/ci-workflows:
     managed:
       - actions-lock-engine
@@ -358,8 +379,10 @@ targets:
       - biome
       - check-defaults
       - comment-hygiene
+      - dependabot-policy-runtime
       - editorconfig
       - github-actions-workflow-yaml
+      - github-api-client
       - lefthook-config-extras
       - model-levels
       - node-runtime
@@ -369,7 +392,9 @@ targets:
       - psscriptanalyzer
       - repository-text
       - runner-roles-engine
+      - trusted-actors-runtime
       - tsconfig
+      - vendor-module-purity
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
@@ -434,7 +459,9 @@ targets:
       - codeql-scan
       - command-label-caller
       - comment-lint-engine
+      - dependabot-policy-runtime
       - editorconfig
+      - github-api-client
       - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
@@ -449,6 +476,7 @@ targets:
       - ruff
       - telemetry-schedule-caller
       - trusted-actors
+      - trusted-actors-runtime
       - tsconfig
       - worktree-reap
     dest-overrides:
@@ -459,10 +487,18 @@ targets:
         components/api-rate-guard/rate-limit-classify.mjs: .github/actions/log-api-budget/rate-limit-classify.mjs
         components/api-rate-guard/rate-limits.json: .github/actions/log-api-budget/rate-limits.json
         components/api-rate-guard/rate-limits.mjs: .github/actions/log-api-budget/rate-limits.mjs
+      dependabot-policy-runtime:
+        components/dependabot-policy/dependabot-policy-core.mjs: .github/scripts/pr-pipeline/dependabot-policy-core.mjs
+      github-api-client:
+        components/github-api-client/github-client-core.mjs: .github/scripts/lib/standards-github-api-client/github-client-core.mjs
+        components/github-api-client/github-request-core.mjs: .github/scripts/lib/standards-github-api-client/github-request-core.mjs
+        components/github-api-client/retry-core.mjs: .github/scripts/lib/standards-github-api-client/retry-core.mjs
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
       ruff:
         ruff.toml: .ruff-standards.toml
+      trusted-actors-runtime:
+        components/trusted-actors/trusted-actors-core.mjs: .github/scripts/lib/trusted-actors-core.mjs
     locally-owned:
       issue-triage-caller:
         reason: >-

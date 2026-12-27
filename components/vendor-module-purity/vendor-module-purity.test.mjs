@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { assertPureVendorModule, scanJsModule } from "./vendor-module-purity.mjs";
+
+const withDollars = (text) => text.split("#").join("$");
+
+describe("vendor purity lexical scanner", () => {
+  test("rejects string-masked block comments, multiline imports, same-line imports, and parent escapes", () => {
+    for (const bad of [
+      'const a = "/*";\nimport "node:fs";\nfetch("https://evil.test");\nimport("node:child_process");\nconst b = "*/";\n',
+      'import {\n  readFileSync\n} from "ajv";\n',
+      'export {\n  secret\n} from "../../outside.js";\n',
+      'const x = 1; import "ajv";\n',
+      'const y = `/*`; import "node:os"; const z = `*/`;\n',
+    ]) {
+      assert.throws(() => assertPureVendorModule("configuration/bad.js", bad));
+    }
+  });
+
+  test("rejects a static node: builtin import", () => {
+    assert.throws(
+      () =>
+        assertPureVendorModule("configuration/bad.js", 'import { readFileSync } from "node:fs";\n'),
+      /forbidden node:\* builtin import/,
+    );
+  });
+
+  test("rejects a bare package specifier and dot-only specifiers", () => {
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", 'import Ajv from "ajv";\n'),
+      /non-relative import "ajv" is forbidden/,
+    );
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", 'import x from ".";\n'),
+      /non-relative import "\." is forbidden/,
+    );
+  });
+
+  test("rejects dynamic import, require, eval, and Function calls", () => {
+    for (const bad of [
+      withDollars('export const v = `#{import("./x.js")}`;\n'),
+      'export const x = require("./x.js");\n',
+      'export const y = eval("1+1");\n',
+      'export const z = Function("return 1")();\n',
+    ]) {
+      assert.throws(
+        () => assertPureVendorModule("configuration/bad.js", bad),
+        /forbidden dynamic import\/require\/eval/,
+      );
+    }
+  });
+
+  test("rejects forbidden host globals including inside template interpolations", () => {
+    for (const bad of [
+      withDollars("export const v = `#{fetch('./x.js')}`;\n"),
+      "export const env = process.env.SECRET;\n",
+      'export const ws = new WebSocket("wss://example.test");\n',
+      "export const xhr = new XMLHttpRequest();\n",
+      "export const cp = child_process;\n",
+    ]) {
+      assert.throws(
+        () => assertPureVendorModule("configuration/bad.js", bad),
+        /forbidden host global/,
+      );
+    }
+  });
+
+  test("rejects a relative import escaping the vendored bundle root", () => {
+    assert.throws(
+      () =>
+        assertPureVendorModule(
+          "configuration/bad.js",
+          'export { secret } from "../../outside.js";\n',
+        ),
+      /parent escape import/,
+    );
+  });
+
+  test("permits internal vendor relative imports and genuine comments", () => {
+    assert.doesNotThrow(() =>
+      assertPureVendorModule(
+        "configuration/loader.js",
+        '/* comment with import "ajv" and fetch("x") */\n// another node:fs comment\nimport { X } from "../kernel/index.js";\n',
+      ),
+    );
+  });
+
+  test("scans templates, comments, literals, and regexes into stripped and skeleton text", () => {
+    for (const [source, stripped, skeleton, literals] of [
+      ["`a#{b}c`;", "`a#{b}c`;", "`@T@#{b}@T@`;", []],
+      ["`a#{`x#{{ y: 1 }}`}z`", "`a#{`x#{{ y: 1 }}`}z`", "`@T@#{`@T@#{{ y: 1 }}@T@`}@T@`", []],
+      ["`a\\`b\\${c`;", "`a\\`b\\${c`;", "`@T@`;", []],
+      ["`open", "`open", "`@T@", []],
+      ["`open\\", "`open\\", "`@T@", []],
+      ["a(); // note\nb();", "a();  \nb();", "a();  \nb();", []],
+      ["a /* x */ + /* open", "a   +  ", "a   +  ", []],
+      ["a(); // end", "a();  ", "a();  ", []],
+      ["f('x', /[/]\"/g);", "f('x', /[/]\"/g);", "f(@S0@, /re/g);", ["x"]],
+    ]) {
+      assert.deepEqual(scanJsModule(withDollars(source)), {
+        stripped: withDollars(stripped),
+        skeleton: withDollars(skeleton),
+        literals,
+      });
+    }
+  });
+
+  test("reports the first bad specifier the same way on repeated calls", () => {
+    const source = 'import a from "./a.js";\nimport b from "ajv";\nimport c from "zod";\n';
+    for (let i = 0; i < 2; i += 1) {
+      assert.throws(() => assertPureVendorModule("kernel/bad.js", source), {
+        message: 'kernel/bad.js: non-relative import "ajv" is forbidden',
+      });
+    }
+  });
+});

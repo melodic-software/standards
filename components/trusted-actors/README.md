@@ -53,3 +53,7 @@ only other jobs of the lane hold one.
 make it post text they chose. The unblock lane works its review threads only when
 an organization member, a person on the list or one of our own bots asked for the
 review.
+
+## Runtime helper (`trusted-actors-runtime`)
+
+`trusted-actors-core.mjs` provides the canonical zero-dependency parser (`STANDARDS_LIST_PATH`, `trustedListPath`, `readRawTrustedActors`, `parseTrustedList`, `loadTrustedList`) distributed via the `trusted-actors-runtime` component in `distribution/sync-manifest.yml` to `melodic-software/ci-workflows` and `melodic-software/claude-code-plugins` (separate from the data-only `trusted-actors` component). Consumers still read `trusted-actors.json` from a `standards` checkout at runtime.
