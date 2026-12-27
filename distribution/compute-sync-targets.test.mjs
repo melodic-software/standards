@@ -72,8 +72,14 @@ function makeGit(t, cwd) {
 }
 
 const DAILY_SCHEDULE = "17 6 * * 0,2-6";
+const MONDAY_SCHEDULE = "17 6 * * 1";
 
-function runSelection(t, eventName, responses, { laterChange, schedule = "" } = {}) {
+function runSelection(
+  t,
+  eventName,
+  responses,
+  { laterChange, schedule = "", targets = ["alpha", "vault"] } = {},
+) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
   mkdirSync(path.join(temp, "distribution"));
@@ -87,13 +93,7 @@ components:
     previous-destinations:
       - old-base.txt
 targets:
-  melodic-software/alpha:
-    managed:
-      - base
-  melodic-software/vault:
-    managed:
-      - base
-`,
+${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n`).join("")}`,
   );
   writeFileSync(path.join(temp, "lychee.toml"), PRIVATE_INVENTORY);
   writeFileSync(path.join(temp, "base.txt"), "v2\n");
@@ -129,14 +129,22 @@ targets:
       AFTER_SHA: afterSha,
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
+      GITHUB_REPOSITORY: "melodic-software/standards",
       PATH: `${temp}${path.delimiter}${process.env.PATH}`,
     },
   });
   return { ...result, output: readFileSync(outputFile, "utf8") };
 }
 
-const runNightly = (t, responses, schedule = DAILY_SCHEDULE) =>
-  runSelection(t, "schedule", responses, { schedule });
+const SYNC_ISSUES =
+  "repos/melodic-software/standards/issues?state=open&labels=standards-sync&per_page=100";
+const runNightly = (t, responses, options) =>
+  runSelection(
+    t,
+    "schedule",
+    { [SYNC_ISSUES]: [], ...responses },
+    { schedule: DAILY_SCHEDULE, ...options },
+  );
 const runPush = (t, responses, laterChange) => runSelection(t, "push", responses, { laterChange });
 
 const ALPHA_PULLS =
@@ -148,6 +156,10 @@ const ALPHA_PULL = {
 };
 const ALPHA_PASSING_RUNS = {
   workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "success" }],
+};
+const ALPHA_FAILS = {
+  [ALPHA_PULLS]: [ALPHA_PULL],
+  [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "failure" }] },
 };
 
 function alphaTree(ref) {
@@ -437,7 +449,7 @@ test("the Monday run syncs an up-to-date public target too, so that its lock adv
   const monday = runNightly(
     t,
     { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE },
-    "17 6 * * 1",
+    { schedule: MONDAY_SCHEDULE },
   );
   assert.equal(monday.status, 0, monday.stderr);
   assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
@@ -477,17 +489,61 @@ test("the nightly run syncs a public target that still has a retired file", (t) 
   assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
 });
 
-test("the nightly run fails, names the pull request and syncs nothing when a public one fails", (t) => {
-  const held = runNightly(t, {
-    [ALPHA_PULLS]: [ALPHA_PULL],
-    [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "failure" }] },
-  });
-  assert.equal(held.status, 1);
-  assert.equal(held.output, "");
-  assert.match(
-    held.stdout,
-    /^::error::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
-  );
+test("the nightly run skips only the public target whose sync pull request fails", (t) => {
+  const responses = {
+    ...ALPHA_FAILS,
+    [alphaTree("abc123")]: OUTDATED_TREE,
+    "repos/melodic-software/beta/pulls?state=open&head=melodic-software:chore/standards-sync": [],
+    "repos/melodic-software/beta/git/trees/HEAD?recursive=1": OUTDATED_TREE,
+  };
+  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
+    const nightly = runNightly(t, responses, { schedule, targets: ["alpha", "beta", "vault"] });
+    assert.equal(nightly.status, 0, nightly.stderr);
+    assert.match(
+      nightly.output,
+      /^run=true\ntargets=melodic-software\/beta,melodic-software\/vault\n/u,
+    );
+    assert.match(
+      nightly.stdout,
+      /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
+    );
+  }
+});
+
+test("a skipped target gets one issue, which closes once its sync pull request passes", (t) => {
+  const readUpdates = (responses) => {
+    const { status, stderr, output } = runNightly(t, {
+      [alphaTree("abc123")]: CURRENT_TREE,
+      ...responses,
+    });
+    assert.equal(status, 0, stderr);
+    return JSON.parse(/^issue-updates=(.*)$/mu.exec(output)?.[1] ?? "[]");
+  };
+  const passes = { [ALPHA_PULLS]: [ALPHA_PULL], [ALPHA_RUNS]: ALPHA_PASSING_RUNS };
+
+  const [opened, ...others] = readUpdates(ALPHA_FAILS);
+  assert.deepEqual(others, []);
+  assert.equal(opened.target, "melodic-software/alpha");
+  assert.equal(opened.failed, true);
+  assert.match(opened.body, /melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /u);
+
+  const issue = { body: `## Summary\n\n<!-- report-failure-issue: ${opened.marker} -->` };
+  assert.deepEqual(readUpdates({ ...ALPHA_FAILS, [SYNC_ISSUES]: [issue] }), []);
+  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [{ body: null }] }), []);
+  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [issue] }), [
+    { ...opened, failed: false, body: "" },
+  ]);
+});
+
+test("only the job that reports skipped targets may write issues, and the sync does not wait for it", () => {
+  const { jobs, permissions } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+  const { "report-skipped-targets": report, ...others } = jobs;
+
+  assert.deepEqual(report.permissions, { issues: "write" });
+  for (const scope of [permissions, ...Object.values(others).map((job) => job.permissions)]) {
+    assert.notEqual(scope?.issues, "write");
+  }
+  assert.equal(others["maintenance-sync-standards"].needs, "select-targets");
 });
 
 test("the nightly run syncs nothing when GitHub cannot be read", (t) => {
@@ -599,7 +655,7 @@ test("the sync workflow runs once a night and hands every event but a manual sta
   const { steps } = jobs["select-targets"];
   const select = steps.find(({ id }) => id === "select");
 
-  assert.deepEqual(on.schedule, [{ cron: "17 6 * * 1" }, { cron: DAILY_SCHEDULE }]);
+  assert.deepEqual(on.schedule, [{ cron: MONDAY_SCHEDULE }, { cron: DAILY_SCHEDULE }]);
   assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
   assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
   assert.match(select.env.GH_TOKEN, /github\.token/u);

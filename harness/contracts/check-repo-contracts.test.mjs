@@ -77,6 +77,7 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
       "audit-scheduled-workflows",
       "bump-pinned-versions",
       "file-recurring-issues",
+      "sync-standards",
     ]) {
       await writeFile(
         path.join(wfDir, `maintenance-${name}.yml`),
@@ -84,7 +85,7 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
       );
     }
     await writeFile(
-      path.join(wfDir, "maintenance-sync-standards.yml"),
+      path.join(wfDir, "maintenance-repin-actions-lock.yml"),
       "permissions:\n  contents: read\n",
     );
     assert.deepEqual(await checkMaintenanceWorkflowIssuePolicy(dir), []);

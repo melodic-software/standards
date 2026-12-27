@@ -32,7 +32,7 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 | Every night, 06:17 UTC | Every private target. Private repositories pay for their CI, so they get a shared update up to a day later than public ones, in one sync pull request a night. Also every public target whose files differ from `main` here; on Mondays, every public target. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. Use it for an urgent fix, with `dry-run` off. |
 
-The nightly run fails and syncs nothing while the newest run of any workflow on an open public sync pull request has failed or was cancelled. Its error names the pull request. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while the newest run of any workflow on its open sync pull request has failed or was cancelled, and syncs the others. It opens one issue here for each skipped target, with the way to fix it, and closes the issue once the target is no longer skipped. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
 A push run leaves out a target that it does not affect while that target's sync pull request fails in the same way. If GitHub cannot be read, a push run warns and syncs only the targets it affects.
 

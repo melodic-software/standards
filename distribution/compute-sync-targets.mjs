@@ -13,6 +13,7 @@ const ZERO_SHA = /^0+$/u;
 const HEX_SHA = /^[0-9a-f]{40}$/iu;
 const OWNER = "melodic-software";
 const SYNC_BRANCH = "chore/standards-sync";
+const SKIPPED_TARGET_LABEL = "standards-sync";
 const PRIVATE_INVENTORY_SCRIPT = path.join(
   import.meta.dirname,
   "../components/lychee/private-repo-inventory.sh",
@@ -349,22 +350,55 @@ function readPushInputs(cwd) {
   }
 }
 
+function describeSkippedTarget({ target, url }) {
+  return `The nightly run skips ${target}, because the newest run of a workflow on its sync pull request failed or was cancelled: ${url}. Fix the cause, usually in standards, then start Maintenance Sync Standards by hand with dry-run off and targets ${target}. If the workflow was cancelled, rerun it. The first nightly run after the pull request passes includes ${target} again. Not a fix: closing that pull request, or editing the synced files in it.`;
+}
+
+function readOpenIssueBodies() {
+  return readGitHub(
+    `repos/${process.env.GITHUB_REPOSITORY}/issues?state=open&labels=${SKIPPED_TARGET_LABEL}&per_page=100`,
+  ).map(({ body }) => body ?? "");
+}
+
+function listIssueUpdates(targets, failing, openIssueBodies) {
+  return targets.flatMap((target) => {
+    const marker = `skipped-sync ${target}`;
+    const pullRequest = failing.find((candidate) => candidate.target === target);
+    const failed = pullRequest !== undefined;
+    const isOpen = openIssueBodies.some((body) =>
+      body.includes(`<!-- report-failure-issue: ${marker} -->`),
+    );
+    if (failed === isOpen) return [];
+    return [
+      {
+        target,
+        title: `Fix the failing sync pull request of ${target}`,
+        marker,
+        failed,
+        body: failed ? describeSkippedTarget(pullRequest) : "",
+        label: SKIPPED_TARGET_LABEL,
+      },
+    ];
+  });
+}
+
 function readNightlyInputs(cwd) {
   const inputs = readSelectionInputs(cwd);
   const publicTargets = listPublicTargets(inputs);
   const pullRequests = readSyncPullRequests(publicTargets);
   const failing = pullRequests.filter(isFailing);
-  for (const { url } of failing) {
-    process.stdout.write(
-      `::error::No repository was synced, because the newest run of a workflow on this public sync pull request failed or was cancelled: ${url}. Fix the cause in standards, or rerun that workflow if it was cancelled. When the pull request passes, rerun this job. For an urgent sync, start this workflow by hand with dry-run off and name the targets. Not a fix: closing that pull request, or editing the synced files in it.\n`,
-    );
+  for (const pullRequest of failing) {
+    process.stdout.write(`::warning::${describeSkippedTarget(pullRequest)}\n`);
   }
-  if (failing.length > 0) return null;
+  const passing = publicTargets.filter(
+    (target) => !failing.some((pullRequest) => pullRequest.target === target),
+  );
   const outdatedTargets =
     process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE
-      ? publicTargets
-      : readOutdatedTargets(cwd, publicTargets, pullRequests, readTargetTreeOrAssumeOutdated);
-  return { ...inputs, outdatedTargets };
+      ? passing
+      : readOutdatedTargets(cwd, passing, pullRequests, readTargetTreeOrAssumeOutdated);
+  const issueUpdates = listIssueUpdates(publicTargets, failing, readOpenIssueBodies());
+  return { ...inputs, outdatedTargets, issueUpdates };
 }
 
 const INPUT_READERS = new Map([
@@ -375,11 +409,9 @@ const INPUT_READERS = new Map([
 function main() {
   const eventName = process.env.EVENT_NAME || "";
   const inputTargets = process.env.INPUT_TARGETS || "";
-  const inputs = INPUT_READERS.has(eventName) ? INPUT_READERS.get(eventName)(process.cwd()) : {};
-  if (inputs === null) {
-    process.exitCode = 1;
-    return;
-  }
+  const { issueUpdates = [], ...inputs } = INPUT_READERS.has(eventName)
+    ? INPUT_READERS.get(eventName)(process.cwd())
+    : {};
   const result = computeImpactedTargets({ eventName, inputTargets, ...inputs });
 
   process.stderr.write(
@@ -387,6 +419,7 @@ function main() {
   );
   writeOutput("run", String(result.run));
   writeOutput("targets", result.targets);
+  if (issueUpdates.length > 0) writeOutput("issue-updates", JSON.stringify(issueUpdates));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
