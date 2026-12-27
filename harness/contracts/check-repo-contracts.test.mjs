@@ -71,7 +71,12 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
   await withTempRepo(async (dir) => {
     const wfDir = path.join(dir, ".github/workflows");
     await mkdir(wfDir, { recursive: true });
-    for (const name of ["audit-fleet", "audit-scheduled-workflows", "file-recurring-issues"]) {
+    for (const name of [
+      "audit-fleet",
+      "audit-scheduled-workflows",
+      "bump-pinned-versions",
+      "file-recurring-issues",
+    ]) {
       await writeFile(
         path.join(wfDir, `maintenance-${name}.yml`),
         "permissions:\n  issues: write\n",
