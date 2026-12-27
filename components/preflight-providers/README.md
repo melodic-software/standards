@@ -63,7 +63,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
 - **`ci-workflows` checkout:** `merge-risk` and `automation-schema` read their rules from it. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, both skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
 
-A check whose tool is not on `PATH` reports a `warning` and does not run, so read the warnings before you call a run clean.
+A check whose tool is not on `PATH` reports a `warning` and skips the work that needs it, so read the warnings before you call a run clean. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
 ## Validation
 
