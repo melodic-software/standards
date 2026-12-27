@@ -182,6 +182,7 @@ ${VERIFY_TRIGGER_JOB}
       checks: read
       contents: read
       id-token: write
+      pull-requests: read
     uses: ${ciUses(".github/workflows/unblock-pull-request.yml")}
     with:
       verify-proceed: ${VERIFY_PROCEED}
@@ -785,7 +786,6 @@ export function renderAllCallers() {
       versionBumpApp: "melodic-standards-sync",
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
-    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/preview-deploy/on-preview-deploy.yml": renderPreviewDeploy(ciUses),
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
