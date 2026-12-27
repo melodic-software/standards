@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   commitFiles,
@@ -53,6 +53,12 @@ writeFiles(TEST_RULES_DIR, {
   ].join("\n"),
 });
 const TEST_CONFIG = path.join(TEST_RULES_DIR, "sgconfig.yaml");
+const TEST_HARNESS = path.join(TEST_RULES_DIR, "run-test-hook.mjs");
+fs.writeFileSync(
+  TEST_HARNESS,
+  `import { runAstGrepStaged } from ${JSON.stringify(pathToFileURL(COMMAND).href)};\nrunAstGrepStaged(${JSON.stringify(TEST_CONFIG)});\n`,
+  "utf8",
+);
 
 function stage(rootDir, files) {
   writeFiles(rootDir, files);
@@ -60,16 +66,20 @@ function stage(rootDir, files) {
 }
 
 function runHookWith(env, rootDir, files) {
-  return spawnSync(process.execPath, [COMMAND, ...files], {
+  return spawnSync(process.execPath, [TEST_HARNESS, ...files], {
     cwd: rootDir,
     encoding: "utf8",
-    env: { ...GIT_ENV, STANDARDS_AST_GREP_CONFIG: TEST_CONFIG, ...env },
+    env: { ...GIT_ENV, ...env },
   });
 }
 
 const runHook = (rootDir, ...files) => runHookWith({}, rootDir, files);
 const runOrgHook = (rootDir, ...files) =>
-  runHookWith({ STANDARDS_AST_GREP_CONFIG: "" }, rootDir, files);
+  spawnSync(process.execPath, [COMMAND, ...files], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV },
+  });
 
 function assertPasses(run) {
   assert.deepEqual([run.status, run.stderr], [0, ""]);

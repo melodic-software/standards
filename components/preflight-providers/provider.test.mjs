@@ -327,6 +327,52 @@ test("policy-ratchets enforces literal-ban in matched files and ignores binary f
   }
 });
 
+test("comment-lint runs folded comment-hygiene even when commentLint is false and silences it when commentHygiene is false", async () => {
+  const marker = `${"FIX"}${"ME"}: remove temporary hack`;
+  const repo = initTempGitRepo({
+    "automation.json": JSON.stringify({
+      checks: { runChecks: { commentLint: false, commentHygiene: true } },
+    }),
+    "src/demo.ts": `// ${marker}\nexport const value = 1;\n`,
+  });
+  try {
+    const enabledIo = captureIo("src/demo.ts\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "comment-lint", "--files-stdin"],
+        enabledIo.io,
+      ),
+      1,
+    );
+    const enabledPayload = JSON.parse(enabledIo.read().stdout);
+    assert.ok(
+      enabledPayload.diagnostics.some(
+        (d) => d.checkId === "comment-lint" && d.file === "src/demo.ts" && d.severity === "error",
+      ),
+      JSON.stringify(enabledPayload.diagnostics),
+    );
+
+    writeFileSync(
+      path.join(repo, "automation.json"),
+      JSON.stringify({
+        checks: { runChecks: { commentLint: false, commentHygiene: false } },
+      }),
+      "utf8",
+    );
+    const disabledIo = captureIo("src/demo.ts\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "comment-lint", "--files-stdin"],
+        disabledIo.io,
+      ),
+      0,
+    );
+    assert.deepEqual(JSON.parse(disabledIo.read().stdout).diagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("policy-ratchets runs cleanly on a clean git repo and skips with info on non-git dirs", async () => {
   const gitRepo = initTempGitRepo({ "README.md": "# clean\n" });
   const nonGitDir = mkdtempSync(path.join(os.tmpdir(), "preflight-providers-nongit-"));

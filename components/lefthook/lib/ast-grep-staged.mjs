@@ -1,25 +1,31 @@
 #!/usr/bin/env node
 
 import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { runLinter } from "./spawn-tool.mjs";
 import { refuseRisenFindings } from "./staged-ratchet.mjs";
 
-const RULES =
-  process.env.STANDARDS_AST_GREP_CONFIG ||
-  path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
+const DEFAULT_RULES = path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
 
-refuseRisenFindings("ast-grep", (files) => {
-  const { stdout } = runLinter({
-    name: "ast-grep",
-    args: ["scan", "--config", RULES, "--json=compact", "--", ...files],
+export function runAstGrepStaged(rulesConfig = DEFAULT_RULES) {
+  refuseRisenFindings("ast-grep", (files) => {
+    const { stdout } = runLinter({
+      name: "ast-grep",
+      args: ["scan", "--config", rulesConfig, "--json=compact", "--", ...files],
+    });
+    return JSON.parse(stdout)
+      .filter(({ severity }) => severity === "error")
+      .map(({ file, ruleId, message, range }) => ({
+        file,
+        rule: ruleId,
+        line: range.start.line + 1,
+        message,
+      }));
   });
-  return JSON.parse(stdout)
-    .filter(({ severity }) => severity === "error")
-    .map(({ file, ruleId, message, range }) => ({
-      file,
-      rule: ruleId,
-      line: range.start.line + 1,
-      message,
-    }));
-});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  runAstGrepStaged();
+}

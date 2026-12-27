@@ -287,6 +287,7 @@ test("evaluateWorkflowComments catches inline linter suppressions inside run/scr
     "      - run: |",
     "          # zizmor: ignore[template-injection]",
     "          # shellcheck disable=SC2086",
+    "          # gitleaks:allow false-positive: example",
     "          # shellcheck source=lib.sh",
     "          # ordinary invariant comment",
     "          arr=(a b)",
@@ -299,7 +300,7 @@ test("evaluateWorkflowComments catches inline linter suppressions inside run/scr
   const findings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     findings.map((f) => f.line),
-    [6, 7],
+    [6, 7, 8],
   );
 });
 
@@ -458,12 +459,18 @@ test("zero-workflow-comments skips standards sync-managed caller workflows while
   };
   const spoofed = {
     path: ".github/workflows/custom.yml",
-    content: ["name: Custom", "# zizmor: ignore[unpinned-uses]", "jobs: {}"].join("\n"),
+    content: [
+      "name: Custom",
+      "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.",
+      "# zizmor: ignore[unpinned-uses]",
+      "jobs: {}",
+    ].join("\n"),
   };
   assert.deepEqual(evaluateWorkflowComments([managedLinks], "error"), []);
   const findings = evaluateWorkflowComments([spoofed], "error");
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.rule, "zero-workflow-comments");
+  assert.equal(findings[0]?.line, 3);
 });
 
 test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and sequence-item block scalars", () => {
