@@ -113,7 +113,7 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the same hourly
 
 ## pr-unblock caller component
 
-`pr-unblock-caller` materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Passing `PR Require Checks` completions short-circuit with zero runner allocation, and private-repository enrollment is bounded to `tier-0-ghec` only (max 2 rounds). Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+`pr-unblock-caller` materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Non-`failure` `workflow_run` completions of either upstream workflow short-circuit with zero runner allocation (manual `workflow_dispatch` remains available for edge cases), and private-repository enrollment is bounded to `tier-0-ghec` only (max 2 rounds). Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
 
 ## ad-hoc-agent and stateful-verify opt-in caller components
 
