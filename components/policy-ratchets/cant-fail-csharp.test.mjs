@@ -912,3 +912,43 @@ test("evaluateCantFailTests ignores C# assertions inside comments and strings wh
     "zero-assertion:StringLiteralAssertion",
   ]);
 });
+
+test("reports unconditional xUnit Skip attributes while permitting SkipUnless and SkipWhen", () => {
+  const content = [
+    "public sealed class SkipTests",
+    "{",
+    '    [Fact(Skip = "broken")]',
+    "    public void UnconditionalFact()",
+    "    {",
+    "        Assert.Equal(1, Read());",
+    "    }",
+    "",
+    '    [Theory(Skip = "broken")]',
+    "    public void UnconditionalTheory(int value)",
+    "    {",
+    "        Assert.Equal(value, Read());",
+    "    }",
+    "",
+    '    [Fact(SkipUnless = nameof(OnWindows), Skip = "Windows only")]',
+    "    public void ConditionalSkipUnless()",
+    "    {",
+    "        Assert.Equal(1, Read());",
+    "    }",
+    "",
+    "    [Theory(",
+    "        SkipWhen = nameof(IsCi),",
+    '        Skip = "Local only"',
+    "    )]",
+    "    public void ConditionalSkipWhen(int value)",
+    "    {",
+    "        Assert.Equal(value, Read());",
+    "    }",
+    "",
+    '    // [Fact(Skip = "commented")]',
+    "}",
+  ].join("\n");
+  assert.deepEqual(kindsAndNames("tests/SkipTests.cs", content), [
+    "unconditional-skip:unconditional-skip",
+    "unconditional-skip:unconditional-skip",
+  ]);
+});

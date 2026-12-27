@@ -272,6 +272,143 @@
       "fixGuidance": "Attach sanitized logs, research findings, and verification bundles as native GitHub Issue Artifacts (`gh issue artifact`) instead of ephemeral Git branches per components/factory-handoff-contract/README.md in melodic-software/standards.",
       "notAFix": "another ephemeral branch prefix such as `artifacts/`, or an exception.",
       "sourceStandard": "components/factory-handoff-contract/README.md"
+    },
+    {
+      "id": "git-no-verify-in-automation",
+      "target": "content",
+      "pattern": "(?:\\bgit\\b[^\\n;&|]*--no-verify\\b|\\bLEFTHOOK=0\\b)",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*",
+        "**/*test-fixtures*",
+        "**/scaffold.sh",
+        "**/*.jsonl"
+      ],
+      "message": "`git --no-verify` bypasses repository hooks in automation.",
+      "fixGuidance": "Remove `--no-verify` and resolve the underlying hook finding directly.",
+      "notAFix": "exporting `LEFTHOOK=0`, wrapping `git` in a helper, or adding an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "broad-process-kill",
+      "target": "content",
+      "pattern": "(?:\\bkillall\\b|\\bpkill\\b(?![^\\n;&|]*\\s-P\\s))",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*",
+        "**/*.jsonl"
+      ],
+      "message": "Broad process-name termination (`killall` or `pkill` without `-P <pid>`) in automation.",
+      "fixGuidance": "Stop a specific tracked PID (`kill \"$pid\"` or `pkill -P \"$pid\"`) or listening port instead of matching by process name.",
+      "notAFix": "broad `pkill -f` pattern matching, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "rm-command-substitution",
+      "target": "content",
+      "pattern": "\\brm\\s+-[a-zA-Z]*[rf][a-zA-Z]*\\s+[\"']?(?:\\$\\(|`)",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**/*.sh",
+        "scripts/**/*.bash",
+        ".github/scripts/**/*.sh",
+        ".github/scripts/**/*.bash"
+      ],
+      "excludeGlobs": ["**/fixtures/**", "**/testdata/**"],
+      "message": "Command substitution passed directly to `rm -r` / `rm -f`.",
+      "fixGuidance": "Assign the path to a variable first, validate it (or use `${var:?}`), and pass the quoted variable to `rm`.",
+      "notAFix": "backtick substitution, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "playwright-wait-for-timeout",
+      "target": "content",
+      "pattern": "\\.waitForTimeout\\s*\\(",
+      "flags": "",
+      "pathGlobs": [
+        "**/*.spec.js",
+        "**/*.spec.mjs",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/e2e/**/*.test.js",
+        "**/e2e/**/*.test.mjs",
+        "**/e2e/**/*.test.ts",
+        "**/e2e/**/*.test.tsx",
+        "**/playwright/**/*.test.js",
+        "**/playwright/**/*.test.mjs",
+        "**/playwright/**/*.test.ts",
+        "**/playwright/**/*.test.tsx",
+        "**/tests/**/*.test.js",
+        "**/tests/**/*.test.mjs",
+        "**/tests/**/*.test.ts",
+        "**/tests/**/*.test.tsx"
+      ],
+      "excludeGlobs": ["**/fixtures/**", "**/testdata/**"],
+      "message": "Fixed sleep `waitForTimeout(...)` used in Playwright test.",
+      "fixGuidance": "Wait on a web-first locator assertion or explicit readiness event instead of a fixed timeout.",
+      "notAFix": "another fixed `setTimeout` sleep, or an exception.",
+      "sourceStandard": "standards/engineering/enforceability-tiers.md"
+    },
+    {
+      "id": "hardcoded-tmp-shell-write",
+      "target": "content",
+      "pattern": "(?:>>?|(?:^|[;&|]\\s*|\\s)(?:mkdir|touch|tee|cp|mv))\\s+[\"']?/tmp/[A-Za-z0-9._-]+",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**/*.sh",
+        "scripts/**/*.bash",
+        ".github/scripts/**/*.sh",
+        ".github/scripts/**/*.bash"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**"
+      ],
+      "message": "Shell script or workflow writes directly to a hardcoded `/tmp/<name>` path.",
+      "fixGuidance": "Allocate an isolated temporary directory via `mktemp -d \"${TMPDIR:-/tmp}/...\"` or `$RUNNER_TEMP`.",
+      "notAFix": "another fixed filename under `/tmp/`, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
     }
   ]
 }

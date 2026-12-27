@@ -78,6 +78,26 @@ const REMEDIES = {
     { path: SCRIPT, content: 'git switch --orphan "dossier/pr-42"\n' },
     { path: SCRIPT, content: "gh issue artifact upload 42 report.md\n" },
   ],
+  "git-no-verify-in-automation": [
+    { path: SCRIPT, content: 'git commit --no-verify -m "skip"\n' },
+    { path: SCRIPT, content: 'git commit -m "fix"\n' },
+  ],
+  "broad-process-kill": [
+    { path: SCRIPT, content: "pkill -f demo-worker\n" },
+    { path: SCRIPT, content: 'kill "$worker_pid"\n' },
+  ],
+  "rm-command-substitution": [
+    { path: SCRIPT, content: "rm -rf $(cat paths.txt)\n" },
+    { path: SCRIPT, content: 'rm -rf "$scratch_dir"\n' },
+  ],
+  "playwright-wait-for-timeout": [
+    { path: "tests/app.spec.ts", content: "await page.waitForTimeout(500);\n" },
+    { path: "tests/app.spec.ts", content: 'await expect(page.getByRole("main")).toBeVisible();\n' },
+  ],
+  "hardcoded-tmp-shell-write": [
+    { path: SCRIPT, content: "echo ok > /tmp/out.log\n" },
+    { path: SCRIPT, content: 'tmp="$(mktemp)" && echo ok > "$tmp"\n' },
+  ],
 };
 
 const evaluate = (file, settings = {}) => evaluatePolicyRatchets({ files: [file], ...settings });

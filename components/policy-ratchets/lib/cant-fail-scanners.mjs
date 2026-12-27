@@ -318,6 +318,120 @@ function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe }
   return Object.freeze(findings);
 }
 
+const JS_UNCONDITIONAL_SKIP_SAME_LINE_RE =
+  /\b(?:(?:test|it|describe)\.skip|x(?:it|test|describe))\s*\(\s*__str_[a-z0-9]+__\s*,/u;
+const JS_UNCONDITIONAL_SKIP_OPEN_RE =
+  /\b(?:(?:test|it|describe)\.skip|x(?:it|test|describe))\s*\(\s*$/u;
+const JS_UNCONDITIONAL_SKIP_NEXT_RE = /^\s*__str_[a-z0-9]+__\s*,/u;
+const JS_UNCONDITIONAL_SKIP_OPTION_RE =
+  /\b(?:test|it|describe)\s*\(\s*__str_[a-z0-9]+__\s*,\s*\{[^}]*\bskip\s*:\s*true\b/u;
+const JS_SKIP_HINT_RE = /\b(?:(?:test|it|describe)\.skip|x(?:it|test|describe)|skip\s*:\s*true)\b/u;
+const PY_UNCONDITIONAL_SKIP_RE = /^\s*@\s*(?:pytest\.mark\.skip|unittest\.skip)\b/u;
+const CS_TEST_ATTR_START_RE = /\[(?:Fact|Theory)\s*\(/u;
+
+function scanUnconditionalJsSkips(file, content, lines, severity) {
+  const lexed = lexLines(content, "js");
+  const findings = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (EXEMPTION_RE.test(line)) continue;
+    const code = lexed[i]?.code ?? "";
+    if (!JS_SKIP_HINT_RE.test(code)) continue;
+    const masked = maskJsLiterals(lexed[i]?.uncommented ?? line);
+    const matchesSameLine =
+      JS_UNCONDITIONAL_SKIP_SAME_LINE_RE.test(masked) ||
+      JS_UNCONDITIONAL_SKIP_OPTION_RE.test(masked);
+    const matchesNextLine =
+      JS_UNCONDITIONAL_SKIP_OPEN_RE.test(masked) &&
+      JS_UNCONDITIONAL_SKIP_NEXT_RE.test(maskJsLiterals(lexed[i + 1]?.uncommented ?? ""));
+    if (matchesSameLine || matchesNextLine) {
+      findings.push(
+        makeTestFinding({
+          severity,
+          file,
+          line: i + 1,
+          name: "unconditional-skip",
+          kind: "unconditional-skip",
+          language: "js-ts",
+          message:
+            "unconditional test skip committed in suite. Fix: fix the test, delete it if obsolete, or replace with a conditional skip tied to a platform or environment guard. Not a fix: leaving the test skipped unconditionally or adding an exemption comment.",
+        }),
+      );
+    }
+  }
+  return Object.freeze(findings);
+}
+
+function scanUnconditionalPythonSkips(file, layout, severity) {
+  const findings = [];
+  for (let i = 0; i < layout.lines.length; i += 1) {
+    const raw = layout.lines[i] ?? "";
+    if (EXEMPTION_RE.test(raw)) continue;
+    const code = layout.code[i] ?? "";
+    if (PY_UNCONDITIONAL_SKIP_RE.test(code)) {
+      findings.push(
+        makeTestFinding({
+          severity,
+          file,
+          line: i + 1,
+          name: "unconditional-skip",
+          kind: "unconditional-skip",
+          language: "python",
+          message:
+            "unconditional test skip decorator (`@pytest.mark.skip` / `@unittest.skip`) committed in suite. Fix: fix the test, delete it if obsolete, or replace with `@pytest.mark.skipif(...)` / `@unittest.skipIf(...)` tied to a real condition. Not a fix: leaving the test skipped unconditionally or adding an exemption comment.",
+        }),
+      );
+    }
+  }
+  return Object.freeze(findings);
+}
+
+function readCsharpAttributeSpan(lexed, lines, startIndex, startOffset) {
+  let combinedCode = (lexed[startIndex]?.code ?? "").slice(startOffset);
+  let combinedRaw = lines[startIndex] ?? "";
+  let end = startIndex;
+  while (!combinedCode.includes("]") && end + 1 < lexed.length && end - startIndex < 10) {
+    end += 1;
+    combinedCode += `\n${lexed[end]?.code ?? ""}`;
+    combinedRaw += `\n${lines[end] ?? ""}`;
+  }
+  const closeIdx = combinedCode.indexOf("]");
+  const attrSlice = closeIdx >= 0 ? combinedCode.slice(0, closeIdx + 1) : combinedCode;
+  return { attrSlice, combinedRaw };
+}
+
+function isUnconditionalCsharpSkip(attrSlice, combinedRaw) {
+  return (
+    !EXEMPTION_RE.test(combinedRaw) &&
+    /\bSkip\s*=/u.test(attrSlice) &&
+    !/\bSkip(?:Unless|When)\s*=/u.test(attrSlice)
+  );
+}
+
+function scanUnconditionalCsharpSkips(file, content, lines, severity) {
+  const lexed = lexLines(content, "csharp");
+  const findings = [];
+  for (let i = 0; i < lexed.length; i += 1) {
+    const startMatch = CS_TEST_ATTR_START_RE.exec(lexed[i]?.code ?? "");
+    if (!startMatch) continue;
+    const { attrSlice, combinedRaw } = readCsharpAttributeSpan(lexed, lines, i, startMatch.index);
+    if (!isUnconditionalCsharpSkip(attrSlice, combinedRaw)) continue;
+    findings.push(
+      makeTestFinding({
+        severity,
+        file,
+        line: i + 1,
+        name: "unconditional-skip",
+        kind: "unconditional-skip",
+        language: "csharp",
+        message:
+          "unconditional xUnit `Skip = ...` attribute committed in suite. Fix: fix the test, delete it if obsolete, or guard it with `SkipUnless = ...` / `SkipWhen = ...`. Not a fix: leaving `Skip = ...` unconditional or adding an exemption comment.",
+      }),
+    );
+  }
+  return Object.freeze(findings);
+}
+
 function scanFocusedJsTests(file, lines, severity) {
   const findings = [];
   for (let i = 0; i < lines.length; i += 1) {
@@ -483,7 +597,7 @@ function scanPythonFile(file, lines, severity) {
     );
     i = block.endIndex;
   }
-  return Object.freeze(findings);
+  return Object.freeze([...findings, ...scanUnconditionalPythonSkips(file, layout, severity)]);
 }
 
 const BRACE_LANGUAGE_SCANNERS = [
@@ -512,13 +626,17 @@ function scanFileByLanguage(file, content, severity, importedHelpers) {
       headerMatcher: matchJsTestHeader,
       helperRe,
     });
-    return Object.freeze([...blockFindings, ...scanFocusedJsTests(file, lines, severity)]);
+    return Object.freeze([
+      ...blockFindings,
+      ...scanFocusedJsTests(file, lines, severity),
+      ...scanUnconditionalJsSkips(file, content, lines, severity),
+    ]);
   }
   if (TEST_FILE_PATTERNS.python.test(file)) return scanPythonFile(file, lines, severity);
   const braceMatch = BRACE_LANGUAGE_SCANNERS.find(([re]) => re.test(file));
   if (braceMatch) {
     const [, language, headerMatcher] = braceMatch;
-    return scanBraceLanguageBlocks({
+    const blockFindings = scanBraceLanguageBlocks({
       file,
       lines,
       severity,
@@ -526,6 +644,13 @@ function scanFileByLanguage(file, content, severity, importedHelpers) {
       headerMatcher,
       helperRe: null,
     });
+    if (language === "csharp") {
+      return Object.freeze([
+        ...blockFindings,
+        ...scanUnconditionalCsharpSkips(file, content, lines, severity),
+      ]);
+    }
+    return blockFindings;
   }
   return Object.freeze([]);
 }

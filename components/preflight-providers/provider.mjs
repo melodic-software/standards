@@ -16,6 +16,7 @@ import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
 import { runKnipCheck } from "./knip-check.mjs";
+import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
@@ -376,6 +377,7 @@ const CHECK_HANDLERS = new Map([
   ["biome", runBiomeCheck],
   ["ruff", runRuffCheck],
   ["knip", runKnipCheck],
+  ["language-coverage", runLanguageCoverage],
 ]);
 
 export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);

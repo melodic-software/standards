@@ -23,3 +23,7 @@ So a repository states only what differs. In a pull request the stricter of the 
 ## Delivery
 
 The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. Edit it here, never there.
+
+## Language coverage registry
+
+[`language-coverage.json`](language-coverage.json) (validated by [`language-coverage.schema.json`](language-coverage.schema.json) and enforced by [`check-language-coverage.mjs`](check-language-coverage.mjs)) maps every supported source extension to its deterministic formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet, plus explicit `advisoryLanguages` and `nonCodeExtensions`. Any unmapped tracked extension fails closed with an onboarding fix message.

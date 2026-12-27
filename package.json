@@ -33,6 +33,8 @@
     "lint:issue-fields": "node components/issue-fields/fields.mjs",
     "lint:runner-roles": "node components/runner-roles/runner-roles.mjs",
     "lint:catalogs": "npm run lint:configuration-switches && npm run lint:runner-roles && npm run lint:issue-fields",
+    "lint:language-coverage": "node components/check-defaults/check-language-coverage.mjs --root .",
+    "test:language-coverage": "node --test components/check-defaults/check-language-coverage.test.mjs",
     "lint:contract-docs": "node components/pr-convention-policy/contract-docs.mjs check",
     "lint:dependabot-automerge-lockstep": "node components/dependabot-policy/automerge-lockstep.mjs",
     "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root . --repository melodic-software/standards",

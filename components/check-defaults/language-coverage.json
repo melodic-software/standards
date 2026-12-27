@@ -1,0 +1,260 @@
+{
+  "$schema": "./language-coverage.schema.json",
+  "schemaVersion": 1,
+  "defaultExcludeGlobs": ["**/fixtures/**", "**/testdata/**", "**/vendor/**", "**/node_modules/**"],
+  "coveredLanguages": {
+    "shell": {
+      "extensions": [".sh", ".bash", ".awk"],
+      "capabilities": {
+        "formatter": "shfmt",
+        "linter": "shellcheck",
+        "typecheck": "none",
+        "deadCode": "shellcheck",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "javascript-typescript": {
+      "extensions": [
+        ".js",
+        ".cjs",
+        ".mjs",
+        ".jsx",
+        ".ts",
+        ".cts",
+        ".mts",
+        ".tsx",
+        ".css",
+        ".scss",
+        ".html",
+        ".htm",
+        ".vue",
+        ".svelte"
+      ],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome+ast-grep",
+        "typecheck": "tsc",
+        "deadCode": "knip",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "python": {
+      "extensions": [".py", ".pyi"],
+      "capabilities": {
+        "formatter": "ruff",
+        "linter": "ruff+ast-grep",
+        "typecheck": "ty+pyright",
+        "deadCode": "ruff",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "go": {
+      "extensions": [".go"],
+      "capabilities": {
+        "formatter": "gofmt",
+        "linter": "golangci-lint+ast-grep",
+        "typecheck": "go-vet",
+        "deadCode": "golangci-lint",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "dotnet": {
+      "extensions": [".cs", ".razor"],
+      "capabilities": {
+        "formatter": "dotnet-format",
+        "linter": "roslyn+ast-grep",
+        "typecheck": "dotnet-build",
+        "deadCode": "roslyn",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "powershell": {
+      "extensions": [".ps1", ".psm1", ".psd1"],
+      "capabilities": {
+        "formatter": "psscriptanalyzer",
+        "linter": "psscriptanalyzer",
+        "typecheck": "psscriptanalyzer",
+        "deadCode": "psscriptanalyzer",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "lua": {
+      "extensions": [".lua"],
+      "capabilities": {
+        "formatter": "stylua",
+        "linter": "selene",
+        "typecheck": "none",
+        "deadCode": "selene",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "docker": {
+      "extensions": [".dockerfile"],
+      "filenames": ["Dockerfile"],
+      "capabilities": {
+        "formatter": "none",
+        "linter": "hadolint",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "jq": {
+      "extensions": [".jq"],
+      "capabilities": {
+        "formatter": "none",
+        "linter": "jq",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "markdown": {
+      "extensions": [".md", ".markdown"],
+      "capabilities": {
+        "formatter": "markdownlint-cli2",
+        "linter": "markdownlint-cli2+lychee",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "yaml": {
+      "extensions": [".yml", ".yaml"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "yamllint+actionlint+zizmor",
+        "typecheck": "schema",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "json": {
+      "extensions": [".json", ".jsonc"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome",
+        "typecheck": "schema",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "toml": {
+      "extensions": [".toml"],
+      "capabilities": {
+        "formatter": "tombi",
+        "linter": "tombi",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    }
+  },
+  "advisoryLanguages": {
+    "sql": {
+      "extensions": [".sql"],
+      "reason": "Checked by ci-workflows check-estate-extras advisory sql lane."
+    },
+    "godot": {
+      "extensions": [".gd", ".gdshader"],
+      "reason": "Game engine scripts and shaders verified in game-studio/games engine checks."
+    },
+    "wgsl": {
+      "extensions": [".wgsl"],
+      "reason": "WebGPU shaders verified in game-studio shader build checks."
+    },
+    "perl": {
+      "extensions": [".pl"],
+      "reason": "Bounded legacy POSIX helper scripts in claude-code-plugins."
+    },
+    "java-oracle": {
+      "extensions": [".java"],
+      "reason": "Formal-verification TLA+ test oracle under claude-code-plugins chart tests."
+    },
+    "windows-batch": {
+      "extensions": [".cmd", ".bat"],
+      "reason": "Minimal Windows shim/test wrapper scripts."
+    }
+  },
+  "nonCodeExtensions": [
+    ".absent",
+    ".asc",
+    ".baseline",
+    ".c4",
+    ".cfg",
+    ".conf",
+    ".config",
+    ".cpuprofile",
+    ".csproj",
+    ".csv",
+    ".diff",
+    ".dot",
+    ".env",
+    ".epub",
+    ".ere",
+    ".err",
+    ".excalidraw",
+    ".exit",
+    ".fixture",
+    ".fragments",
+    ".glb",
+    ".globalconfig",
+    ".godot",
+    ".gz",
+    ".headers",
+    ".heapsnapshot",
+    ".hex",
+    ".hujson",
+    ".import",
+    ".in",
+    ".inc",
+    ".info",
+    ".ini",
+    ".jpeg",
+    ".jpg",
+    ".jsonl",
+    ".license",
+    ".lock",
+    ".log",
+    ".managed",
+    ".mmd",
+    ".mml",
+    ".mod",
+    ".mp4",
+    ".npmrc",
+    ".ogg",
+    ".out",
+    ".pdf",
+    ".pem",
+    ".png",
+    ".props",
+    ".service",
+    ".sha256",
+    ".sln",
+    ".slnx",
+    ".sources",
+    ".stderr",
+    ".sum",
+    ".svg",
+    ".targets",
+    ".template",
+    ".timer",
+    ".tla",
+    ".tmpl",
+    ".tscn",
+    ".tsv",
+    ".ttf",
+    ".txt",
+    ".uid",
+    ".uproject",
+    ".user-data",
+    ".version",
+    ".vtt",
+    ".wav",
+    ".webp",
+    ".winget",
+    ".woff2",
+    ".xml",
+    ".zip"
+  ]
+}
