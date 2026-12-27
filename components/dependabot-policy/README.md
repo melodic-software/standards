@@ -30,6 +30,7 @@ Each `updates` entry in `.github/dependabot.yml` must:
 - Set `cooldown.default-days >= 7`, and `cooldown.semver-major-days >= 7` where the ecosystem supports it (security updates bypass cooldown natively per GitHub [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
 - Declare a `groups` block covering version updates.
 - Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
+- For `github-actions`, follow `githubActionsContract` in [`policy.json`](policy.json): include the `"dependencies"` label (`github-actions-labels-missing`), list all canonical zero-cooldown `own` + `platform` vendor patterns in `cooldown.exclude` (`github-actions-cooldown-exclude-incomplete`), and group `platform` and `ecosystem` `minor`/`patch` updates before a trailing catch-all `"*"` group (`github-actions-groups-incomplete`).
 
 Each `autoMerge.reviewOnly` entry of the repository that `--repository` names must be in a directory that an `updates` entry covers (`review-only-directory-unused`).
 

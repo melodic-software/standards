@@ -53,6 +53,8 @@ const WAIVE_BY_RULE = {
   "cooldown-major-below-major-class": "cooldown",
   "cooldown-major-days-missing": "cooldown",
   "cooldown-exclude-outside-fast-track": "cooldown",
+  "github-actions-cooldown-exclude-incomplete": "cooldown",
+  "github-actions-groups-incomplete": "groups",
   "groups-missing": "groups",
 };
 
@@ -202,6 +204,145 @@ function acceptedIntervals(policy, ecosystem) {
     : [policy.scheduleInterval];
 }
 
+function compareCodeUnits(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function tierEcosystemPatterns(policy, tierNames, ecosystem) {
+  return [
+    ...new Set(
+      tierNames
+        .flatMap((tierName) => policy.trustTiers?.[tierName]?.ecosystems?.[ecosystem] ?? [])
+        .filter((pattern) => pattern !== "*"),
+    ),
+  ].sort(compareCodeUnits);
+}
+
+function isVersionUpdateGroup(group) {
+  if (!isMapping(group)) {
+    return false;
+  }
+  const appliesTo = group["applies-to"];
+  const isVersion = appliesTo === undefined || appliesTo === "version-updates";
+  const excludePatterns = group["exclude-patterns"];
+  return isVersion && !(Array.isArray(excludePatterns) && excludePatterns.includes("*"));
+}
+
+function isCatchAllGroup(group, catchAllPattern) {
+  return (
+    isVersionUpdateGroup(group) &&
+    Array.isArray(group.patterns) &&
+    group.patterns.includes(catchAllPattern) &&
+    group["update-types"] === undefined
+  );
+}
+
+function minorPatchGroupCoveredPatterns(groupsBeforeCatchAll, requiredUpdateTypes) {
+  const covered = new Set();
+  for (const group of groupsBeforeCatchAll) {
+    if (!isVersionUpdateGroup(group)) {
+      continue;
+    }
+    const updateTypes = Array.isArray(group["update-types"]) ? group["update-types"] : [];
+    const exactMatch =
+      updateTypes.length === requiredUpdateTypes.length &&
+      requiredUpdateTypes.every((kind) => updateTypes.includes(kind));
+    if (!exactMatch || !Array.isArray(group.patterns)) {
+      continue;
+    }
+    for (const pattern of group.patterns) {
+      covered.add(pattern);
+    }
+  }
+  return covered;
+}
+
+function githubActionsGroupsFinding(key, entry, policy, requiredGroups) {
+  const groupList = isMapping(entry.groups) ? Object.values(entry.groups) : [];
+  const catchAllIndex = groupList.findIndex((group) =>
+    isCatchAllGroup(group, requiredGroups.catchAllPattern),
+  );
+  if (catchAllIndex === -1) {
+    return finding(
+      "github-actions-groups-incomplete",
+      key,
+      `github-actions groups must end with a catch-all version-updates group matching ${JSON.stringify(requiredGroups.catchAllPattern)} without update-types so major and community updates stay grouped`,
+    );
+  }
+  const beforeCatchAll = groupList.slice(0, catchAllIndex);
+  const covered = minorPatchGroupCoveredPatterns(
+    beforeCatchAll,
+    requiredGroups.minorPatchUpdateTypes,
+  );
+  const platformExpected = tierEcosystemPatterns(
+    policy,
+    requiredGroups.platformTiers,
+    "github-actions",
+  );
+  const ecosystemExpected = tierEcosystemPatterns(
+    policy,
+    requiredGroups.ecosystemTiers,
+    "github-actions",
+  );
+  const missing = [...new Set([...platformExpected, ...ecosystemExpected])]
+    .filter((pattern) => !covered.has(pattern))
+    .sort(compareCodeUnits);
+  if (missing.length === 0) {
+    return undefined;
+  }
+  return finding(
+    "github-actions-groups-incomplete",
+    key,
+    `github-actions groups before the catch-all group must cover every platform and ecosystem pattern for ${JSON.stringify(requiredGroups.minorPatchUpdateTypes)} updates; missing: ${JSON.stringify(missing)}`,
+  );
+}
+
+function githubActionsContractFindings(key, entry, policy) {
+  const contract = policy.githubActionsContract;
+  if (entry["package-ecosystem"] !== "github-actions" || !isMapping(contract)) {
+    return [];
+  }
+  const findings = [];
+  const labels = Array.isArray(entry.labels) ? entry.labels : [];
+  const missingLabels = contract.requiredLabels
+    .filter((label) => !labels.includes(label))
+    .sort(compareCodeUnits);
+  if (missingLabels.length > 0) {
+    findings.push(
+      finding(
+        "github-actions-labels-missing",
+        key,
+        `github-actions entry must include required labels ${JSON.stringify(contract.requiredLabels)}; missing: ${JSON.stringify(missingLabels)}`,
+      ),
+    );
+  }
+  if (contract.requireCooldownExclude) {
+    const expectedExclude = [
+      ...new Set([
+        ...fastTrackList(policy, "github-actions"),
+        ...fastTrackList(policy, "own"),
+        ...zeroCooldownTierPatterns(policy, "github-actions"),
+      ]),
+    ].sort(compareCodeUnits);
+    const exclude = Array.isArray(entry.cooldown?.exclude) ? entry.cooldown.exclude : [];
+    const missingExclude = expectedExclude.filter((pattern) => !exclude.includes(pattern));
+    if (missingExclude.length > 0) {
+      findings.push(
+        finding(
+          "github-actions-cooldown-exclude-incomplete",
+          key,
+          `github-actions cooldown.exclude must list the canonical zero-cooldown vendor patterns ${JSON.stringify(expectedExclude)}; missing: ${JSON.stringify(missingExclude)}`,
+        ),
+      );
+    }
+  }
+  const groupFinding = githubActionsGroupsFinding(key, entry, policy, contract.requiredGroups);
+  if (groupFinding) {
+    findings.push(groupFinding);
+  }
+  return findings;
+}
+
 function entryFindings(key, entry, policy) {
   const findings = [];
   const interval = entry.schedule?.interval;
@@ -314,6 +455,7 @@ function entryFindings(key, entry, policy) {
       ),
     );
   }
+  findings.push(...githubActionsContractFindings(key, entry, policy));
   return findings;
 }
 
