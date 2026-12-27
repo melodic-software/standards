@@ -56,6 +56,7 @@
     "lint:runner-policy": "node components/runner-policy/runner-policy.mjs --root .",
     "lint:workflow-callers": "node distribution/render-workflow-callers.mjs check",
     "test:actions-lock": "node --test \"components/actions-lock/*.test.mjs\"",
+    "test:api-rate-guard": "node --test components/api-rate-guard/rate-guard.test.mjs",
     "test:ast-grep": "node --test components/ast-grep/ast-grep.test.mjs",
     "test:biome-complexity": "node --test components/lefthook/biome-complexity-staged.test.mjs components/lefthook/biome-lint-staged.test.mjs components/lefthook/lib/spawn-tool.test.mjs",
     "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles && npm run test:issue-fields && npm run test:ecosystem-radar",

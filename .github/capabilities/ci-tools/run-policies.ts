@@ -125,6 +125,7 @@ async function runPolicySuites(): Promise<void> {
     "test:pr-preflight",
     "lint:pr-preflight",
     "test:actions-lock",
+    "test:api-rate-guard",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",
@@ -245,6 +246,7 @@ function runDistributionLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "distribution/sync-manifest.test.sh",
+    "distribution/sync-manifest-live.test.sh",
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);

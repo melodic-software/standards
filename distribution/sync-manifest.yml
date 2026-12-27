@@ -9,6 +9,13 @@ components:
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
+  api-rate-guard:
+    files:
+      components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/setup-api-budget/rate-guard.vectors.json
+      components/api-rate-guard/rate-guard.mjs: .github/actions/setup-api-budget/rate-guard.mjs
+      components/api-rate-guard/rate-limit-classify.mjs: .github/actions/setup-api-budget/rate-limit-classify.mjs
+      components/api-rate-guard/rate-limits.json: .github/actions/setup-api-budget/rate-limits.json
+      components/api-rate-guard/rate-limits.mjs: .github/actions/setup-api-budget/rate-limits.mjs
   biome:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
@@ -57,14 +64,19 @@ components:
   configuration-switches:
     files:
       components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
+  dependabot-github-actions:
+    files:
+      components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.production.txt: eng/dotnet-analysis/BannedSymbols.production.txt
       components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
       components/dotnet-analysis/Directory.Build.props: eng/dotnet-analysis/Directory.Build.props
       components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
+      components/dotnet-analysis/Directory.Packages.props: eng/dotnet-analysis/Directory.Packages.props
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
+      components/dotnet-analysis/global.json: global.json
       components/dotnet-analysis/nuget.config: nuget.config
   editorconfig:
     files:
@@ -72,6 +84,9 @@ components:
   gardening-schedule-caller:
     files:
       components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
+  github-actions-vocabulary:
+    files:
+      components/github-actions-conventions/vocabulary.json: schemas/github-actions-conventions/vocabulary.json
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
@@ -111,6 +126,12 @@ components:
   issue-triage-caller:
     files:
       components/issue-triage/on-issue-triage.yml: .github/workflows/on-issue-triage.yml
+  lefthook-config:
+    files:
+      components/lefthook/lefthook.yaml: lefthook.yml
+  lefthook-config-extras:
+    files:
+      components/lefthook/lefthook-extras.yaml: lefthook-extras.yml
   lefthook-lib:
     files:
       components/lefthook/lib/automation-conventions-query.jq: lib/automation-conventions-query.jq
@@ -250,10 +271,12 @@ targets:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
+      - dependabot-github-actions
       - editorconfig
       - gardening-schedule-caller
       - issue-forms
       - issue-triage-caller
+      - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-template
@@ -292,9 +315,12 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
+      - github-actions-vocabulary
       - issue-triage-caller
+      - lefthook-config-extras
       - node-runtime
       - npm-config
+      - policy-ratchets-schema
       - pr-check-contract-caller
       - pr-merge-caller
       - pr-review-caller
@@ -307,12 +333,16 @@ targets:
       - tsconfig
       - work-admission-caller
       - work-implement-caller
+    dest-overrides:
+      lefthook-config-extras:
+        components/lefthook/lefthook-extras.yaml: lefthook.yml
   melodic-software/azure-iac:
     managed:
       - ad-hoc-agent-caller
       - biome
       - dotnet-analysis
       - editorconfig
+      - lefthook-config
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -323,10 +353,13 @@ targets:
   melodic-software/ci-workflows:
     managed:
       - actions-lock-engine
+      - api-rate-guard
+      - biome
       - check-defaults
       - comment-hygiene
       - editorconfig
       - github-actions-workflow-yaml
+      - lefthook-config-extras
       - model-levels
       - node-runtime
       - npm-config
@@ -339,6 +372,8 @@ targets:
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
+      lefthook-config-extras:
+        components/lefthook/lefthook-extras.yaml: lefthook.yml
       path-detection:
         components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
@@ -368,6 +403,7 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
+      - biome
       - codeql-scan
       - command-label-caller
       - configuration-switches
@@ -375,6 +411,7 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
+      - lefthook-config
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -391,6 +428,7 @@ targets:
         components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
+      - api-rate-guard
       - biome
       - codeql-scan
       - command-label-caller
@@ -413,6 +451,12 @@ targets:
       - tsconfig
       - worktree-reap
     dest-overrides:
+      api-rate-guard:
+        components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/log-api-budget/rate-guard.vectors.json
+        components/api-rate-guard/rate-guard.mjs: .github/actions/log-api-budget/rate-guard.mjs
+        components/api-rate-guard/rate-limit-classify.mjs: .github/actions/log-api-budget/rate-limit-classify.mjs
+        components/api-rate-guard/rate-limits.json: .github/actions/log-api-budget/rate-limits.json
+        components/api-rate-guard/rate-limits.mjs: .github/actions/log-api-budget/rate-limits.mjs
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
       ruff:
@@ -468,6 +512,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - pr-check-contract-caller
@@ -484,6 +529,7 @@ targets:
       - editorconfig
       - go-analysis
       - issue-triage-caller
+      - lefthook-config
       - markdownlint-home
       - node-runtime
       - npm-config
@@ -512,6 +558,7 @@ targets:
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
+      - biome
       - command-label-caller
       - editorconfig
       - pr-check-contract-caller
@@ -553,6 +600,7 @@ targets:
       - gardening-schedule-caller
       - go-analysis
       - issue-triage-caller
+      - lefthook-config
       - repository-text
       - work-admission-caller
       - work-implement-caller
@@ -575,6 +623,7 @@ targets:
       - configuration-switches
       - dotnet-analysis
       - editorconfig
+      - lefthook-config
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -594,7 +643,9 @@ targets:
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
+      - biome
       - command-label-caller
+      - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - pr-check-contract-caller
@@ -619,6 +670,7 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
+      - lefthook-config
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -635,9 +687,11 @@ targets:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
+      - dependabot-github-actions
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
+      - lefthook-config
       - pr-check-contract-caller
       - pr-merge-caller
       - pr-review-caller
@@ -673,9 +727,11 @@ targets:
   melodic-software/songwriting:
     managed:
       - ad-hoc-agent-caller
+      - biome
       - command-label-caller
       - editorconfig
       - issue-triage-caller
+      - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
