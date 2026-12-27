@@ -8,7 +8,7 @@ import {
   FetchError,
   WORKFLOW_SCAN_PRIORITY,
 } from "./lockstep-constants.mjs";
-import { detectArtifactPin } from "./lockstep-parsers.mjs";
+import { detectArtifactPin, listSourcedModules } from "./lockstep-parsers.mjs";
 
 const GENERATED_TEMPLATE_PATH = "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md";
 const TEMPLATE_HISTORY_DEPTH = 10;
@@ -73,12 +73,18 @@ export async function fetchText(url, transport) {
   return requireFound(url, await fetchTextOrNull(url, transport));
 }
 
+export async function readCompositeScript(read) {
+  const entry = await read("run.sh");
+  const modules = await Promise.all(listSourcedModules(entry).map(read));
+  return [entry, ...modules].join("\n");
+}
+
 export async function readGateComposite(readOrNull) {
   const read = async (file) => {
     const url = contentsUrl("ci-workflows", "main", `${COMPOSITE_DIRECTORY}/${file}`);
     return requireFound(url, await readOrNull(url));
   };
-  return { gateRun: await read("run.sh"), gateAction: await read("action.yml") };
+  return { gateRun: await readCompositeScript(read), gateAction: await read("action.yml") };
 }
 
 async function fetchDirectory(url) {

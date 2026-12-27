@@ -20,6 +20,7 @@ import {
   fetchText,
   fetchTextOrNull,
   readCommittedTemplates,
+  readCompositeScript,
   readGateComposite,
   requirePinScanToken,
   resolveConsumerArtifact,
@@ -98,12 +99,13 @@ export async function runPinScan(env = process.env) {
         continue;
       }
       const source = found.local ? repo : "ci-workflows";
-      const ref = found.sha;
+      const read = (file) =>
+        cachedText(contentsUrl(source, found.sha, `${COMPOSITE_DIRECTORY}/${file}`));
       resolutions.set(repo, {
         kind: "composite",
         sha: found.sha,
-        runSh: await cachedText(contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/run.sh`)),
-        actionYml: await cachedText(contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/action.yml`)),
+        runSh: await readCompositeScript(read),
+        actionYml: await read("action.yml"),
       });
     } catch (error) {
       if (!(error instanceof FetchError) && !(error instanceof DriftError)) {

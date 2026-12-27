@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fetchText, fetchTextOrNull } from "./lockstep-github.mjs";
+import { fetchText, fetchTextOrNull, readCompositeScript } from "./lockstep-github.mjs";
 
 const URL_READ = "https://api.github.com/repos/octo/example/contents/file";
 const respond = (status, headers = {}) => new Response("content", { status, headers });
@@ -51,4 +51,31 @@ test("a server error is retried, and the last one is reported", async () => {
 
 test("a missing file is null for a caller that asks for it", async () => {
   assert.equal((await read([respond(404)], fetchTextOrNull)).text, null);
+});
+
+test("the composite script is its entry file and every module of its own directory", async () => {
+  const files = {
+    "run.sh": [
+      "for _lib in \\",
+      "  ../gh-api.sh \\",
+      "  title-rule.sh \\",
+      "  linkage-contract.sh; do",
+      '  source_sibling "$_lib"',
+      "done",
+    ].join("\n"),
+    "title-rule.sh": "title rule",
+    "linkage-contract.sh": "linkage contract",
+  };
+  const reads = [];
+  const script = await readCompositeScript(async (file) => {
+    reads.push(file);
+    return files[file];
+  });
+  assert.deepEqual(reads, Object.keys(files));
+  assert.equal(script, Object.values(files).join("\n"));
+});
+
+test("a composite in one file is read as it is", async () => {
+  const entry = 'source "$directory/title-rule.sh"\n';
+  assert.equal(await readCompositeScript(async () => entry), entry);
 });
