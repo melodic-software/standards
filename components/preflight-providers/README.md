@@ -59,7 +59,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 ## Inputs a caller may need to set
 
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
-- **Base ref:** `preflight.provider.v1` has no base-ref token, so `policy-ratchets` compares with the default branch. For a stacked branch, pass `--base <ref>` directly to `provider.mjs`.
+- **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each of those checks through `provider.mjs` with `--base <ref>`; `grep -l resolveDefaultBaseRef *.mjs` in this folder lists them.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
 - **`ci-workflows` checkout:** `merge-risk` and `automation-schema` read their rules from it. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, both skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
 
