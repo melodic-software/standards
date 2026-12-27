@@ -166,7 +166,7 @@ test("each convention breach is reported under its own rule", async () => {
     "error workflow-name .github/workflows/maintenance-sync-standards.yml",
     "error workflow-name .github/workflows/pr-review.yml",
     "error workflow-unparsable .github/workflows/pr-review-security.yml",
-    "warning job-id-stage-word .github/workflows/pr-review.yml",
+    "warning job-id-lifecycle-phase .github/workflows/pr-review.yml",
     "warning job-id-verb-first .github/workflows/pr-review.yml",
   ]);
   const kebab = findings.find((item) => item.rule === "job-id-kebab");
@@ -186,8 +186,11 @@ test("an unlisted workflow name is told where to list it and what is not a fix",
     .map((item) => item.message);
   assert.equal(messages.length, 3);
   const [plan, pr, capability] = messages.sort();
-  assert.match(plan, /stage `plan` \(the stage has none yet\)\. Fix: use the stage that fits;/u);
-  assert.match(pr, /stage `pr` \(.*\brequire-checks\b.*\)\. Fix: name the file /u);
+  assert.match(
+    plan,
+    /lifecycle phase `plan` \(the lifecycle phase has none yet\)\. Fix: use the lifecycle phase that fits;/u,
+  );
+  assert.match(pr, /lifecycle phase `pr` \(.*\brequire-checks\b.*\)\. Fix: name the file /u);
   assert.match(capability, /registered capability\. Fix: give the file /u);
   for (const [message, key] of [
     [plan, "functions.plan"],
@@ -425,7 +428,7 @@ test("display-name findings report at displayNameLevel; action names are errors"
   }
 });
 
-test("slot names the pull request pipeline model relies on parse as stage plus function", () => {
+test("slot names the pull request pipeline model relies on parse as lifecycle phase plus function", () => {
   // cant-fail-ok: pipeline slot names are the contract the Automation Lanes model refers to.
   for (const name of [
     "pr-run-checks",
@@ -444,7 +447,7 @@ test("slot names the pull request pipeline model relies on parse as stage plus f
     assert.notEqual(parseSlotName(name, vocabulary).function, undefined, name);
   }
   assert.deepEqual(parseSlotName("pr-run-checks-go", vocabulary), {
-    stage: "pr",
+    lifecyclePhase: "pr",
     function: "run-checks",
     modifier: "go",
   });
@@ -468,7 +471,7 @@ test("activity names follow the grammar", () => {
   ]) {
     assert.equal(checkActivityName(name, vocabulary), undefined, name);
   }
-  assert.match(checkActivityName("pr-explainer", vocabulary), /stage word `pr`/u);
+  assert.match(checkActivityName("pr-explainer", vocabulary), /lifecycle phase `pr`/u);
   assert.match(checkActivityName("intent-check", vocabulary), /accepted verb/u);
   assert.match(checkActivityName("simplify#bogus", vocabulary), /mode `bogus`/u);
   assert.match(checkActivityName("claude#bogus", vocabulary), /mode `bogus`/u);
@@ -505,8 +508,23 @@ test("the vocabulary loader rejects cross-field drift the schema cannot express"
   assert.throws(() => validateVocabulary(nameWithoutValue), /expectedName/u);
 
   const badShape = clone();
-  badShape.stages[0].name = "Intake";
+  badShape.lifecyclePhases[0].name = "Intake";
   assert.throws(() => validateVocabulary(badShape), /vocabulary.schema.json/u);
+
+  const phasesOnly = clone();
+  delete phasesOnly.stages;
+  assert.equal(validateVocabulary(phasesOnly), phasesOnly);
+
+  const legacyStagesOnly = clone();
+  delete legacyStagesOnly.lifecyclePhases;
+  assert.equal(validateVocabulary(legacyStagesOnly), legacyStagesOnly);
+
+  const mismatchedAlias = clone();
+  mismatchedAlias.stages[0].purpose = "Drifted purpose.";
+  assert.throws(
+    () => validateVocabulary(mismatchedAlias),
+    /lifecyclePhases and deprecated stages alias must match identically/u,
+  );
 
   const duplicateFunction = clone();
   duplicateFunction.functions.pr.push({ name: "run-checks", purpose: "Run the checks again." });
@@ -554,15 +572,17 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
   assert.match(result.stderr, /vocabulary\.schema\.json/u);
 });
 
-test("the README stage table lists the vocabulary's stages in order", async () => {
+test("the README lifecycle phase table lists the vocabulary's lifecycle phases in order", async () => {
   const readme = await readFile(path.join(HERE, "README.md"), "utf8");
-  const table = readme.split("<!-- stages:begin -->")[1]?.split("<!-- stages:end -->")[0];
-  assert.ok(table, "README.md must carry the stages:begin/stages:end markers");
+  const table = readme
+    .split("<!-- lifecycle-phases:begin -->")[1]
+    ?.split("<!-- lifecycle-phases:end -->")[0];
+  assert.ok(table, "README.md must carry the lifecycle-phases:begin/lifecycle-phases:end markers");
   const rows = [...table.matchAll(/^\| `([^`]+)` \| (.+) \|$/gmu)].map((match) => ({
     name: match[1],
     purpose: match[2],
   }));
-  assert.deepEqual(rows, vocabulary.stages);
+  assert.deepEqual(rows, vocabulary.lifecyclePhases);
 });
 
 test("bad arguments are configuration errors", () => {

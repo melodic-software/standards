@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 # shellcheck source=components/worktree-reap/lib/worktree-verdicts.sh
 source "$root/components/worktree-reap/lib/worktree-verdicts.sh"
 
-yaml_parser="$root/components/lefthook/lib/yaml-subset.awk"
+yaml_parser="$root/components/worktree-reap/lib/yaml-subset.awk"
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1

@@ -17,9 +17,10 @@ import {
   ROOT,
   readDestPathsIndex,
 } from "./dest-paths.mjs";
+import { loadValidatedManifest, managedDestPaths, SyncManifestError } from "./sync-manifest.mjs";
 
 test("committed dest-paths.json matches sync-manifest.yml byte for byte", async () => {
-  const expected = buildDestPathsIndex(ROOT);
+  const expected = await buildDestPathsIndex(ROOT);
   const committed = readDestPathsIndex(ROOT);
   assert.deepEqual(committed, expected);
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
@@ -43,6 +44,15 @@ test("parseDestPathsArgs validates flags and fails closed on missing target", ()
   });
   assert.throws(() => parseDestPathsArgs(["--source-root", "/tmp/std"]), /--target/);
   assert.throws(() => parseDestPathsArgs(["--manifest", "custom.yml"]), /unexpected argument/);
+});
+
+test("dest-paths.mjs reads committed index without requiring third-party packages", () => {
+  const destPathsSource = readFileSync(path.join(ROOT, "distribution/dest-paths.mjs"), "utf8");
+  assert.doesNotMatch(
+    destPathsSource,
+    /^import\b.*sync-manifest\.mjs/mu,
+    "dest-paths.mjs must lazy-load sync-manifest.mjs so index reads work without node_modules",
+  );
 });
 
 test("malformed dest-paths.json fails closed", async () => {
@@ -92,9 +102,10 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 11);
+  assert.equal(merge.length, 12);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(UNENROLLED));
+  assert.ok(merge.includes("melodic-software/gh-preflight"));
   assert.ok(!merge.includes("melodic-software/automation-console"));
   assert.ok(!merge.includes("melodic-software/pr-pipeline-sandbox"));
   assert.deepEqual(report, []);
@@ -173,4 +184,66 @@ test("the Dependabot fleet jobs merge one list and report the other", () => {
   assert.equal(report.with["dry-run"], true);
   assert.match(report.with.repositories, /outputs\.report /u);
   assert.equal(report.with["session-pull-requests"], true);
+});
+
+test("pr-automerge-dependabot-fleet.yml stays in parity with distribution/sync-manifest.yml", () => {
+  const validated = loadValidatedManifest({ sourceRoot: ROOT });
+  const selectStep = fleetWorkflow.jobs["select-repositories"].steps.find(
+    ({ id }) => id === "select",
+  );
+  const mergeRepos = selectStep.env.MERGE_REPOSITORIES.trim().split(/\s+/u).filter(Boolean);
+  const watchedNames = fleetWorkflow.jobs["report-waiting-updates"].env.REPOSITORIES.split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const watchedSlugs = watchedNames.map((name) => `melodic-software/${name}`);
+
+  assert.deepEqual(
+    mergeRepos,
+    [...new Set(mergeRepos)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    "MERGE_REPOSITORIES must be sorted and unique",
+  );
+  assert.deepEqual(
+    watchedNames,
+    [...new Set(watchedNames)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    "report-waiting-updates REPOSITORIES must be sorted and unique",
+  );
+
+  for (const slug of mergeRepos) {
+    assert.ok(
+      validated.targetExists.has(slug),
+      `MERGE_REPOSITORIES entry ${slug} must exist in distribution/sync-manifest.yml`,
+    );
+    assert.ok(
+      !validated.managedByTarget.get(slug).includes("pr-merge-caller"),
+      `MERGE_REPOSITORIES entry ${slug} manages pr-merge-caller and must not also fleet-automerge`,
+    );
+    assert.ok(
+      watchedSlugs.includes(slug),
+      `MERGE_REPOSITORIES entry ${slug} must also be in report-waiting-updates REPOSITORIES`,
+    );
+  }
+
+  const unenrolledFromDependabotFleet = new Set(["melodic-software/game-studio"]);
+  const expectedWatched = new Set([
+    ...validated.targetNames.filter((slug) => !unenrolledFromDependabotFleet.has(slug)),
+    "melodic-software/standards",
+  ]);
+  assert.deepEqual(new Set(watchedSlugs), expectedWatched);
+});
+
+test("loadValidatedManifest is pure across calls and throws SyncManifestError on invalid paths", () => {
+  const first = loadValidatedManifest({ sourceRoot: ROOT });
+  const second = loadValidatedManifest({ sourceRoot: ROOT });
+  assert.notEqual(first, second);
+  assert.deepEqual(first.targetNames, second.targetNames);
+  assert.deepEqual(first.componentNames, second.componentNames);
+  assert.deepEqual(
+    managedDestPaths(first, "melodic-software/gh-preflight"),
+    lookupDestPaths(readDestPathsIndex(ROOT), "melodic-software/gh-preflight"),
+  );
+  assert.deepEqual(managedDestPaths(first, "unknown/repo"), []);
+  assert.throws(
+    () => loadValidatedManifest({ sourceRoot: ROOT, manifest: "../escape.yml" }),
+    (error) => error instanceof SyncManifestError && /unsafe manifest path/u.test(error.message),
+  );
 });

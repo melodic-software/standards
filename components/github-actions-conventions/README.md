@@ -4,14 +4,14 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 
 ## Workflow files
 
-- Public reusable capabilities: stage-less imperative verb-first `<verb>[-<noun>].yml` (`capabilities` in `vocabulary.json`), restricted to `on: workflow_call` only and disallowing lifecycle stage prefixes.
-- Consumer trigger workflows: `<stage>-<function>[-<modifier>].yml` or `on-<event>.yml`. Allowed functions per stage live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-scan-dependencies`, not `osv-scanner`).
+- Public reusable capabilities: lifecycle-phase-free imperative verb-first `<verb>[-<noun>].yml` (`capabilities` in `vocabulary.json`), restricted to `on: workflow_call` only and disallowing lifecycle phase prefixes.
+- Consumer trigger workflows: `<lifecycle-phase>-<function>[-<modifier>].yml` or `on-<event>.yml`. Allowed functions per lifecycle phase live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-scan-dependencies`, not `osv-scanner`).
 - Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call` and callable only locally via `./` or `$/`.
 - Clean Platform Boundary (RFC 9512 §3.3): `.yml` strictly for GitHub platform files (`.github/workflows/*.yml`, `action.yml`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/*.yml`) plus temporary expand-phase exemptions (synced platform workflow/form templates derived from `distribution/sync-manifest.yml`, and the tool, manifest and component configs that `LEGACY_NON_PLATFORM_YML` lists in [`platform-boundary.mjs`](platform-boundary.mjs)) and the two chezmoi sources of the GitHub CLI `config.yml`, which must keep the name of their target; `.yaml` for all non-platform YAML (`.github/zizmor.yaml`, `.github/actionlint.yaml`, composite action helper configs, new `components/**` configs, `docs/conventions/*.yaml`). Composite action `action.yml` and helper `.yaml` configs occupy separate boundary contexts so helpers do not contradict `action.yml`.
 - Workflow `name:`: file stem in Title Case, honoring `displayWords` in `vocabulary.json`. Private `_<kebab-case>.yml` reusable workflows accept either `_<Title Case>` (preferred for Actions sidebar distinction) or `<Title Case>`. Reusable workflow callers adopt the reusable's stem in Title Case.
 
-<!-- stages:begin -->
-| Stage | Purpose |
+<!-- lifecycle-phases:begin -->
+| Lifecycle phase | Purpose |
 | --- | --- |
 | `intake` | Classify and label incoming issues and requests. |
 | `plan` | Turn accepted work into a plan before implementation starts. |
@@ -21,14 +21,14 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 | `release` | Tag, publish and deploy. |
 | `maintenance` | Scheduled sync, repin, audit, and scan sweeps. |
 | `upstream` | Track and take in changes from upstream sources. |
-<!-- stages:end -->
+<!-- lifecycle-phases:end -->
 
 ## Jobs and check names
 
 GitHub displays checks as `<caller job name or id> / <called job name or id>`:
 
 - Caller job id = full slot name (`pr-review`); called job id = engine/unit (`claude`, `check-linux`).
-- Other job ids and activity names: kebab-case, verb-first, not starting with a stage word (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
+- Other job ids and activity names: kebab-case, verb-first, not starting with a lifecycle phase (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
 - Job `name:`: Title Case honoring `displayWords` (expressions stay intact).
 - Step `name:`: sentence case honoring `properNouns`, acronyms, mixed-case names, and leading lowercase tool/identifier names (backticks and `${{ }}` skipped).
 - Gate job: `pr-require-checks.yml` defines `ci-status` (`name: CI Status`), the single required check across repositories, with `if:` declaring `always()` or `!cancelled()`, every non-advisory sibling job in `needs:`, and a `needs.*.result` aggregation step. Advisory-only sibling jobs must be declared in `.github/naming-lint.json` (`repository-config.schema.json`).
@@ -91,7 +91,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 
 | Rule | Level | Trigger |
 | --- | --- | --- |
-| `workflow-filename` | error | Stem violates `<stage>-<function>[-<modifier>]`, `on-<event>`, `capabilities`, or `_<kebab-case>` |
+| `workflow-filename` | error | Stem violates `<lifecycle-phase>-<function>[-<modifier>]`, `on-<event>`, `capabilities`, or `_<kebab-case>` |
 | `workflow-name` | error | Missing or non-Title-Case `name:` (or mismatch with exemption) |
 | `workflow-private-cross-repo-call` | error | Cross-repo `uses:` targets a private `/_[^/]+\.ya?ml` workflow |
 | `workflow-private-trigger` | error | Private `_<name>.yml` has trigger other than `workflow_call` |
@@ -109,7 +109,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `merge-group-missing-schedule` | error | `pr-require-checks.yml` declares `merge_group` but no `schedule` with a valid 5-field `cron` (workflows using `push:` on the default branch without `merge_group` do not require `schedule:`) |
 | `cache-key-missing-arch` | error | `actions/cache` or `actions/cache/restore` step `with.key` (including nested `parallel:` blocks) omits `${{ runner.arch }}` (excluding pure single-expression passthroughs) |
 | `job-id-kebab` | error | Non-kebab-case job id |
-| `job-id-stage-word` | warning | Job id starts with a stage word but is not a known slot |
+| `job-id-lifecycle-phase` | warning | Job id starts with a lifecycle phase but is not a known slot |
 | `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |
 | `job-name` | `displayNameLevel` | Missing/non-Title-Case job `name:` or `ci-status` not named `CI Status` |
 | `step-name` | `displayNameLevel` | Non-sentence-case step name (including inside `parallel:` blocks) |

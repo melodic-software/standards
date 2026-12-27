@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+
+import Ajv2020 from "ajv/dist/2020.js";
 
 import {
   DEFAULT_ORG_VARS_PATH,
@@ -205,4 +207,45 @@ test("validateOrgVarsManifest returns the names and rejects malformed manifests"
   assert.throws(validate({ schemaVersion: 1, variables: [{ name: "FOO" }, { name: "FOO" }] }), {
     message: "org.json: duplicate variable name FOO",
   });
+});
+
+test("committed org-vars.json conforms to org-vars.schema.json and rejects negative fixtures", async () => {
+  const here = import.meta.dirname;
+  const [domainEnumsRaw, schemaRaw, orgVarsRaw] = await Promise.all([
+    readFile(path.resolve(here, "../../schemas/v1/domain-enums.schema.json"), "utf8"),
+    readFile(path.join(here, "org-vars.schema.json"), "utf8"),
+    readFile(DEFAULT_ORG_VARS_PATH, "utf8"),
+  ]);
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
+  ajv.addSchema(JSON.parse(domainEnumsRaw));
+  const validate = ajv.compile(JSON.parse(schemaRaw));
+
+  const orgVars = JSON.parse(orgVarsRaw);
+  assert.equal(orgVars.$schema, "./org-vars.schema.json");
+  assert.equal(validate(orgVars), true, ajv.errorsText(validate.errors));
+
+  const badFixtures = [
+    { ...structuredClone(orgVars), schemaVersion: 2 },
+    { ...structuredClone(orgVars), extra: true },
+    { ...structuredClone(orgVars), variables: [] },
+    {
+      ...structuredClone(orgVars),
+      variables: [{ name: "lower_case", scope: "organization", description: "Bad name" }],
+    },
+    {
+      ...structuredClone(orgVars),
+      variables: [{ name: "VALID_NAME", scope: "global", description: "Invalid scope" }],
+    },
+    {
+      ...structuredClone(orgVars),
+      variables: [{ name: "VALID_NAME", scope: "organization", description: "   " }],
+    },
+    {
+      ...structuredClone(orgVars),
+      variables: [{ name: "VALID_NAME", scope: "organization", description: "Ok", unknown: 1 }],
+    },
+  ];
+  for (const fixture of badFixtures) {
+    assert.equal(validate(fixture), false, `expected rejection for ${JSON.stringify(fixture)}`);
+  }
 });

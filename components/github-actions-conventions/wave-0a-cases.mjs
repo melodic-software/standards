@@ -675,7 +675,7 @@ ${steps}`;
 test("maintenance vocabulary accepts discover-gh-extensions, run-mutation-dotnet, and sync-config-resolver", async () => {
   for (const fn of ["discover-gh-extensions", "run-mutation-dotnet", "sync-config-resolver"]) {
     assert.deepEqual(parseSlotName(`maintenance-${fn}`, vocabulary), {
-      stage: "maintenance",
+      lifecyclePhase: "maintenance",
       function: fn,
       modifier: undefined,
     });

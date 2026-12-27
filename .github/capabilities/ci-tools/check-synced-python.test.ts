@@ -101,7 +101,7 @@ test("a file that moves in the target leaves no old copy, as in the real sync", 
   const check = path.relative(ROOT, CHECK);
   const standards = makeFolder({
     [check]: fs.readFileSync(CHECK, "utf8"),
-    "distribution/sync-manifest.mjs": `import ${JSON.stringify(engine)};\n`,
+    "distribution/sync-manifest.mjs": `import { runSyncManifestCli } from ${JSON.stringify(engine)};\nrunSyncManifestCli();\n`,
     "distribution/sync-manifest.yml": MOVING_MANIFEST,
     "moved.py": "",
   });

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
+
+import Ajv2020 from "ajv/dist/2020.js";
 
 import {
   CHECK_IDS,
@@ -824,5 +826,46 @@ test("empty stdin returns empty diagnostics with exit 0 and invalid inputs fail 
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("committed manifest.json conforms to manifest.schema.json and rejects negative fixtures", async () => {
+  const here = import.meta.dirname;
+  const domainEnums = JSON.parse(
+    readFileSync(path.resolve(here, "../../schemas/v1/domain-enums.schema.json"), "utf8"),
+  );
+  const schema = JSON.parse(readFileSync(path.join(here, "manifest.schema.json"), "utf8"));
+  const manifest = await loadManifest();
+
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
+  ajv.addSchema(domainEnums);
+  const validate = ajv.compile(schema);
+
+  assert.equal(manifest.$schema, "./manifest.schema.json");
+  assert.equal(validate(manifest), true, ajv.errorsText(validate.errors));
+
+  const badFixtures = [
+    { ...structuredClone(manifest), schemaVersion: "preflight.provider.v2" },
+    { ...structuredClone(manifest), unknownRoot: true },
+    { ...structuredClone(manifest), providers: [] },
+    {
+      ...structuredClone(manifest),
+      providers: [{ ...structuredClone(manifest.providers[0]), profile: "medium" }],
+    },
+    {
+      ...structuredClone(manifest),
+      providers: [{ ...structuredClone(manifest.providers[0]), id: "Bad_Id" }],
+    },
+    {
+      ...structuredClone(manifest),
+      providers: [{ ...structuredClone(manifest.providers[0]), timeoutSeconds: 0 }],
+    },
+    {
+      ...structuredClone(manifest),
+      providers: [{ ...structuredClone(manifest.providers[0]), unexpectedProp: 1 }],
+    },
+  ];
+  for (const fixture of badFixtures) {
+    assert.equal(validate(fixture), false, `expected rejection for ${JSON.stringify(fixture)}`);
   }
 });

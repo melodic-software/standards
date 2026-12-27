@@ -1,4 +1,5 @@
 {
+  "$schema": "./manifest.schema.json",
   "schemaVersion": "preflight.provider.v1",
   "prContractPolicy": "../pr-convention-policy/policy.json",
   "checkPolicies": {

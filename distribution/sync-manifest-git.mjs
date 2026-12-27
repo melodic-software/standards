@@ -9,9 +9,15 @@ export const CONTROL_RE = new RegExp(
 );
 const SPAWN_OPTS = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
 
+export class SyncManifestError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "SyncManifestError";
+  }
+}
+
 export function die(message) {
-  process.stderr.write(`error: ${message}\n`);
-  process.exit(1);
+  throw new SyncManifestError(message);
 }
 
 export function runGit(args) {
@@ -67,6 +73,12 @@ export function canonicalGitRoot(requested) {
 let indexCacheRoot = "";
 let indexEntryCache = new Map();
 let worktreeHashCache = new Map();
+
+export function resetIndexCache() {
+  indexCacheRoot = "";
+  indexEntryCache = new Map();
+  worktreeHashCache = new Map();
+}
 
 function useIndexCacheRoot(root) {
   if (indexCacheRoot === root) return;

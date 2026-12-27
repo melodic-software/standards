@@ -26,7 +26,7 @@ async function makeTempRepo(workflows) {
 test("post-merge-warm-caches passes naming-lint with warm verb and post-merge warm-caches function", async () => {
   assert.ok(vocabulary.verbs.includes("warm"), "warm verb must be registered");
   assert.deepEqual(parseSlotName("post-merge-warm-caches", vocabulary), {
-    stage: "post-merge",
+    lifecyclePhase: "post-merge",
     function: "warm-caches",
     modifier: undefined,
   });

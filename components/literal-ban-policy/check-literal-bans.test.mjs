@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import Ajv2020 from "ajv/dist/2020.js";
+
 import {
   compileRules,
   parseArguments,
@@ -679,4 +681,56 @@ test("an exception in automation.json clears its rule in its file, with --base o
 
   await writeFile(path.join(root, "automation.json"), "{ not json");
   assert.deepEqual(await rulesOf([]), both);
+});
+
+test("committed policy.json and model-version.json conform to policy.schema.json and reject invalid fixtures", async () => {
+  const here = import.meta.dirname;
+  const domainEnumsPath = path.resolve(here, "../../schemas/v1/domain-enums.schema.json");
+  const schemaPath = path.join(here, "policy.schema.json");
+  const modelVersionPath = path.join(here, "model-version.json");
+  const [domainEnumsRaw, schemaRaw, policyRaw, modelVersionRaw] = await Promise.all([
+    readFile(domainEnumsPath, "utf8"),
+    readFile(schemaPath, "utf8"),
+    readFile(DEFAULT_POLICY_PATH, "utf8"),
+    readFile(modelVersionPath, "utf8"),
+  ]);
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
+  ajv.addSchema(JSON.parse(domainEnumsRaw));
+  const validate = ajv.compile(JSON.parse(schemaRaw));
+
+  const policy = JSON.parse(policyRaw);
+  const modelVersion = JSON.parse(modelVersionRaw);
+  assert.equal(policy.$schema, "./policy.schema.json");
+  assert.equal(modelVersion.$schema, "./policy.schema.json");
+  assert.equal(validate(policy), true, ajv.errorsText(validate.errors));
+  assert.equal(validate(modelVersion), true, ajv.errorsText(validate.errors));
+
+  const badFixtures = [
+    { ...structuredClone(modelVersion), schemaVersion: 2 },
+    { ...structuredClone(modelVersion), unexpected: true },
+    { ...structuredClone(modelVersion), rules: [] },
+    {
+      ...structuredClone(modelVersion),
+      rules: [{ ...structuredClone(modelVersion.rules[0]), id: "Not_Kebab" }],
+    },
+    {
+      ...structuredClone(modelVersion),
+      rules: [{ ...structuredClone(modelVersion.rules[0]), target: "filename" }],
+    },
+    {
+      ...structuredClone(modelVersion),
+      rules: [{ ...structuredClone(modelVersion.rules[0]), flags: "z" }],
+    },
+    {
+      ...structuredClone(modelVersion),
+      rules: [{ ...structuredClone(modelVersion.rules[0]), pathGlobs: [] }],
+    },
+    {
+      ...structuredClone(modelVersion),
+      rules: [{ ...structuredClone(modelVersion.rules[0]), extraField: "nope" }],
+    },
+  ];
+  for (const fixture of badFixtures) {
+    assert.equal(validate(fixture), false, `expected rejection for ${JSON.stringify(fixture)}`);
+  }
 });

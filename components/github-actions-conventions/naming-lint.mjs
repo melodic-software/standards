@@ -14,11 +14,11 @@ import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./plat
 import {
   ConfigurationError,
   DEFAULT_VOCABULARY_PATH,
-  leadingStage,
+  leadingLifecyclePhase,
+  lifecyclePhaseNames,
   loadRepositoryConfig,
   loadVocabulary,
   longestPrefix,
-  stageNames,
   validateRepositoryConfig,
   validateVocabulary,
 } from "./vocabulary-validation.mjs";
@@ -53,20 +53,20 @@ function scalarText(node) {
 }
 
 export function parseSlotName(name, vocabulary) {
-  const stage = leadingStage(name, vocabulary);
-  if (stage === undefined || name === stage) {
-    return { stage };
+  const lifecyclePhase = leadingLifecyclePhase(name, vocabulary);
+  if (lifecyclePhase === undefined || name === lifecyclePhase) {
+    return { lifecyclePhase };
   }
-  const rest = name.slice(stage.length + 1);
+  const rest = name.slice(lifecyclePhase.length + 1);
   const fn = longestPrefix(
-    vocabulary.functions[stage].map((entry) => entry.name),
+    vocabulary.functions[lifecyclePhase].map((entry) => entry.name),
     rest,
   );
   if (fn === undefined) {
-    return { stage };
+    return { lifecyclePhase };
   }
   const modifier = rest === fn ? undefined : rest.slice(fn.length + 1);
-  return { stage, function: fn, modifier };
+  return { lifecyclePhase, function: fn, modifier };
 }
 
 export function titleCaseName(stem, displayWords) {
@@ -174,9 +174,9 @@ export function checkActivityName(name, vocabulary) {
   if (vocabulary.engines.includes(activity)) {
     return undefined;
   }
-  const stage = leadingStage(activity, vocabulary);
-  if (stage !== undefined) {
-    return `activity \`${name}\` starts with the stage word \`${stage}\``;
+  const lifecyclePhase = leadingLifecyclePhase(activity, vocabulary);
+  if (lifecyclePhase !== undefined) {
+    return `activity \`${name}\` starts with the lifecycle phase \`${lifecyclePhase}\``;
   }
   if (!isVerbFirst(activity, vocabulary)) {
     return `activity \`${name}\` does not start with an accepted verb`;
@@ -283,7 +283,7 @@ function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
 
   if (vocabulary.capabilities.some((entry) => entry.name === stem)) {
     if (triggerInfo !== undefined && !isCallOnly) {
-      return `capability workflow \`${stem}\` must declare \`on: workflow_call\` only; consumer trigger workflows must use \`<stage>-<function>\` or \`on-*\``;
+      return `capability workflow \`${stem}\` must declare \`on: workflow_call\` only; consumer trigger workflows must use \`<lifecycle-phase>-<function>\` or \`on-*\``;
     }
     return undefined;
   }
@@ -293,27 +293,27 @@ function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
     }
     if (triggerInfo !== undefined && (!triggerInfo.ok || !hasNonCallTrigger)) {
       return triggerInfo.ok
-        ? `consumer trigger workflow \`${stem}\` cannot be \`workflow_call\`-only; reusable capabilities use stage-less \`<verb>[-<noun>]\``
+        ? `consumer trigger workflow \`${stem}\` cannot be \`workflow_call\`-only; reusable capabilities use lifecycle-phase-free \`<verb>[-<noun>]\``
         : `consumer trigger workflow \`${stem}\` must declare a non-empty \`on:\` trigger`;
     }
     return undefined;
   }
   const parsed = parseSlotName(stem, vocabulary);
-  if (parsed.stage === undefined) {
+  if (parsed.lifecyclePhase === undefined) {
     return (
-      `file name \`${stem}\` must start with a stage word ` +
-      `(${stageNames(vocabulary).join(", ")}), use \`on-<event>\`, or match a registered capability. ` +
+      `file name \`${stem}\` must start with a lifecycle phase ` +
+      `(${lifecyclePhaseNames(vocabulary).join(", ")}), use \`on-<event>\`, or match a registered capability. ` +
       "Fix: give the file and its `name:` a name in one of these forms; if a reusable workflow needs a new capability, " +
       listInVocabularyFix("capabilities")
     );
   }
   if (parsed.function === undefined) {
-    const allowed = vocabulary.functions[parsed.stage].map((entry) => entry.name);
-    const problem = `file name \`${stem}\` has no function word allowed for stage \`${parsed.stage}\``;
-    const listFix = listInVocabularyFix(`functions.${parsed.stage}`);
+    const allowed = vocabulary.functions[parsed.lifecyclePhase].map((entry) => entry.name);
+    const problem = `file name \`${stem}\` has no function word allowed for lifecycle phase \`${parsed.lifecyclePhase}\``;
+    const listFix = listInVocabularyFix(`functions.${parsed.lifecyclePhase}`);
     return allowed.length > 0
       ? `${problem} (${allowed.join(", ")}). Fix: name the file and its \`name:\` with the listed word that says what it does; if a new word is needed, ${listFix}`
-      : `${problem} (the stage has none yet). Fix: use the stage that fits; if a new word is needed, ${listFix}`;
+      : `${problem} (the lifecycle phase has none yet). Fix: use the lifecycle phase that fits; if a new word is needed, ${listFix}`;
   }
   return undefined;
 }
@@ -330,15 +330,15 @@ function checkJobId(file, id, line, vocabulary) {
   ) {
     return undefined;
   }
-  const stage = leadingStage(id, vocabulary);
-  if (stage !== undefined) {
+  const lifecyclePhase = leadingLifecyclePhase(id, vocabulary);
+  if (lifecyclePhase !== undefined) {
     return finding(
       "warning",
-      "job-id-stage-word",
+      "job-id-lifecycle-phase",
       file,
       line,
-      `job id \`${id}\` starts with the stage word \`${stage}\` but is not a known slot; ` +
-        "a caller job id is the full slot name, and an activity carries no stage word",
+      `job id \`${id}\` starts with the lifecycle phase \`${lifecyclePhase}\` but is not a known slot; ` +
+        "a caller job id is the full slot name, and an activity carries no lifecycle phase",
     );
   }
   if (isVerbFirst(id, vocabulary)) {
@@ -768,7 +768,7 @@ function checkActionDirectory(segments, vocabulary) {
     const [lane, unit] = segments;
     const validCapability = vocabulary.capabilities.some((entry) => entry.name === lane);
     if (!isSlotName(lane, vocabulary) && !validCapability) {
-      return `action directory \`${display}\`: \`${lane}\` is not a lane slot (\`<stage>-<function>\`) or capability name`;
+      return `action directory \`${display}\`: \`${lane}\` is not a lane slot (\`<lifecycle-phase>-<function>\`) or capability name`;
     }
     return unitOk(unit)
       ? undefined
