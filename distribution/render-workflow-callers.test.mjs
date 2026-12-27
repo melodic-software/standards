@@ -161,7 +161,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
 });
 
 const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
-const PR_UNBLOCK_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event.workflow_run.name != 'PR Require Checks' || github.event.workflow_run.conclusion != 'success') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
+const PR_UNBLOCK_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {

@@ -84,11 +84,7 @@ jobs:
   pr-automerge-version-bump:
     name: PR Automerge Version Bump
     needs: [resolve-review-trigger, review-pull-request]
-    if: >-
-      ${{ !cancelled()
-      && needs.review-pull-request.outputs.pipeline-outcome == 'pass'
-      && needs.resolve-review-trigger.outputs.pr-author == 'melodic-standards-sync[bot]'
-      && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
+    if: ${{ !cancelled() && needs.review-pull-request.outputs.pipeline-outcome == 'pass' && needs.resolve-review-trigger.outputs.pr-author == 'melodic-standards-sync[bot]' && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
     permissions:
       contents: write
       issues: read

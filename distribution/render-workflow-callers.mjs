@@ -132,11 +132,7 @@ function renderVersionBumpAutomerge(appSlug) {
   pr-automerge-version-bump:
     name: PR Automerge Version Bump
     needs: [resolve-review-trigger, review-pull-request]
-    if: >-
-      \${{ !cancelled()
-      && needs.review-pull-request.outputs.pipeline-outcome == 'pass'
-      && needs.resolve-review-trigger.outputs.pr-author == '${appSlug}[bot]'
-      && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
+    if: \${{ !cancelled() && needs.review-pull-request.outputs.pipeline-outcome == 'pass' && needs.resolve-review-trigger.outputs.pr-author == '${appSlug}[bot]' && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
     permissions:
       contents: write
       issues: read
@@ -175,7 +171,7 @@ ${VERIFY_TRIGGER_JOB}
       \${{ !cancelled()
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event.workflow_run.name != 'PR Require Checks' || github.event.workflow_run.conclusion != 'success')
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
       && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
@@ -365,8 +361,6 @@ ${VERIFY_TRIGGER_JOB}
       cancel-in-progress: false
     cache-mode: none
     permissions:
-      actions: read
-      checks: read
       contents: read
       id-token: write
       issues: write
