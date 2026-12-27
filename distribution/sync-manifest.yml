@@ -511,6 +511,8 @@ targets:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
   melodic-software/game-studio:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
@@ -521,8 +523,10 @@ targets:
       - telemetry-schedule-caller
   melodic-software/games:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - codeql-scan
+      - command-label-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller

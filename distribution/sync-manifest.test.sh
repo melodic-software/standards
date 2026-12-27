@@ -635,6 +635,20 @@ assert_eq 'Go analysis covers exactly the dotfiles and gh-preflight targets' \
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
+for target in melodic-software/game-studio melodic-software/games; do
+  for enrolled in ad-hoc-agent-caller command-label-caller; do
+    assert_eq "$target enrolls $enrolled" '1' \
+      "$(TARGET="$target" COMPONENT="$enrolled" yq -r \
+        '[.targets[strenv(TARGET)].managed[] | select(. == strenv(COMPONENT))] | length' \
+        "$actual_manifest")"
+  done
+  for deferred in work-admission-caller work-implement-caller; do
+    assert_eq "$target keeps $deferred deferred" '0' \
+      "$(TARGET="$target" COMPONENT="$deferred" yq -r \
+        '[.targets[strenv(TARGET)].managed[] | select(. == strenv(COMPONENT))] | length' \
+        "$actual_manifest")"
+  done
+done
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \

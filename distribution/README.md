@@ -136,4 +136,4 @@ Before enrolling private repositories into autonomous cloud factory callers (`is
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
 | `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |
-| `game-studio` | `0` (`LANES=false`) | N/A | Keep `AUTOMATION_LANES_REPO_ENABLED=false` (isolated runner canary) |
+| `game-studio` | `0` (ad-hoc/explore only) | `docs/**` | `ad-hoc-agent-caller` + `command-label-caller` (`explore`/`research`) enrolled; keep `work-admission` and `work-implement` off until first dogfooding run passes |
