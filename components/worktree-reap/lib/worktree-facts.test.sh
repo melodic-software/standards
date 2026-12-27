@@ -11,7 +11,7 @@ TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 CASE_NUM=0
-EXPECTED_CASES=22
+EXPECTED_CASES=24
 
 pass() {
   CASE_NUM=$((CASE_NUM + 1))
@@ -124,6 +124,28 @@ if worktree_reason_lane "unlock when done" >/dev/null; then
   fail "reason_lane: free text has no lane" "no match" "match"
 else
   pass "reason_lane: free text has no lane"
+fi
+
+git -C "$TEST_TMPDIR/repo" worktree add -q -b bisect-wt "$TEST_TMPDIR/bisect-wt"
+bisect_good="$(git -C "$TEST_TMPDIR/bisect-wt" rev-parse HEAD)"
+printf 'one\n' >"$TEST_TMPDIR/bisect-wt/bisect.txt"
+git -C "$TEST_TMPDIR/bisect-wt" add bisect.txt
+git -C "$TEST_TMPDIR/bisect-wt" commit -qm "bisect step 1"
+printf 'two\n' >"$TEST_TMPDIR/bisect-wt/bisect.txt"
+git -C "$TEST_TMPDIR/bisect-wt" add bisect.txt
+git -C "$TEST_TMPDIR/bisect-wt" commit -qm "bisect step 2"
+git -C "$TEST_TMPDIR/bisect-wt" bisect start HEAD "$bisect_good" >/dev/null 2>&1
+if worktree_branch_occupied "$TEST_TMPDIR/repo" bisect-wt; then
+  assert_eq "worktree_branch_occupied: detects BISECT_START in linked worktree" "$WORKTREE_OCCUPIED_REASON" "bisect-in-progress"
+else
+  fail "worktree_branch_occupied: detects BISECT_START in linked worktree" "occupied" "unoccupied"
+fi
+git -C "$TEST_TMPDIR/bisect-wt" bisect reset >/dev/null 2>&1
+git -C "$TEST_TMPDIR/repo" worktree remove -f "$TEST_TMPDIR/bisect-wt" >/dev/null 2>&1
+if worktree_branch_occupied "$TEST_TMPDIR/repo" bisect-wt; then
+  fail "worktree_branch_occupied: clear after bisect reset and worktree removal" "unoccupied" "$WORKTREE_OCCUPIED_REASON"
+else
+  pass "worktree_branch_occupied: clear after bisect reset and worktree removal"
 fi
 
 echo "---"

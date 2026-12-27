@@ -247,6 +247,14 @@ worktree_branch_occupied() {
         fi
       fi
     done
+    if [[ -r "$wt_gitdir/BISECT_START" ]]; then
+      head_name="$(head -n 1 "$wt_gitdir/BISECT_START" 2>/dev/null || true)"
+      head_name="${head_name%$'\r'}"
+      if [[ "$head_name" == "$br" || "$head_name" == "refs/heads/$br" ]]; then
+        WORKTREE_OCCUPIED_REASON="bisect-in-progress"
+        return 0
+      fi
+    fi
   done
   return 1
 }

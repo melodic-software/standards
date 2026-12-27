@@ -767,4 +767,24 @@ assert_contains "identical binary patch-id deleted" "$BIN_OUT" \
   "delete repo=$REPO_BIN branch=feat/binary-same tip=$BIN_SAME_TIP method=patch-id"
 assert_eq "feat/binary-same deleted" "" "$(branch_sha "$REPO_BIN" feat/binary-same)"
 
+IFS=$'\t' read -r REPO_BIS ORIGIN_BIS < <(mkrepo_with_origin) || exit 2
+BIS_GOOD="$(git -C "$REPO_BIS" rev-parse HEAD)"
+commit_at "$REPO_BIS" "b1.txt" "1" "b1" "$OLD_TS"
+commit_at "$REPO_BIS" "b2.txt" "2" "b2" "$OLD_TS"
+git -C "$REPO_BIS" push -q origin main
+git -C "$REPO_BIS" checkout -q -b feat/bisecting origin/main
+BIS_TIP="$(git -C "$REPO_BIS" rev-parse HEAD)"
+make_gone_branch "$REPO_BIS" "$ORIGIN_BIS" feat/bisecting
+git -C "$REPO_BIS" bisect start HEAD "$BIS_GOOD" >/dev/null 2>&1
+
+BIS_OUT="$(bash "$PRUNE" --repo-dir "$REPO_BIS" 2>&1)"
+assert_exit "active bisect protection exits 0" 0 "$?"
+assert_contains "active bisect branch kept" "$BIS_OUT" \
+  "keep repo=$REPO_BIS branch=feat/bisecting tip=$BIS_TIP reason=bisect-in-progress"
+assert_eq "feat/bisecting preserved during bisect" "$BIS_TIP" "$(branch_sha "$REPO_BIS" feat/bisecting)"
+git -C "$REPO_BIS" bisect reset >/dev/null 2>&1
+assert_exit "git bisect reset succeeds after prune" 0 "$?"
+assert_eq "git bisect reset returns HEAD to feat/bisecting" "refs/heads/feat/bisecting" \
+  "$(git -C "$REPO_BIS" symbolic-ref -q HEAD 2>/dev/null || true)"
+
 [[ $FAILED -eq 0 ]] || exit 1
