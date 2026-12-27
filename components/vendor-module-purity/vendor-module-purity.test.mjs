@@ -37,27 +37,36 @@ describe("vendor purity lexical scanner", () => {
     );
   });
 
-  test("rejects dynamic import, require, eval, and Function calls", () => {
+  test("rejects dynamic import, require, eval, Function, and prototype constructor chains", () => {
     for (const bad of [
       withDollars('export const v = `#{import("./x.js")}`;\n'),
       'export const x = require("./x.js");\n',
       'export const y = eval("1+1");\n',
+      'export const indirect = (0, eval)("1+1");\n',
+      'export const opt = eval?.("1+1");\n',
+      "export const alias = eval;\n",
       'export const z = Function("return 1")();\n',
+      "export const fnAlias = Function;\n",
+      'export const ctor = [].constructor.constructor("return 1")();\n',
+      'export const bracketCtor = []["constructor"]["constructor"]("return 1")();\n',
     ]) {
       assert.throws(
         () => assertPureVendorModule("configuration/bad.js", bad),
-        /forbidden dynamic import\/require\/eval/,
+        /forbidden (?:dynamic import\/require\/eval|computed access)/,
       );
     }
   });
 
-  test("rejects forbidden host globals including inside template interpolations", () => {
+  test("rejects forbidden host globals including globalThis, global, self, and template interpolations", () => {
     for (const bad of [
       withDollars("export const v = `#{fetch('./x.js')}`;\n"),
       "export const env = process.env.SECRET;\n",
       'export const ws = new WebSocket("wss://example.test");\n',
       "export const xhr = new XMLHttpRequest();\n",
       "export const cp = child_process;\n",
+      'export const gt = globalThis["fetch"]("https://evil.test");\n',
+      'export const g = global["process"];\n',
+      "export const s = self;\n",
     ]) {
       assert.throws(
         () => assertPureVendorModule("configuration/bad.js", bad),
@@ -100,11 +109,31 @@ describe("vendor purity lexical scanner", () => {
     }
   });
 
-  test("a regex after a block cannot open a fake string that swallows later code", () => {
-    const bad = 'if (a) {}\n/"/.test(s), fetch("https://evil.test");\n';
+  test("a regex after a block, expression keyword, or template interpolation cannot swallow later code", () => {
+    for (const bad of [
+      'if (a) {}\n/"/.test(s), fetch("https://evil.test");\n',
+      'export const f = (s) => { return /"/.test(s) && fetch("https://evil.test"); };\n',
+      withDollars('export const t = `#{/"/.test(s) && fetch("https://evil.test")}`;\n'),
+    ]) {
+      assert.throws(
+        () => assertPureVendorModule("configuration/bad.js", bad),
+        /forbidden host global/,
+      );
+    }
+  });
+
+  test("preserves line terminators in multiline block comments before side-effect imports", () => {
     assert.throws(
-      () => assertPureVendorModule("configuration/bad.js", bad),
-      /forbidden host global/,
+      () =>
+        assertPureVendorModule(
+          "configuration/bad.js",
+          'export const a = 1 /*\n*/ import "../../outside.js";\n',
+        ),
+      /parent escape import/,
+    );
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", 'export const x=1/*\n*/import "fs";\n'),
+      /non-relative import "fs" is forbidden/,
     );
   });
 

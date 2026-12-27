@@ -101,21 +101,38 @@ export function calculateUpdateType(previous, next) {
 }
 
 export function breaksBelowOne(update, own) {
-  const prev = MAJOR_MINOR_PATTERN.exec(String(update?.prevVersion ?? ""));
-  if (prev?.[1] !== "0") return false;
-  const next = MAJOR_MINOR_PATTERN.exec(String(update?.newVersion ?? ""));
+  const prevRaw = String(update?.prevVersion ?? "").trim();
+  const nextRaw = String(update?.newVersion ?? "").trim();
+  const prev = MAJOR_MINOR_PATTERN.exec(prevRaw);
+  const next = MAJOR_MINOR_PATTERN.exec(nextRaw);
+  if (prev === null) {
+    return next?.[1] === "0" && !own;
+  }
+  if (prev[1] !== "0") return false;
   return next === null || next[1] !== "0" || (!own && next[2] !== prev[2]);
+}
+
+function classifyBelowOneUpdate(prev, next, type) {
+  if (prev !== null) {
+    if (next === null || next[1] !== "0") return "major";
+    if (next[2] !== prev[2]) return "zero-minor";
+    return type === "version-update:semver-minor" ? "zero-minor" : "patch";
+  }
+  if (type === "version-update:semver-patch") return "patch";
+  if (type === "version-update:semver-minor") return "zero-minor";
+  return "";
 }
 
 export function classifyUpdateKind(update) {
   const type = String(update?.updateType ?? "");
   if (type === "version-update:semver-major") return "major";
-  const prev = MAJOR_MINOR_PATTERN.exec(String(update?.prevVersion ?? ""));
-  if (prev?.[1] === "0") {
-    const next = MAJOR_MINOR_PATTERN.exec(String(update?.newVersion ?? ""));
-    if (next === null || next[1] !== "0") return "major";
-    if (next[2] !== prev[2]) return "zero-minor";
-    return type === "version-update:semver-minor" ? "zero-minor" : "patch";
+  const prevRaw = String(update?.prevVersion ?? "").trim();
+  const nextRaw = String(update?.newVersion ?? "").trim();
+  if (!prevRaw || !nextRaw) return "";
+  const prev = MAJOR_MINOR_PATTERN.exec(prevRaw);
+  const next = MAJOR_MINOR_PATTERN.exec(nextRaw);
+  if (prev?.[1] === "0" || (prev === null && next?.[1] === "0")) {
+    return classifyBelowOneUpdate(prev, next, type);
   }
   if (type === "version-update:semver-patch") return "patch";
   if (type === "version-update:semver-minor") return "minor";
@@ -154,6 +171,7 @@ function readNugetSentences(text) {
   for (const [, name, from, to] of text.matchAll(
     /^(?:\S+: )?Bumps? (\S+) from (\S+) to (\S+?)\.?$/gmu,
   )) {
+    if (name.startsWith("[")) continue;
     const known = bumps.get(name);
     const same = !known || (known.from === from && known.to === to);
     bumps.set(name, same ? { from, to } : {});
@@ -177,14 +195,15 @@ export function parseDependabotCommitMetadata(message, branch) {
   );
   const packageEcosystem = normalizePolicyEcosystem(rawEco);
   const seen = new Map();
-  return entries.map((entry, index) => {
+  return entries.map((entry) => {
     const name = entry["dependency-name"];
     const nth = seen.get(name) ?? 0;
     seen.set(name, nth + 1);
     const link = linked.get(name)?.[nth];
     const sentence = sentences.get(name);
-    const fallbackPrev = index === 0 ? (bump?.[1] ?? "") : "";
-    const fallbackNext = index === 0 ? (bump?.[2] ?? "") : "";
+    const allowBumpFallback = entries.length === 1 && !sentences.has(name) && sentences.size === 0;
+    const fallbackPrev = allowBumpFallback ? (bump?.[1] ?? "") : "";
+    const fallbackNext = allowBumpFallback ? (bump?.[2] ?? "") : "";
     const prevVersion = link?.prevVersion || sentence?.from || fallbackPrev;
     const newVersion =
       entry["dependency-version"] || link?.newVersion || sentence?.to || fallbackNext;
@@ -268,21 +287,37 @@ export function resolveDependencyTier(trustTiers, policyEcosystem, name) {
   return "community";
 }
 
+function fileMatchesReviewOnlyDirectory(filePath, directory, canonicalEco) {
+  const want = String(directory ?? "").replace(/^\/+|\/+$/gu, "");
+  if (canonicalEco === "github-actions" && want === "") {
+    const normalized = normalizeRepoPath(filePath);
+    return (
+      fileInDirectory(normalized, "") || /^\.github\/(?:workflows|actions)\//iu.test(normalized)
+    );
+  }
+  return fileInDirectory(filePath, directory);
+}
+
 export function matchesReviewOnlyEntry(
   entry,
   { repository, ecosystem, dependency, filePaths = [] },
 ) {
   if (!isObject(entry) || typeof entry.repository !== "string") return false;
   if (entry.repository.toLowerCase() !== String(repository ?? "").toLowerCase()) return false;
-  if (entry.dependency !== dependency) return false;
   if (
-    entry.ecosystem &&
-    normalizePolicyEcosystem(entry.ecosystem) !== normalizePolicyEcosystem(ecosystem)
+    typeof entry.dependency !== "string" ||
+    entry.dependency.toLowerCase() !== String(dependency ?? "").toLowerCase()
   ) {
     return false;
   }
+  const canonicalEco = normalizePolicyEcosystem(ecosystem);
+  if (entry.ecosystem && normalizePolicyEcosystem(entry.ecosystem) !== canonicalEco) {
+    return false;
+  }
   if (!entry.directory || filePaths.length === 0) return true;
-  return filePaths.some((filePath) => fileInDirectory(filePath, entry.directory));
+  return filePaths.some((filePath) =>
+    fileMatchesReviewOnlyDirectory(filePath, entry.directory, canonicalEco),
+  );
 }
 
 export function isVerifiedDependabotCommit(commit) {

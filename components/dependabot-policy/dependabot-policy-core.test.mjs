@@ -70,6 +70,32 @@ describe("dependabot-policy-core", () => {
       matchesReviewOnlyEntry(entry, {
         repository: "melodic-software/standards",
         ecosystem: "npm",
+        dependency: "YAML",
+        filePaths: ["distribution/package-lock.json"],
+      }),
+      true,
+    );
+    assert.equal(
+      matchesReviewOnlyEntry(
+        {
+          repository: "melodic-software/standards",
+          ecosystem: "github-actions",
+          directory: "/",
+          dependency: "Actions/Checkout",
+        },
+        {
+          repository: "melodic-software/standards",
+          ecosystem: "github_actions",
+          dependency: "actions/checkout",
+          filePaths: [".github/workflows/ci.yml"],
+        },
+      ),
+      true,
+    );
+    assert.equal(
+      matchesReviewOnlyEntry(entry, {
+        repository: "melodic-software/standards",
+        ecosystem: "npm",
         dependency: "yaml",
         filePaths: [],
       }),
@@ -126,9 +152,26 @@ describe("dependabot-policy-core", () => {
       }),
       "major",
     );
+    assert.equal(
+      classifyUpdateKind({
+        prevVersion: "",
+        newVersion: "0.3.0",
+        updateType: "version-update:semver-minor",
+      }),
+      "",
+    );
+    assert.equal(
+      classifyUpdateKind({
+        prevVersion: "unparsable",
+        newVersion: "0.3.0",
+        updateType: "version-update:semver-minor",
+      }),
+      "zero-minor",
+    );
     assert.equal(breaksBelowOne({ prevVersion: "0.2.0", newVersion: "0.3.0" }, false), true);
     assert.equal(breaksBelowOne({ prevVersion: "0.2.0", newVersion: "0.3.0" }, true), false);
     assert.equal(breaksBelowOne({ prevVersion: "0.9.0", newVersion: "1.0.0" }, true), true);
+    assert.equal(breaksBelowOne({ prevVersion: "", newVersion: "0.3.0" }, false), true);
   });
 
   test("Bug 3: parseDependabotCommitMetadata handles NuGet Bumps?, CRLF, SHA bumps, semver validation, and ecosystem normalization", () => {
@@ -173,6 +216,50 @@ describe("dependabot-policy-core", () => {
       "Bumps Example.Api from 1.0.0 to 3.1.1\r\nBumps Example.Yaml",
     );
     assert.equal(parseDependabotCommitMetadata(disagree, "dependabot/nuget/g")[0].prevVersion, "");
+
+    const disagreeWithPeriods = [
+      "Bumps Example.Api from 3.1.0 to 3.1.1.",
+      "Bumps Example.Api from 1.0.0 to 3.1.1.",
+      "---",
+      "updated-dependencies:",
+      "- dependency-name: Example.Api",
+      "  dependency-version: 3.1.1",
+      "  update-type: version-update:semver-patch",
+      "...",
+    ].join("\n");
+    assert.equal(
+      parseDependabotCommitMetadata(disagreeWithPeriods, "dependabot/nuget/g")[0].prevVersion,
+      "",
+    );
+
+    const otherPkgOnly = [
+      "Bumps Other.Pkg from 1.0.0 to 1.0.1.",
+      "---",
+      "updated-dependencies:",
+      "- dependency-name: Example.Api",
+      "  dependency-version: 3.1.1",
+      "  update-type: version-update:semver-patch",
+      "...",
+    ].join("\n");
+    assert.equal(
+      parseDependabotCommitMetadata(otherPkgOnly, "dependabot/nuget/g")[0].prevVersion,
+      "",
+    );
+
+    const markdownSingle = [
+      "Bumps [actions/checkout](https://github.com/actions/checkout) from 4.1.0 to 4.2.0.",
+      "---",
+      "updated-dependencies:",
+      "- dependency-name: actions/checkout",
+      "  dependency-version: 4.2.0",
+      "  update-type: version-update:semver-minor",
+      "...",
+    ].join("\n");
+    assert.equal(
+      parseDependabotCommitMetadata(markdownSingle, "dependabot/github_actions/actions-checkout")[0]
+        .prevVersion,
+      "4.1.0",
+    );
 
     const shaCommit = [
       "Bumps actions/checkout from 1111111111111111111111111111111111111111 to 2222222222222222222222222222222222222222.",

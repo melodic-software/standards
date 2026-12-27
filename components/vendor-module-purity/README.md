@@ -4,7 +4,7 @@ Canonical lexical purity verifier for zero-I/O vendored JavaScript bundles, dist
 
 ## Files
 
-- `vendor-module-purity.mjs`: Lexical scanner (`scanJsModule`) and zero-I/O purity assertion (`assertPureVendorModule`) that enforces strict `./`/`../` in-bundle imports and rejects `node:*` builtins, dynamic `import()`/`require()`/`eval()`/`Function()`, and host globals (`process`, `fetch`, `WebSocket`, `XMLHttpRequest`, `child_process`). Annotated with JSDoc for `tsc --checkJs`.
+- `vendor-module-purity.mjs`: Deterministic defense-in-depth lexical purity check (`scanJsModule`, `assertPureVendorModule`; a static heuristic rather than a runtime sandbox) that enforces strict `./`/`../` in-bundle imports with URL/escape normalization and rejects `node:*` builtins, dynamic code primitives (`import()`, `require`, `eval`, `Function`, `.constructor` / `["constructor"]`), and host globals (`process`, `fetch`, `WebSocket`, `XMLHttpRequest`, `child_process`, `globalThis`, `global`, `self`). Annotated with `// @ts-check` and JSDoc for `tsc --checkJs`.
 - `vendor-module-purity.test.mjs`: Contract unit tests covering comment/string/template/regex lexing, parent-escape rejection, dynamic-loader rejection, and host-global blocking.
 
 ## Consumers
