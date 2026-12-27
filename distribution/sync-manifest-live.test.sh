@@ -94,6 +94,9 @@ assert_eq 'api-rate-guard covers ci-workflows and claude-code-plugins' \
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
+assert_eq 'gardening-schedule-caller goes only to the approved targets' \
+  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/games","melodic-software/gh-preflight","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox"]' \
+  "$(managing_targets gardening-schedule-caller)"
 assert_eq 'github-actions-vocabulary goes to automation-console' \
   '["melodic-software/automation-console"]' \
   "$(managing_targets github-actions-vocabulary)"
