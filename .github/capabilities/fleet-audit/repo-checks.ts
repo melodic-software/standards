@@ -1,0 +1,237 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+import { DEPENDABOT_ANALYZER, type RepoRecord, resolveMergeConfigScript } from "./fleet-plan.ts";
+
+export type CheckOutcome = "pass" | "findings" | "error";
+
+const DEPENDABOT_COMMAND = `node ${DEPENDABOT_ANALYZER} --root <clone of the repository> --repository <owner/name>`;
+const ZIZMOR_OVERLAY_CANDIDATES = [
+  path.join(".github", "zizmor.yaml"),
+  path.join(".github", "zizmor.yml"),
+  "zizmor.yaml",
+  "zizmor.yml",
+] as const;
+const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
+
+function hasZizmorInputs(dir: string): boolean {
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || !fs.existsSync(current)) continue;
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (
+        /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
+        (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function cloneRepository(repo: string, token: string): { dir: string; paths: string[] } {
+  const dest = path.join(process.env.RUNNER_TEMP || "/tmp", "repos", repo);
+  fs.rmSync(dest, { recursive: true, force: true });
+  execFileSync(
+    "gh",
+    [
+      "repo",
+      "clone",
+      `melodic-software/${repo}`,
+      dest,
+      "--",
+      "--depth",
+      "1",
+      "--sparse",
+      "--quiet",
+    ],
+    { stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
+  );
+  const hasHead =
+    spawnSync("git", ["-C", dest, "rev-parse", "-q", "--verify", "HEAD"], {
+      stdio: "ignore",
+    }).status === 0;
+  if (hasHead) {
+    execFileSync("git", ["-C", dest, "sparse-checkout", "add", ".github"], {
+      stdio: "inherit",
+    });
+  }
+  const paths: string[] = [];
+  for (const candidate of [path.join(dest, "action.yml"), path.join(dest, "action.yaml")]) {
+    if (fs.existsSync(candidate)) paths.push(candidate);
+  }
+  if (hasZizmorInputs(path.join(dest, ".github"))) {
+    paths.push(path.join(dest, ".github"));
+  }
+  return { dir: dest, paths };
+}
+
+function findZizmorOverlay(targetDir: string): string | null {
+  for (const rel of ZIZMOR_OVERLAY_CANDIDATES) {
+    const candidate = path.join(targetDir, rel);
+    if (!fs.existsSync(candidate)) continue;
+    const text = fs.readFileSync(candidate, "utf8");
+    if (BASE_RULE_PATTERN.test(text)) {
+      const localOverlay = path.join(targetDir, ".github", "zizmor-local.yaml");
+      return fs.existsSync(localOverlay) ? localOverlay : candidate;
+    }
+    return candidate;
+  }
+  return null;
+}
+
+export function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged"): string {
+  const overlay = findZizmorOverlay(targetDir);
+  if (overlay === null) {
+    return ".github/zizmor.yaml";
+  }
+  const merged = path.join(process.env.RUNNER_TEMP || "/tmp", `${stem}.yaml`);
+  execFileSync(
+    "node",
+    [
+      resolveMergeConfigScript(process.cwd()),
+      "--base",
+      ".github/zizmor.yaml",
+      "--overlay",
+      overlay,
+      "--allow-full-config",
+      "--output",
+      merged,
+    ],
+    { stdio: "inherit" },
+  );
+  return merged;
+}
+
+export function runZizmorOnTarget(
+  zizmorBin: string,
+  configPath: string,
+  paths: string[],
+  token: string,
+): CheckOutcome {
+  const res = spawnSync(
+    zizmorBin,
+    [
+      "--collect=all",
+      ...["--config", configPath],
+      ...["--format", "json-v1"],
+      ...["--persona", "regular"],
+      ...paths,
+    ],
+    {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, GH_TOKEN: token },
+    },
+  );
+  if (res.stderr) process.stderr.write(res.stderr);
+  const exit = String(res.status);
+  let findings: { ident?: string; desc?: string }[];
+  try {
+    const report: unknown = JSON.parse(res.stdout ?? "");
+    if (
+      !Array.isArray(report) ||
+      !report.every((item) => item !== null && typeof item === "object")
+    )
+      throw new TypeError("not a list of findings");
+    findings = report;
+  } catch {
+    process.stdout.write(`::error::zizmor emitted unparsable output (exit ${exit})\n`);
+    return "error";
+  }
+  for (const item of findings) {
+    process.stdout.write(`::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}\n`);
+  }
+  if (findings.length > 0) {
+    process.stdout.write(
+      `::error::zizmor reported ${String(findings.length)} finding(s) (exit ${exit})\n`,
+    );
+    return "findings";
+  }
+  if (res.status !== 0) {
+    process.stdout.write(`::error::zizmor exited ${exit} without reporting a finding\n`);
+    return "error";
+  }
+  return "pass";
+}
+
+export function runPinSweepForDir(
+  dir: string,
+  zizmorBin: string,
+): { rc: number; outcome: CheckOutcome } {
+  const res = spawnSync(
+    "bash",
+    ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
+    {
+      encoding: "utf8",
+      env: { ...process.env, ZIZMOR: zizmorBin },
+    },
+  );
+  if (res.stderr) process.stderr.write(res.stderr);
+  const output = res.stdout ?? "";
+  process.stdout.write(output);
+  const rc = res.status ?? 2;
+  const unpinned = output.split(/\r?\n/u).filter((line) => line.startsWith("UNPINNED: "));
+  for (const line of unpinned) {
+    process.stdout.write(`::error::${line} (see components/zizmor/README.md)\n`);
+  }
+  if (unpinned.length > 0) return { rc, outcome: "findings" };
+  if (rc === 0) return { rc, outcome: "pass" };
+  process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
+  return { rc, outcome: "error" };
+}
+
+function analyzeDependabot(root: string, repository: string) {
+  const res = spawnSync(
+    process.execPath,
+    [
+      DEPENDABOT_ANALYZER,
+      "--root",
+      root,
+      "--repository",
+      `melodic-software/${repository}`,
+      "--json",
+    ],
+    { encoding: "utf8" },
+  );
+  return { ...res, hasVerdict: (res.status === 0 || res.status === 1) && res.stdout !== "" };
+}
+
+export function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome {
+  const isPrivate = repo.private;
+  const res = analyzeDependabot(dir, repo.repository);
+  if (res.stderr && !isPrivate) process.stderr.write(res.stderr);
+  if (!res.hasVerdict && analyzeDependabot(process.cwd(), "standards").hasVerdict) {
+    process.stdout.write(
+      `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
+    );
+    return "findings";
+  }
+  if (!res.hasVerdict) {
+    process.stdout.write(
+      `::error::the Dependabot policy check exited ${String(res.status)} without a verdict, also on standards itself. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the analyzer or policy file that its error names. Leaving the repository out of the audit is not a fix.\n`,
+    );
+    return "error";
+  }
+  if (res.status === 0) return "pass";
+  const { findings } = JSON.parse(res.stdout) as {
+    findings: { file: string; rule: string; entry?: string; message: string }[];
+  };
+  for (const { file, rule, entry, message } of findings) {
+    const location = entry === undefined ? file : `${file}#${entry}`;
+    process.stdout.write(
+      isPrivate ? `::error::${file}: ${rule}\n` : `::error::${location}: ${rule}: ${message}\n`,
+    );
+  }
+  process.stdout.write(
+    `Fix: where a finding names its own fix, apply that one. Otherwise add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,
+  );
+  return "findings";
+}

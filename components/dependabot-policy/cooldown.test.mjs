@@ -12,7 +12,7 @@ import {
   minimalPolicy,
   rules,
   withCooldown,
-} from "./test-helpers.mjs";
+} from "./policy-test-fixtures.mjs";
 
 const withExclude = (patterns, entry) =>
   withCooldown(
