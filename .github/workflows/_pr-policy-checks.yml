@@ -31,8 +31,8 @@ on:
 permissions: {}
 
 jobs:
-  check-policies:
-    name: Check Policies
+  check-policy-suites:
+    name: Check Policy Suites
     if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
@@ -49,15 +49,15 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            components/*/package-lock.json
+            distribution/package-lock.json
       - parallel:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Install yq and gawk
-            if: ${{ !cancelled() }}
-            run: |
-              node .github/capabilities/ci-tools/install-tool.ts yq
-              node .github/capabilities/ci-tools/install-tool.ts gawk
           - name: Check out the engineering-guidance plugin and what checks the ecosystem records
             if: ${{ !cancelled() }}
             uses: actions/checkout@v7
@@ -72,20 +72,6 @@ jobs:
                 plugins/toolchain/scripts
                 plugins/toolchain/skills/check/scripts
                 schemas/ecosystem-commands
-              persist-credentials: false
-          - name: Check out the Python files and the type check of claude-code-plugins
-            if: ${{ !cancelled() && inputs.run-policy }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/claude-code-plugins
-              ref: main
-              path: .work/claude-code-plugins
-              sparse-checkout: |
-                *.py
-                *.pyi
-                /pyrightconfig.json
-                /.github/requirements-pyright.txt
-              sparse-checkout-cone-mode: false
               persist-credentials: false
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}
@@ -114,9 +100,6 @@ jobs:
               CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
               GITHUB_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
-          - name: Test CI tools and the fleet audits
-            if: ${{ !cancelled() && inputs.run-policy }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
           - name: Test and enforce max-file-lines policy
             if: ${{ !cancelled() }}
             env:
@@ -127,49 +110,144 @@ jobs:
             env:
               BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
             run: node .github/capabilities/ci-tools/run-policies.ts policy-ratchets
-          - name: Test PR convention lockstep and commit convention
-            if: ${{ !cancelled() }}
-            env:
-              GITHUB_TOKEN: ${{ github.token }}
-            run: node .github/capabilities/ci-tools/run-policies.ts pr-convention
           - name: Check the guidance index and topic files
             if: ${{ !cancelled() }}
             run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
-          - name: Install actionlint
-            if: ${{ !cancelled() && inputs.run-policy }}
-            uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-            with:
-              options-json: '{"paths":"components/actionlint/fixtures/good/fleet-runner-labels.yml"}'
-          - name: Install zizmor
-            if: ${{ !cancelled() && inputs.run-policy }}
-            uses: melodic-software/ci-workflows/.github/actions/zizmor@main
-            with:
-              paths: .github/workflows/pr-automerge-dependabot.yml
-              options-json: '{"config":".github/zizmor.yaml"}'
-          - name: Test cloud environment and MCP launcher
-            if: ${{ !cancelled() && inputs.run-policy }}
-            env:
-              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-            run: |
-              node .github/capabilities/ci-tools/run-policies.ts cloud
-              node --test components/cloud-environment/ci-workflows-files.test.mjs
-          - name: Test distribution engine and manifest
-            if: ${{ !cancelled() && inputs.run-policy }}
-            run: node .github/capabilities/ci-tools/run-policies.ts distribution
-          - name: Check the types of the Python files that go to claude-code-plugins
-            if: ${{ !cancelled() && inputs.run-policy }}
-            env:
-              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.work/claude-code-plugins
-            run: node .github/capabilities/ci-tools/check-synced-python.ts
           - name: Test the ecosystem command records
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
             run: node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
-      - name: Test workflow conventions and callers
-        if: ${{ !cancelled() && inputs.run-policy }}
-        run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+
+  check-distribution-and-pr:
+    name: Check Distribution And PR Convention
+    if: ${{ !inputs.earlier-pass }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            components/*/package-lock.json
+            distribution/package-lock.json
+      - parallel:
+          - name: Install policy and distribution dependencies
+            if: ${{ !cancelled() }}
+            run: node .github/capabilities/ci-tools/run-policies.ts install-deps
+          - name: Install yq and gawk
+            if: ${{ !cancelled() }}
+            run: |
+              node .github/capabilities/ci-tools/install-tool.ts yq
+              node .github/capabilities/ci-tools/install-tool.ts gawk
+      - parallel:
+          - name: Test PR convention lockstep and commit convention
+            if: ${{ !cancelled() }}
+            env:
+              GITHUB_TOKEN: ${{ github.token }}
+            run: node .github/capabilities/ci-tools/run-policies.ts pr-convention
+          - name: Test distribution engine and manifest
+            if: ${{ !cancelled() && inputs.run-policy }}
+            run: node .github/capabilities/ci-tools/run-policies.ts distribution
+          - name: Test CI tools and the fleet audits
+            if: ${{ !cancelled() && inputs.run-policy }}
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+
+  check-cloud-and-actions:
+    name: Check Cloud And Actions
+    if: ${{ !inputs.earlier-pass && inputs.run-policy }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            components/*/package-lock.json
+            distribution/package-lock.json
+      - parallel:
+          - name: Install policy and distribution dependencies
+            if: ${{ !cancelled() }}
+            run: node .github/capabilities/ci-tools/run-policies.ts install-deps
+          - name: Install actionlint
+            if: ${{ !cancelled() }}
+            uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+            with:
+              options-json: '{"paths":"components/actionlint/fixtures/good/fleet-runner-labels.yml"}'
+          - name: Install zizmor
+            if: ${{ !cancelled() }}
+            uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+            with:
+              paths: .github/workflows/pr-automerge-dependabot.yml
+              options-json: '{"config":".github/zizmor.yaml"}'
+          - name: Check out the Python files and the type check of claude-code-plugins
+            if: ${{ !cancelled() }}
+            uses: actions/checkout@v7
+            with:
+              repository: melodic-software/claude-code-plugins
+              ref: main
+              path: .work/claude-code-plugins
+              sparse-checkout: |
+                *.py
+                *.pyi
+                /pyrightconfig.json
+                /.github/requirements-pyright.txt
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
+          - name: Check out the ci-workflows actions
+            if: ${{ !cancelled() }}
+            uses: actions/checkout@v7
+            with:
+              repository: melodic-software/ci-workflows
+              ref: main
+              path: .work/ci-workflows
+              sparse-checkout: |
+                /.github
+                /package.json
+                /packages
+                /schemas
+                /vendor
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
+      - parallel:
+          - name: Test cloud environment and MCP launcher
+            if: ${{ !cancelled() }}
+            env:
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+            run: |
+              node .github/capabilities/ci-tools/run-policies.ts cloud
+              node --test components/cloud-environment/ci-workflows-files.test.mjs
+          - name: Check the types of the Python files that go to claude-code-plugins
+            if: ${{ !cancelled() }}
+            env:
+              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.work/claude-code-plugins
+            run: node .github/capabilities/ci-tools/check-synced-python.ts
+          - name: Test workflow conventions and callers
+            if: ${{ !cancelled() }}
+            run: node .github/capabilities/ci-tools/run-policies.ts github-actions
 
   check-callers:
     name: Check Callers
@@ -189,6 +267,11 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            components/*/package-lock.json
+            distribution/package-lock.json
       - parallel:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
@@ -257,6 +340,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+          cache: npm
       - parallel:
           - name: Install pinned dependencies
             if: ${{ !cancelled() }}

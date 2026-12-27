@@ -20,6 +20,7 @@ export const DEFAULT_RUNNER_ROLES_PATH = path.join(import.meta.dirname, "runner-
 
 const LIGHT_FALLBACK = "ubuntu-slim";
 const STANDARD_FALLBACK = "ubuntu-24.04";
+const ARM_FALLBACK = "ubuntu-24.04-arm";
 const SMALL_MACHINE_MINUTES = 15;
 const LIGHT_FALLBACKS = new Set([LIGHT_FALLBACK, STANDARD_FALLBACK]);
 
@@ -32,6 +33,13 @@ const RETIRED_INPUTS = ["runner", "agent-runner", "control-runner"];
 const MOVABLE_WRITES = new Set(["issues", "pull-requests"]);
 const NAMED_ROLE = /^\$\{\{ vars\.RUNNER_ROLE_([A-Z_]+) \|\| '([^']+)' \}\}$/u;
 const CHOSEN_ROLE_EXPRESSION = `\${{ vars[format('RUNNER_ROLE_{0}', inputs.runner-role)] || (contains(inputs.runner-role, 'LIGHT') && '${LIGHT_FALLBACK}' || '${STANDARD_FALLBACK}') }}`;
+const CHOSEN_ROLE_PUBLIC_ARM_EXPRESSION = `\${{ vars[format('RUNNER_ROLE_{0}', inputs.runner-role)] || (github.event.repository.visibility == 'public' && '${ARM_FALLBACK}' || contains(inputs.runner-role, 'LIGHT') && '${LIGHT_FALLBACK}' || '${STANDARD_FALLBACK}') }}`;
+const CHOSEN_ROLE_ARM_STANDARD_EXPRESSION = `\${{ vars[format('RUNNER_ROLE_{0}', inputs.runner-role)] || (contains(inputs.runner-role, 'LIGHT') && '${LIGHT_FALLBACK}' || '${ARM_FALLBACK}') }}`;
+export const CHOSEN_ROLE_EXPRESSIONS = new Set([
+  CHOSEN_ROLE_EXPRESSION,
+  CHOSEN_ROLE_PUBLIC_ARM_EXPRESSION,
+  CHOSEN_ROLE_ARM_STANDARD_EXPRESSION,
+]);
 const CHOSEN_ROLE_STATIC_FALLBACK =
   /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| '([^']+)' \}\}$/u;
 const CHOSEN_ROLE_PREFIX =
@@ -202,7 +210,7 @@ function readRole(job, isPublic, catalog) {
   const { roles } = catalog;
   const roleNames = [...roles.keys()];
   const text = typeof job["runs-on"] === "string" ? job["runs-on"] : "";
-  if (text === CHOSEN_ROLE_EXPRESSION) {
+  if (CHOSEN_ROLE_EXPRESSIONS.has(text)) {
     return { role: CALLER_CHOICE };
   }
   const chosenStatic = CHOSEN_ROLE_STATIC_FALLBACK.exec(text);

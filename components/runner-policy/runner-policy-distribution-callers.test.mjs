@@ -221,7 +221,9 @@ test("every synced workflow caller audits clean", async () => {
 });
 
 const PUBLIC_ARM_WORKFLOW_JOBS = new Set([
-  ".github/workflows/_pr-policy-checks.yml#check-policies",
+  ".github/workflows/_pr-policy-checks.yml#check-policy-suites",
+  ".github/workflows/_pr-policy-checks.yml#check-distribution-and-pr",
+  ".github/workflows/_pr-policy-checks.yml#check-cloud-and-actions",
   ".github/workflows/_pr-policy-checks.yml#check-callers",
   ".github/workflows/_pr-policy-checks.yml#check-core-languages",
 ]);

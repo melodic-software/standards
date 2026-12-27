@@ -44,11 +44,14 @@ jobs:
             melodic-software/ci-workflows
             melodic-software/claude-code-plugins
           skippable-jobs: |
+            PR Run Checks Queue
             Check Languages
             Check Languages / Check Lua
             Check Languages / Check Toolchains
             Check Policies
-            Check Policies / Check Policies
+            Check Policies / Check Policy Suites
+            Check Policies / Check Distribution And PR Convention
+            Check Policies / Check Cloud And Actions
             Check Policies / Check Callers
             Check Policies / Check Core Languages
       - name: Detect relevant jobs
@@ -336,8 +339,18 @@ jobs:
 
   pr-run-checks:
     name: PR Run Checks
+    if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+      runner-role: BUILD
+
+  pr-run-checks-queue:
+    name: PR Run Checks Queue
     needs: detect-changes
-    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' }}
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && needs.detect-changes.outputs.run-url == '' }}
     permissions:
       contents: read
       pull-requests: read
@@ -384,6 +397,7 @@ jobs:
     needs:
       - detect-changes
       - pr-run-checks
+      - pr-run-checks-queue
       - check-languages
       - check-policies
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
@@ -403,5 +417,11 @@ jobs:
               "scope-map": {
                 "check-languages": "languages",
                 "check-policies": "policies"
+              },
+              "event-sanctioned-skips": {
+                "pull_request": ["pr-run-checks-queue"],
+                "schedule": ["pr-run-checks-queue"],
+                "workflow_dispatch": ["pr-run-checks-queue"],
+                "merge_group": ["pr-run-checks"]
               }
             }
