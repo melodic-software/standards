@@ -161,9 +161,6 @@ jobs:
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
-          - name: Test CI tools and the fleet audits
-            if: ${{ !cancelled() && inputs.run-policy }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
 
   check-cloud-and-actions:
     name: Check Cloud And Actions
@@ -248,6 +245,9 @@ jobs:
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+          - name: Test CI tools and the fleet audits
+            if: ${{ !cancelled() }}
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
 
   check-callers:
     name: Check Callers
