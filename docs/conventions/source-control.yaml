@@ -1,2 +1,11 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/source-control/schemas/source-control.schema.json
+babysit_loop_stop_mode: standing
+babysit_loop_tier: worker
+babysit_loop_merge: c3-autonomous
+babysit_loop_grace_window_minutes: 30
+pr_body_required_sections:
+  - Summary
+  - Fix
+  - Verification
+  - Related
 standards_repository: melodic-software/standards

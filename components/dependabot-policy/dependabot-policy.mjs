@@ -229,28 +229,52 @@ function isVersionUpdateGroup(group) {
 }
 
 function isCatchAllGroup(group, catchAllPattern) {
+  const excludePatterns = Array.isArray(group?.["exclude-patterns"])
+    ? group["exclude-patterns"]
+    : [];
   return (
     isVersionUpdateGroup(group) &&
+    excludePatterns.length === 0 &&
     Array.isArray(group.patterns) &&
     group.patterns.includes(catchAllPattern) &&
     group["update-types"] === undefined
   );
 }
 
+function isPatternExcluded(pattern, excludePatterns) {
+  return excludePatterns.some(
+    (excluded) =>
+      typeof excluded === "string" &&
+      (excluded === "*" || excluded === pattern || path.posix.matchesGlob(pattern, excluded)),
+  );
+}
+
+function matchesRequiredUpdateTypes(group, requiredUpdateTypes) {
+  const updateTypes = Array.isArray(group["update-types"]) ? group["update-types"] : [];
+  return (
+    updateTypes.length === requiredUpdateTypes.length &&
+    requiredUpdateTypes.every((kind) => updateTypes.includes(kind))
+  );
+}
+
+function effectiveGroupPatterns(group) {
+  const excludePatterns = Array.isArray(group["exclude-patterns"]) ? group["exclude-patterns"] : [];
+  return group.patterns.filter(
+    (pattern) => typeof pattern === "string" && !isPatternExcluded(pattern, excludePatterns),
+  );
+}
+
 function minorPatchGroupCoveredPatterns(groupsBeforeCatchAll, requiredUpdateTypes) {
   const covered = new Set();
   for (const group of groupsBeforeCatchAll) {
-    if (!isVersionUpdateGroup(group)) {
+    if (
+      !isVersionUpdateGroup(group) ||
+      !matchesRequiredUpdateTypes(group, requiredUpdateTypes) ||
+      !Array.isArray(group.patterns)
+    ) {
       continue;
     }
-    const updateTypes = Array.isArray(group["update-types"]) ? group["update-types"] : [];
-    const exactMatch =
-      updateTypes.length === requiredUpdateTypes.length &&
-      requiredUpdateTypes.every((kind) => updateTypes.includes(kind));
-    if (!exactMatch || !Array.isArray(group.patterns)) {
-      continue;
-    }
-    for (const pattern of group.patterns) {
+    for (const pattern of effectiveGroupPatterns(group)) {
       covered.add(pattern);
     }
   }

@@ -673,6 +673,24 @@ test("github-actions contract enforces required labels, canonical cooldown.exclu
     "github-actions:/:github-actions-groups-incomplete",
   ]);
 
+  const excludedPlatformVendor = ACTIONS_ENTRY.replace(
+    "      platform-actions:\n        patterns:\n",
+    '      platform-actions:\n        exclude-patterns:\n          - "actions/*"\n        patterns:\n',
+  );
+  const excludedPlatformFindings = await auditEntries(excludedPlatformVendor);
+  assert.deepEqual(rules(excludedPlatformFindings), [
+    "github-actions:/:github-actions-groups-incomplete",
+  ]);
+  assert.match(excludedPlatformFindings[0].message, /actions\/\*/u);
+
+  const excludedCatchAll = ACTIONS_ENTRY.replace(
+    '      github-actions:\n        patterns:\n          - "*"\n',
+    '      github-actions:\n        patterns:\n          - "*"\n        exclude-patterns:\n          - "third-party/*"\n',
+  );
+  assert.deepEqual(rules(await auditEntries(excludedCatchAll)), [
+    "github-actions:/:github-actions-groups-incomplete",
+  ]);
+
   const waivedExclude = exception("github-actions:/", {
     reason: "tracks-upstream-release",
     justification: "Waived cooldown contract for fixture test.",
