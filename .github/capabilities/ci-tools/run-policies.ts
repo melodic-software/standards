@@ -126,6 +126,8 @@ async function runPolicySuites(): Promise<void> {
     "lint:pr-preflight",
     "test:actions-lock",
     "test:api-rate-guard",
+    "test:github-api-client",
+    "test:vendor-module-purity",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",
@@ -256,7 +258,11 @@ function runDistributionLane(): void {
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
-  run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", [
+    "--test",
+    "components/trusted-actors/trusted-actors.test.mjs",
+    "components/trusted-actors/trusted-actors-core.test.mjs",
+  ]);
   run("node", [
     "--test",
     "components/check-defaults/check-defaults.test.mjs",
