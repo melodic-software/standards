@@ -8,6 +8,7 @@ import test from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   CHECK_IDS,
   loadManifest,
@@ -41,16 +42,16 @@ function captureIo(stdinText = "", env = {}) {
 
 function initTempGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-providers-test-"));
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
-  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir, env: GIT_ENV });
   for (const [relPath, content] of Object.entries(initialFiles)) {
     const full = path.join(dir, relPath);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, content, "utf8");
   }
-  execFileSync("git", ["add", "."], { cwd: dir });
-  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir });
+  execFileSync("git", ["add", "."], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir, env: GIT_ENV });
   return dir;
 }
 
@@ -420,7 +421,7 @@ test("policy-ratchets auto-resolves default base ref and blocks new monotonic vi
     "src/demo.mjs": "export function demo(a, b, c) {\n  return a + b + c;\n}\n",
   });
   try {
-    execFileSync("git", ["checkout", "-q", "-b", "feat/grow-params"], { cwd: repo });
+    execFileSync("git", ["checkout", "-q", "-b", "feat/grow-params"], { cwd: repo, env: GIT_ENV });
     writeFileSync(
       path.join(repo, "src/demo.mjs"),
       "export function demo(a, b, c, d, e) {\n  return a + b + c + d + e;\n}\n",
