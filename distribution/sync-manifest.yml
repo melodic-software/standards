@@ -489,6 +489,7 @@ targets:
       - npm-config
       - pages-publish
       - pr-check-contract-caller
+      - pr-review-version-bump-caller
       - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
@@ -504,13 +505,10 @@ targets:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
       pages-publish:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
+      pr-review-version-bump-caller:
+        components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
-    locally-owned:
-      pr-review-version-bump-caller:
-        reason: >-
-          Its on-pull-request-review.yml has `cache-mode: none` and broker-free options-json, which
-          tests/test_ci_workflow.py pins. Ends when those tests accept the shared caller.
   melodic-software/game-studio:
     managed:
       - editorconfig

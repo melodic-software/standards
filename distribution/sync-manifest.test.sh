@@ -589,6 +589,9 @@ for component in actions-lock-engine github-actions-workflow-yaml runner-roles-e
 done
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
   '["melodic-software/dotfiles","melodic-software/provisioning"]' "$(managing_targets winget-exit-codes)"
+assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provisioning' \
+  '["melodic-software/dotfiles","melodic-software/github-iac","melodic-software/provisioning"]' \
+  "$(managing_targets pr-review-version-bump-caller)"
 for component in comment-lint-engine hook-library lefthook-lib worktree-reap; do
   assert_eq "$component goes only to the repository whose plugins ship it" \
     '["melodic-software/claude-code-plugins"]' "$(managing_targets "$component")"
