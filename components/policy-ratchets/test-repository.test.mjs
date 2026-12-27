@@ -8,8 +8,7 @@ import { git, useRepository } from "./test-repository.mjs";
 
 const repositoryRoot = path.join(import.meta.dirname, "../..");
 const commitsWithGit = /\bgit\b[^;]*"commit"/u;
-const usesTestRepository = /from "[^"]*\/test-repository\.mjs"/u;
-const turnsSigningOff = /commit\.gpgsign=false/u;
+const isolatesGit = /from "[^"]*\/test-repository\.mjs"|GIT_CONFIG_GLOBAL|commit\.gpgsign=false/u;
 
 test("a test repository ignores the developer's own git settings", (t) => {
   const { rootDir } = useRepository(t);
@@ -27,9 +26,7 @@ test("every JavaScript test that commits is isolated from the developer's git se
     .filter((file) => file && fs.existsSync(path.join(repositoryRoot, file)))
     .filter((file) => {
       const text = fs.readFileSync(path.join(repositoryRoot, file), "utf8");
-      return (
-        commitsWithGit.test(text) && !usesTestRepository.test(text) && !turnsSigningOff.test(text)
-      );
+      return commitsWithGit.test(text) && !isolatesGit.test(text);
     });
   assert.deepEqual(
     exposed,

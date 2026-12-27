@@ -7,7 +7,6 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
-import { GIT_ENV } from "../components/policy-ratchets/test-repository.mjs";
 import { computeImpactedTargets, hasFailingWorkflow } from "./compute-sync-targets.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -156,11 +155,7 @@ function alphaTree(ref) {
 }
 
 function treeWithBase(content, overrides = {}) {
-  const sha = execFileSync("git", ["hash-object", "--stdin"], {
-    input: content,
-    encoding: "utf8",
-    env: GIT_ENV,
-  });
+  const sha = execFileSync("git", ["hash-object", "--stdin"], { input: content, encoding: "utf8" });
   return {
     truncated: false,
     tree: [{ path: "base.txt", mode: "100644", type: "blob", sha: sha.trim(), ...overrides }],
