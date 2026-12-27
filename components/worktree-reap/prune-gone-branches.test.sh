@@ -702,4 +702,69 @@ assert_eq "symref alias remains intact" "refs/heads/main" \
   "$(git -C "$REPO_SYM" symbolic-ref -q refs/heads/alias-main 2>/dev/null || true)"
 assert_eq "target main branch remains intact" "$SYM_MAIN_TIP" "$(branch_sha "$REPO_SYM" main)"
 
+IFS=$'\t' read -r REPO_REL ORIGIN_REL < <(mkrepo_with_origin) || exit 2
+mkdir -p "$REPO_REL/sub"
+commit_at "$REPO_REL" "sub/shared.txt" "base" "seed sub" "$OLD_TS"
+git -C "$REPO_REL" push -q origin main
+
+git -C "$REPO_REL" checkout -q -b feat/relative-outside origin/main
+printf 'updated\n' >"$REPO_REL/sub/shared.txt"
+printf 'outside-only\n' >"$REPO_REL/outside.txt"
+git -C "$REPO_REL" add sub/shared.txt outside.txt
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_REL" commit -qm "edit sub and add outside"
+REL_TIP="$(git -C "$REPO_REL" rev-parse HEAD)"
+
+git -C "$REPO_REL" checkout -q main
+commit_at "$REPO_REL" "sub/shared.txt" "updated" "edit sub only" "$OLD_TS"
+git -C "$REPO_REL" push -q origin main
+make_gone_branch "$REPO_REL" "$ORIGIN_REL" feat/relative-outside
+git -C "$REPO_REL" config diff.relative true
+
+REL_OUT="$(bash "$PRUNE" --repo-dir "$REPO_REL/sub" 2>&1)"
+assert_exit "diff.relative=true from subdir exits 0" 0 "$?"
+assert_contains "diff.relative=true does not ignore outside file in patch-id proof" "$REL_OUT" \
+  "keep repo=$REPO_REL branch=feat/relative-outside tip=$REL_TIP reason=unproven-offline"
+assert_eq "feat/relative-outside preserved" "$REL_TIP" "$(branch_sha "$REPO_REL" feat/relative-outside)"
+
+IFS=$'\t' read -r REPO_BIN ORIGIN_BIN < <(mkrepo_with_origin) || exit 2
+printf '\x00\x01\x02seed\x00' >"$REPO_BIN/blob.bin"
+git -C "$REPO_BIN" add blob.bin
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_BIN" commit -qm "seed binary"
+git -C "$REPO_BIN" push -q origin main
+
+git -C "$REPO_BIN" checkout -q -b feat/binary-diff origin/main
+printf '\x00\x01\x02branch-A\x00' >"$REPO_BIN/blob.bin"
+git -C "$REPO_BIN" add blob.bin
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_BIN" commit -qm "binary branch A"
+BIN_DIFF_TIP="$(git -C "$REPO_BIN" rev-parse HEAD)"
+
+git -C "$REPO_BIN" checkout -q -b feat/binary-same origin/main
+printf '\x00\x01\x02main-B\x00' >"$REPO_BIN/blob.bin"
+git -C "$REPO_BIN" add blob.bin
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_BIN" commit -qm "binary same as main"
+BIN_SAME_TIP="$(git -C "$REPO_BIN" rev-parse HEAD)"
+
+git -C "$REPO_BIN" checkout -q main
+printf '\x00\x01\x02main-B\x00' >"$REPO_BIN/blob.bin"
+git -C "$REPO_BIN" add blob.bin
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_BIN" commit -qm "binary main B"
+commit_at "$REPO_BIN" "other.txt" "x" "advance main past binary" "$OLD_TS"
+git -C "$REPO_BIN" push -q origin main
+make_gone_branch "$REPO_BIN" "$ORIGIN_BIN" feat/binary-diff
+make_gone_branch "$REPO_BIN" "$ORIGIN_BIN" feat/binary-same
+
+BIN_OUT="$(bash "$PRUNE" --repo-dir "$REPO_BIN" 2>&1)"
+assert_exit "binary diff proof exits 0" 0 "$?"
+assert_contains "differing binary commit kept" "$BIN_OUT" \
+  "keep repo=$REPO_BIN branch=feat/binary-diff tip=$BIN_DIFF_TIP reason=unproven-offline"
+assert_eq "feat/binary-diff preserved" "$BIN_DIFF_TIP" "$(branch_sha "$REPO_BIN" feat/binary-diff)"
+assert_contains "identical binary patch-id deleted" "$BIN_OUT" \
+  "delete repo=$REPO_BIN branch=feat/binary-same tip=$BIN_SAME_TIP method=patch-id"
+assert_eq "feat/binary-same deleted" "" "$(branch_sha "$REPO_BIN" feat/binary-same)"
+
 [[ $FAILED -eq 0 ]] || exit 1

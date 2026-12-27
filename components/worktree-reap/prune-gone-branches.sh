@@ -171,9 +171,12 @@ TOTAL_GH_CALLS=0
 RATE_LIMITED="no"
 
 register_repo() {
-  local raw="$1" resolved common
+  local raw="$1" resolved top common
   resolved="$(canon_dir "$raw")" || return 1
   git -C "$resolved" rev-parse --git-dir >/dev/null 2>&1 || return 1
+  if top="$(git -C "$resolved" rev-parse --show-toplevel 2>/dev/null)" && [[ -n "$top" ]]; then
+    resolved="$(canon_dir "$top")" || resolved="$top"
+  fi
   common="$(repo_common_dir "$resolved")" || common="$resolved"
   if [[ -z "${SEEN_COMMON[$common]+x}" ]]; then
     SEEN_COMMON["$common"]=1
@@ -265,7 +268,9 @@ verbatim_patch_ids() {
   local patches="$WORKDIR/patches.$$" pairs="$WORKDIR/pairs.$$" rc=0
   : >"$out"
   git -C "$repo" log -p --no-merges --no-color --no-show-signature \
-    --no-ext-diff --no-textconv --ignore-submodules=none --submodule=short \
+    --no-ext-diff --no-textconv --no-relative --no-renames --binary \
+    --full-index --src-prefix=a/ --dst-prefix=b/ --diff-algorithm=default \
+    --ignore-submodules=none --submodule=short \
     "$range" >"$patches" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$patches" ]]; then
     git patch-id --verbatim <"$patches" >"$pairs" 2>/dev/null || rc=1
