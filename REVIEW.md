@@ -82,11 +82,11 @@ Checks:
   interruption between steps must not leave state no code path expects
   (`standards/review/error-handling.md#atomicity`).
 - On a Dependabot pull request, escalate to a human only for a real HIGH or
-  CRITICAL security finding (or in a repository that turns package auto-merge
-  off). When reviewing a `reviewOnly` security-critical dependency update, cite
-  the threat-model control checked. A change that adds an action from a
-  community publisher says why no vendor action or `gh` or script step serves
-  (full merge-tier matrix and trigger rules:
+  CRITICAL security finding, or for a package update in a repository that turns
+  package auto-merge off. When reviewing a `reviewOnly` security-critical
+  dependency update, cite the threat-model control checked. A change that adds
+  an action from a community publisher says why no vendor action or `gh` or
+  script step serves (full merge-tier matrix and trigger rules:
   `components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`,
   `components/pr-review/README.md#dependabot-updates`).
 - A new or renamed type, key, label, command or file does not use a word that
