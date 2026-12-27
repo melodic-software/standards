@@ -86,7 +86,7 @@
     },
     "capabilityStates": {
       "states": ["readonly", "draft-pr", "pr-held", "pr-autonomous"],
-      "guidance": "Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); Tier 3 holds apply only to owner intent, vision, critical security, or cost stops ([autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md))."
+      "guidance": "Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); Tier 3 holds follow [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)."
     }
   }
 }
