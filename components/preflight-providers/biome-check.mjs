@@ -84,13 +84,28 @@ function resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir) {
     includesLine ? `[${includesLine.replace(/,\s*$/u, "")}]` : "",
     [],
   );
+  const rawOverrides = parseJsonOrDefault(overridesLine, defaults.overrides);
+  const overrides = Array.isArray(rawOverrides)
+    ? rawOverrides.map((entry) =>
+        entry && Array.isArray(entry.includes)
+          ? {
+              ...entry,
+              includes: entry.includes.map((pattern) =>
+                typeof pattern === "string" &&
+                !pattern.startsWith("!") &&
+                !pattern.startsWith("**/") &&
+                !pattern.includes("/")
+                  ? `**/${pattern}`
+                  : pattern,
+              ),
+            }
+          : entry,
+      )
+    : defaults.overrides;
   return {
     repositoryLayer: layerPath || defaults.repositoryLayer,
-    overrides: parseJsonOrDefault(overridesLine, defaults.overrides),
-    scannedIncludes:
-      Array.isArray(parsedIncludes) && parsedIncludes.length > 0
-        ? parsedIncludes
-        : defaults.scannedIncludes,
+    overrides,
+    scannedIncludes: Array.isArray(parsedIncludes) ? parsedIncludes : defaults.scannedIncludes,
   };
 }
 

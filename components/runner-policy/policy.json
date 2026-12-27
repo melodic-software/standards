@@ -475,6 +475,37 @@
       "allowedInputs": ["exclude"]
     },
     "melodic-software/ci-workflows/.github/actions/check-managed-files": { "allowedInputs": [] },
+    "melodic-software/ci-workflows/.github/actions/check-pulumi-deployed-commit": {
+      "allowedInputs": [
+        "archive-path",
+        "deployable-paths",
+        "options-json",
+        "remedy",
+        "step-name",
+        "token",
+        "workflow"
+      ],
+      "allowedOutputs": [
+        "archive-dir",
+        "body",
+        "failed",
+        "head-commit",
+        "live-commit",
+        "overdue",
+        "pending-count"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-pulumi-preview-gate": {
+      "allowedInputs": [
+        "allow-destructive",
+        "mode",
+        "preview-file",
+        "require-non-empty-steps",
+        "resource-label",
+        "runbook-hint"
+      ],
+      "allowedOutputs": ["destructive-count", "ok"]
+    },
     "melodic-software/ci-workflows/.github/actions/check-static-analysis": {
       "allowedInputs": ["mode", "options-json", "tool"]
     },
