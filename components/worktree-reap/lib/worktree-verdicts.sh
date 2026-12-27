@@ -40,8 +40,7 @@ resolve_option() {
     if command -v jq >/dev/null 2>&1; then
       val="$(jq -r --arg k "$key" --arg pid "$pid" '
         (.pluginConfigs | if type == "object" then . else {} end) as $pc
-        | ([ (if $pid != "" then $pid else empty end),
-             ($pc | keys[] | select(startswith("source-control@"))),
+        | ([ (if $pid != "" then $pid else ($pc | keys[] | select(startswith("source-control@"))) end),
              "source-control" ]
            | map($pc[.] | if type == "object" then .options else null end
                  | if type == "object" then .[$k] else null end
@@ -57,10 +56,10 @@ try:
         pc = {}
     pid = sys.argv[3]
     keys = (
-        ([pid] if pid else [])
-        + sorted(k for k in pc if isinstance(k, str) and k.startswith("source-control@"))
-        + ["source-control"]
-    )
+        [pid]
+        if pid
+        else sorted(k for k in pc if isinstance(k, str) and k.startswith("source-control@"))
+    ) + ["source-control"]
     for k in keys:
         entry = pc.get(k)
         opts = entry.get("options") if isinstance(entry, dict) else None
@@ -102,8 +101,9 @@ resolve_owner_list() {
     pid="$(_worktree_plugin_id || true)"
     raw="$(jq -r --arg k "$key" --arg pid "$pid" '
       (.pluginConfigs | if type == "object" then . else {} end) as $pc
-      | ([ (if $pid != "" then $pid else empty end),
-           ($pc | keys[] | select(startswith("source-control@"))),
+      | ([ (if $pid != "" then $pid
+            else ($pc | [keys[] | select(startswith("source-control@"))] | if length == 1 then .[] else empty end)
+            end),
            "source-control" ]
          | map($pc[.] | if type == "object" then .options else null end
                | if type == "object" then .[$k] else null end

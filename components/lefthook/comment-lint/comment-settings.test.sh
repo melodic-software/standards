@@ -616,10 +616,34 @@ cp -R "$HERE/.." "$ACME_STD/components/lefthook"
 check 'a script run from a synthetic acme-corp/standards checkout reads its own baseline beside it' \
   "comment_lint${TAB}block${TAB}$ACME_NAMED" \
   "$(bash "$ACME_STD/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" | grep "^comment_lint$TAB")"
+git -C "$ACME_STD" rm -q --cached components/comment-policy/comment-policy.org.yaml
+named_org "$ACME_STD" off
+out="$(bash "$ACME_STD/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" 2>&1)"
+check 'an untracked adjacent baseline in a synthetic acme-corp/standards checkout exits 3 instead of reading off' '3|1' \
+  "$?|$(grep -c 'git does not track components/comment-policy/comment-policy.org.yaml there' <<<"$out")"
 rm "$ACME_STD/components/comment-policy/comment-policy.org.yaml"
 out="$(bash "$ACME_STD/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" 2>&1)"
 check 'a synthetic acme-corp/standards checkout with a missing baseline exits 3 naming acme-corp/standards' '3|1' \
   "$?|$(grep -c 'Fix: check out components/comment-policy of acme-corp/standards again' <<<"$out")"
+no_origin_std="$TMP/no-origin-std"
+git init -q "$no_origin_std"
+mkdir -p "$no_origin_std/components"
+cp -R "$HERE/.." "$no_origin_std/components/lefthook"
+named_org "$no_origin_std" block
+track_org "$no_origin_std"
+check 'an origin-less checkout does not claim its adjacent baseline for another standards_repository' '2' \
+  "$(bash "$no_origin_std/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}$ACME_NAMED: not read: .*no checkout of acme-corp/standards")"
+acme_mixed="$acme_repo/.git/info/lefthook-remotes/Standards-main"
+clone_of "$acme_mixed" https://github.com/Acme-Corp/Standards.git
+printf 'comment_lint: off\n' >"$acme_repo/$ORG"
+out="$(bash "$SUT" "$acme_repo" 2>&1)"
+check 'a matching lefthook checkout missing the org file exits 3 even beside a local org file' '3|1' \
+  "$?|$(grep -c 'the checkout of acme-corp/standards holds no ' <<<"$out")"
+rm "$acme_repo/$ORG"
+named_org "$acme_mixed" block
+track_org "$acme_mixed"
+check 'a mixed-case lefthook-remotes folder matches mixed-case standards_repository' \
+  "comment_lint${TAB}block${TAB}$ACME_NAMED" "$(lines_for "$acme_repo" comment_lint)"
 
 named_org "$TMP/std-env" report
 
@@ -669,6 +693,7 @@ check 'a lefthook checkout of standards without the org file is an error too' '3
 
 engine="$TMP/partial/components/lefthook"
 mkdir -p "$TMP/partial/components"
+clone_of "$TMP/partial" https://github.com/melodic-software/standards
 cp -R "$HERE/.." "$engine"
 broken="$TMP/partial/components/comment-policy/comment-policy.org.yaml"
 repo="$(repo_with $'comment_lint: report\n' -)" || exit 2
@@ -690,6 +715,7 @@ for state in missing unparsable empty 'without a posture' 'with an invalid level
     'with an invalid level') printf 'comment_posture: necessary\ncomment_lint: strict\n' >"$broken" ;;
     *) ;;
   esac
+  [[ ! -f "$broken" ]] || track_org "$TMP/partial"
   read_broken "baseline $state, key lines" "$repo"
   read_broken "baseline $state, --lint" --lint "$repo"
   read_broken "baseline $state, --list" --list comment_lint_allow "$repo"

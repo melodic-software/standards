@@ -365,6 +365,21 @@ cp -R "$HERE" "$HERE/../lib" "$acme_std/components/lefthook/"
 expect "resolve-convention-pattern beside a synthetic acme-corp/standards checkout reports its origin slug" \
   "components/commit-convention/commit-convention.yml of acme-corp/standards" \
   "$(sh "$acme_std/components/lefthook/guardrails/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+new_repo "standards_repository: Acme-Corp/Standards"
+mixed_checkout="$REPO/.git/info/lefthook-remotes/Standards-main"
+git init -q "$mixed_checkout"
+git -C "$mixed_checkout" remote add origin https://github.com/Acme-Corp/Standards.git
+org_convention "$mixed_checkout" "subject_pattern: '^MIXED-[0-9]+: .+'"
+track_convention "$mixed_checkout"
+named_resolve "$REPO" subject_pattern
+expect "mixed-case lefthook-remotes folder resolves mixed-case standards_repository" "0|^MIXED-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
+cred_scheme="https://"
+cred_auth="user:fake-auth-token"
+git -C "$acme_std" remote set-url origin "${cred_scheme}${cred_auth}@git.example/standards"
+cred_layer="$(sh "$acme_std/components/lefthook/guardrails/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+expect "single-segment credentialed origin URL falls back without leaking userinfo" \
+  "components/commit-convention/commit-convention.yml of the standards repository|no" \
+  "$cred_layer|$(says "$cred_layer" 'fake-auth-token')"
 
 new_repo "$TICKET"
 automation '{broken-json'

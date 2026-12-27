@@ -1,5 +1,6 @@
 # shellcheck shell=sh
 find_standards_checkout() {
+  sc_raw_repo="${2##*/}"
   STANDARDS_REPOSITORY="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
   STANDARDS_PROBLEM=""
   sc_name="$STANDARDS_REPOSITORY"
@@ -7,13 +8,13 @@ find_standards_checkout() {
     STANDARDS_CHECKOUT="$STANDARDS_DIR"
     checkout_origin_url
     if [ -n "$sc_url" ] && ! url_matches_standards "$sc_url"; then
-      find_lefthook_checkout "$1" "$3"
-    else
-      [ -f "$STANDARDS_CHECKOUT/$3" ] ||
-        standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+      find_lefthook_checkout "$1" "$3" || return $?
+    elif [ ! -f "$STANDARDS_CHECKOUT/$3" ]; then
+      standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+      return 2
     fi
   else
-    find_lefthook_checkout "$1" "$3"
+    find_lefthook_checkout "$1" "$3" || return $?
   fi
   [ -n "$STANDARDS_PROBLEM" ] || require_tracked_in_checkout "$3" || return 2
   [ -z "$STANDARDS_PROBLEM" ]
@@ -42,17 +43,25 @@ find_lefthook_checkout() {
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
     git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r'
   )"
-  STANDARDS_CHECKOUT="${sc_common:-$1/.git}/info/lefthook-remotes/${STANDARDS_REPOSITORY##*/}-main"
+  sc_remotes="${sc_common:-$1/.git}/info/lefthook-remotes"
+  STANDARDS_CHECKOUT="$sc_remotes/${sc_raw_repo}-main"
+  if [ ! -d "$STANDARDS_CHECKOUT" ] && [ "$sc_raw_repo" != "${sc_name##*/}" ] && [ -d "$sc_remotes/${sc_name##*/}-main" ]; then
+    STANDARDS_CHECKOUT="$sc_remotes/${sc_name##*/}-main"
+  fi
   if [ ! -d "$STANDARDS_CHECKOUT" ]; then
     standards_problem "this clone has no checkout of $STANDARDS_REPOSITORY" \
       "list it with \`ref: main\` under \`remotes\` in lefthook.yml and run \`lefthook install\`"
+    return 1
   elif ! is_standards_checkout; then
     standards_problem "the folder for $STANDARDS_REPOSITORY holds another repository" \
       "delete that folder, list only $STANDARDS_REPOSITORY under \`remotes\` in lefthook.yml and run \`lefthook install\`"
+    return 1
   elif [ ! -f "$STANDARDS_CHECKOUT/$2" ]; then
     standards_problem "the checkout of $STANDARDS_REPOSITORY holds no $2" \
       "run \`lefthook install\` to update it, or add the file to $STANDARDS_REPOSITORY"
+    return 2
   fi
+  return 0
 }
 
 checkout_origin_url() {

@@ -216,6 +216,8 @@ check '--level prints the shipped level over a weaker org file in the base' 'blo
   "$(cd "$weaker" && bash "$SUT" --level HEAD origin/main 2>/dev/null)"
 
 mkdir -p "$TMP/partial/components"
+git init -q "$TMP/partial"
+git -C "$TMP/partial" remote add origin https://github.com/melodic-software/standards
 cp -R "$PLUGIN" "$TMP/partial/components/lefthook"
 partial="$TMP/partial/components/lefthook/comment-lint/comment-lint-ci.sh"
 out="$(run_gate "$clone" "$partial")"

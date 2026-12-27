@@ -53,12 +53,12 @@ output. Its own <home>/comment-policy.org.yaml is then not read, and one that di
 on stderr. A script run from a checkout of that standards repository reads the file beside it.
 Any other case reads $STANDARDS_DIR (when its origin matches or is unset) or the checkout that
 lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main) when its
-origin is that repository. Nothing is fetched here: when that file is not found and no checkout
-applies, the repository's own <home>/comment-policy.org.yaml is read; without one,
+origin is that repository. Nothing is fetched here: when no checkout of that repository is
+found, the repository's own <home>/comment-policy.org.yaml is read; without one,
 comment_lint and comment_posture get an invalid line that says why. A checkout of the named
-standards repository (beside the script, in $STANDARDS_DIR, or in lefthook-remotes) that gives
-no valid value for the two, or where git does not track the file or cannot read the folder as a
-checkout, is an error (exit 3).
+standards repository (beside the script, in $STANDARDS_DIR, or in lefthook-remotes) that lacks
+the file, gives no valid value for the two, or where git does not track the file or cannot read
+the folder as a checkout, is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -458,7 +458,7 @@ read_automation_repository() {
 }
 
 resolve_named_org() {
-  local line repo="" dir auto_rc=1 find_rc=0
+  local line repo="" repo_lower="" dir auto_rc=1 find_rc=0
   if ((${#AUTOMATION_COPIES[@]})); then
     read_automation_repository
     repo="$auto_value"
@@ -478,16 +478,21 @@ resolve_named_org() {
     fi
     return 0
   fi
-  repo="${repo,,}"
+  repo_lower="${repo,,}"
   # shellcheck source=../lib/standards-checkout.sh
   source "$LIB/standards-checkout.sh" || exit 3
   if [[ "$HERE" == */components/lefthook/comment-lint ]]; then
+    STANDARDS_REPOSITORY="$repo_lower"
+    STANDARDS_PROBLEM=""
     STANDARDS_CHECKOUT="${HERE%/*/*/*}"
-    sc_name="$repo"
-    checkout_origin_url
-    if [[ -z "$sc_url" ]] || url_matches_standards "$sc_url"; then
+    sc_name="$repo_lower"
+    if is_standards_checkout; then
       ORG_REQUIRED=1
+      repo="$repo_lower"
       dir="$STANDARDS_CHECKOUT"
+      if [[ -f "$dir/$SHIPPED_ORG" ]] && ! require_tracked_in_checkout "$SHIPPED_ORG"; then
+        ORG_MISSING="not read: $STANDARDS_PROBLEM"
+      fi
     fi
   fi
   if [[ -z "$ORG_REQUIRED" ]]; then

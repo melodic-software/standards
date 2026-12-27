@@ -375,27 +375,38 @@ origin_slug() {
   os_url="$(rcp_git_clean -C "$1" config --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   os_url="${os_url%/}"
   os_url="${os_url%.git}"
+  os_owner=""
+  os_repo=""
   case "$os_url" in
-    *://*/*/*)
-      os_repo="${os_url##*/}"
-      os_rest="${os_url%/*}"
-      os_owner="${os_rest##*/}"
+    *://*)
+      os_rest="${os_url#*://}"
+      case "$os_rest" in
+        */*/*)
+          os_path="${os_rest#*/}"
+          os_repo="${os_path##*/}"
+          os_parent="${os_path%/*}"
+          os_owner="${os_parent##*/}"
+          ;;
+        *) ;;
+      esac
       ;;
     *:*/*)
-      os_repo="${os_url##*/}"
-      os_rest="${os_url%/*}"
-      os_owner="${os_rest##*:}"
-      os_owner="${os_owner##*/}"
+      os_path="${os_url#*:}"
+      case "$os_path" in
+        */*)
+          os_repo="${os_path##*/}"
+          os_parent="${os_path%/*}"
+          os_owner="${os_parent##*/}"
+          ;;
+        *) ;;
+      esac
       ;;
     /*/*)
       os_repo="${os_url##*/}"
-      os_rest="${os_url%/*}"
-      os_owner="${os_rest##*/}"
+      os_parent="${os_url%/*}"
+      os_owner="${os_parent##*/}"
       ;;
-    *)
-      os_owner=""
-      os_repo=""
-      ;;
+    *) ;;
   esac
   if [ -n "$os_owner" ] && [ -n "$os_repo" ]; then
     printf '%s/%s' "$os_owner" "$os_repo"

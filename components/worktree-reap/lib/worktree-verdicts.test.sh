@@ -304,4 +304,28 @@ assert_eq "checkout path falls back to bare source-control when no source-contro
 assert_eq "checkout path falls back to bare source-control for resolve_owner_list" "bare-owner" \
   "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_owner_list worktree_trusted_owners)"
 
+cat >"$work/claude-cfg/settings.json" <<'JSON'
+{
+  "pluginConfigs": {
+    "source-control@aaa-other": {
+      "options": {
+        "worktree_stale_days": 7,
+        "worktree_trusted_owners": ["other-owner"]
+      }
+    },
+    "source-control@acme-marketplace": {
+      "options": {}
+    }
+  }
+}
+JSON
+assert_eq "derived plugin id does not inherit resolve_owner_list from another marketplace" "" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_owner_list worktree_trusted_owners' _ "$cache_lib/worktree-verdicts.sh")"
+assert_eq "derived plugin id does not inherit resolve_option from another marketplace via jq" "14" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_option worktree_stale_days 14' _ "$cache_lib/worktree-verdicts.sh")"
+assert_eq "derived plugin id does not inherit resolve_option from another marketplace via python3" "14" \
+  "$(PATH="$no_jq" CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_option worktree_stale_days 14' _ "$cache_lib/worktree-verdicts.sh")"
+assert_eq "checkout path refuses ambiguous multi-marketplace resolve_owner_list when bare entry is absent" "" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_owner_list worktree_trusted_owners)"
+
 [[ $FAILED -eq 0 ]] || exit 1
