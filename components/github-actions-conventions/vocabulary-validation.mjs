@@ -27,12 +27,16 @@ export function longestPrefix(candidates, text) {
     .sort((left, right) => right.length - left.length)[0];
 }
 
-export function stageNames(vocabulary) {
-  return vocabulary.stages.map((entry) => entry.name);
+function lifecyclePhaseEntries(vocabulary) {
+  return vocabulary.lifecyclePhases ?? vocabulary.stages ?? [];
 }
 
-export function leadingStage(name, vocabulary) {
-  return longestPrefix(stageNames(vocabulary), name);
+export function lifecyclePhaseNames(vocabulary) {
+  return lifecyclePhaseEntries(vocabulary).map((entry) => entry.name);
+}
+
+export function leadingLifecyclePhase(name, vocabulary) {
+  return longestPrefix(lifecyclePhaseNames(vocabulary), name);
 }
 
 function parseJson(source, location) {
@@ -174,29 +178,38 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
       `${location} does not match vocabulary.schema.json: ${error.instancePath || "/"} ${error.message}`,
     );
   }
-  const stages = stageNames(vocabulary);
-  if (new Set(stages).size !== stages.length) {
-    throw new ConfigurationError(`${location} lists a stage twice`);
+  if (
+    vocabulary.lifecyclePhases !== undefined &&
+    vocabulary.stages !== undefined &&
+    JSON.stringify(vocabulary.lifecyclePhases) !== JSON.stringify(vocabulary.stages)
+  ) {
+    throw new ConfigurationError(
+      `${location} lifecyclePhases and deprecated stages alias must match identically`,
+    );
+  }
+  const phases = lifecyclePhaseNames(vocabulary);
+  if (new Set(phases).size !== phases.length) {
+    throw new ConfigurationError(`${location} lists a lifecycle phase twice`);
   }
   const keys = Object.keys(vocabulary.functions);
-  const missing = stages.filter((stage) => !keys.includes(stage));
-  const unknown = keys.filter((key) => !stages.includes(key));
+  const missing = phases.filter((phase) => !keys.includes(phase));
+  const unknown = keys.filter((key) => !phases.includes(key));
   if (missing.length > 0 || unknown.length > 0) {
     throw new ConfigurationError(
-      `${location} functions must be keyed by exactly the stage list ` +
+      `${location} functions must be keyed by exactly the lifecycle phase list ` +
         `(missing ${JSON.stringify(missing)}, unknown ${JSON.stringify(unknown)})`,
     );
   }
   const verbs = new Set(vocabulary.verbs);
-  for (const [stage, functions] of Object.entries(vocabulary.functions)) {
+  for (const [phase, functions] of Object.entries(vocabulary.functions)) {
     const names = functions.map((entry) => entry.name);
     if (new Set(names).size !== names.length) {
-      throw new ConfigurationError(`${location} lists a function word twice under ${stage}`);
+      throw new ConfigurationError(`${location} lists a function word twice under ${phase}`);
     }
     for (const name of names) {
       if (!verbs.has(name.split("-")[0])) {
         throw new ConfigurationError(
-          `${location} function word ${stage}-${name} does not start with an accepted verb`,
+          `${location} function word ${phase}-${name} does not start with an accepted verb`,
         );
       }
     }
@@ -211,10 +224,10 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
         `${location} capability ${name} must not use the consumer trigger prefix on-`,
       );
     }
-    const stagePrefix = leadingStage(name, vocabulary);
-    if (stagePrefix !== undefined) {
+    const phasePrefix = leadingLifecyclePhase(name, vocabulary);
+    if (phasePrefix !== undefined) {
       throw new ConfigurationError(
-        `${location} capability ${name} must not start with stage prefix ${stagePrefix}`,
+        `${location} capability ${name} must not start with lifecycle phase prefix ${phasePrefix}`,
       );
     }
     if (!verbs.has(name.split("-")[0])) {

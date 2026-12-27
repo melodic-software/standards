@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { renderTemplate } from "./contract-docs.mjs";
+import { deriveConsumerRepositories } from "./lockstep-constants.mjs";
 import {
   CONSUMER_REPOSITORIES,
   checkCopies,
@@ -495,16 +497,55 @@ test("a repository whose fetch already failed is not double-reported", () => {
   assert.deepEqual(errors, []);
 });
 
-test("consumer roster covers all twelve gated repositories", () => {
-  assert.equal(CONSUMER_REPOSITORIES.length, 12);
+test("consumer roster derives dynamically from distribution/sync-manifest.yml", async () => {
+  assert.ok(CONSUMER_REPOSITORIES.includes("standards"));
   for (const repo of [
+    "agent-prompts",
+    "automation-console",
     "azure-iac",
+    "ci-workflows",
     "claude-code-account-rotation",
     "claude-code-proxy",
+    "control-hub",
     "knowledge-corpus",
+    "mcp-servers",
+    "pr-pipeline-sandbox",
     "songwriting",
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
+  }
+  assert.ok(
+    !CONSUMER_REPOSITORIES.includes("gh-preflight"),
+    "gh-preflight self-bootstraps PR checks and does not consume pr-check-contract-caller",
+  );
+  assert.deepEqual(
+    CONSUMER_REPOSITORIES,
+    [...CONSUMER_REPOSITORIES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+
+  const dir = await mkdtemp(path.join(tmpdir(), "lockstep-manifest-"));
+  try {
+    const manifestPath = path.join(dir, "sync-manifest.yml");
+    await writeFile(
+      manifestPath,
+      [
+        "version: 2",
+        "targets:",
+        "  melodic-software/alpha:",
+        "    managed: [pr-check-contract-caller]",
+        "  melodic-software/beta:",
+        "    locally-owned:",
+        "      pr-check-contract-caller:",
+        "        reason: Hosts composite itself.",
+        "  melodic-software/gamma:",
+        "    managed: [editorconfig]",
+        "  other-org/delta:",
+        "    managed: [pr-check-contract-caller]",
+      ].join("\n"),
+    );
+    assert.deepEqual(deriveConsumerRepositories(manifestPath), ["alpha", "beta", "standards"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

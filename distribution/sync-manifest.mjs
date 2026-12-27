@@ -3,12 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { isAlias, isMap, isScalar, isSeq, parseAllDocuments } from "yaml";
+import { parseAllDocuments } from "yaml";
 
 import {
-  CONTROL_RE,
   canonicalGitRoot,
   die,
   gitToplevel,
@@ -19,7 +18,9 @@ import {
   readExactIndexEntries,
   realPath,
   requireCommand,
+  resetIndexCache,
   runGit,
+  SyncManifestError,
   trackedRegularMode,
 } from "./sync-manifest-git.mjs";
 import {
@@ -28,8 +29,12 @@ import {
   resolveComponentFiles,
   validateTargetEffectiveDestinations,
 } from "./sync-manifest-overrides.mjs";
+import { assertSortedUnique, createYamlReader, validateRecordKeys } from "./sync-manifest-yaml.mjs";
 
 const DEFAULT_MANIFEST = "distribution/sync-manifest.yml";
+const SCRIPT_DIR = realPath(path.dirname(fileURLToPath(import.meta.url)));
+
+export { SyncManifestError };
 
 const USAGE = `Usage:
   sync-manifest.sh validate [--source-root DIR] [--manifest PATH]
@@ -78,222 +83,13 @@ function isSafeRepoPath(p) {
     );
 }
 
-let manifestSource = "";
-let manifestDoc = null;
-
-function deref(node) {
-  let current = node;
-  while (isAlias(current)) current = current.resolve(manifestDoc);
-  return current;
-}
-
-function rawScalarText(node) {
-  if (typeof node.source === "string") return node.source;
-  if (Array.isArray(node.range)) {
-    return manifestSource.slice(node.range[0], node.range[1]);
-  }
-  return String(node.value);
-}
-
-function tagOf(node) {
-  const n = deref(node);
-  if (n === null || n === undefined) return "!!null";
-  if (typeof n.tag === "string" && n.tag.startsWith("tag:yaml.org,2002:")) {
-    return `!!${n.tag.slice("tag:yaml.org,2002:".length)}`;
-  }
-  if (isMap(n)) return "!!map";
-  if (isSeq(n)) return "!!seq";
-  if (!isScalar(n)) return "!!null";
-  const { value } = n;
-  const quoted = n.type !== undefined && n.type !== "PLAIN";
-  if (!quoted && typeof value === "string" && rawScalarText(n) === "<<") {
-    return "!!merge";
-  }
-  if (value === null) return "!!null";
-  if (typeof value === "boolean") return "!!bool";
-  if (typeof value === "bigint") return "!!int";
-  if (typeof value === "number") {
-    const raw = rawScalarText(n);
-    if (/^[+-]?[0-9]+$/.test(raw) || /^0o[0-7]+$/.test(raw) || /^0x[0-9a-fA-F]+$/.test(raw)) {
-      return "!!int";
-    }
-    return "!!float";
-  }
-  return "!!str";
-}
-
-function isMapShaped(node) {
-  return isMap(node) && tagOf(node) === "!!map";
-}
-
-function isSeqShaped(node) {
-  return isSeq(node) && tagOf(node) === "!!seq";
-}
-
-function scalarKeyString(node) {
-  const n = deref(node);
-  if (isScalar(n)) return String(n.value);
-  return String(n);
-}
-
-function mapItems(node) {
-  return deref(node).items;
-}
-
-function findMapValue(mapNode, name) {
-  for (const item of mapItems(mapNode)) {
-    const key = deref(item.key);
-    if (isScalar(key) && key.value === name) return item.value;
-  }
-  return undefined;
-}
-
-function mapHasKey(mapNode, name) {
-  return findMapValue(mapNode, name) !== undefined;
-}
-
-function hasDuplicateMapKey(node) {
-  const n = deref(node);
-  if (isMap(n)) {
-    const seen = new Set();
-    for (const item of n.items) {
-      const key = deref(item.key);
-      const identity = isScalar(key)
-        ? `${tagOf(key)} ${String(key.value)}`
-        : `complex ${JSON.stringify(key.toJSON())}`;
-      if (seen.has(identity)) return true;
-      seen.add(identity);
-      if (hasDuplicateMapKey(item.key)) return true;
-      if (hasDuplicateMapKey(item.value)) return true;
-    }
-    return false;
-  }
-  if (isSeq(n)) {
-    for (const item of n.items) {
-      if (hasDuplicateMapKey(item)) return true;
-    }
-  }
-  return false;
-}
-
-function assertSortedUnique(label, values) {
-  const seen = new Set();
-  let previous = "";
-  for (const value of values) {
-    if (!value) die(`${label} contains an empty element`);
-    if (seen.has(value)) die(`${label} contains duplicate '${value}'`);
-    seen.add(value);
-    if (previous > value) {
-      die(`${label} must be sorted ('${previous}' appears before '${value}')`);
-    }
-    previous = value;
-  }
-}
-
-function validateRecordKeys(label, required, optional, keys) {
-  let found = false;
-  for (const key of keys) {
-    if (key === required) {
-      found = true;
-      continue;
-    }
-    if (!optional.includes(key)) die(`${label} contains unknown key '${key}'`);
-  }
-  if (!found) die(`${label} is missing required key '${required}'`);
-}
-
-const componentNames = [];
-const targetNames = [];
-const componentExists = new Set();
-const targetExists = new Set();
-const filesByComponent = new Map();
-const previousByComponent = new Map();
-const sourceModes = new Map();
-const requiresByComponent = new Map();
-const managedByTarget = new Map();
-const localByTarget = new Map();
-const automergeByTarget = new Map();
-const destOverridesByTarget = new Map();
-
-function stringValues(label, nodes) {
-  if (!nodes.every((node) => tagOf(node) === "!!str")) die(`${label} must be strings`);
-  if (nodes.some((node) => CONTROL_RE.test(node.value))) {
-    die(`${label} may not contain control characters`);
-  }
-  return nodes.map((node) => node.value);
-}
-
-function mapKeyValues(label, mapNode) {
-  return stringValues(
-    label,
-    mapNode.items.map((item) => deref(item.key)),
-  );
-}
-
-function stringSeq(seqNode, shapeMessage, entriesLabel, sortedLabel) {
-  const node = deref(seqNode);
-  if (!isSeqShaped(node) || node.items.length === 0) die(shapeMessage);
-  const values = stringValues(
-    entriesLabel,
-    node.items.map((item) => deref(item)),
-  );
-  assertSortedUnique(sortedLabel, values);
-  return values;
-}
-
-function sourceDestinationRows(owner, qualifier, mapNode) {
-  const entries = mapNode.items.map((entry) => [deref(entry.key), deref(entry.value)]);
-  if (!entries.flat().every((node) => tagOf(node) === "!!str")) {
-    die(`${owner} ${qualifier}sources and destinations must be strings`);
-  }
-  if (entries.flat().some((node) => CONTROL_RE.test(node.value))) {
-    die(`${owner} ${qualifier}paths may not contain control characters`);
-  }
-  const rows = entries.map(([source, destination]) => [source.value, destination.value]);
-  const sources = rows.map(([source]) => source);
-  if (sources.includes("")) die(`${owner} has unsafe source path ''`);
-  assertSortedUnique(`${owner} ${qualifier}sources`, sources);
-  return rows;
-}
-
-function checkRecordShell(kind, name, valueNode) {
-  const node = deref(valueNode);
-  if (!isMapShaped(node)) die(`${kind} '${name}' must be a mapping`);
-  if (node.items.some((item) => tagOf(item.key) === "!!merge")) {
-    die(`${kind} '${name}' merge keys are not supported`);
-  }
-  return { node, keys: mapKeyValues(`${kind} '${name}' keys`, node) };
-}
-
-function locallyOwnedComponents(target, mapNode) {
-  const label = `target '${target}' locally-owned`;
-  const node = deref(mapNode);
-  if (!isMapShaped(node) || node.items.length === 0) {
-    die(`${label} must be a non-empty mapping when present`);
-  }
-  const components = mapKeyValues(`${label} components`, node);
-  assertSortedUnique(`${label} components`, components);
-  for (const component of components) {
-    const entry = checkRecordShell(`${label} component`, component, findMapValue(node, component));
-    const entryLabel = `${label} component '${component}'`;
-    validateRecordKeys(entryLabel, "reason", [], entry.keys);
-    const reason = deref(findMapValue(entry.node, "reason"));
-    if (tagOf(reason) !== "!!str" || !/\S/u.test(reason.value) || CONTROL_RE.test(reason.value)) {
-      die(
-        `${entryLabel} needs a reason in words, on one line or as a folded (>-) block. Fix: say why the repository keeps its own copy, or move the component to managed. Not a fix: a placeholder.`,
-      );
-    }
-  }
-  return components;
-}
-
 function validateManifest(sourceRoot, manifest, manifestAbs) {
   const shape = lstatOrNull(manifestAbs);
   if (!shape?.isFile() || shape.isSymbolicLink()) {
     die(`manifest must exist as a non-symlink regular worktree file: ${manifest}`);
   }
 
-  manifestSource = fs.readFileSync(manifestAbs, "utf8");
+  const manifestSource = fs.readFileSync(manifestAbs, "utf8");
   const docs = parseAllDocuments(manifestSource, {
     version: "1.2",
     schema: "core",
@@ -304,7 +100,37 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
   if (docs.length !== 1 || parseErrors.length > 0) {
     die("manifest must be valid, single-document YAML");
   }
-  manifestDoc = docs[0];
+  const manifestDoc = docs[0];
+  const yaml = createYamlReader(manifestSource, manifestDoc);
+  const {
+    checkRecordShell,
+    deref,
+    findMapValue,
+    hasDuplicateMapKey,
+    isMapShaped,
+    locallyOwnedComponents,
+    mapHasKey,
+    mapKeyValues,
+    rawScalarText,
+    scalarKeyString,
+    sourceDestinationRows,
+    stringSeq,
+    tagOf,
+  } = yaml;
+
+  const componentNames = [];
+  const targetNames = [];
+  const componentExists = new Set();
+  const targetExists = new Set();
+  const filesByComponent = new Map();
+  const previousByComponent = new Map();
+  const sourceModes = new Map();
+  const requiresByComponent = new Map();
+  const managedByTarget = new Map();
+  const localByTarget = new Map();
+  const automergeByTarget = new Map();
+  const destOverridesByTarget = new Map();
+
   const root = deref(manifestDoc.contents);
   if (!isMapShaped(root)) die("manifest root must be a mapping");
   if (hasDuplicateMapKey(root)) die("manifest contains a duplicate mapping key");
@@ -601,43 +427,86 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
       );
     }
   }
+
+  return Object.freeze({
+    sourceRoot,
+    manifest,
+    componentNames: Object.freeze(componentNames),
+    targetNames: Object.freeze(targetNames),
+    componentExists,
+    targetExists,
+    filesByComponent,
+    previousByComponent,
+    sourceModes,
+    requiresByComponent,
+    managedByTarget,
+    localByTarget,
+    automergeByTarget,
+    destOverridesByTarget,
+  });
 }
 
-function selectTargets(filter) {
-  if (!filter) return [...targetNames];
+export function loadValidatedManifest({
+  sourceRoot = gitToplevel(SCRIPT_DIR) ?? "",
+  manifest = DEFAULT_MANIFEST,
+} = {}) {
+  requireCommand("git");
+  resetIndexCache();
+  const canonicalRoot = canonicalGitRoot(sourceRoot);
+  if (!isSafeRepoPath(manifest)) die(`unsafe manifest path '${manifest}'`);
+  const manifestAbs = path.join(canonicalRoot, manifest);
+  return validateManifest(canonicalRoot, manifest, manifestAbs);
+}
+
+function selectTargets(validated, filter) {
+  if (!filter) return [...validated.targetNames];
   const requested = new Set();
   for (const rawToken of filter.split(",")) {
     const token = trim(rawToken);
     if (!token) die("targets filter contains an empty repository name");
-    if (!targetExists.has(token)) {
+    if (!validated.targetExists.has(token)) {
       die(`targets filter names unknown manifest target '${token}'`);
     }
     if (requested.has(token)) die(`targets filter contains duplicate '${token}'`);
     requested.add(token);
   }
-  return targetNames.filter((target) => requested.has(target));
+  return validated.targetNames.filter((target) => requested.has(target));
 }
 
-function emitMatrix(selected) {
+function emitMatrix(validated, selected) {
   const rows = selected.map((target) => {
     const [owner, repo] = target.split("/");
-    return `{"repo":"${target}","repo_owner":"${owner}","repo_name":"${repo}","automerge":${automergeByTarget.get(target)}}`;
+    return `{"repo":"${target}","repo_owner":"${owner}","repo_name":"${repo}","automerge":${validated.automergeByTarget.get(target)}}`;
   });
   process.stdout.write(`{"include":[${rows.join(",")}]}\n`);
 }
 
-function managedFiles(target, component) {
-  return resolveComponentFiles(target, component, filesByComponent, destOverridesByTarget);
+export function resolveManagedFiles(validated, target, component) {
+  return resolveComponentFiles(
+    target,
+    component,
+    validated.filesByComponent,
+    validated.destOverridesByTarget,
+  );
 }
 
 function sortedUnique(paths) {
   return [...new Set(paths)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function emitManagedMappings(target) {
-  for (const component of managedByTarget.get(target)) {
-    for (const [source, destination] of managedFiles(target, component)) {
-      const mode = sourceModes.get(source);
+export function managedDestPaths(validated, target) {
+  if (!validated.targetExists.has(target)) return [];
+  const destinations = validated.managedByTarget
+    .get(target)
+    .flatMap((component) => resolveManagedFiles(validated, target, component))
+    .map(([, destination]) => destination);
+  return sortedUnique(destinations);
+}
+
+function emitManagedMappings(validated, target) {
+  for (const component of validated.managedByTarget.get(target)) {
+    for (const [source, destination] of resolveManagedFiles(validated, target, component)) {
+      const mode = validated.sourceModes.get(source);
       process.stdout.write(
         `- **${component}**: \`${source}\` → \`${destination}\` (mode \`${mode}\`)\n`,
       );
@@ -645,31 +514,32 @@ function emitManagedMappings(target) {
   }
 }
 
-function emitManagedDestPaths(target) {
-  const destinations = managedByTarget
-    .get(target)
-    .flatMap((component) => managedFiles(target, component))
-    .map(([, destination]) => destination);
-  for (const destination of sortedUnique(destinations)) process.stdout.write(`${destination}\n`);
+function emitManagedDestPaths(validated, target) {
+  for (const destination of managedDestPaths(validated, target)) {
+    process.stdout.write(`${destination}\n`);
+  }
 }
 
-function retiredPaths(target) {
-  return sortedUnique(managedByTarget.get(target).flatMap((c) => previousByComponent.get(c)));
+export function retiredPathsForTarget(validated, target) {
+  if (!validated.targetExists.has(target)) return [];
+  return sortedUnique(
+    validated.managedByTarget.get(target).flatMap((c) => validated.previousByComponent.get(c)),
+  );
 }
 
-function emitPlan(selected) {
+function emitPlan(validated, selected) {
   process.stdout.write("Distribution plan:\n");
   for (const target of selected) {
     process.stdout.write(`## ${target}\n`);
-    process.stdout.write(`  automerge: ${automergeByTarget.get(target)}\n`);
-    for (const component of managedByTarget.get(target)) {
+    process.stdout.write(`  automerge: ${validated.automergeByTarget.get(target)}\n`);
+    for (const component of validated.managedByTarget.get(target)) {
       process.stdout.write(`  managed ${component}:\n`);
-      for (const [source, destination] of managedFiles(target, component)) {
-        const mode = sourceModes.get(source);
+      for (const [source, destination] of resolveManagedFiles(validated, target, component)) {
+        const mode = validated.sourceModes.get(source);
         process.stdout.write(`    ${mode} ${source} -> ${destination}\n`);
       }
     }
-    for (const component of localByTarget.get(target)) {
+    for (const component of validated.localByTarget.get(target)) {
       process.stdout.write(`  locally-owned ${component} (not modified)\n`);
     }
   }
@@ -754,13 +624,16 @@ function retiredPathPresent(targetRoot, retired) {
   return true;
 }
 
-function applyTarget(sourceRoot, target, targetRootRequested) {
+function applyTarget(validated, target, targetRootRequested) {
+  const { sourceRoot } = validated;
   const targetRoot = canonicalGitRoot(targetRootRequested);
   verifyTargetIdentity(targetRoot, target);
-  const components = managedByTarget.get(target);
+  const components = validated.managedByTarget.get(target);
 
-  const mappings = components.flatMap((component) => managedFiles(target, component));
-  const retired = retiredPaths(target);
+  const mappings = components.flatMap((component) =>
+    resolveManagedFiles(validated, target, component),
+  );
+  const retired = retiredPathsForTarget(validated, target);
   const indexPaths = [
     ...new Set([
       ...mappings.flatMap(([, destination]) => [...parentPrefixes(destination), destination]),
@@ -773,7 +646,7 @@ function applyTarget(sourceRoot, target, targetRootRequested) {
   for (const [, destination] of mappings) preflightDestination(targetRoot, destination);
   const toDelete = retired.filter((p) => retiredPathPresent(targetRoot, p));
   for (const [source, destination] of mappings) {
-    const mode = sourceModes.get(source);
+    const mode = validated.sourceModes.get(source);
     const destinationAbs = path.join(targetRoot, destination);
     fs.mkdirSync(path.dirname(destinationAbs), { recursive: true });
     fs.copyFileSync(path.join(sourceRoot, source), destinationAbs);
@@ -794,55 +667,57 @@ const COMMANDS = {
   validate: {
     rejects: ["--targets", "--target", "--target-root"],
     requires: {},
-    run() {
+    run({ validated }) {
       process.stdout.write(
-        `Manifest valid: ${componentNames.length} components, ${targetNames.length} targets\n`,
+        `Manifest valid: ${validated.componentNames.length} components, ${validated.targetNames.length} targets\n`,
       );
     },
   },
   matrix: {
     rejects: ["--target", "--target-root"],
     requires: {},
-    run({ targetsFilter }) {
-      emitMatrix(selectTargets(targetsFilter));
+    run({ validated, targetsFilter }) {
+      emitMatrix(validated, selectTargets(validated, targetsFilter));
     },
   },
   plan: {
     rejects: ["--target", "--target-root"],
     requires: {},
-    run({ targetsFilter }) {
-      emitPlan(selectTargets(targetsFilter));
+    run({ validated, targetsFilter }) {
+      emitPlan(validated, selectTargets(validated, targetsFilter));
     },
   },
   mappings: {
     rejects: ["--targets", "--target-root"],
     requires: { "--target": "OWNER/REPO" },
-    run({ target }) {
-      if (!targetExists.has(target)) die(`unknown manifest target '${target}'`);
-      emitManagedMappings(target);
+    run({ validated, target }) {
+      if (!validated.targetExists.has(target)) die(`unknown manifest target '${target}'`);
+      emitManagedMappings(validated, target);
     },
   },
   "dest-paths": {
     rejects: ["--targets", "--target-root"],
     requires: { "--target": "OWNER/REPO" },
-    run({ target }) {
-      if (targetExists.has(target)) emitManagedDestPaths(target);
+    run({ validated, target }) {
+      if (validated.targetExists.has(target)) emitManagedDestPaths(validated, target);
     },
   },
   "retired-paths": {
     rejects: ["--targets", "--target-root"],
     requires: { "--target": "OWNER/REPO" },
-    run({ target }) {
-      if (!targetExists.has(target)) return;
-      for (const retired of retiredPaths(target)) process.stdout.write(`${retired}\n`);
+    run({ validated, target }) {
+      if (!validated.targetExists.has(target)) return;
+      for (const retired of retiredPathsForTarget(validated, target)) {
+        process.stdout.write(`${retired}\n`);
+      }
     },
   },
   apply: {
     rejects: ["--targets"],
     requires: { "--target": "OWNER/REPO", "--target-root": "DIR" },
-    run({ sourceRoot, target, targetRoot }) {
-      if (!targetExists.has(target)) die(`unknown manifest target '${target}'`);
-      applyTarget(sourceRoot, target, targetRoot);
+    run({ validated, target, targetRoot }) {
+      if (!validated.targetExists.has(target)) die(`unknown manifest target '${target}'`);
+      applyTarget(validated, target, targetRoot);
     },
   },
 };
@@ -864,9 +739,8 @@ function main() {
   }
   const { rejects, requires, run } = COMMANDS[command];
 
-  const scriptDir = realPath(path.dirname(fileURLToPath(import.meta.url)));
   const options = {
-    "--source-root": gitToplevel(scriptDir) ?? "",
+    "--source-root": gitToplevel(SCRIPT_DIR) ?? "",
     "--manifest": DEFAULT_MANIFEST,
     "--targets": "",
     "--target": "",
@@ -886,11 +760,6 @@ function main() {
   }
   const manifest = options["--manifest"];
 
-  requireCommand("git");
-  const sourceRoot = canonicalGitRoot(options["--source-root"]);
-  if (!isSafeRepoPath(manifest)) die(`unsafe manifest path '${manifest}'`);
-  const manifestAbs = path.join(sourceRoot, manifest);
-
   for (const option of rejects) {
     if (options[option]) die(`${command} does not accept ${optionList.format(rejects)}`);
   }
@@ -898,13 +767,26 @@ function main() {
     if (!options[option]) die(`${command} requires ${option} ${value}`);
   }
 
-  validateManifest(sourceRoot, manifest, manifestAbs);
+  const validated = loadValidatedManifest({
+    sourceRoot: options["--source-root"],
+    manifest,
+  });
   run({
-    sourceRoot,
+    validated,
     targetsFilter: options["--targets"],
     target: options["--target"],
     targetRoot: options["--target-root"],
   });
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realPath(process.argv[1])).href) {
+  try {
+    main();
+  } catch (error) {
+    if (error instanceof SyncManifestError) {
+      process.stderr.write(`error: ${error.message}\n`);
+      process.exit(1);
+    }
+    throw error;
+  }
+}

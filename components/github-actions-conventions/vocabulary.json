@@ -1,6 +1,19 @@
 {
   "$schema": "./vocabulary.schema.json",
   "schemaVersion": 1,
+  "lifecyclePhases": [
+    { "name": "intake", "purpose": "Classify and label incoming issues and requests." },
+    { "name": "plan", "purpose": "Turn accepted work into a plan before implementation starts." },
+    {
+      "name": "work",
+      "purpose": "Do the work outside a pull request, such as resolving an issue."
+    },
+    { "name": "pr", "purpose": "Run on a pull request until it merges." },
+    { "name": "post-merge", "purpose": "Check the default branch after a merge." },
+    { "name": "release", "purpose": "Tag, publish and deploy." },
+    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
+    { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
+  ],
   "stages": [
     { "name": "intake", "purpose": "Classify and label incoming issues and requests." },
     { "name": "plan", "purpose": "Turn accepted work into a plan before implementation starts." },
@@ -335,7 +348,7 @@
     "modes": [["diff", "tree"], ["report", "fix"], ["baseline", "compare"]],
     "rules": [
       "Verb-first and literal: the name says what the activity does.",
-      "No stage word at the start of an activity name: the slot already carries the stage.",
+      "No lifecycle phase word at the start of an activity name: the slot already carries the lifecycle phase.",
       "Exception: a review-engine unit is named for the engine only (`engines`), with no slot word."
     ],
     "examples": [
@@ -411,13 +424,13 @@
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],
-      "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the stage-less workflow_call lane filename."
+      "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the lifecycle-phase-free workflow_call lane filename."
     },
     {
       "path": ".github/workflows/file-demotion-issues.yml",
       "repository": "melodic-software/claude-code-plugins",
       "rules": ["workflow-filename"],
-      "reason": "Bespoke stage-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
+      "reason": "Bespoke lifecycle-phase-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
     },
     {
       "path": "docs/conventions/source-control/commit-convention.yml",

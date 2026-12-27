@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": ["fast", "balanced", "strong", "frontier"],
   "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
     "fast": { "$ref": "#/$defs/modelAlias" },
     "balanced": { "$ref": "#/$defs/modelAlias" },
     "strong": { "$ref": "#/$defs/modelAlias" },

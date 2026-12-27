@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { loadValidatedManifest, managedDestPaths } from "./sync-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -69,46 +70,15 @@ export function lookupDestPaths(index, target) {
   return paths;
 }
 
-function runSyncManifest(sourceRoot, command) {
-  return execFileSync(
-    process.execPath,
-    [
-      path.join(sourceRoot, "distribution", "sync-manifest.mjs"),
-      command,
-      "--source-root",
-      sourceRoot,
-    ],
-    { encoding: "utf8" },
-  );
-}
-
-function destinationsFromPlan(plan) {
-  const byTarget = new Map();
-  let destinations;
-  for (const line of plan.split("\n")) {
-    if (line.startsWith("## ")) {
-      destinations = new Set();
-      byTarget.set(line.slice("## ".length), destinations);
-      continue;
-    }
-    const mapping = /^ {4}\d{6} \S+ -> (\S+)$/.exec(line);
-    if (mapping) destinations.add(mapping[1]);
-  }
-  return byTarget;
-}
-
 export function buildDestPathsIndex(sourceRoot = ROOT) {
-  const matrix = JSON.parse(runSyncManifest(sourceRoot, "matrix"));
-  const destinationsByTarget = destinationsFromPlan(runSyncManifest(sourceRoot, "plan"));
+  const validated = loadValidatedManifest({ sourceRoot });
   const targets = {};
-  for (const entry of matrix.include ?? []) {
-    const slug = entry.repo;
-    if (typeof slug !== "string" || slug.length === 0) {
-      throw new Error(`unexpected matrix entry without repo slug: ${JSON.stringify(entry)}`);
+  for (const slug of validated.targetNames) {
+    const destinations = managedDestPaths(validated, slug);
+    if (destinations.length === 0) {
+      throw new Error(`sync-manifest lists no files for ${slug}`);
     }
-    const destinations = destinationsByTarget.get(slug);
-    if (!destinations?.size) throw new Error(`sync-manifest plan lists no files for ${slug}`);
-    targets[slug] = [...destinations].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    targets[slug] = destinations;
   }
   return { schemaVersion: 1, targets };
 }

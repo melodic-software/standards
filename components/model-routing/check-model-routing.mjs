@@ -33,6 +33,7 @@ export async function validateModelLevels(levels, { schemaPath = DEFAULT_SCHEMA_
   }
   if (levels !== null && typeof levels === "object" && !Array.isArray(levels)) {
     for (const [level, alias] of Object.entries(levels)) {
+      if (level === "$schema") continue;
       if (typeof alias === "string" && DIGIT_PATTERN.test(alias)) {
         errors.push(
           `/${level} must name an unversioned model alias without digits (${JSON.stringify(alias)})`,
@@ -84,7 +85,8 @@ function resolveLevelsPath(argv) {
 async function main() {
   const filePath = resolveLevelsPath(process.argv.slice(2));
   const levels = await loadModelLevels(filePath);
-  process.stdout.write(`model-routing: ${Object.keys(levels).length} level(s) valid.\n`);
+  const levelCount = Object.keys(levels).filter((key) => key !== "$schema").length;
+  process.stdout.write(`model-routing: ${levelCount} level(s) valid.\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

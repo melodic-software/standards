@@ -12,6 +12,7 @@ import {
   checkComponentStructureAndPins,
   checkDependabotLockfileCoverage,
   checkFilesReviewsRead,
+  checkGuidanceIndexContract,
   checkIssueFieldsContract,
   checkMaintenanceWorkflowIssuePolicy,
   checkSelfWorkflowCallerParity,
@@ -221,14 +222,76 @@ test("standards index contract requires existing files and absolute links only",
   });
 });
 
-test("ADR format contract validates filename, unique numbering, and H1", async () => {
+test("guidance index contract enforces bidirectional completeness and unique entries", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      "guidance/README.md": [
+        "# guidance",
+        "",
+        "| Surface | Applies when | File |",
+        "|---|---|---|",
+        "| design.abstraction | boundaries | design/abstraction.md |",
+        "| clarity.naming | naming | clarity/naming.md |",
+      ].join("\n"),
+      "guidance/design/abstraction.md": "# Abstraction\n",
+      "guidance/clarity/naming.md": "# Naming\n",
+    });
+    assert.deepEqual(await checkGuidanceIndexContract(dir), []);
+
+    await writeFixtureFiles(dir, {
+      "guidance/README.md": [
+        "# guidance",
+        "",
+        "| Surface | Applies when | File |",
+        "|---|---|---|",
+        "| design.abstraction | boundaries | design/abstraction.md |",
+        "| design.abstraction | duplicate surface | clarity/naming.md |",
+        "| design.duplicate-file | duplicate file | design/abstraction.md |",
+        "| design.missing | missing file | design/missing.md |",
+      ].join("\n"),
+      "guidance/design/orphan.md": "# Orphan\n",
+    });
+    const findings = await checkGuidanceIndexContract(dir);
+    assert.deepEqual(
+      findings.map(({ rule, file }) => [rule, file]).sort((a, b) => a[0].localeCompare(b[0])),
+      [
+        ["guidance-index-duplicate-file", "guidance/README.md"],
+        ["guidance-index-duplicate-surface", "guidance/README.md"],
+        ["guidance-index-missing-file", "guidance/README.md"],
+        ["guidance-index-unindexed-file", "guidance/design/orphan.md"],
+      ],
+    );
+  });
+});
+
+test("ADR format contract validates filename, unique numbering, H1, and required/forbidden headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
-    await writeFile(path.join(adrDir, "0001-first-choice.md"), "# First choice\n");
-    await writeFile(path.join(adrDir, "0001-dup.md"), "# Duplicate number\n");
-    await writeFile(path.join(adrDir, "0002-bad-heading.md"), "# 0002 repeats number\n");
-    await writeFile(path.join(adrDir, "0003-no-heading.md"), "No heading.\n");
+    await writeFile(
+      path.join(adrDir, "0001-first-choice.md"),
+      "# First choice\n\n## Considered options\n\n- Option A.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0001-dup.md"),
+      "# Duplicate number\n\n## Considered options\n\n- Option A.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0002-bad-heading.md"),
+      "# 0002 repeats number\n\n## Considered options\n\n- Option A.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0003-no-heading.md"),
+      "No heading.\n\n## Considered options\n\n- Option A.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0004-missing-options.md"),
+      "# Missing considered options\n\n## Consequences\n\n- None.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0005-forbidden-status.md"),
+      "# Has status heading\n\n## Status\n\nAccepted.\n\n## Considered options\n\n- Option A.\n",
+    );
     await writeFile(path.join(adrDir, "README.md"), "# Index\n");
     await writeFile(path.join(adrDir, "adr-template.md"), "# Template\n");
 
@@ -238,21 +301,40 @@ test("ADR format contract validates filename, unique numbering, and H1", async (
       "adr-duplicate-number",
       "adr-filename",
       "adr-filename",
+      "adr-forbidden-status-heading",
       "adr-h1-repeats-number",
+      "adr-missing-considered-options",
       "adr-missing-h1",
     ]);
   });
 });
 
-test("ADR format contract accepts number gaps and any or no status line", async () => {
+test("ADR format contract accepts number gaps, optional Consequences, and fenced example headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
-    await writeFile(path.join(adrDir, "0002-no-status.md"), "# No status\n");
-    await writeFile(path.join(adrDir, "0005-accepted.md"), "# Accepted\n\n- Status: accepted\n");
     await writeFile(
-      path.join(adrDir, "0009-replaced.md"),
-      "# Replaced\n\n- Status: superseded by [ADR-0001](0001-deleted.md)\n",
+      path.join(adrDir, "0002-no-consequences.md"),
+      "# No consequences\n\n## Considered options\n\n- Option A.\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0009-with-fence.md"),
+      [
+        "# With fenced status example",
+        "",
+        "```md",
+        "## Status",
+        "```",
+        "",
+        "## Considered options",
+        "",
+        "- Option A.",
+        "",
+        "## Consequences",
+        "",
+        "- Trade-off.",
+        "",
+      ].join("\n"),
     );
 
     assert.deepEqual(await checkAdrFormatContract(dir), []);

@@ -35,17 +35,21 @@ const ALLOWED_SELF_CALLER_DELTAS = new Map([
 const ON_CALLER_FILENAME_PATTERN = /^on-.*\.yml$/;
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+const ADR_REQUIRED_HEADING = "Considered options";
+const ADR_FORBIDDEN_STATUS_HEADING_PATTERN = /^status(?:\b|$)/i;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
+const GUIDANCE_INDEX_ROW_PATTERN =
+  /^\|\s*([a-z0-9-]+(?:\.[a-z0-9-]+)+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
 const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
 const SEMVER_MENTION_PATTERN = /((?:@[a-z0-9_.-]+\/)?\b[a-z0-9_.-]+)@(\d+\.\d+\.\d+)\b/g;
 
+function stripFencedCodeBlocks(markdown) {
+  return markdown.replace(/(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)/g, "\n");
+}
+
 function stripFencedCodeAndInlineCode(markdown) {
-  const withoutFences = markdown.replace(
-    /(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)/g,
-    "\n",
-  );
-  return withoutFences.replace(/`[^`\n]+`/g, "");
+  return stripFencedCodeBlocks(markdown).replace(/`[^`\n]+`/g, "");
 }
 
 async function listDirectoryEntries(directory) {
@@ -193,6 +197,79 @@ export async function checkStandardsIndexContract(root) {
   return findings;
 }
 
+async function listMarkdownFilesRelative(directory, prefix = "") {
+  const entries = await listDirectoryEntries(directory);
+  const found = [];
+  for (const entry of entries) {
+    const rel = prefix === "" ? entry.name : path.posix.join(prefix, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...(await listMarkdownFilesRelative(path.join(directory, entry.name), rel)));
+    } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      found.push(rel);
+    }
+  }
+  return found.sort((a, b) => a.localeCompare(b));
+}
+
+export async function checkGuidanceIndexContract(root) {
+  const guidanceDir = path.join(root, "guidance");
+  const indexPath = path.join(guidanceDir, "README.md");
+  if (!existsSync(indexPath)) {
+    return [];
+  }
+  const findings = [];
+  const text = await readFile(indexPath, "utf8");
+  const seenSurfaces = new Set();
+  const seenFiles = new Set();
+
+  for (const line of text.split(/\r?\n/)) {
+    const match = GUIDANCE_INDEX_ROW_PATTERN.exec(line.trim());
+    if (!match) {
+      continue;
+    }
+    const [, surface, relFile] = match;
+    if (seenSurfaces.has(surface)) {
+      findings.push({
+        rule: "guidance-index-duplicate-surface",
+        file: "guidance/README.md",
+        message: `Duplicate guidance index surface "${surface}".`,
+      });
+    }
+    seenSurfaces.add(surface);
+
+    if (seenFiles.has(relFile)) {
+      findings.push({
+        rule: "guidance-index-duplicate-file",
+        file: "guidance/README.md",
+        message: `Duplicate guidance index file "${relFile}".`,
+      });
+    }
+    seenFiles.add(relFile);
+
+    if (!existsSync(path.join(guidanceDir, relFile))) {
+      findings.push({
+        rule: "guidance-index-missing-file",
+        file: "guidance/README.md",
+        message: `Indexed guidance file "guidance/${relFile}" does not exist.`,
+      });
+    }
+  }
+
+  const markdownFiles = (await listMarkdownFilesRelative(guidanceDir)).filter(
+    (rel) => rel !== "README.md",
+  );
+  for (const relFile of markdownFiles) {
+    if (!seenFiles.has(relFile)) {
+      findings.push({
+        rule: "guidance-index-unindexed-file",
+        file: path.posix.join("guidance", relFile),
+        message: `Guidance file "guidance/${relFile}" is missing from guidance/README.md. Fix: add a row for it in guidance/README.md or remove the orphaned file.`,
+      });
+    }
+  }
+  return findings;
+}
+
 export async function checkAdrFormatContract(root) {
   const adrDir = path.join(root, "docs", "adr");
   const entries = await listDirectoryEntries(adrDir);
@@ -225,7 +302,8 @@ export async function checkAdrFormatContract(root) {
     }
 
     const content = await readFile(path.join(adrDir, entry.name), "utf8");
-    const lines = content.split(/\r?\n/);
+    const stripped = stripFencedCodeBlocks(content);
+    const lines = stripped.split(/\r?\n/);
     const h1 = lines.find((line) => line.startsWith("# "));
     if (!h1) {
       findings.push({
@@ -238,6 +316,24 @@ export async function checkAdrFormatContract(root) {
         rule: "adr-h1-repeats-number",
         file: rel,
         message: `${rel} H1 must not repeat ADR number ${adrNumber}.`,
+      });
+    }
+
+    const h2Headings = lines
+      .map((line) => /^##\s+(.+?)\s*$/.exec(line)?.[1])
+      .filter((heading) => heading !== undefined);
+    if (!h2Headings.includes(ADR_REQUIRED_HEADING)) {
+      findings.push({
+        rule: "adr-missing-considered-options",
+        file: rel,
+        message: `${rel} is missing required "## ${ADR_REQUIRED_HEADING}" heading per standards/engineering/architecture-decision-records.md.`,
+      });
+    }
+    if (h2Headings.some((heading) => ADR_FORBIDDEN_STATUS_HEADING_PATTERN.test(heading))) {
+      findings.push({
+        rule: "adr-forbidden-status-heading",
+        file: rel,
+        message: `${rel} must not contain a "## Status" heading; every ADR in docs/adr/ is in force and replaced records are deleted per standards/engineering/architecture-decision-records.md.`,
       });
     }
   }
@@ -457,6 +553,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkMaintenanceWorkflowIssuePolicy(root),
     checkFilesReviewsRead(root),
     checkStandardsIndexContract(root),
+    checkGuidanceIndexContract(root),
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),

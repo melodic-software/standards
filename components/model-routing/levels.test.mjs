@@ -18,12 +18,14 @@ const VALID_LEVELS = Object.freeze({
   frontier: "best",
 });
 
-test("committed levels.json validates cleanly against levels.schema.json", async () => {
+test("committed levels.json validates cleanly against levels.schema.json with $schema binding", async () => {
   const levels = await loadModelLevels(DEFAULT_LEVELS_PATH, { schemaPath: DEFAULT_SCHEMA_PATH });
-  assert.deepEqual(Object.keys(levels), ["fast", "balanced", "strong", "frontier"]);
-  for (const alias of Object.values(levels)) {
-    assert.equal(typeof alias, "string");
-    assert.ok(alias.length > 0);
+  assert.equal(levels.$schema, "./levels.schema.json");
+  const levelKeys = Object.keys(levels).filter((key) => key !== "$schema");
+  assert.deepEqual(levelKeys, ["fast", "balanced", "strong", "frontier"]);
+  for (const key of levelKeys) {
+    assert.equal(typeof levels[key], "string");
+    assert.ok(levels[key].length > 0);
   }
 });
 
@@ -40,15 +42,20 @@ test("schema rejects missing required levels", async () => {
   }
 });
 
-test("schema rejects unexpected properties including $schema in the synced flat wire file", async () => {
-  for (const extraKey of ["extra", "$schema"]) {
-    const candidate = { ...VALID_LEVELS, [extraKey]: "./levels.schema.json" };
+test("schema allows valid $schema binding and rejects unexpected properties or invalid $schema", async () => {
+  const withSchema = await validateModelLevels({
+    $schema: "./levels.schema.json",
+    ...VALID_LEVELS,
+  });
+  assert.equal(withSchema.ok, true, withSchema.errors.join("; "));
+
+  for (const candidate of [
+    { ...VALID_LEVELS, extra: "./levels.schema.json" },
+    { ...VALID_LEVELS, $schema: "" },
+    { ...VALID_LEVELS, $schema: 42 },
+  ]) {
     const result = await validateModelLevels(candidate);
-    assert.equal(result.ok, false, `expected extra key ${extraKey} to fail`);
-    assert.ok(
-      result.errors.some((error) => error.includes(extraKey)),
-      result.errors.join("; "),
-    );
+    assert.equal(result.ok, false, `expected ${JSON.stringify(candidate)} to fail`);
   }
 });
 

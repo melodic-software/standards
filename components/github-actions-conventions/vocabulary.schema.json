@@ -7,7 +7,6 @@
   "additionalProperties": false,
   "required": [
     "schemaVersion",
-    "stages",
     "functions",
     "capabilities",
     "privateWorkflows",
@@ -24,27 +23,29 @@
     "exemptions",
     "apps"
   ],
+  "anyOf": [
+    {
+      "required": ["lifecyclePhases"],
+      "properties": { "lifecyclePhases": true }
+    },
+    {
+      "required": ["stages"],
+      "properties": { "stages": true }
+    }
+  ],
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": { "const": 1 },
+    "lifecyclePhases": {
+      "description": "The fixed, ordered lifecycle phase list. A workflow file name starts with one of these.",
+      "$ref": "#/$defs/lifecyclePhaseList"
+    },
     "stages": {
-      "description": "The fixed, ordered stage list. A workflow file name starts with one of these.",
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["name", "purpose"],
-        "properties": {
-          "name": {
-            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
-          },
-          "purpose": { "$ref": "#/$defs/text" }
-        }
-      }
+      "description": "Deprecated compatibility alias for lifecyclePhases; when both are present they must match identically.",
+      "$ref": "#/$defs/lifecyclePhaseList"
     },
     "functions": {
-      "description": "Allowed function words per stage, keyed by stage name. A file is <stage>-<function>[-<modifier>]. A word stays listed only while a workflow or other code uses the name, or a lane that needs it is planned.",
+      "description": "Allowed function words per lifecycle phase, keyed by lifecycle phase name. A file is <lifecycle-phase>-<function>[-<modifier>]. A word stays listed only while a workflow or other code uses the name, or a lane that needs it is planned.",
       "type": "object",
       "additionalProperties": {
         "type": "array",
@@ -63,7 +64,7 @@
       }
     },
     "capabilities": {
-      "description": "Stage-less imperative verb-first capability stems allowed on workflow_call-only public reusable workflows. A stem stays listed only while such a workflow exists or is planned.",
+      "description": "Lifecycle-phase-free imperative verb-first capability stems allowed on workflow_call-only public reusable workflows. A stem stays listed only while such a workflow exists or is planned.",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -264,6 +265,21 @@
     }
   },
   "$defs": {
+    "lifecyclePhaseList": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "purpose"],
+        "properties": {
+          "name": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
+          "purpose": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
     "text": { "type": "string", "pattern": "\\S" }
   }
 }
