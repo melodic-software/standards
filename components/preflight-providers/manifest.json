@@ -1,6 +1,7 @@
 {
   "schemaVersion": "preflight.provider.v1",
   "prContractPolicy": "../pr-convention-policy/policy.json",
+  "checkPolicies": { "zizmor": "../../.github/zizmor.yaml" },
   "providers": [
     {
       "id": "runner-roles",

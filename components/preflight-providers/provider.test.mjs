@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -56,6 +56,9 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const manifest = await loadManifest();
   assert.equal(manifest.schemaVersion, SCHEMA_VERSION);
   assert.equal(manifest.prContractPolicy, "../pr-convention-policy/policy.json");
+  for (const [checkId, policyPath] of Object.entries(manifest.checkPolicies)) {
+    assert.ok(existsSync(path.resolve(import.meta.dirname, policyPath)), checkId);
+  }
   assert.deepEqual(
     manifest.providers.map((provider) => provider.id),
     CHECK_IDS,

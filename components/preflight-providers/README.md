@@ -31,6 +31,10 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 [`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix`, `Verification`, `Related`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`.
 
+## Policies for the built-in checks
+
+[`manifest.json`](manifest.json) declares `checkPolicies`: for each check that `gh-preflight` brings along, the policy file it applies to every repository. `zizmor` uses [`.github/zizmor.yaml`](../../.github/zizmor.yaml), the file that the commit hook and CI use too. A repository's own `.github/zizmor.yaml` is laid over it. This needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
+
 ## Usage
 
 Install dependencies inside the `melodic-software/standards` checkout once (`npm ci`, required for `runner-roles`, `workflow-policies`, and `naming-lint`), register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:

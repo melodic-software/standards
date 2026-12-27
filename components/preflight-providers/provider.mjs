@@ -454,6 +454,7 @@ async function runDescribeCommand(rest, stdout) {
       schemaVersion: SCHEMA_VERSION,
       repoRoot,
       prContractPolicy: manifest.prContractPolicy,
+      checkPolicies: manifest.checkPolicies,
       providers: manifest.providers,
     })}\n`,
   );
