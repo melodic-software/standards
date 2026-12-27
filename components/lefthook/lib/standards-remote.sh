@@ -12,7 +12,7 @@ make_standards_remote() {
   cp -R "$root/components/ast-grep" "$root/components/max-file-lines" \
     "$root/components/literal-ban-policy" "$root/components/psscriptanalyzer" "$remote/components/"
   cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
-    "$root/components/lefthook/guardrails" \
+    "$root/components/lefthook/guardrails" "$root/components/lefthook/worktree" \
     "$remote/components/lefthook/"
   cp "$root"/components/lefthook/*.yaml "$remote/components/lefthook/"
   cp "$root/components/path-detection/machine-path-patterns.sh" "$remote/components/path-detection/"

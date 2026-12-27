@@ -10,6 +10,7 @@ Agent-agnostic operational standards for how work is tracked and moved, distinct
 | [agent-prompt-overrides.md](agent-prompt-overrides.md) | opt-in organization overrides profile for `melodic-software` and `kyle-sexton` agent sessions, routing to authoritative standards and organization operational invariants |
 | [agent-safety.md](agent-safety.md) | the safety rules every agent session and lane follows: the pinned force-push lease, the actions that need a person first, never reshaping a denied command, and treating every repository as public |
 | [autonomy-boundaries.md](autonomy-boundaries.md) | three-tier autonomy boundary matrix (Tier 1 autonomous-safe, Tier 2 agent-reviewed, Tier 3 human-intent mandatory) and zero-assumptions interview gate |
+| [cloud-orchestration.md](cloud-orchestration.md) | concrete local-to-cloud orchestration runbook using `gh preflight` and `cloud-delegate` (probing, dispatch, event-driven waits, artifact synthesis) |
 | [upstream-contributions.md](upstream-contributions.md) | checking an external project's contribution policy before filing, and human-authored filing where AI-generated contributions are banned |
 
 Executable contracts that graduated out of this folder live in their owning tools (`../../components/factory-handoff-contract/schema.json` and `melodic-software/github-iac` `Labels.cs`).

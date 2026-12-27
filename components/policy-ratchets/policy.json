@@ -32,7 +32,7 @@
   "bannedLiteralExceptions": {},
   "magicIds": "warn",
   "contextBudgetsKb": {
-    "AGENTS.md": 8,
+    "AGENTS.md": 4,
     "prompts": 3,
     "spokes": 5
   },

@@ -310,6 +310,7 @@ check_extensionless_job lint-shell shellcheck
 default_repo="$work/default"
 default_tools="$work/default-tools"
 make_repo "$default_repo"
+git -C "$default_repo" checkout -q -b feat/srp-test
 mkdir -p "$default_repo"/{repos,captured,dist} "$default_tools"
 printf 'dist/\n' >"$default_repo/.gitignore"
 cat >"$default_tools/shfmt" <<'SH'

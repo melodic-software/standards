@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -15,19 +15,31 @@ import { makeDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "ruff";
 const STANDARDS_RUFF_CONFIG = path.join(getStandardsRoot(), "ruff.toml");
-const REPO_RUFF_CONFIGS = ["ruff.toml", ".ruff.toml", "pyproject.toml"];
+const REPO_RUFF_CONFIGS = ["ruff.toml", ".ruff.toml"];
+const PYPROJECT_RUFF_SECTION_RE = /^\[tool\.ruff(?:\]|\.)/mu;
 const PYTHON_EXT_RE = /\.pyi?$/iu;
 const REMEDIATION = "Run `ruff check --fix` / `ruff format` or address the reported Ruff finding.";
 
-function hasRepoRuffConfig(repoRoot) {
-  return REPO_RUFF_CONFIGS.some((name) => existsSync(path.join(repoRoot, name)));
+export function hasRepoRuffConfig(repoRoot) {
+  if (REPO_RUFF_CONFIGS.some((name) => existsSync(path.join(repoRoot, name)))) {
+    return true;
+  }
+  const pyprojectPath = path.join(repoRoot, "pyproject.toml");
+  if (!existsSync(pyprojectPath)) {
+    return false;
+  }
+  try {
+    return PYPROJECT_RUFF_SECTION_RE.test(readFileSync(pyprojectPath, "utf8"));
+  } catch {
+    return false;
+  }
 }
 
 function shouldRunRuff(repoRoot, automation) {
   if (!isRunCheckEnabled(automation, "ruff")) {
     return false;
   }
-  if (hasRepoRuffConfig(repoRoot)) {
+  if (hasRepoRuffConfig(repoRoot) || existsSync(path.join(repoRoot, "pyproject.toml"))) {
     return true;
   }
   if (!automation.present) {

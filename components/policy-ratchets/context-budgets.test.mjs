@@ -26,9 +26,9 @@ for (const [path, cap] of [
 }
 
 for (const [path, cap] of [
-  ["AGENTS.md", 8192],
-  ["CLAUDE.md", 8192],
-  ["packages/core/AGENTS.md", 8192],
+  ["AGENTS.md", 4096],
+  ["CLAUDE.md", 4096],
+  ["packages/core/AGENTS.md", 4096],
   [PROMPT, 3072],
 ]) {
   test(`${path} may have ${cap} bytes and no more`, () => {
@@ -55,8 +55,8 @@ test("other Markdown files have no line limit", () => {
 test("an entry that sets one limit keeps the other", () => {
   const long = `${"x".repeat(9000)}\n${linesOf(201)}`;
   const only = (entry) => ({ contextBudgets: { "AGENTS.md": entry } });
-  assert.deepEqual(limitsHit("AGENTS.md", long), ["200 lines", "8192 bytes"]);
-  assert.deepEqual(limitsHit("AGENTS.md", long, only({ maxLines: 300 })), ["8192 bytes"]);
+  assert.deepEqual(limitsHit("AGENTS.md", long), ["200 lines", "4096 bytes"]);
+  assert.deepEqual(limitsHit("AGENTS.md", long, only({ maxLines: 300 })), ["4096 bytes"]);
   assert.deepEqual(limitsHit("AGENTS.md", long, only({ maxBytes: 20_000 })), ["200 lines"]);
 });
 
