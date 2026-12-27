@@ -24,8 +24,8 @@ scope, and explicit local exceptions.
   expressible as infrastructure as code.
 - consumers compose these capabilities and own repository-specific behavior.
 
-Why each concern has one owner, and why copies are never patched downstream:
-[`docs/adr/0001-federated-component-distribution.md`](docs/adr/0001-federated-component-distribution.md).
+How other repositories use what an owner holds, and which files may be copied:
+[ADR 0012](docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
 
 ## Repository shape
 
@@ -54,10 +54,9 @@ A component is the smallest capability with one normative owner and one update
 lifecycle. Admission, update, and retirement evidence follow
 [`docs/component-lifecycle.md`](docs/component-lifecycle.md).
 
-Delivery preference is: platform control plane, native package/reference,
-tool-native extension, exact-file synchronization, then explicit local
-ownership. Managed files are read-only downstream; reusable changes flow
-upstream first.
+[ADR 0012](docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)
+gives the order of delivery choices. Managed files are read-only downstream;
+reusable changes flow upstream first.
 
 ## Validation
 

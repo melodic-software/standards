@@ -180,7 +180,10 @@ test("extractHandoffEnvelope fails closed on missing, duplicate, non-json, unclo
 
 test("isValidSpecRef accepts issue refs and safe repo-relative paths and rejects unsafe paths", () => {
   assert.equal(isValidSpecRef("melodic-software/standards#1532"), true);
-  assert.equal(isValidSpecRef("docs/adr/0001-federated-component-distribution.md"), true);
+  assert.equal(
+    isValidSpecRef("docs/adr/0011-choose-models-by-level-and-store-no-version.md"),
+    true,
+  );
   assert.equal(isValidSpecRef("owner/repo#0"), false);
   assert.equal(isValidSpecRef("/abs/path.md"), false);
   assert.equal(isValidSpecRef("docs/../escape.md"), false);

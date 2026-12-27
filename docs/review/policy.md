@@ -9,7 +9,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Architecture
 
-- **Federated ownership boundaries:** Keep org policy choices here ([ADR 0001](../adr/0001-federated-component-distribution.md)); keep Claude Code plugins any organization could adopt in [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins), and git hooks and scripts that need no agent tool here; keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); keep each synced component either byte-for-byte managed or wholly locally owned, never patched ([ADR 0001](../adr/0001-federated-component-distribution.md)).
+- **Federated ownership boundaries:** Keep org policy choices here ([Ownership boundaries](../../README.md#ownership-boundaries)); keep Claude Code plugins any organization could adopt in [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins), and git hooks and scripts that need no agent tool here; keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); add no new synced copies, and keep each synced component either byte-for-byte managed or wholly locally owned, never patched ([ADR 0012](../adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)).
 - **Cohesive component slices:** Each capability under `components/<capability>/` owns its docs, schemas, fixtures, and contract tests. All workflow-caller, destination-path, repo-contract, runner-policy, markdown, and context-budget tests must pass.
 
 ## Decisions

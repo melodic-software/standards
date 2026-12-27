@@ -1,6 +1,6 @@
 # managed-files-guard
 
-Enforces that non-sync pull requests do not hand-edit sync-managed files listed in `distribution/sync-manifest.yml` ([ADR 0001](../../docs/adr/0001-federated-component-distribution.md)).
+Enforces that non-sync pull requests do not hand-edit sync-managed files listed in `distribution/sync-manifest.yml` ([ADR 0012](../../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)).
 
 ## Inline execution in `run-checks.yml`
 
