@@ -264,4 +264,103 @@ assert_exit "guard tree-changed-after-archive: refuses removal" 1 "$?"
 assert_eq "guard tree-changed-after-archive: returns keep tree-changed-after-archive kept" "keep tree-changed-after-archive kept" \
   "$REMOVE_VERDICT $REMOVE_REASON $REMOVE_OUTCOME"
 
+setup_non_ancestor_wt() {
+  local name="$1" risk="$2" r _o wt hd slug fp rec_dir
+  IFS=$'\t' read -r r _o < <(mkrepo_with_origin) || exit 2
+  printf '*.env\n*.tmp\n.work/\n' >"$r/.gitignore"
+  printf '*.env\n' >"$r/.worktreeinclude"
+  commit_paths_at_old "$r" "add ignore" .gitignore .worktreeinclude
+  printf 'main-v1\n' >"$r/app.env"
+  wt="$TEST_TMPDIR/wt-$name"
+  git -C "$r" worktree add -q --no-track -b "feat/$name" "$wt" origin/main >/dev/null 2>&1
+  bash "$SCRIPT_DIR/worktree-include.sh" copy --from "$r" --to "$wt" >/dev/null 2>&1
+  commit_at "$wt" "$name.txt" "$name" "$name" "$OLD_TS"
+  touch -d "@$OLD_TS" "$wt/.git"
+  hd="$(git -C "$wt" rev-parse HEAD)"
+  rec_dir="$TEST_TMPDIR/rec-$name"
+  mkdir -p "$rec_dir"
+  slug="$(recovery_branch_slug "feat/$name" "$hd" "$wt")"
+  fp="$(worktree_content_fingerprint "$wt")"
+  recovery_write "$r" "$wt" "$slug" "$hd" "$rec_dir" "$now" 1024 10 >/dev/null 2>&1 || exit 2
+  FACT["$wt|held"]=no
+  FACT["$wt|in_use"]=no
+  FACT["$wt|open_pr"]=no
+  FACT["$wt|stale_aged"]=no
+  FACT["$wt|detached"]=no
+  FACT["$wt|upstream"]=none
+  FACT["$wt|age_ok"]=yes
+  FACT["$wt|landed_work"]=ok
+  FACT["$wt|inprogress"]=none
+  FACT["$wt|changes"]=0000
+  FACT["$wt|risk"]="$risk"
+  FACT["$wt|carried_rc"]=0
+  FACT["$wt|held_files_rc"]=0
+  FACT["$wt|aged"]=no
+  FACT["$wt|branch_ok"]=yes
+  FACT["$wt|locked"]=no
+  cand_locked["$wt"]=no
+  cand_reason["$wt"]=""
+  INC_OUT["$wt"]=""
+  if [[ "$risk" == STRANDED ]]; then
+    FACT["$wt|release"]=yes
+  else
+    unset 'FACT[$wt|release]'
+  fi
+  CUR_REPO="$r"
+  CUR_WT="$wt"
+  CUR_HD="$hd"
+  CUR_SLUG="$slug"
+  CUR_FP="$fp"
+}
+
+on_windows=false
+idle_minutes=120
+failed=0
+emit_record() { :; }
+emit_kept() { :; }
+
+setup_non_ancestor_wt squash_landed landed
+repo="$CUR_REPO" path="$CUR_WT" branch="feat/squash_landed" verdict="remove landed"
+out_sl="$(remove_if_unchanged "$CUR_HD" "$CUR_SLUG" "$CUR_FP" 2>&1)"
+assert_exit "remove_if_unchanged: proven-landed non-ancestor worktree removes cleanly" 0 "$?"
+assert_dir_absent "remove_if_unchanged: proven-landed non-ancestor worktree is removed" "$CUR_WT"
+assert_eq "remove_if_unchanged: proven-landed non-ancestor branch is deleted" "" \
+  "$(git -C "$CUR_REPO" rev-parse -q --verify refs/heads/feat/squash_landed || true)"
+assert_eq "remove_if_unchanged: recovery ref survives at analyzed HEAD" "$CUR_HD" \
+  "$(git -C "$CUR_REPO" rev-parse -q --verify "$RECOVERY_REF" || true)"
+assert_contains "remove_if_unchanged: logs deleted landed branch" "$out_sl" "deleted landed branch feat/squash_landed"
+
+setup_non_ancestor_wt ok_unlanded ok
+FACT["$CUR_WT|upstream"]=gone
+repo="$CUR_REPO" path="$CUR_WT" branch="feat/ok_unlanded" verdict="remove landed"
+remove_if_unchanged "$CUR_HD" "$CUR_SLUG" "$CUR_FP" >/dev/null 2>&1
+assert_exit "remove_if_unchanged: risk=ok non-ancestor worktree removes cleanly" 0 "$?"
+assert_dir_absent "remove_if_unchanged: risk=ok worktree is removed" "$CUR_WT"
+assert_eq "remove_if_unchanged: risk=ok non-ancestor branch is not force-deleted" "$CUR_HD" \
+  "$(git -C "$CUR_REPO" rev-parse -q --verify refs/heads/feat/ok_unlanded || true)"
+
+setup_non_ancestor_wt released_stranded STRANDED
+repo="$CUR_REPO" path="$CUR_WT" branch="feat/released_stranded" verdict="remove released"
+remove_if_unchanged "$CUR_HD" "$CUR_SLUG" "$CUR_FP" >/dev/null 2>&1
+assert_exit "remove_if_unchanged: released STRANDED worktree removes cleanly" 0 "$?"
+assert_dir_absent "remove_if_unchanged: released STRANDED worktree is removed" "$CUR_WT"
+assert_eq "remove_if_unchanged: released STRANDED non-ancestor branch is not force-deleted" "$CUR_HD" \
+  "$(git -C "$CUR_REPO" rev-parse -q --verify refs/heads/feat/released_stranded || true)"
+
+setup_non_ancestor_wt landed_rec_lost landed
+rec_checks=0
+eval "orig_recovery_valid() $(declare -f recovery_valid | tail -n +2)"
+recovery_valid() {
+  rec_checks=$((rec_checks + 1))
+  ((rec_checks == 1)) || return 1
+  orig_recovery_valid "$@"
+}
+repo="$CUR_REPO" path="$CUR_WT" branch="feat/landed_rec_lost" verdict="remove landed"
+remove_if_unchanged "$CUR_HD" "$CUR_SLUG" "$CUR_FP" >/dev/null 2>&1
+assert_exit "remove_if_unchanged: still returns 0 after worktree removal when recovery check fails before branch delete" 0 "$?"
+assert_eq "remove_if_unchanged: refuses force-deleting landed branch when recovery ref check fails" "$CUR_HD" \
+  "$(git -C "$CUR_REPO" rev-parse -q --verify refs/heads/feat/landed_rec_lost || true)"
+eval "recovery_valid() $(declare -f orig_recovery_valid | tail -n +2)"
+unset -f orig_recovery_valid
+
 [[ $FAILED -eq 0 ]] || exit 1

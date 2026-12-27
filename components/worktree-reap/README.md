@@ -4,6 +4,10 @@ Deterministic, harness-agnostic git worktree reaper ([`worktree-reap.sh`](worktr
 that removes clean, landed, non-active worktrees while preserving dirty, unlanded, locked,
 in-use, or held-file worktrees and writing recovery refs and archives before every removal.
 
+Discovery scans both depth-1 (`<root>/<worktree>`) and depth-2 (`<root>/<repo>/<worktree>`)
+layouts under each configured root and removes local branches when git considers them merged
+or when `landed-work.sh` proved their commits landed and a recovery ref was written at HEAD.
+
 ## Usage
 
 ```bash
