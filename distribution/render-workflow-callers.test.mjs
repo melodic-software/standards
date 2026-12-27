@@ -204,23 +204,27 @@ test("the synced review callers fit the 100-line limit that a consumer sets for 
 });
 
 test("each caller forwards exactly the secrets it needs", () => {
-  const names = ["CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"];
-  const agentJobs = new Set([
-    "review-pull-request",
-    "unblock-pull-request",
-    "triage-work-item",
-    "explore",
-    "research",
-    "implement-work-item",
-    "run-ad-hoc-agent",
-    "run-gardening-schedule",
-  ]);
+  const claudeSecrets = ["CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"];
+  const adHocSecrets = [...claudeSecrets, "CODEX_AUTH_JSON", "OPENAI_API_KEY", "GEMINI_API_KEY"];
   const previewSecrets = ["PREVIEW_DEPLOY_TOKEN", "PREVIEW_DEPLOY_ACCOUNT_ID"];
+  const secretsByJob = new Map([
+    ["deploy-preview", previewSecrets],
+    ["run-ad-hoc-agent", adHocSecrets],
+    ["review-pull-request", claudeSecrets],
+    ["unblock-pull-request", claudeSecrets],
+    ["triage-work-item", claudeSecrets],
+    ["explore", claudeSecrets],
+    ["research", claudeSecrets],
+    ["implement-work-item", claudeSecrets],
+    ["run-gardening-schedule", claudeSecrets],
+  ]);
   for (const { source, workflow } of callers) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
-      const expectedSecrets =
-        id === "deploy-preview" ? previewSecrets : agentJobs.has(id) ? names : [];
-      assert.deepEqual(Object.keys(job.secrets ?? {}), expectedSecrets, `${source}#${id}`);
+      assert.deepEqual(
+        Object.keys(job.secrets ?? {}),
+        secretsByJob.get(id) ?? [],
+        `${source}#${id}`,
+      );
     }
   }
 });
@@ -390,10 +394,14 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     [],
   );
   assert.ok(adHoc.jobs["run-ad-hoc-agent"].uses.endsWith("/ad-hoc-agent.yml@main"));
-  assert.equal(
-    adHoc.jobs["run-ad-hoc-agent"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
-    `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-  );
+  assert.ok(Object.keys(adHoc.on.workflow_dispatch.inputs).length <= 10);
+  assert.deepEqual(adHoc.jobs["run-ad-hoc-agent"].secrets, {
+    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    CODEX_AUTH_JSON: `\${{ secrets.CODEX_AUTH_JSON }}`,
+    OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
+    GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
+  });
 
   const stateful = parse(outputs["components/stateful-verify/pr-verify-stateful.yml"]);
   assert.deepEqual(Object.keys(stateful.on), ["pull_request", "workflow_dispatch"]);
