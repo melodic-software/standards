@@ -95,6 +95,10 @@
       { "name": "audit-fleet" },
       { "name": "audit-pr-convention-pins" },
       { "name": "audit-scheduled-workflows" },
+      {
+        "name": "audit-ssot",
+        "purpose": "Run the weekly cross-repository SSOT and duplication audit across the control-hub roster."
+      },
       { "name": "audit-test-selection" },
       { "name": "bump-pinned-versions" },
       { "name": "check-dependency-freshness" },
@@ -380,6 +384,7 @@
     "oidc": "OIDC",
     "pr": "PR",
     "psscriptanalyzer": "PSScriptAnalyzer",
+    "ssot": "SSOT",
     "wip": "WIP",
     "yq": "yq"
   },
