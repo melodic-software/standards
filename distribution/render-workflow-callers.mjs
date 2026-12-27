@@ -254,6 +254,8 @@ ${RESOLVE_JOB}
     if: \${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
     cache-mode: none
     permissions:
+      actions: read
+      checks: read
       contents: read
       id-token: write
       issues: write
