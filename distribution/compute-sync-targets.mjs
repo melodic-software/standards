@@ -29,6 +29,7 @@ export const FULL_SWEEP_PATHS = new Set([
   "distribution/package.json",
   "distribution/sync-manifest-git.mjs",
   "distribution/sync-manifest-overrides.mjs",
+  "distribution/sync-manifest-validate.mjs",
   "distribution/sync-manifest-yaml.mjs",
   "distribution/sync-manifest.mjs",
   "distribution/sync-manifest.schema.json",
