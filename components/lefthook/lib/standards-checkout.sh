@@ -12,6 +12,15 @@ find_standards_checkout() {
     elif [ ! -f "$STANDARDS_CHECKOUT/$3" ]; then
       standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
       return 2
+    elif [ -z "$sc_url" ]; then
+      sc_rc=0
+      find_lefthook_checkout "$1" "$3" || sc_rc=$?
+      if [ "$sc_rc" -eq 2 ]; then
+        return 2
+      elif [ "$sc_rc" -ne 0 ]; then
+        STANDARDS_CHECKOUT="$STANDARDS_DIR"
+        STANDARDS_PROBLEM=""
+      fi
     fi
   else
     find_lefthook_checkout "$1" "$3" || return $?

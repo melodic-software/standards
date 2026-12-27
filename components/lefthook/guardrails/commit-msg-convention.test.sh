@@ -485,5 +485,25 @@ expect "linked worktree reports main checkout config/source-control.local.yaml l
   "$(sh "$standalone/resolve-convention-pattern.sh" --layer "$wt_cfg" subject_pattern)"
 git -C "$REPO" worktree remove --force "$wt_cfg"
 
+new_repo "standards_repository: acme/rules"
+originless_std="$WORK/originless-standards"
+git init -q -b main "$originless_std"
+mkdir -p "$originless_std/components/commit-convention"
+printf "subject_pattern: '^WRONG-[0-9]+: .+'\n" >"$originless_std/components/commit-convention/commit-convention.yml"
+git -C "$originless_std" add components/commit-convention/commit-convention.yml
+git -C "$originless_std" commit -q --no-gpg-sign -m "add originless pattern"
+lefthook_acme="$REPO/.git/info/lefthook-remotes/rules-main"
+git init -q -b main "$lefthook_acme"
+git -C "$lefthook_acme" remote add origin "https://github.com/acme/rules.git"
+mkdir -p "$lefthook_acme/components/commit-convention"
+printf "subject_pattern: '^ACME-[0-9]+: .+'\n" >"$lefthook_acme/components/commit-convention/commit-convention.yml"
+git -C "$lefthook_acme" add components/commit-convention/commit-convention.yml
+git -C "$lefthook_acme" commit -q --no-gpg-sign -m "add acme pattern"
+expect "matching lefthook checkout wins over originless STANDARDS_DIR" "^ACME-[0-9]+: .+" \
+  "$(STANDARDS_DIR="$originless_std" sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+rm -rf "$lefthook_acme"
+expect "originless STANDARDS_DIR still applies when no matching lefthook checkout exists" "^WRONG-[0-9]+: .+" \
+  "$(STANDARDS_DIR="$originless_std" sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+
 echo "commit-msg-convention: $PASS passed, $FAIL failed"
 ((FAIL == 0))
