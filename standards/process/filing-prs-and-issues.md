@@ -172,9 +172,10 @@ live exclusively in the organization `Work status` issue field (`needs-owner-dec
 labels remain, and each means one thing (defined in `melodic-software/github-iac` `Labels.cs`;
 see [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner)):
 
-- `session-owned`: a local session works the issue itself, so the lanes skip it. Apply it when
-  you will do the work in your own session. It says who works the item, not whether a person is
-  present.
+- `session-owned`: a local session or swarm is actively driving the issue or pull request, so
+  the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
+  actively driven session or swarm pull requests, and clear it on handoff back to the lanes. It
+  says who works the item, not whether a person is present.
 - `needs-human` (pull requests only): pull requests carry no issue fields, so this label holds a
   pull request when an owner decision is needed, and only that: ownership is `session-owned`. On
   issues, set `Work status` instead; `needs-human` there also covers a manual step only the
