@@ -4,4 +4,4 @@ case "$0" in
   *) exit 0 ;;
 esac
 export CHECKS_UNSKIPPABLE=1
-exec sh "${0%[\\/]*}/../../components/lefthook/guardrails/pre-commit-worktree-guard.sh" "$@"
+exec sh "${0%[\\/]*}/../../components/lefthook/worktree/pre-commit-worktree-guard.sh" "$@"

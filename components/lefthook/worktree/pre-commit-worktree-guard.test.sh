@@ -93,7 +93,7 @@ if command -v lefthook >/dev/null 2>&1; then
   new_repo main yes
   REMOTE="$WORK/remote"
   mkdir -p "$REMOTE/components/lefthook" "$REMOTE/.lefthook/pre-commit"
-  cp -R "$PLUGIN"/{guardrails,guardrails-hooks.yaml,guardrails.yaml} "$REMOTE/components/lefthook"
+  cp -R "$PLUGIN"/{worktree,guardrails-hooks.yaml,guardrails.yaml} "$REMOTE/components/lefthook"
   cp "$ROOT/.lefthook/pre-commit/standards-pre-commit-worktree-guard.sh" "$REMOTE/.lefthook/pre-commit/"
   git init -q -b main "$REMOTE"
   git -C "$REMOTE" config user.name "Jane Doe"
