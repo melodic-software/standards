@@ -12,7 +12,12 @@ import {
   parseDddConventionOverrides,
   validatePolicyOverride,
 } from "./lib/config.mjs";
-import { extractHeadings, githubHeadingSlug, maskIgnoredMarkdown } from "./lib/markdown.mjs";
+import {
+  extractHeadings,
+  extractRelativeLinks,
+  githubHeadingSlug,
+  maskIgnoredMarkdown,
+} from "./lib/markdown.mjs";
 import { validateGlossaries } from "./lib/validate.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
@@ -894,4 +899,97 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
   });
   assert.deepEqual(bidirectionalGlossaries.findings, []);
   assert.equal(bidirectionalGlossaries.stats.termCount, 2);
+});
+
+test("inline HTML comments preserve link token boundaries without altering heading slugs", () => {
+  const result = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Real <!-- note --> Term",
+        "",
+        "Not a link: [label]<!-- note -->(missing.md).",
+        "Still a real link to [self](#real--term) and [labeled <!-- note --> link](#real--term).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.stats.termCount, 1);
+  assert.equal(githubHeadingSlug("Real <!-- note --> Term"), "real--term");
+
+  assert.deepEqual(extractRelativeLinks("[label]<!-- note -->(missing.md)"), []);
+  assert.deepEqual(
+    extractRelativeLinks("[ref]<!-- note -->[target]\n\n[target]: docs/spec.md").map(
+      (l) => l.label,
+    ),
+    ["target"],
+  );
+});
+
+test("Type 1 HTML blocks (<pre>, <script>, <style>) span blank lines and end immediately on closing tags", () => {
+  const type1Doc = [
+    "<pre>",
+    "",
+    "Phantom",
+    "===",
+    "</pre>",
+    "Title",
+    "===",
+    "",
+    "<script>",
+    "",
+    "Ghost Script",
+    "---",
+    "</script>",
+    "After Script",
+    "---",
+    "",
+    "<style>",
+    "",
+    "## Not An ATX Heading",
+    "",
+    "Ghost Style",
+    "===",
+    "</style>",
+    "After Style",
+    "===",
+    "",
+    "<pre>single-line</pre>",
+    "After Single Line",
+    "---",
+  ].join("\n");
+
+  const headings = extractHeadings(type1Doc);
+  assert.deepEqual(
+    headings.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
+    [
+      { level: 1, slug: "title", style: "setext" },
+      { level: 2, slug: "after-script", style: "setext" },
+      { level: 1, slug: "after-style", style: "setext" },
+      { level: 2, slug: "after-single-line", style: "setext" },
+    ],
+  );
+
+  const validAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Term\n\nSee [title](docs/spec.md#title).\n",
+      "docs/spec.md": "<pre>\n\nPhantom\n===\n</pre>\nTitle\n===\n",
+    },
+  });
+  assert.deepEqual(validAnchor.findings, []);
+
+  const phantomAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Term\n\nSee [phantom](docs/spec.md#phantom).\n",
+      "docs/spec.md": "<pre>\n\nPhantom\n===\n</pre>\nTitle\n===\n",
+    },
+  });
+  assert.deepEqual(
+    phantomAnchor.findings.map((f) => f.rule),
+    ["broken-link-anchor"],
+  );
 });
