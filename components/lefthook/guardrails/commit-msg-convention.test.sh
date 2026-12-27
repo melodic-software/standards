@@ -200,10 +200,14 @@ expect "a named convention without a title pattern enforces none" "1|" "$NAMED_R
 named_resolve --layer "$REPO" subject_pattern
 expect "--layer names the standards repository that supplied the pattern" \
   "components/commit-convention/commit-convention.yml of acme/rules" "$NAMED_OUT"
-org_convention "$WORK/other-checkout" "subject_pattern: '^ENV: .+'"
-STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
+git init -q "$WORK/melodic-checkout"
+git -C "$WORK/melodic-checkout" remote add origin https://github.com/melodic-software/standards
+org_convention "$WORK/melodic-checkout" "subject_pattern: '^ENV: .+'"
+track_convention "$WORK/melodic-checkout"
+STANDARDS_DIR="$WORK/melodic-checkout" named_resolve "$REPO" subject_pattern
 expect "STANDARDS_DIR, a checkout of melodic-software/standards, does not stand in for another repository" \
   "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
+org_convention "$WORK/other-checkout" "subject_pattern: '^ENV: .+'"
 org_convention "$named_checkout" "subject_pattern: '^ENV: .+'" pcre
 named_resolve "$REPO" subject_pattern
 expect "a named convention in another dialect is reported, not enforced" "1||yes" \
@@ -338,6 +342,29 @@ git init -q "$WORK/other-checkout"
 track_convention "$WORK/other-checkout"
 STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
 expect "once STANDARDS_DIR is a checkout, its convention is read" "0|^ENV: .+" "$NAMED_RC|$NAMED_OUT"
+
+acme_std="$WORK/acme-corp-standards"
+git init -q "$acme_std"
+git -C "$acme_std" remote add origin https://github.com/acme-corp/standards.git
+org_convention "$acme_std" "subject_pattern: '^ACME-[0-9]+: .+'"
+track_convention "$acme_std"
+new_repo "standards_repository: acme-corp/standards"
+STANDARDS_DIR="$acme_std" named_resolve "$REPO" subject_pattern
+expect "STANDARDS_DIR honors synthetic acme-corp/standards with matching origin" "0|^ACME-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
+STANDARDS_DIR="$acme_std" named_resolve --layer "$REPO" subject_pattern
+expect "STANDARDS_DIR --layer names synthetic acme-corp/standards" \
+  "components/commit-convention/commit-convention.yml of acme-corp/standards" "$NAMED_OUT"
+err="$(STANDARDS_DIR="$acme_std" refusal "$REPO" "$NO_ORG_CHECK")"
+expect "synthetic acme-corp/standards refusal names its shipped layer and how a repo overrides it" "yes|yes" \
+  "$(says "$err" 'subject_pattern in components/commit-convention/commit-convention.yml of acme-corp/standards')|$(says "$err" "$own_pattern_fix")"
+STANDARDS_DIR="$WORK/melodic-checkout" named_resolve "$REPO" subject_pattern
+expect "STANDARDS_DIR with a mismatched origin URL is rejected for acme-corp/standards" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(says "$(<"$WORK/named.err")" 'this clone has no checkout of acme-corp/standards')"
+mkdir -p "$acme_std/components/lefthook"
+cp -R "$HERE" "$HERE/../lib" "$acme_std/components/lefthook/"
+expect "resolve-convention-pattern beside a synthetic acme-corp/standards checkout reports its origin slug" \
+  "components/commit-convention/commit-convention.yml of acme-corp/standards" \
+  "$(sh "$acme_std/components/lefthook/guardrails/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
 
 new_repo "$TICKET"
 automation '{broken-json'

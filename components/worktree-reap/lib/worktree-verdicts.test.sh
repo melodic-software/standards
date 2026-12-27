@@ -230,4 +230,78 @@ for object in 'HEAD^{tree}' HEAD:automation.json; do
   assert_exit "that fetch brings $object back" 1 "$?"
 done
 
+cache_lib="$work/plugins/cache/acme-marketplace/source-control/1.2.3/scripts/lib"
+mkdir -p "$cache_lib" "$work/claude-cfg"
+cp "$root/components/worktree-reap/lib/worktree-verdicts.sh" "$cache_lib/"
+cat >"$work/claude-cfg/settings.json" <<'JSON'
+{
+  "pluginConfigs": {
+    "source-control@aaa-other": {
+      "options": {
+        "worktree_stale_days": 7,
+        "worktree_trusted_owners": ["other-owner"]
+      }
+    },
+    "source-control@acme-marketplace": {
+      "options": {
+        "worktree_stale_days": 21,
+        "worktree_trusted_owners": ["Acme-Dev", "second-owner"]
+      }
+    },
+    "source-control": {
+      "options": {
+        "worktree_stale_days": 30,
+        "worktree_trusted_owners": ["bare-owner"]
+      }
+    }
+  }
+}
+JSON
+assert_eq "plugin cache path derives source-control@acme-marketplace over other entries via jq" "21" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_option worktree_stale_days 14' _ "$cache_lib/worktree-verdicts.sh")"
+assert_eq "plugin cache path derives source-control@acme-marketplace for resolve_owner_list" "acme-dev second-owner" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_owner_list worktree_trusted_owners' _ "$cache_lib/worktree-verdicts.sh")"
+
+no_jq="$work/no-jq"
+mkdir -p "$no_jq"
+for tool in bash python3; do ln -s "$(command -v "$tool")" "$no_jq/$tool"; done
+assert_eq "plugin cache path derives source-control@acme-marketplace via python3 fallback without jq" "21" \
+  "$(PATH="$no_jq" CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_option worktree_stale_days 14' _ "$cache_lib/worktree-verdicts.sh")"
+
+cat >"$work/claude-cfg/settings.json" <<'JSON'
+{
+  "pluginConfigs": {
+    "source-control@acme-marketplace": {
+      "options": {
+        "worktree_stale_days": 19,
+        "worktree_trusted_owners": ["Fallback-Owner"]
+      }
+    }
+  }
+}
+JSON
+assert_eq "checkout path falls back to any source-control@* entry via jq" "19" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_option worktree_stale_days 14)"
+assert_eq "checkout path falls back to any source-control@* entry via python3 without jq" "19" \
+  "$(PATH="$no_jq" CLAUDE_CONFIG_DIR="$work/claude-cfg" bash -c 'source "$1"; resolve_option worktree_stale_days 14' _ "$root/components/worktree-reap/lib/worktree-verdicts.sh")"
+assert_eq "checkout path falls back to any source-control@* entry for resolve_owner_list" "fallback-owner" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_owner_list worktree_trusted_owners)"
+
+cat >"$work/claude-cfg/settings.json" <<'JSON'
+{
+  "pluginConfigs": {
+    "source-control": {
+      "options": {
+        "worktree_stale_days": 25,
+        "worktree_trusted_owners": ["Bare-Owner"]
+      }
+    }
+  }
+}
+JSON
+assert_eq "checkout path falls back to bare source-control when no source-control@* entry exists" "25" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_option worktree_stale_days 14)"
+assert_eq "checkout path falls back to bare source-control for resolve_owner_list" "bare-owner" \
+  "$(CLAUDE_CONFIG_DIR="$work/claude-cfg" resolve_owner_list worktree_trusted_owners)"
+
 [[ $FAILED -eq 0 ]] || exit 1

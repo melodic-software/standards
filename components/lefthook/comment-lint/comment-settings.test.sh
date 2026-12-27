@@ -555,13 +555,17 @@ check 'a named repository without a checkout makes level and posture invalid, wi
 check 'its missing lists are named once' '1|1' \
   "$(wc -l <<<"$err" | tr -d ' ')|$(grep -c "$NAMED.*entries do not apply" <<<"$err")"
 clone_of "$RULES" https://github.com/Acme/Rules.git
-check 'a checkout without the org file is named, not read as no policy' '2' \
-  "$(missing_org "$repo" "the checkout of acme/rules holds no .*comment-policy.org.yaml.*lefthook install")"
+out="$(bash "$SUT" "$repo" 2>&1)"
+check 'a checkout without the org file is an error with the fix' '3|1' \
+  "$?|$(grep -c 'the checkout of acme/rules holds no .*comment-policy.org.yaml.*lefthook install' <<<"$out")"
 named_org "$RULES" block
-check 'an org file that git does not track in the checkout is reported, not read' "2|^team|1" \
-  "$(missing_org "$repo" "git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file")|$(bash "$SUT" --list comment_lint_allow "$repo" 2>"$TMP/err")|$(grep -c 'git does not track .*entries do not apply' "$TMP/err")"
+out="$(bash "$SUT" "$repo" 2>&1)"
+check 'an org file that git does not track in the checkout is an error, not read' '3|1' \
+  "$?|$(grep -c 'git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file' <<<"$out")"
 printf 'comment_lint: off\n' >"$repo/$ORG"
-check "nor does the repository's own org file stand in for it" '2' "$(missing_org "$repo" 'git does not track ')"
+out="$(bash "$SUT" "$repo" 2>&1)"
+check "nor does the repository's own org file stand in for it" '3|1' \
+  "$?|$(grep -c 'git does not track ' <<<"$out")"
 rm "$repo/$ORG"
 track_org "$RULES"
 check 'the lefthook checkout of the named repository supplies level and posture' \
@@ -579,19 +583,45 @@ git -C "$RULES" remote set-url origin git@github.com:other/rules
 check "without a checkout of the named repository the repository's own org file is read" "comment_lint${TAB}off${TAB}$ORG" \
   "$(lines_for "$repo" comment_lint)"
 rm "$repo/$ORG"
-check 'a checkout of another repository with the same name is not read' '2' \
-  "$(missing_org "$repo" "the folder for acme/rules holds another repository.*delete that folder")"
+out="$(bash "$SUT" "$repo" 2>&1)"
+check 'a checkout of another repository with the same name is an error' '3|1' \
+  "$?|$(grep -c 'the folder for acme/rules holds another repository.*delete that folder' <<<"$out")"
 git -C "$RULES" remote set-url origin git@github.com:acme/rules
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
 git -C "$repo" worktree add -q "$repo-wt"
 mkdir -p "$repo-wt/docs/conventions"
 cp "$repo/$OPT_IN" "$repo-wt/$OPT_IN"
 check 'a linked worktree reads the checkout of its clone' "comment_lint${TAB}block${TAB}$NAMED" "$(lines_for "$repo-wt" comment_lint)"
-named_org "$TMP/std-env" report
+clone_of "$TMP/std-other" https://github.com/melodic-software/standards
+named_org "$TMP/std-other" report
+track_org "$TMP/std-other"
 check 'STANDARDS_DIR, a checkout of melodic-software/standards, does not stand in for another repository' \
-  "comment_lint${TAB}block${TAB}$NAMED" "$(STANDARDS_DIR="$TMP/std-env" lines_for "$repo" comment_lint)"
-rm -r "$RULES"
-check 'nor does it when that repository has no checkout' '2' "$(STANDARDS_DIR="$TMP/std-env" missing_org "$repo" '.*no checkout')"
+  "comment_lint${TAB}block${TAB}$NAMED" "$(STANDARDS_DIR="$TMP/std-other" lines_for "$repo" comment_lint)"
+rm -rf "$RULES"
+check 'nor does it when that repository has no checkout' '2' "$(STANDARDS_DIR="$TMP/std-other" missing_org "$repo" '.*no checkout')"
+
+ACME_STD="$TMP/acme-corp-standards"
+ACME_NAMED=acme-corp/standards:components/comment-policy/comment-policy.org.yaml
+clone_of "$ACME_STD" https://github.com/Acme-Corp/Standards.git
+named_org "$ACME_STD" block
+track_org "$ACME_STD"
+acme_repo="$(repo_with - -)" || exit 2
+printf 'standards_repository: Acme-Corp/Standards\n' >"$acme_repo/$OPT_IN"
+check 'STANDARDS_DIR honors a synthetic acme-corp/standards checkout with matching origin' \
+  "comment_posture${TAB}necessary${TAB}$ACME_NAMED"$'\n'"comment_lint${TAB}block${TAB}$ACME_NAMED" \
+  "$(STANDARDS_DIR="$ACME_STD" bash "$SUT" "$acme_repo" | grep -E '^comment_(posture|lint)'"$TAB")"
+check 'STANDARDS_DIR with a mismatched origin URL is rejected for acme-corp/standards' '2' \
+  "$(STANDARDS_DIR="$TMP/std-other" bash "$SUT" "$acme_repo" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}$ACME_NAMED: not read: .*no checkout of acme-corp/standards")"
+cp -R "$HERE/.." "$ACME_STD/components/lefthook"
+check 'a script run from a synthetic acme-corp/standards checkout reads its own baseline beside it' \
+  "comment_lint${TAB}block${TAB}$ACME_NAMED" \
+  "$(bash "$ACME_STD/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" | grep "^comment_lint$TAB")"
+rm "$ACME_STD/components/comment-policy/comment-policy.org.yaml"
+out="$(bash "$ACME_STD/components/lefthook/comment-lint/comment-settings.sh" "$acme_repo" 2>&1)"
+check 'a synthetic acme-corp/standards checkout with a missing baseline exits 3 naming acme-corp/standards' '3|1' \
+  "$?|$(grep -c 'Fix: check out components/comment-policy of acme-corp/standards again' <<<"$out")"
+
+named_org "$TMP/std-env" report
 
 plugin="$TMP/plugin/scripts"
 mkdir -p "$plugin"

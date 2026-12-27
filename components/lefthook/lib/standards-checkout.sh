@@ -1,13 +1,17 @@
 # shellcheck shell=sh
 find_standards_checkout() {
-  STANDARDS_REPOSITORY="$2"
+  STANDARDS_REPOSITORY="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
   STANDARDS_PROBLEM=""
-  sc_name="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
-  [ "$sc_name" != melodic-software/standards ] || STANDARDS_REPOSITORY="$sc_name"
-  if [ "$sc_name" = melodic-software/standards ] && [ -n "${STANDARDS_DIR:-}" ]; then
+  sc_name="$STANDARDS_REPOSITORY"
+  if [ -n "${STANDARDS_DIR:-}" ]; then
     STANDARDS_CHECKOUT="$STANDARDS_DIR"
-    [ -f "$STANDARDS_CHECKOUT/$3" ] ||
-      standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+    checkout_origin_url
+    if [ -n "$sc_url" ] && ! url_matches_standards "$sc_url"; then
+      find_lefthook_checkout "$1" "$3"
+    else
+      [ -f "$STANDARDS_CHECKOUT/$3" ] ||
+        standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+    fi
   else
     find_lefthook_checkout "$1" "$3"
   fi
@@ -51,13 +55,26 @@ find_lefthook_checkout() {
   fi
 }
 
-is_standards_checkout() {
-  sc_url="$(git config --file "$STANDARDS_CHECKOUT/.git/config" --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+checkout_origin_url() {
+  sc_url=""
+  if [ -f "$STANDARDS_CHECKOUT/.git/config" ]; then
+    sc_url="$(git config --file "$STANDARDS_CHECKOUT/.git/config" --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+  elif [ -f "$STANDARDS_CHECKOUT/.git" ]; then
+    sc_url="$(git_in_checkout config --get remote.origin.url | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+  fi
   sc_url="${sc_url%/}"
-  case "${sc_url%.git}" in
+}
+
+url_matches_standards() {
+  case "${1%.git}" in
     *[/:]"$sc_name") return 0 ;;
     *) return 1 ;;
   esac
+}
+
+is_standards_checkout() {
+  checkout_origin_url
+  url_matches_standards "$sc_url"
 }
 
 standards_problem() {
