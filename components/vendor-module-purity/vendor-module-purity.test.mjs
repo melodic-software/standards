@@ -100,6 +100,14 @@ describe("vendor purity lexical scanner", () => {
     }
   });
 
+  test("a regex after a block cannot open a fake string that swallows later code", () => {
+    const bad = 'if (a) {}\n/"/.test(s), fetch("https://evil.test");\n';
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", bad),
+      /forbidden host global/,
+    );
+  });
+
   test("permits internal vendor relative imports and genuine comments", () => {
     assert.doesNotThrow(() =>
       assertPureVendorModule(
