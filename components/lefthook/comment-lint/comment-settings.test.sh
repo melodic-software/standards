@@ -943,19 +943,32 @@ remoteless="$(mktemp -d "$TMP/remoteless-standards.XXXXXX")"
 git -c init.defaultBranch=standards init -q "$remoteless"
 mkdir -p "$remoteless/components/comment-policy" "$remoteless/docs/conventions"
 printf 'comment_lint: block\ncomment_posture: necessary\n' >"$remoteless/components/comment-policy/comment-policy.org.yaml"
-printf 'standards_repository: acme-corp/standards\n' >"$remoteless/docs/conventions/source-control.yaml"
+printf '"standards_repository" : "acme-corp/standards" # shared policy\n' >"$remoteless/docs/conventions/source-control.yaml"
 git -C "$remoteless" add -A
 git -C "$remoteless" -c user.name=t -c user.email=t@example.invalid commit -q -m init
 
 repo_match="$(policy_repo - - - -)" || exit 2
 printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme-corp/standards"}}\n' >"$repo_match/automation.json"
-check 'remote-less STANDARDS_DIR matches caller naming its declared standards_repository' 'block' \
+check 'remote-less STANDARDS_DIR matches caller naming its YAML standards_repository with inline comment' 'block' \
   "$(STANDARDS_DIR="$remoteless" "$BASH" "$SUT" "$repo_match" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
 
 repo_other="$(policy_repo - - - -)" || exit 2
 printf '{"schemaVersion":1,"conventions":{"standardsRepository":"someone-else/standards"}}\n' >"$repo_other/automation.json"
 check 'remote-less STANDARDS_DIR is rejected when caller names a different standards_repository' '2' \
   "$(STANDARDS_DIR="$remoteless" "$BASH" "$SUT" "$repo_other" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}someone-else/standards:components/comment-policy/comment-policy.org.yaml: not read: .*no checkout of someone-else/standards")"
+
+remoteless_auto="$(mktemp -d "$TMP/remoteless-auto-standards.XXXXXX")"
+git -c init.defaultBranch=standards init -q "$remoteless_auto"
+mkdir -p "$remoteless_auto/components/comment-policy"
+printf 'comment_lint: block\ncomment_posture: necessary\n' >"$remoteless_auto/components/comment-policy/comment-policy.org.yaml"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme-corp/standards"}}\n' >"$remoteless_auto/automation.json"
+git -C "$remoteless_auto" add -A
+git -C "$remoteless_auto" -c user.name=t -c user.email=t@example.invalid commit -q -m init
+
+check 'remote-less STANDARDS_DIR with only automation.json matches its declared standardsRepository' 'block' \
+  "$(STANDARDS_DIR="$remoteless_auto" "$BASH" "$SUT" "$repo_match" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
+check 'remote-less STANDARDS_DIR with only automation.json rejects a different standardsRepository' '2' \
+  "$(STANDARDS_DIR="$remoteless_auto" "$BASH" "$SUT" "$repo_other" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}someone-else/standards:components/comment-policy/comment-policy.org.yaml: not read: .*no checkout of someone-else/standards")"
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

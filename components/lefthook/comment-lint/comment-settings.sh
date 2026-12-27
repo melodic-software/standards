@@ -51,8 +51,8 @@ standards_repository: <owner>/<repo> takes that repository's
 components/comment-policy/comment-policy.org.yaml as its org layer, named as <file> in the
 output. Its own <home>/comment-policy.org.yaml is then not read, and one that differs is named
 on stderr. A script run from a checkout of that standards repository reads the file beside it.
-Any other case reads $STANDARDS_DIR (when its origin matches or is unset) or the checkout that
-lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main) when its
+Any other case reads $STANDARDS_DIR (when its origin or declared standards repository matches,
+or neither is set) or the checkout that lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main) when its
 origin is that repository. Nothing is fetched here: when no checkout of that repository is
 found, the repository's own <home>/comment-policy.org.yaml is read; without one,
 comment_lint and comment_posture get an invalid line that says why. A checkout of the named

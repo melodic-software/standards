@@ -64,6 +64,45 @@ find_lefthook_checkout() {
   return 0
 }
 
+checkout_declared_repository() {
+  sc_declared=""
+  sc_auto="$STANDARDS_CHECKOUT/automation.json"
+  if [ -f "$sc_auto" ] && [ ! -L "$sc_auto" ]; then
+    sc_auto_rc=1
+    if command -v automation_conventions_get_string >/dev/null 2>&1; then
+      sc_declared="$(automation_conventions_get_string "$sc_auto" "conventions.standardsRepository" 2>/dev/null)" && sc_auto_rc=0 || sc_auto_rc=$?
+    elif command -v jq >/dev/null 2>&1; then
+      sc_declared="$(jq -er '.conventions.standardsRepository | select(type == "string")' "$sc_auto" 2>/dev/null)" && sc_auto_rc=0 || sc_auto_rc=$?
+    fi
+    if [ "$sc_auto_rc" -eq 0 ]; then
+      sc_declared="$(printf '%s' "$sc_declared" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+      case "$sc_declared" in
+        none | false | "") sc_declared="" ;;
+        *) ;;
+      esac
+      return 0
+    fi
+  fi
+  sc_yaml="$STANDARDS_CHECKOUT/docs/conventions/source-control.yaml"
+  if [ -f "$sc_yaml" ] && [ ! -L "$sc_yaml" ]; then
+    sc_declared="$(
+      awk '
+        {
+          line = $0
+          sub(/\r$/, "", line)
+          if (NR == 1) sub(/^\xef\xbb\xbf/, "", line)
+          if (line ~ /^["\047]?standards_repository["\047]?[[:space:]]*:[[:space:]]*["\047]?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+["\047]?([[:space:]]+#.*|[[:space:]]*)$/) {
+            sub(/^["\047]?standards_repository["\047]?[[:space:]]*:[[:space:]]*["\047]?/, "", line)
+            sub(/["\047]?([[:space:]]+#.*|[[:space:]]*)$/, "", line)
+            print tolower(line)
+            exit
+          }
+        }
+      ' "$sc_yaml" 2>/dev/null
+    )"
+  fi
+}
+
 checkout_origin_url() {
   sc_url=""
   if [ -f "$STANDARDS_CHECKOUT/.git/config" ]; then
@@ -71,11 +110,8 @@ checkout_origin_url() {
   elif [ -f "$STANDARDS_CHECKOUT/.git" ]; then
     sc_url="$(git_in_checkout config --get remote.origin.url | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   fi
-  if [ -z "$sc_url" ] && [ -f "$STANDARDS_CHECKOUT/docs/conventions/source-control.yaml" ]; then
-    sc_declared="$(
-      sed -n 's/^[[:space:]]*standards_repository:[[:space:]]*//p' "$STANDARDS_CHECKOUT/docs/conventions/source-control.yaml" |
-        head -n 1 | tr -d '\r"\047' | sed 's/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]'
-    )"
+  if [ -z "$sc_url" ]; then
+    checkout_declared_repository
     case "$sc_declared" in
       */*) sc_url="/$sc_declared" ;;
       *) ;;
