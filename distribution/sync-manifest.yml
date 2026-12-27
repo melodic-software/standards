@@ -241,6 +241,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -262,6 +263,7 @@ targets:
       - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - stateful-verify-caller
@@ -339,6 +341,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -451,6 +454,7 @@ targets:
       - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
@@ -464,6 +468,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - tsconfig
     locally-owned:
