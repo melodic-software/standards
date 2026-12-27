@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
-import { computeImpactedTargets, hasFailingWorkflow } from "./compute-sync-targets.mjs";
+import { hasFailingWorkflow, selectNightlyTargets } from "./compute-sync-targets.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SCRIPT_PATH = path.join(import.meta.dirname, "compute-sync-targets.mjs");
@@ -16,23 +16,14 @@ const MANIFEST = {
   version: 2,
   components: {
     base: { files: { "base.txt": "base.txt" } },
-    go: { files: { ".golangci.yml": ".golangci.yml" } },
-    launcher: {
-      requires: ["runtime"],
-      files: { "launcher.js": "tools/launcher.js" },
-    },
-    "private-only": { files: { "private.txt": "private.txt" } },
-    runtime: { files: { ".node-version": ".node-version" } },
   },
   targets: {
-    "melodic-software/alpha": { managed: ["base", "go"] },
-    "melodic-software/beta": { managed: ["base", "runtime", "launcher"] },
-    "melodic-software/gamma": { managed: ["base"] },
-    "melodic-software/vault": { managed: ["base", "private-only"] },
+    "melodic-software/alpha": { managed: ["base"] },
+    "melodic-software/beta": { managed: ["base"] },
+    "melodic-software/vault": { managed: ["base"] },
   },
 };
 const PRIVATE_TARGETS = ["melodic-software/vault", "melodic-software/not-a-target"];
-const ALL_PUBLIC = "melodic-software/alpha,melodic-software/beta,melodic-software/gamma";
 
 const PRIVATE_INVENTORY = `exclude = [
   '^https?://github\\.com/melodic-software/(vault)(\\.git)?([/#?]|$)',
@@ -66,7 +57,6 @@ function makeGit(t, cwd) {
   const commit = (files, message) => {
     git(["add", ...files]);
     git(["commit", "-q", "-m", message]);
-    return git(["rev-parse", "HEAD"]);
   };
   return { git, commit, env };
 }
@@ -74,11 +64,13 @@ function makeGit(t, cwd) {
 const DAILY_SCHEDULE = "17 6 * * 0,2-6";
 const MONDAY_SCHEDULE = "17 6 * * 1";
 
-function runSelection(
+const SYNC_ISSUES =
+  "repos/melodic-software/standards/issues?state=open&labels=standards-sync&per_page=100";
+
+function runNightly(
   t,
-  eventName,
   responses,
-  { laterChange, schedule = "", targets = ["alpha", "vault"] } = {},
+  { schedule = DAILY_SCHEDULE, targets = ["alpha", "vault"] } = {},
 ) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
@@ -98,16 +90,8 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   writeFileSync(path.join(temp, "lychee.toml"), PRIVATE_INVENTORY);
   writeFileSync(path.join(temp, "base.txt"), "v2\n");
   git(["init", "-q", "-b", "main"]);
-  const beforeSha = commit(["base.txt", "distribution", "lychee.toml"], "initial");
-  writeFileSync(path.join(temp, "unsynced.txt"), "v1\n");
-  const afterSha = commit(["unsynced.txt"], "change a file that no target receives");
-  if (laterChange) {
-    writeFileSync(path.join(temp, laterChange), "v3\n");
-    commit([laterChange], "a later push");
-  }
-  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
-  git(["checkout", "-q", "--detach", afterSha]);
-  for (const [endpoint, response] of Object.entries(responses)) {
+  commit(["base.txt", "distribution", "lychee.toml"], "initial");
+  for (const [endpoint, response] of Object.entries({ [SYNC_ISSUES]: [], ...responses })) {
     if (response === undefined) continue;
     writeFileSync(path.join(temp, endpoint.replaceAll("/", "_")), JSON.stringify(response));
   }
@@ -123,10 +107,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
     encoding: "utf8",
     env: {
       ...env,
-      EVENT_NAME: eventName,
       SCHEDULE: schedule,
-      BEFORE_SHA: eventName === "push" ? beforeSha : "",
-      AFTER_SHA: afterSha,
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
       GITHUB_REPOSITORY: "melodic-software/standards",
@@ -135,17 +116,6 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   });
   return { ...result, output: readFileSync(outputFile, "utf8") };
 }
-
-const SYNC_ISSUES =
-  "repos/melodic-software/standards/issues?state=open&labels=standards-sync&per_page=100";
-const runNightly = (t, responses, options) =>
-  runSelection(
-    t,
-    "schedule",
-    { [SYNC_ISSUES]: [], ...responses },
-    { schedule: DAILY_SCHEDULE, ...options },
-  );
-const runPush = (t, responses, laterChange) => runSelection(t, "push", responses, { laterChange });
 
 const ALPHA_PULLS =
   "repos/melodic-software/alpha/pulls?state=open&head=melodic-software:chore/standards-sync";
@@ -178,243 +148,25 @@ const OUTDATED_TREE = treeWithBase("v1\n");
 
 test("the nightly run selects every private target and only the outdated public ones", () => {
   const nightly = (outdatedTargets) =>
-    computeImpactedTargets({
-      eventName: "schedule",
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-      outdatedTargets,
-    });
-  const reason = "nightly-private-and-outdated-targets";
+    selectNightlyTargets({ manifest: MANIFEST, privateTargets: PRIVATE_TARGETS, outdatedTargets });
 
-  assert.deepEqual(nightly([]), { run: true, targets: "melodic-software/vault", reason });
-  assert.deepEqual(nightly(["melodic-software/beta"]), {
-    run: true,
-    targets: "melodic-software/beta,melodic-software/vault",
-    reason,
-  });
+  assert.deepEqual(nightly([]), ["melodic-software/vault"]);
+  assert.deepEqual(nightly(["melodic-software/beta"]), [
+    "melodic-software/beta",
+    "melodic-software/vault",
+  ]);
 });
 
-test("a manual start keeps its targets, private ones included", () => {
-  for (const inputTargets of ["melodic-software/vault", "melodic-software/alpha", ""]) {
-    assert.deepEqual(computeImpactedTargets({ eventName: "workflow_dispatch", inputTargets }), {
-      run: true,
-      targets: inputTargets,
-      reason: "event:workflow_dispatch",
-    });
-  }
-});
-
-test("a push that changes only private targets waits for the nightly run", () => {
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["private.txt"],
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: false, targets: "", reason: "only-private-targets-impacted" },
-  );
-});
-
-test("a push without a usable manifest fails instead of selecting every target", () => {
+test("a manifest without targets fails instead of selecting every target", () => {
   assert.throws(
     () =>
-      computeImpactedTargets({
-        eventName: "push",
-        changedFiles: ["base.txt"],
-        afterManifest: null,
+      selectNightlyTargets({
+        manifest: null,
         privateTargets: PRIVATE_TARGETS,
+        outdatedTargets: [],
       }),
     /components and targets/u,
   );
-});
-
-test("push editing a 1-repo component scopes sync to that single target", () => {
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: [".golangci.yml"],
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: "melodic-software/alpha", reason: "delta:1/3" },
-  );
-});
-
-test("push editing a component shared by all targets names every public target", () => {
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["base.txt"],
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: ALL_PUBLIC, reason: "all-public-targets-impacted" },
-  );
-});
-
-test("push editing a required dependency propagates to targets managing dependent components", () => {
-  const manifest = structuredClone(MANIFEST);
-  manifest.targets["melodic-software/beta"].managed = ["base", "launcher"];
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: [".node-version"],
-      afterManifest: manifest,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: "melodic-software/beta", reason: "delta:1/3" },
-  );
-});
-
-test("push editing only one target entry in sync-manifest.yml scopes sync to that target", () => {
-  const after = structuredClone(MANIFEST);
-  after.targets["melodic-software/gamma"].managed.push("go");
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["distribution/sync-manifest.yml"],
-      beforeManifest: MANIFEST,
-      afterManifest: after,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: "melodic-software/gamma", reason: "delta:1/3" },
-  );
-});
-
-test("push that only reorders keys in sync-manifest.yml selects no target", () => {
-  const reversed = (value) => Object.fromEntries(Object.entries(value).reverse());
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["distribution/sync-manifest.yml"],
-      beforeManifest: {
-        ...MANIFEST,
-        components: {
-          ...MANIFEST.components,
-          launcher: reversed(MANIFEST.components.launcher),
-        },
-        targets: reversed(MANIFEST.targets),
-      },
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: false, targets: "", reason: "no-impacted-targets" },
-  );
-});
-
-test("push editing a component definition in sync-manifest.yml scopes sync to targets managing it", () => {
-  const after = structuredClone(MANIFEST);
-  after.components.go.files[".golangci.yml"] = ".github/standards/.golangci.yml";
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["distribution/sync-manifest.yml"],
-      beforeManifest: MANIFEST,
-      afterManifest: after,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: "melodic-software/alpha", reason: "delta:1/3" },
-  );
-});
-
-test("push editing engine/workflow files or with unavailable diff names every public target", () => {
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["distribution/sync-manifest.mjs"],
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: ALL_PUBLIC, reason: "engine-or-workflow-changed" },
-  );
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: null,
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: ALL_PUBLIC, reason: "diff-unavailable" },
-  );
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["distribution/sync-manifest.yml"],
-      beforeManifest: null,
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: ALL_PUBLIC, reason: "before-manifest-unavailable" },
-  );
-});
-
-test("push touching only unsynced files skips sync cleanly", () => {
-  assert.deepEqual(
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles: ["README.md"],
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: false, targets: "", reason: "no-impacted-targets" },
-  );
-});
-
-test("CLI computes delta targets from real git diff between commits", (t) => {
-  const temp = makeTempDirectory(t);
-  const repo = path.join(temp, "repo");
-  mkdirSync(path.join(repo, "distribution"), { recursive: true });
-  const { git, commit, env } = makeGit(t, repo);
-
-  git(["init", "-q", "-b", "main"]);
-  writeFileSync(
-    path.join(repo, "distribution", "sync-manifest.yml"),
-    `version: 2
-components:
-  base:
-    files:
-      base.txt: base.txt
-  go:
-    files:
-      go.yml: go.yml
-targets:
-  melodic-software/alpha:
-    managed:
-      - base
-      - go
-  melodic-software/beta:
-    managed:
-      - base
-  melodic-software/vault:
-    managed:
-      - base
-      - go
-`,
-    "utf8",
-  );
-  writeFileSync(path.join(repo, "lychee.toml"), PRIVATE_INVENTORY, "utf8");
-  writeFileSync(path.join(repo, "base.txt"), "v1\n", "utf8");
-  writeFileSync(path.join(repo, "go.yml"), "v1\n", "utf8");
-  const beforeSha = commit(["."], "initial");
-
-  writeFileSync(path.join(repo, "go.yml"), "v2\n", "utf8");
-  const afterSha = commit(["go.yml"], "update go");
-
-  const outputFile = path.join(temp, "github-output.txt");
-  const res = spawnSync(process.execPath, [SCRIPT_PATH], {
-    cwd: repo,
-    encoding: "utf8",
-    env: {
-      ...env,
-      EVENT_NAME: "push",
-      BEFORE_SHA: beforeSha,
-      AFTER_SHA: afterSha,
-      GITHUB_OUTPUT: outputFile,
-    },
-  });
-  assert.equal(res.status, 0, res.stderr);
-  assert.equal(readFileSync(outputFile, "utf8"), "run=true\ntargets=melodic-software/alpha\n");
 });
 
 test("a pull request fails only on the newest run of a workflow", () => {
@@ -552,80 +304,6 @@ test("the nightly run syncs nothing when GitHub cannot be read", (t) => {
   assert.equal(unread.output, "");
 });
 
-test("a push adds the outdated public targets to the ones it affects", () => {
-  const push = (changedFiles, outdatedTargets) =>
-    computeImpactedTargets({
-      eventName: "push",
-      changedFiles,
-      afterManifest: MANIFEST,
-      privateTargets: PRIVATE_TARGETS,
-      outdatedTargets,
-    });
-
-  assert.deepEqual(push([".golangci.yml"], ["melodic-software/gamma"]), {
-    run: true,
-    targets: "melodic-software/alpha,melodic-software/gamma",
-    reason: "delta:1/3 outdated:1",
-  });
-  for (const changedFiles of [["README.md"], ["private.txt"]]) {
-    assert.deepEqual(push(changedFiles, ["melodic-software/gamma"]), {
-      run: true,
-      targets: "melodic-software/gamma",
-      reason: "delta:0/3 outdated:1",
-    });
-  }
-});
-
-test("a push that affects no target syncs a public target again after a deferred sync", (t) => {
-  const merged = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: OUTDATED_TREE };
-  const outdatedPullRequest = {
-    [ALPHA_PULLS]: [ALPHA_PULL],
-    [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
-    [alphaTree("abc123")]: OUTDATED_TREE,
-  };
-  for (const responses of [merged, outdatedPullRequest]) {
-    const push = runPush(t, responses);
-    assert.equal(push.status, 0, push.stderr);
-    assert.equal(push.output, "run=true\ntargets=melodic-software/alpha\n");
-  }
-});
-
-test("a push leaves an unaffected public target alone when a sync would not help", (t) => {
-  const failingPullRequest = {
-    [ALPHA_PULLS]: [ALPHA_PULL],
-    [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "failure" }] },
-    [alphaTree("abc123")]: OUTDATED_TREE,
-  };
-  const current = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE };
-  for (const responses of [failingPullRequest, current]) {
-    const push = runPush(t, responses);
-    assert.equal(push.status, 0, push.stderr);
-    assert.equal(push.output, "run=false\ntargets=\n");
-    assert.equal(push.stdout, "");
-  }
-});
-
-test("a push leaves a target to the waiting run of a later push that affects it", (t) => {
-  const outdated = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: OUTDATED_TREE };
-
-  assert.equal(runPush(t, outdated, "base.txt").output, "run=false\ntargets=\n");
-  assert.equal(
-    runPush(t, outdated, "unsynced.txt").output,
-    "run=true\ntargets=melodic-software/alpha\n",
-  );
-});
-
-test("a push warns and syncs only what it affects when GitHub cannot be read", (t) => {
-  const unreadablePullRequests = {};
-  const unreadableTree = { [ALPHA_PULLS]: [] };
-  for (const responses of [unreadablePullRequests, unreadableTree]) {
-    const unread = runPush(t, responses);
-    assert.equal(unread.status, 0, unread.stderr);
-    assert.equal(unread.output, "run=false\ntargets=\n");
-    assert.match(unread.stdout, /^::warning::.*\S\. .* once GitHub answers again\.$/mu);
-  }
-});
-
 test("the private repository inventory names every target with a private caller, and no other", () => {
   const inventory = execFileSync(
     "bash",
@@ -646,15 +324,16 @@ test("the private repository inventory names every target with a private caller,
   assert.deepEqual(
     Object.keys(targets).filter((target) => inventory.includes(target)),
     withPrivateCaller,
-    "Run components/lychee/private-repo-inventory.sh generate --write. A private target missing from lychee.toml is synced on every push instead of once a night.",
+    "Run components/lychee/private-repo-inventory.sh generate --write. A private target missing from lychee.toml stops the nightly run, because its token cannot read that repository.",
   );
 });
 
-test("the sync workflow runs once a night and hands every event but a manual start to this script", () => {
+test("the sync starts once a night or by hand, and only the nightly run asks this script for targets", () => {
   const { on, jobs } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
   const { steps } = jobs["select-targets"];
   const select = steps.find(({ id }) => id === "select");
 
+  assert.deepEqual(Object.keys(on), ["workflow_dispatch", "schedule"]);
   assert.deepEqual(on.schedule, [{ cron: MONDAY_SCHEDULE }, { cron: DAILY_SCHEDULE }]);
   assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
   assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
@@ -674,7 +353,7 @@ test("a rerun of the nightly run compares with main, which the sync writes", () 
     uses?.startsWith("actions/checkout@"),
   );
 
-  assert.match(checkout.with.ref, /github\.event_name == 'schedule' && 'main' \|\| github\.sha/u);
+  assert.equal(checkout.with.ref, "main");
 });
 
 test("every sync that writes waits in one queue, whatever its targets", () => {
@@ -682,22 +361,4 @@ test("every sync that writes waits in one queue, whatever its targets", () => {
 
   assert.doesNotMatch(concurrency.group, /targets/u);
   assert.equal(concurrency.queue, "max");
-});
-
-test("the sync workflow triggers on every file the manifest distributes", () => {
-  const { components } = readRepoYaml("distribution/sync-manifest.yml");
-  const { paths } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml").on.push;
-  const sources = Object.values(components).flatMap(({ files }) => Object.keys(files ?? {}));
-  const triggers = (source) =>
-    paths.some((glob) =>
-      glob.endsWith("/**") ? source.startsWith(glob.slice(0, -2)) : glob === source,
-    );
-  const untriggered = sources.filter((source) => !triggers(source));
-
-  assert.ok(sources.length > 0);
-  assert.deepEqual(
-    untriggered,
-    [],
-    "Add these files to push.paths in .github/workflows/maintenance-sync-standards.yml, or a change to them never reaches the other repositories.",
-  );
 });

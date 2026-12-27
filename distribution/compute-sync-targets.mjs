@@ -5,12 +5,9 @@ import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { isDeepStrictEqual } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
-const ZERO_SHA = /^0+$/u;
-const HEX_SHA = /^[0-9a-f]{40}$/iu;
 const OWNER = "melodic-software";
 const SYNC_BRANCH = "chore/standards-sync";
 const SKIPPED_TARGET_LABEL = "standards-sync";
@@ -23,135 +20,13 @@ const LOCK_ADVANCE_SCHEDULE = "17 6 * * 1";
 const PLANNED_FILE = /^ {4}(\d{6}) (\S+) -> (\S+)$/u;
 const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
-export const FULL_SWEEP_PATHS = new Set([
-  ".github/workflows/maintenance-sync-standards.yml",
-  "distribution/compute-sync-targets.mjs",
-  "distribution/package-lock.json",
-  "distribution/package.json",
-  "distribution/sync-manifest-git.mjs",
-  "distribution/sync-manifest-overrides.mjs",
-  "distribution/sync-manifest-yaml.mjs",
-  "distribution/sync-manifest.mjs",
-  "distribution/sync-manifest.schema.json",
-  "distribution/sync-manifest.sh",
-  "distribution/validate-sync-manifest.mjs",
-]);
-
-function selectTargets(targets, reason) {
-  return { run: targets.length > 0, targets: targets.join(","), reason };
-}
-
-export function computeImpactedTargets({
-  eventName,
-  inputTargets = "",
-  changedFiles,
-  beforeManifest,
-  afterManifest,
-  privateTargets,
-  outdatedTargets = [],
-  manifestPath = "distribution/sync-manifest.yml",
-}) {
-  if (eventName !== "push" && eventName !== "schedule") {
-    return {
-      run: true,
-      targets: inputTargets.trim(),
-      reason: `event:${eventName || "unknown"}`,
-    };
+export function selectNightlyTargets({ manifest, privateTargets, outdatedTargets }) {
+  if (!manifest?.components || !manifest?.targets) {
+    throw new Error("the sync manifest must declare components and targets");
   }
-  if (!afterManifest?.components || !afterManifest?.targets) {
-    throw new Error(`${manifestPath} must declare components and targets`);
-  }
-  const allTargets = Object.keys(afterManifest.targets).sort((left, right) =>
-    left.localeCompare(right),
-  );
-  if (eventName === "schedule") {
-    return selectTargets(
-      allTargets.filter(
-        (target) => privateTargets.includes(target) || outdatedTargets.includes(target),
-      ),
-      "nightly-private-and-outdated-targets",
-    );
-  }
-  const publicTargets = allTargets.filter((target) => !privateTargets.includes(target));
-  if (!Array.isArray(changedFiles)) {
-    return selectTargets(publicTargets, "diff-unavailable");
-  }
-  if (changedFiles.some((filePath) => FULL_SWEEP_PATHS.has(filePath))) {
-    return selectTargets(publicTargets, "engine-or-workflow-changed");
-  }
-
-  const changedSet = new Set(changedFiles);
-  const impactedComponents = new Set();
-  const impactedTargets = new Set();
-
-  if (changedSet.has(manifestPath)) {
-    if (!beforeManifest?.components || !beforeManifest?.targets) {
-      return selectTargets(publicTargets, "before-manifest-unavailable");
-    }
-    const allComponentNames = new Set([
-      ...Object.keys(beforeManifest.components),
-      ...Object.keys(afterManifest.components),
-    ]);
-    for (const component of allComponentNames) {
-      if (
-        !isDeepStrictEqual(
-          beforeManifest.components[component] ?? null,
-          afterManifest.components[component] ?? null,
-        )
-      ) {
-        impactedComponents.add(component);
-      }
-    }
-    for (const [target, afterTarget] of Object.entries(afterManifest.targets)) {
-      if (!isDeepStrictEqual(beforeManifest.targets[target], afterTarget)) {
-        impactedTargets.add(target);
-      }
-    }
-  }
-
-  for (const [component, definition] of Object.entries(afterManifest.components)) {
-    const sources = Object.keys(definition?.files ?? {});
-    if (sources.some((source) => changedSet.has(source))) {
-      impactedComponents.add(component);
-    }
-  }
-
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const [component, definition] of Object.entries(afterManifest.components)) {
-      if (impactedComponents.has(component)) continue;
-      const deps = definition?.requires ?? [];
-      if (deps.some((dep) => impactedComponents.has(dep))) {
-        impactedComponents.add(component);
-        grew = true;
-      }
-    }
-  }
-
-  for (const target of allTargets) {
-    const managed = afterManifest.targets[target]?.managed ?? [];
-    if (managed.some((component) => impactedComponents.has(component))) {
-      impactedTargets.add(target);
-    }
-  }
-
-  const affected = publicTargets.filter((target) => impactedTargets.has(target));
-  const selected = publicTargets.filter(
-    (target) => impactedTargets.has(target) || outdatedTargets.includes(target),
-  );
-  if (selected.length === 0) {
-    return selectTargets(
-      [],
-      impactedTargets.size === 0 ? "no-impacted-targets" : "only-private-targets-impacted",
-    );
-  }
-  if (affected.length === publicTargets.length) {
-    return selectTargets(selected, "all-public-targets-impacted");
-  }
-  const delta = `delta:${affected.length}/${publicTargets.length}`;
-  const outdatedCount = selected.length - affected.length;
-  return selectTargets(selected, outdatedCount > 0 ? `${delta} outdated:${outdatedCount}` : delta);
+  return Object.keys(manifest.targets)
+    .sort((left, right) => left.localeCompare(right))
+    .filter((target) => privateTargets.includes(target) || outdatedTargets.includes(target));
 }
 
 export function hasFailingWorkflow(runs) {
@@ -223,13 +98,9 @@ function runSyncManifest(cwd, args) {
   return output.split("\n").filter(Boolean);
 }
 
-function readTargetTree(target, ref) {
-  return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
-}
-
 function readTargetTreeOrAssumeOutdated(target, ref) {
   try {
-    return readTargetTree(target, ref);
+    return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
   } catch {
     return { tree: [], truncated: true };
   }
@@ -251,44 +122,17 @@ function hasSyncedContent(cwd, target, { tree, truncated }, sourceObjects) {
   );
 }
 
-function readOutdatedTargets(cwd, targets, pullRequests, readTree) {
+function readOutdatedTargets(cwd, targets, pullRequests) {
   const sourceObjects = readSourceObjects(cwd);
   return targets.filter((target) => {
     const ref = pullRequests.find((pullRequest) => pullRequest.target === target)?.sha ?? "HEAD";
-    return !hasSyncedContent(cwd, target, readTree(target, ref), sourceObjects);
+    return !hasSyncedContent(
+      cwd,
+      target,
+      readTargetTreeOrAssumeOutdated(target, ref),
+      sourceObjects,
+    );
   });
-}
-
-function readGitChangedFiles(cwd, beforeSha, afterSha) {
-  if (ZERO_SHA.test(beforeSha) || !HEX_SHA.test(beforeSha)) {
-    return null;
-  }
-  try {
-    const out = execFileSync("git", ["diff", "--name-only", beforeSha, afterSha], {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    return out
-      .split(/\r?\n/u)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
-  } catch {
-    return null;
-  }
-}
-
-function readGitManifest(cwd, ref, manifestPath) {
-  try {
-    const raw = execFileSync("git", ["show", `${ref}:${manifestPath}`], {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    return parseYaml(raw);
-  } catch {
-    return null;
-  }
 }
 
 function writeOutput(key, value) {
@@ -297,56 +141,6 @@ function writeOutput(key, value) {
     appendFileSync(process.env.GITHUB_OUTPUT, line, "utf8");
   } else {
     process.stdout.write(line);
-  }
-}
-
-function readSelectionInputs(cwd) {
-  const beforeSha = (process.env.BEFORE_SHA || "").trim();
-  const afterSha = (process.env.AFTER_SHA || "HEAD").trim() || "HEAD";
-  const manifestPath = process.env.MANIFEST_PATH || "distribution/sync-manifest.yml";
-  const changedFiles = readGitChangedFiles(cwd, beforeSha, afterSha);
-  return {
-    beforeSha,
-    changedFiles,
-    beforeManifest: changedFiles?.includes(manifestPath)
-      ? readGitManifest(cwd, beforeSha, manifestPath)
-      : null,
-    afterManifest: parseYaml(readFileSync(path.join(cwd, manifestPath), "utf8")),
-    privateTargets: readPrivateTargets(cwd),
-    manifestPath,
-  };
-}
-
-function listPublicTargets({ afterManifest, privateTargets }) {
-  return Object.keys(afterManifest.targets).filter((target) => !privateTargets.includes(target));
-}
-
-function listTargetsAffectedUntilMain(cwd, inputs) {
-  const changedFiles = readGitChangedFiles(cwd, inputs.beforeSha, "origin/main");
-  return computeImpactedTargets({ ...inputs, eventName: "push", changedFiles }).targets.split(",");
-}
-
-function readUnaffectedOutdatedTargets(cwd, inputs) {
-  const affected = listTargetsAffectedUntilMain(cwd, inputs);
-  const unaffected = listPublicTargets(inputs).filter((target) => !affected.includes(target));
-  const pullRequests = readSyncPullRequests(unaffected);
-  const outdated = readOutdatedTargets(cwd, unaffected, pullRequests, readTargetTree);
-  const failing = pullRequests
-    .filter(({ target }) => outdated.includes(target))
-    .filter(isFailing)
-    .map(({ target }) => target);
-  return outdated.filter((target) => !failing.includes(target));
-}
-
-function readPushInputs(cwd) {
-  const inputs = readSelectionInputs(cwd);
-  try {
-    return { ...inputs, outdatedTargets: readUnaffectedOutdatedTargets(cwd, inputs) };
-  } catch (error) {
-    process.stdout.write(
-      `::warning::This run syncs only the repositories that its push affects, because the others could not be checked for an earlier sync that is still missing: ${error.message.trim().split("\n").join(" ")}. The next push or nightly run checks them again. To check sooner, rerun this job once GitHub answers again.\n`,
-    );
-    return inputs;
   }
 }
 
@@ -383,8 +177,12 @@ function listIssueUpdates(targets, failing, openIssueBodies) {
 }
 
 function readNightlyInputs(cwd) {
-  const inputs = readSelectionInputs(cwd);
-  const publicTargets = listPublicTargets(inputs);
+  const manifestPath = path.join(cwd, "distribution/sync-manifest.yml");
+  const manifest = parseYaml(readFileSync(manifestPath, "utf8"));
+  const privateTargets = readPrivateTargets(cwd);
+  const publicTargets = Object.keys(manifest.targets).filter(
+    (target) => !privateTargets.includes(target),
+  );
   const pullRequests = readSyncPullRequests(publicTargets);
   const failing = pullRequests.filter(isFailing);
   for (const pullRequest of failing) {
@@ -396,29 +194,18 @@ function readNightlyInputs(cwd) {
   const outdatedTargets =
     process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE
       ? passing
-      : readOutdatedTargets(cwd, passing, pullRequests, readTargetTreeOrAssumeOutdated);
+      : readOutdatedTargets(cwd, passing, pullRequests);
   const issueUpdates = listIssueUpdates(publicTargets, failing, readOpenIssueBodies());
-  return { ...inputs, outdatedTargets, issueUpdates };
+  return { manifest, privateTargets, outdatedTargets, issueUpdates };
 }
 
-const INPUT_READERS = new Map([
-  ["push", readPushInputs],
-  ["schedule", readNightlyInputs],
-]);
-
 function main() {
-  const eventName = process.env.EVENT_NAME || "";
-  const inputTargets = process.env.INPUT_TARGETS || "";
-  const { issueUpdates = [], ...inputs } = INPUT_READERS.has(eventName)
-    ? INPUT_READERS.get(eventName)(process.cwd())
-    : {};
-  const result = computeImpactedTargets({ eventName, inputTargets, ...inputs });
+  const { issueUpdates, ...inputs } = readNightlyInputs(process.cwd());
+  const targets = selectNightlyTargets(inputs);
 
-  process.stderr.write(
-    `compute-sync-targets: run=${String(result.run)} targets=${result.targets || (result.run ? "<all>" : "<none>")} (${result.reason})\n`,
-  );
-  writeOutput("run", String(result.run));
-  writeOutput("targets", result.targets);
+  process.stderr.write(`compute-sync-targets: ${targets.join(",") || "<none>"}\n`);
+  writeOutput("run", String(targets.length > 0));
+  writeOutput("targets", targets.join(","));
   if (issueUpdates.length > 0) writeOutput("issue-updates", JSON.stringify(issueUpdates));
 }
 

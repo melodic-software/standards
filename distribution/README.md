@@ -28,15 +28,20 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 
 | Start | Targets |
 | --- | --- |
-| Push to `main` that changes a synced file | The public targets it affects, and every other public target whose files differ from `main` here, for example after a sync that was skipped because its pull request was in a merge queue. |
-| Every night, 06:17 UTC | Every private target. Private repositories pay for their CI, so they get a shared update up to a day later than public ones, in one sync pull request a night. Also every public target whose files differ from `main` here; on Mondays, every public target. |
-| Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. Use it for an urgent fix, with `dry-run` off. |
+| Every night, 06:17 UTC | Every private target, because the token of this run cannot read their files. Also every public target whose files differ from `main` here; on Mondays, every public target. |
+| Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. |
 
-The nightly run skips a public target while the newest run of any workflow on its open sync pull request has failed or was cancelled, and syncs the others. It opens one issue here for each skipped target, with the way to fix it, and closes the issue once the target is no longer skipped. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+A merge to `main` here starts no sync, so a shared change reaches the other repositories up to a day later, in one sync pull request each. When a change cannot wait, start the sync by hand:
 
-A push run leaves out a target that it does not affect while that target's sync pull request fails in the same way. If GitHub cannot be read, a push run warns and syncs only the targets it affects.
+```sh
+gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f dry-run=false -f targets=melodic-software/ci-workflows
+```
 
-Both runs compare the files of a public target, or of its open sync pull request, with the files the sync would write; the Monday night run skips this, because it selects every target. A push run does not check a target that a later push affects, because the run of that push syncs it. The next push can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The next push or nightly run repeats it only while a synced file still differs.
+`targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
+
+The nightly run skips a public target while the newest run of any workflow on its open sync pull request has failed or was cancelled, and syncs the others. It opens one issue here for each skipped target, with the way to fix it, and closes the issue once the target is no longer skipped. A manual start skips no target, so it is also the way to bring a fix to a skipped one. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+
+The nightly run compares the files of a public target, or of its open sync pull request, with the files the sync would write; the Monday run does not, because it selects every target. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The next nightly run repeats it only while a synced file still differs.
 
 A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off; [`apply-sync-components`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/apply-sync-components) reads that input from the start event.
 

@@ -1,29 +1,6 @@
 name: Maintenance Sync Standards
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .editorconfig
-      - .gitattributes
-      - .github/workflows/maintenance-sync-standards.yml
-      - .golangci.yml
-      - .node-version
-      - .npmrc
-      - PSScriptAnalyzerSettings.psd1
-      - components/**
-      - distribution/compute-sync-targets.mjs
-      - distribution/package-lock.json
-      - distribution/package.json
-      - distribution/sync-manifest-git.mjs
-      - distribution/sync-manifest-overrides.mjs
-      - distribution/sync-manifest-yaml.mjs
-      - distribution/sync-manifest.mjs
-      - distribution/sync-manifest.schema.json
-      - distribution/sync-manifest.sh
-      - distribution/sync-manifest.yml
-      - distribution/validate-sync-manifest.mjs
-      - ruff.toml
   workflow_dispatch:
     inputs:
       dry-run:
@@ -71,8 +48,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
-          fetch-depth: 0
+          ref: main
           persist-credentials: false
       - name: Set up Node
         if: github.event_name != 'workflow_dispatch'
@@ -84,14 +60,11 @@ jobs:
       - name: Install distribution dependencies
         if: github.event_name != 'workflow_dispatch'
         run: npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
-      - name: Compute impacted sync targets
+      - name: Compute nightly sync targets
         id: select
         if: github.event_name != 'workflow_dispatch'
         env:
-          EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: node distribution/compute-sync-targets.mjs
       - name: Pass through manual sync targets
