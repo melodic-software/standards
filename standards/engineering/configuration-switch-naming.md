@@ -12,7 +12,8 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
-  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`) follow
+  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
+  `GOOGLE_PROVIDER_DISABLED`) follow
   this rule. The one exception is
   `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
   while it is `"false"`, so unset means evals are stopped.
@@ -90,6 +91,7 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated security review; unset leaves security review enabled. |
 | `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
 | `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
+| `GOOGLE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled. |
 
 <!-- configuration-switches-table:end -->
 
