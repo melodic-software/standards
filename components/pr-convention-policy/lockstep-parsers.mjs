@@ -55,8 +55,15 @@ function declaredInputDefault({ actionYmlText, location, runShText, input, runSh
   return declared === undefined ? runShText.match(runShPattern)?.groups.val : declared;
 }
 
+const TITLE_RULE_MODULE = "title-rule.sh";
+
+export function listSourcedModules(runShText) {
+  return [...runShText.matchAll(/^\s+([\w-]+\.sh)(?: \\|; do)$/gm)].map((m) => m[1]);
+}
+
 const readsCommitConvention = (runShText) =>
-  /^source "\$\{BASH_SOURCE\[0\]%\/\*\}\/title-rule\.sh"$/m.test(runShText);
+  runShText.includes(`\nsource "\${BASH_SOURCE[0]%/*}/${TITLE_RULE_MODULE}"\n`) ||
+  listSourcedModules(runShText).includes(TITLE_RULE_MODULE);
 
 export function parseCompositeTypes(actionYmlText, location, runShText = "") {
   const declared = declaredInputDefault({
@@ -162,7 +169,15 @@ export function assertCompositeVerdictReads(runShText, location) {
     ],
     [
       "analyze_body writes the report run.sh reads",
-      /analysis="\$scratch\/analysis\.txt"\s*\n\s*analyze_body <"\$scratch\/body\.txt" >"\$analysis"\n/,
+      /analysis="(\$scratch|\$\{scratch_dir\})\/analysis\.txt"\s*\n\s*analyze_body <"\1\/body\.txt" >"\$analysis"\n/,
+    ],
+    [
+      "a linkage module gets the directory that holds the analyzer's input",
+      {
+        test: (text) =>
+          !/analyze_body <"\$\{scratch_dir\}\/body\.txt"/.test(text) ||
+          /^evaluate_pr_linkage "\$pr_author" "\$scratch" "\$pr_response"$/m.test(text),
+      },
     ],
     ["nothing else writes the report", { test: () => reportWrites.length === 1 }],
     [
@@ -183,7 +198,7 @@ export function assertCompositeVerdictReads(runShText, location) {
       new RegExp(
         [
           String.raw`negated_quoted=""\s*\n\s*while IFS=\$'\\t' read -r kind text trigger; do\s*\n\s*\[\[ "\$kind" == negated \]\] \|\| continue\n(?:(?!\bdone\b)[\s\S])*?done <"\$analysis"\n\s*\n\s*if \[\[ -n "\$negated_quoted" \]\]; then\s*\n\s*linkage_errors\+=\("Negated closing reference`,
-          String.raw`negated_quoted=""\s*\n\s*while IFS=\$'\\t' read -r kind text trigger; do\s*\n\s*case "\$kind" in\s*\n(?:(?!\bdone\b)[\s\S])*?\n\s*negated\) negated_quoted\+=[^\n]*\n(?:(?!\bdone\b)[\s\S])*?done <"\$analysis"\n\s*\n\s*if \[\[ -n "\$negated_quoted" \]\]; then\s*\n\s*linkage_errors\+=\("Negated closing reference`,
+          String.raw`negated_quoted=""(?: kind text trigger)?\s*\n\s*while IFS=\$'\\t' read -r kind text trigger; do\s*\n\s*case "\$kind" in\s*\n(?:(?!\bdone\b)[\s\S])*?\n\s*negated\) negated_quoted\+=[^\n]*\n(?:(?!\bdone\b)[\s\S])*?done <"\$analysis"\n\s*\n\s*if \[\[ -n "\$negated_quoted" \]\]; then\s*\n\s*linkage_errors\+=\("Negated closing reference`,
         ].join("|"),
       ),
     ],

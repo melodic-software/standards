@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkCopies, checkPinnedComposite } from "./lockstep-drift.mjs";
+import {
+  assertCompositeVerdictReads,
+  checkCopies,
+  checkPinnedComposite,
+} from "./lockstep-drift.mjs";
 import {
   assertOnlyBehavior,
   BOUNDED_SCAN_COMPOSITE_RUN,
@@ -83,6 +87,23 @@ test("a single-loop composite that stops acting on the report is drift", () => {
     ["jq -r .body <", "jq -r .title <", /the PR body is written to the analyzer's input/],
   ]) {
     assertRunDrift(SINGLE_LOOP_COMPOSITE_RUN, from, to, "gate composite (verdict): ", expected);
+  }
+});
+
+test("a linkage check in its own module still has to read the PR body", () => {
+  const call = 'evaluate_pr_linkage "$pr_author" "$scratch" "$pr_response"\n';
+  const modular = `${SINGLE_LOOP_COMPOSITE_RUN.replace(
+    'analysis="$scratch/analysis.txt"\n  analyze_body <"$scratch/body.txt"',
+    `analysis="\${scratch_dir}/analysis.txt"\n  analyze_body <"\${scratch_dir}/body.txt"`,
+  ).replace('negated_quoted=""\n', 'negated_quoted="" kind text trigger\n')}\n${call}`;
+  assert.doesNotThrow(() => assertCompositeVerdictReads(modular, "gate"));
+  for (const [from, to, expected] of [
+    [call, "", /gets the directory that holds the analyzer's input/],
+    [call, call.replace("$scratch", "$other"), /gets the directory/],
+    ["{scratch_dir}/body.txt", "{other}/body.txt", /analyze_body writes the report/],
+  ]) {
+    assert.ok(modular.includes(from), from);
+    assert.throws(() => assertCompositeVerdictReads(modular.replace(from, to), "gate"), expected);
   }
 });
 
