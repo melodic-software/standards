@@ -108,6 +108,31 @@ describe("vendor purity lexical scanner", () => {
     );
   });
 
+  test("rejects unicode-escaped forbidden identifiers and non-LF line comment terminators", () => {
+    assert.throws(
+      () =>
+        assertPureVendorModule(
+          "configuration/bad.js",
+          'export const x = f\\u0065tch("https://example.test");\n',
+        ),
+      /forbidden host global/,
+    );
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", 'export const y = \\u{65}val("1+1");\n'),
+      /forbidden dynamic import\/require\/eval/,
+    );
+    for (const term of ["\r", "\u2028", "\u2029"]) {
+      assert.throws(
+        () =>
+          assertPureVendorModule(
+            "configuration/bad.js",
+            `// comment${term}fetch("https://example.test");\n`,
+          ),
+        /forbidden host global/,
+      );
+    }
+  });
+
   test("permits internal vendor relative imports and genuine comments", () => {
     assert.doesNotThrow(() =>
       assertPureVendorModule(

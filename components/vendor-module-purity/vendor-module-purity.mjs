@@ -2,7 +2,9 @@
 import { posix } from "node:path";
 
 const FROM_SPEC_PATTERN = /\b(?:import|export)\b[^;]*?\bfrom\s*@S(\d+)@/g;
-const SIDE_EFFECT_SPEC_PATTERN = /(?:^|[;\n{}])\s*import\s*@S(\d+)@/g;
+const SIDE_EFFECT_SPEC_PATTERN = /(?:^|[;\n\r\u2028\u2029{}])\s*import\s*@S(\d+)@/g;
+const LINE_TERMINATOR_PATTERN = /[\n\r\u2028\u2029]/;
+const UNICODE_ESCAPE_PATTERN = /\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g;
 const FORBIDDEN_DYNAMIC_PATTERN = /\bimport\s*\(|\brequire\s*\(|\b(?:eval|Function)\s*\(/;
 const FORBIDDEN_GLOBALS_PATTERN = /\b(?:process|fetch|WebSocket|XMLHttpRequest|child_process)\b/;
 const REGEX_PREV_CHAR = /[([{:;,=!?&|~^+\-*%<>]/;
@@ -23,7 +25,7 @@ function scanQuotedLiteral(source, start, quote) {
   while (i < source.length) {
     if (source[i] === "\\") i += 2;
     else if (source[i] === quote) return i + 1;
-    else if (source[i] === "\n" || source[i] === "\r") return i;
+    else if (LINE_TERMINATOR_PATTERN.test(source[i])) return i;
     else i += 1;
   }
   return source.length;
@@ -75,7 +77,7 @@ function scanRegexLiteral(source, start) {
     else if (ch === "[") inClass = true;
     else if (ch === "]") inClass = false;
     else if (ch === "/" && !inClass) return i + 1;
-    else if (ch === "\n") return i;
+    else if (LINE_TERMINATOR_PATTERN.test(ch)) return i;
     i += 1;
   }
   return source.length;
@@ -121,8 +123,9 @@ function scanTemplateSegment(state, start) {
  */
 function findCommentEnd(source, start) {
   if (source.startsWith("//", start)) {
-    const end = source.indexOf("\n", start + 2);
-    return end === -1 ? source.length : end;
+    const rest = source.slice(start + 2);
+    const offset = rest.search(LINE_TERMINATOR_PATTERN);
+    return offset === -1 ? source.length : start + 2 + offset;
   }
   if (source.startsWith("/*", start)) {
     const end = source.indexOf("*/", start + 2);
@@ -276,11 +279,22 @@ function validateRelativeSpecifier(fileName, spec) {
 }
 
 /**
+ * @param {string} text
+ */
+function decodeUnicodeIdentifierEscapes(text) {
+  return text.replace(UNICODE_ESCAPE_PATTERN, (_match, braced, fourHex) => {
+    const cp = Number.parseInt(braced ?? fourHex, 16);
+    return cp <= 0x10ffff ? String.fromCodePoint(cp) : "\ufffd";
+  });
+}
+
+/**
  * @param {string} fileName
  * @param {{ stripped: string, skeleton: string, literals: string[] }} scanned
  */
 function assertScanPure(fileName, scanned) {
-  const { stripped, skeleton, literals } = scanned;
+  const { stripped, literals } = scanned;
+  const skeleton = decodeUnicodeIdentifierEscapes(scanned.skeleton);
   if (/["']node:[^"']+["']/.test(stripped)) {
     throw new Error(`${fileName}: forbidden node:* builtin import`);
   }
