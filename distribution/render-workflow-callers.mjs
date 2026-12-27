@@ -361,6 +361,8 @@ ${VERIFY_TRIGGER_JOB}
       cancel-in-progress: false
     cache-mode: none
     permissions:
+      actions: read
+      checks: read
       contents: read
       id-token: write
       issues: write
