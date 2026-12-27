@@ -187,7 +187,7 @@ async function loadPolicyEvaluator(policyModulePath) {
   }
 }
 
-async function loadCiWorkflowsEngine(resolved) {
+async function loadCiWorkflowsClassifier(resolved) {
   const cacheKey = `${resolved.previewModulePath}\0${resolved.policyModulePath ?? ""}`;
   if (moduleCache.has(cacheKey)) {
     return moduleCache.get(cacheKey);
@@ -446,7 +446,7 @@ export function formatMergeRiskDiagnostics({
   return diagnostics;
 }
 
-async function resolveActiveEngine({ engine, env, standardsRoot }) {
+async function resolveActiveClassifier({ engine, env, standardsRoot }) {
   if (engine !== null) {
     return { ok: true, engine };
   }
@@ -464,7 +464,7 @@ async function resolveActiveEngine({ engine, env, standardsRoot }) {
     };
   }
   try {
-    return { ok: true, engine: await loadCiWorkflowsEngine(resolved) };
+    return { ok: true, engine: await loadCiWorkflowsClassifier(resolved) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return {
@@ -530,7 +530,7 @@ export async function runMergeRisk({
     ];
   }
 
-  const engineResult = await resolveActiveEngine({ engine, env, standardsRoot });
+  const engineResult = await resolveActiveClassifier({ engine, env, standardsRoot });
   if (!engineResult.ok) {
     return [engineResult.diagnostic];
   }

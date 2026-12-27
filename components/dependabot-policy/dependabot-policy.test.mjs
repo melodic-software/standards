@@ -23,7 +23,7 @@ import {
   minimalPolicy,
   repository,
   rules,
-} from "./test-helpers.mjs";
+} from "./policy-test-fixtures.mjs";
 
 function withGroups(groups) {
   return CONFORMANT.replace(/ {4}groups:\n[\s\S]*$/u, `    groups:\n${groups}`);
