@@ -276,6 +276,42 @@ const REMEDIES = [
   },
   {
     rule: "cant-fail-test",
+    name: "unconditional JS skip",
+    violation: {
+      path: "src/sample.test.js",
+      content: 'test.skip("sample", () => {\n  assert.equal(total(items), 42);\n});\n',
+    },
+    fixed: jsTest("  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "unconditional Python skip",
+    violation: {
+      path: "tests/test_sample.py",
+      content: '@pytest.mark.skip(reason="flaky")\ndef test_sample():\n    assert total == 42\n',
+    },
+    fixed: {
+      path: "tests/test_sample.py",
+      content:
+        '@pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")\ndef test_sample():\n    assert total == 42\n',
+    },
+  },
+  {
+    rule: "cant-fail-test",
+    name: "unconditional C# skip",
+    violation: {
+      path: "tests/SampleTests.cs",
+      content:
+        'public sealed class SampleTests\n{\n    [Fact(Skip = "flaky")]\n    public void Sample()\n    {\n        Assert.Equal(42, total);\n    }\n}\n',
+    },
+    fixed: {
+      path: "tests/SampleTests.cs",
+      content:
+        'public sealed class SampleTests\n{\n    [Fact(SkipUnless = nameof(OnWindows), Skip = "Windows only")]\n    public void Sample()\n    {\n        Assert.Equal(42, total);\n    }\n}\n',
+    },
+  },
+  {
+    rule: "cant-fail-test",
     name: "playwright.retries",
     violation: playwright(["retries: 2", "forbidOnly: true", "failOnFlakyTests: true"]),
     fixed: playwright(["retries: 0", "forbidOnly: true", "failOnFlakyTests: true"]),

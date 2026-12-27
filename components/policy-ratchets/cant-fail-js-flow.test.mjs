@@ -692,3 +692,63 @@ test("blocks a change that moves an imported helper and drops its assertion", ()
   const scan = { files: headFiles, baseFiles: [baseTest], changes };
   assert.deepEqual(blockedRules(scan), ["cant-fail-test"]);
 });
+
+test("reports unconditional JS skips while allowing conditional skips and baselined skips", () => {
+  const bad = {
+    path: "src/skip.test.mjs",
+    content: [
+      'import assert from "node:assert/strict";',
+      'test.skip("skipped test", () => { assert.equal(1, 1); });',
+      'it.skip("skipped it", () => { assert.equal(1, 1); });',
+      'describe.skip("skipped suite", () => {});',
+      'xit("x-it", () => { assert.equal(1, 1); });',
+      'xtest("x-test", () => { assert.equal(1, 1); });',
+      'xdescribe("x-describe", () => {});',
+      'test("option skip", { skip: true }, () => { assert.equal(1, 1); });',
+      'test("multiline option skip", {',
+      "  skip: true,",
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
+      'test("multiline conditional option", {',
+      '  skip: process.platform === "win32",',
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
+      'test("multiline exempt option", {',
+      `  // ${"cant-fail"}-ok: intentional placeholder`,
+      "  skip: true,",
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
+      "// test.skip('commented', () => {});",
+      'test("conditional option", { skip: process.platform === "win32" }, () => { assert.equal(total, 42); });',
+      'test.skip(process.platform === "win32", "Playwright conditional");',
+      "",
+    ].join("\n"),
+  };
+  const found = evaluateCantFailTests([bad], "error")
+    .filter((f) => f.kind === "unconditional-skip")
+    .map((f) => f.line);
+  assert.deepEqual(found, [2, 3, 4, 5, 6, 7, 8, 9]);
+
+  const baselined = evaluatePolicyRatchets({
+    ratchets: { mode: "auto" },
+    files: [bad],
+    baseFiles: [bad],
+  });
+  assert.deepEqual(baselined.blockingFindings, []);
+
+  const grew = evaluatePolicyRatchets({
+    ratchets: { mode: "auto" },
+    files: [
+      {
+        ...bad,
+        content: `${bad.content}test.skip("newly skipped", () => { assert.equal(total, 42); });\n`,
+      },
+    ],
+    baseFiles: [bad],
+  });
+  assert.equal(grew.blockingFindings.length, 1);
+  assert.equal(grew.blockingFindings[0]?.rule, "cant-fail-test");
+});

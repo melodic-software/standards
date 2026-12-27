@@ -14,7 +14,7 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 
 - Every file lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the version-bump variant map it there via `dest-overrides`.
 - The version-bump variant is separate because it grants `contents: write`. Give it only to a repository that receives version-bump pull requests.
-- The `locally-owned` entries for `pr-review-caller` and `pr-review-version-bump-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
+- The `locally-owned` entries for `pr-review-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 
@@ -32,4 +32,4 @@ A `pull_request` run that Dependabot starts gets [no Actions secrets and a read-
 - **How often:** one review per head commit within 24 hours, also when it fails. A repository in which 30 other Dependabot commits got a review in 24 hours gets no automatic review for the next one, and the run says so. Nothing starts that review later: an agent session reviews the update, or a new commit of Dependabot starts one. `run-name` formats `Dependabot review <head SHA>` when `github.event.workflow_run.actor.login == 'dependabot[bot]'` (for both 24-hour rules) and `PR review <head SHA>` for non-Dependabot `workflow_run` and `pull_request` runs (falling back to PR number for `workflow_dispatch`), so clean-pass deduplication and unblock PR resolution match earlier runs for the same head SHA.
 - **After the review passes:** the review run itself merges nothing. The [merge run](../../distribution/README.md#dependabot-merges) reads the finished review and its file, and merges only a pass without a finding that a reviewer gave in that run. A verdict comment alone releases nothing.
 - **Switch:** the repository variable [`DEPENDABOT_REVIEW_ENABLED`](../configuration-switches/switches.json) is `true`. Unset means off. While it is off, Dependabot `workflow_run` events skip every job, so the run needs no runner.
-- **No review starts** where `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. The update then waits for an agent session. `melodic-software/dotfiles` keeps [its own caller](../../distribution/sync-manifest.yml), so a change to this trigger must be repeated there.
+- **No review starts** where `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. The update then waits for an agent session.

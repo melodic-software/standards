@@ -11,6 +11,7 @@ import {
   parseUniqueJson,
 } from "./dependabot-policy.mjs";
 import {
+  ACTIONS_ENTRY,
   actionsEntry,
   auditEntries,
   auditWithPolicy,
@@ -80,20 +81,10 @@ test("a fully conformant config passes", async () => {
 });
 
 test("multiple conformant entries including the directories plural form pass", async () => {
-  const entries = `${CONFORMANT}  - package-ecosystem: github-actions
-    directories:
-      - /
-      - /.github/actions/*
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
+  const entries = `${CONFORMANT}${ACTIONS_ENTRY.replace(
+    "    directory: /",
+    "    directories:\n      - /\n      - /.github/actions/*",
+  )}`;
   assert.deepEqual(await auditEntries(entries), []);
 });
 
@@ -602,4 +593,115 @@ test("a review-only entry of the audited repository needs an updates entry for i
     "npm:/gone:review-only-directory-unused",
     "pip:/:review-only-directory-unused",
   ]);
+});
+
+test("github-actions contract enforces required labels, canonical cooldown.exclude, and tiered groups", async () => {
+  assert.deepEqual(await auditEntries(ACTIONS_ENTRY), []);
+
+  const missingLabels = ACTIONS_ENTRY.replace('    labels: ["dependencies"]\n', "");
+  assert.deepEqual(rules(await auditEntries(missingLabels)), [
+    "github-actions:/:github-actions-labels-missing",
+  ]);
+
+  const missingExclude = ACTIONS_ENTRY.replace(/ {6}exclude:\n(?: {8}- .*\n)+/u, "");
+  const missingExcludeFindings = await auditEntries(missingExclude);
+  assert.deepEqual(rules(missingExcludeFindings), [
+    "github-actions:/:github-actions-cooldown-exclude-incomplete",
+  ]);
+  assert.match(missingExcludeFindings[0].message, /actions\/\*/u);
+
+  const partialExclude = ACTIONS_ENTRY.replace(
+    / {6}exclude:\n(?: {8}- .*\n)+/u,
+    '      exclude:\n        - "actions/*"\n        - "github/*"\n        - "dependabot/*"\n        - "anthropics/*"\n',
+  );
+  const partialFindings = await auditEntries(partialExclude);
+  assert.deepEqual(rules(partialFindings), [
+    "github-actions:/:github-actions-cooldown-exclude-incomplete",
+  ]);
+  assert.match(partialFindings[0].message, /melodic-software\/\*/u);
+  assert.match(partialFindings[0].message, /microsoft\/\*/u);
+
+  const missingEcosystemGroup = ACTIONS_ENTRY.replace(/ {6}ecosystem-actions:\n(?: {8}.*\n)+/u, "");
+  const groupFindings = await auditEntries(missingEcosystemGroup);
+  assert.deepEqual(rules(groupFindings), ["github-actions:/:github-actions-groups-incomplete"]);
+  assert.match(groupFindings[0].message, /astral-sh\/\*/u);
+
+  const catchAllFirst = `  - package-ecosystem: github-actions
+    directory: /
+    labels: ["dependencies"]
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      exclude:
+        - "melodic-software/*"
+        - "actions/*"
+        - "github/*"
+        - "dependabot/*"
+        - "microsoft/*"
+        - "azure/*"
+        - "anthropics/*"
+        - "google/*"
+        - "google-github-actions/*"
+        - "openai/*"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+      platform-actions:
+        patterns:
+          - "actions/*"
+          - "github/*"
+          - "dependabot/*"
+          - "microsoft/*"
+          - "azure/*"
+          - "anthropics/*"
+          - "google/*"
+          - "google-github-actions/*"
+          - "openai/*"
+        update-types: [minor, patch]
+      ecosystem-actions:
+        patterns:
+          - "astral-sh/*"
+          - "docker/*"
+          - "pulumi/*"
+          - "tailscale/*"
+        update-types: [minor, patch]
+`;
+  assert.deepEqual(rules(await auditEntries(catchAllFirst)), [
+    "github-actions:/:github-actions-groups-incomplete",
+  ]);
+
+  const excludedPlatformVendor = ACTIONS_ENTRY.replace(
+    "      platform-actions:\n        patterns:\n",
+    '      platform-actions:\n        exclude-patterns:\n          - "actions/*"\n        patterns:\n',
+  );
+  const excludedPlatformFindings = await auditEntries(excludedPlatformVendor);
+  assert.deepEqual(rules(excludedPlatformFindings), [
+    "github-actions:/:github-actions-groups-incomplete",
+  ]);
+  assert.match(excludedPlatformFindings[0].message, /actions\/\*/u);
+
+  const excludedCatchAll = ACTIONS_ENTRY.replace(
+    '      github-actions:\n        patterns:\n          - "*"\n',
+    '      github-actions:\n        patterns:\n          - "*"\n        exclude-patterns:\n          - "third-party/*"\n',
+  );
+  assert.deepEqual(rules(await auditEntries(excludedCatchAll)), [
+    "github-actions:/:github-actions-groups-incomplete",
+  ]);
+
+  const waivedExclude = exception("github-actions:/", {
+    reason: "tracks-upstream-release",
+    justification: "Waived cooldown contract for fixture test.",
+    waives: ["cooldown"],
+  });
+  assert.deepEqual(await auditEntries(missingExclude, waivedExclude), []);
+
+  const waivedGroups = exception("github-actions:/", {
+    reason: "single-tool-ecosystem",
+    justification: "Waived groups contract for fixture test.",
+    waives: ["groups"],
+  });
+  assert.deepEqual(await auditEntries(missingEcosystemGroup, waivedGroups), []);
 });

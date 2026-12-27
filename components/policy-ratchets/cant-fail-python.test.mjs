@@ -620,3 +620,46 @@ test("evaluateCantFailTests reads a return in a nested def as the def's own", ()
     "conditional-assertion:test_feeds:21",
   ]);
 });
+
+test("reports unconditional Python skip decorators while permitting conditional skipif/skipIf/skipUnless", () => {
+  const source = [
+    "import pytest",
+    "import sys",
+    "import unittest",
+    "",
+    '@pytest.mark.skip(reason="broken")',
+    "def test_unconditional_pytest():",
+    "    assert run() == 1",
+    "",
+    "@pytest.mark.skip",
+    "def test_bare_pytest():",
+    "    assert run() == 1",
+    "",
+    '@unittest.skip("broken")',
+    "def test_unconditional_unittest():",
+    "    assert run() == 1",
+    "",
+    '@pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")',
+    "def test_conditional_pytest():",
+    "    assert run() == 1",
+    "",
+    '@unittest.skipIf(sys.platform == "win32", "POSIX only")',
+    "def test_conditional_unittest_if():",
+    "    assert run() == 1",
+    "",
+    '@unittest.skipUnless(sys.platform == "linux", "Linux only")',
+    "def test_conditional_unittest_unless():",
+    "    assert run() == 1",
+    "",
+    "def test_skip_inside_docstring():",
+    '    text = """',
+    "@pytest.mark.skip",
+    '"""',
+    "    assert text != ''",
+  ].join("\n");
+  assert.deepEqual(scanPythonTest(source), [
+    "unconditional-skip:unconditional-skip:5",
+    "unconditional-skip:unconditional-skip:9",
+    "unconditional-skip:unconditional-skip:13",
+  ]);
+});
