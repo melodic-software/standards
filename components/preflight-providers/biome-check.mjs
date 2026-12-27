@@ -94,28 +94,25 @@ function resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir) {
   };
 }
 
-function buildLayeredBiomeConfig(repoRoot) {
+export function buildLayeredBiomeConfig(repoRoot, standardsBiomeConfig = STANDARDS_BIOME_CONFIG) {
   const repoConfig = findRepoBiomeConfig(repoRoot);
-  if (!existsSync(STANDARDS_BIOME_CONFIG)) {
+  if (!existsSync(standardsBiomeConfig)) {
     return { configPath: repoConfig?.fullPath ?? "", tempDir: "" };
   }
-  if (
-    repoConfig === null ||
-    path.resolve(repoConfig.fullPath) === path.resolve(STANDARDS_BIOME_CONFIG)
-  ) {
-    return { configPath: STANDARDS_BIOME_CONFIG, tempDir: "" };
-  }
+  const hasDistinctRepoConfig =
+    repoConfig !== null && path.resolve(repoConfig.fullPath) !== path.resolve(standardsBiomeConfig);
 
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "preflight-biome-cfg-"));
-  const { repositoryLayer, overrides, scannedIncludes } = resolveRepositoryBiomeLayer(
-    repoRoot,
-    repoConfig,
-    tempDir,
-  );
+  const { repositoryLayer, overrides, scannedIncludes } = hasDistinctRepoConfig
+    ? resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir)
+    : { repositoryLayer: "", overrides: [], scannedIncludes: ["**"] };
+  const extendsList = repositoryLayer
+    ? [standardsBiomeConfig, repositoryLayer]
+    : [standardsBiomeConfig];
   const layeredConfigPath = path.join(tempDir, "biome.json");
   const payload = {
     root: true,
-    extends: [STANDARDS_BIOME_CONFIG, repositoryLayer],
+    extends: extendsList,
     vcs: { enabled: false },
     files: { includes: [...scannedIncludes, "!!.claude/worktrees"] },
     overrides,
