@@ -1,6 +1,11 @@
 version: 2
 
 components:
+  actions-lock-engine:
+    requires:
+      - github-actions-workflow-yaml
+    files:
+      components/actions-lock/verify-actions-lock.mjs: .github/scripts/standards-engines/actions-lock/verify-actions-lock.mjs
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
@@ -41,6 +46,7 @@ components:
       components/lefthook/comment-lint/generated-marker.ere: plugins/code-tidying/scripts/generated-marker.ere
       components/lefthook/comment-lint/line_marks.py: plugins/code-tidying/scripts/line_marks.py
       components/lefthook/comment-lint/requirements.txt: plugins/code-tidying/git-hooks/requirements.txt
+      components/lefthook/comment-lint/resolve-convention-home.sh: lib/resolve-convention-home.sh
       components/lefthook/comment-lint/shell_comments.py: plugins/code-tidying/scripts/shell_comments.py
       components/lefthook/comment-lint/todo_comments.py: plugins/code-tidying/scripts/todo_comments.py
       components/lefthook/comment-lint/workflow_permissions.py: plugins/code-tidying/scripts/workflow_permissions.py
@@ -66,6 +72,9 @@ components:
   gardening-schedule-caller:
     files:
       components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
+  github-actions-workflow-yaml:
+    files:
+      components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -78,10 +87,14 @@ components:
       components/lefthook/guardrails/gitleaks-scan.sh: plugins/guardrails/git-hooks/gitleaks-scan.sh
       components/lefthook/guardrails/hardcoded-path-patterns.sh: plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
       components/lefthook/guardrails/hook-git.sh: lib/hook-git.sh
+      components/lefthook/guardrails/hook-json.sh: lib/hook-json.sh
+      components/lefthook/guardrails/hook-path.sh: lib/hook-path.sh
+      components/lefthook/guardrails/hook-stdin.sh: lib/hook-stdin.sh
       components/lefthook/guardrails/non-reindent-ranges.awk: plugins/guardrails/git-hooks/non-reindent-ranges.awk
       components/lefthook/guardrails/pre-commit-content.sh: plugins/guardrails/git-hooks/pre-commit-content.sh
       components/lefthook/guardrails/pre-push-content.sh: plugins/guardrails/git-hooks/pre-push-content.sh
       components/lefthook/guardrails/push-destination.sh: plugins/guardrails/git-hooks/push-destination.sh
+      components/lefthook/guardrails/resolve-convention-pattern.sh: lib/resolve-convention-pattern.sh
       components/lefthook/guardrails/secret-patterns.sh: plugins/guardrails/lib/secret-detection/secret-patterns.sh
   issue-body-contract-bugs:
     files:
@@ -98,6 +111,18 @@ components:
   issue-triage-caller:
     files:
       components/issue-triage/on-issue-triage.yml: .github/workflows/on-issue-triage.yml
+  lefthook-lib:
+    files:
+      components/lefthook/lib/automation-conventions-query.jq: lib/automation-conventions-query.jq
+      components/lefthook/lib/automation-conventions-query.mjs: lib/automation-conventions-query.mjs
+      components/lefthook/lib/automation-conventions.sh: lib/automation-conventions.sh
+      components/lefthook/lib/changed-ranges.awk: lib/git-hooks/changed-ranges.awk
+      components/lefthook/lib/check-lib.sh: lib/git-hooks/standards-check-lib.sh
+      components/lefthook/lib/missing-tool.sh: lib/git-hooks/missing-tool.sh
+      components/lefthook/lib/nul-blob-paths.awk: lib/git-hooks/nul-blob-paths.awk
+      components/lefthook/lib/real-tool.sh: lib/real-tool.sh
+      components/lefthook/lib/standards-checkout.sh: lib/standards-checkout.sh
+      components/lefthook/lib/yaml-subset.awk: lib/yaml-subset.awk
   lychee-online-claude-code-plugins:
     files:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
@@ -157,6 +182,12 @@ components:
   ruff:
     files:
       ruff.toml: ruff.toml
+  runner-roles-engine:
+    requires:
+      - github-actions-workflow-yaml
+    files:
+      components/runner-roles/check-runner-roles.mjs: .github/scripts/standards-engines/runner-roles/check-runner-roles.mjs
+      components/runner-roles/runner-roles.json: .github/scripts/standards-engines/runner-roles/runner-roles.json
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
@@ -172,6 +203,9 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
+  winget-exit-codes:
+    files:
+      components/winget-exit-codes/WinGetExitCodes.json: .github/standards/winget-exit-codes/WinGetExitCodes.json
   work-admission-caller:
     files:
       components/work-admission/on-work-admission.yml: .github/workflows/on-work-admission.yml
@@ -181,6 +215,7 @@ components:
   worktree-reap:
     files:
       components/worktree-reap/landed-work.sh: plugins/source-control/scripts/landed-work.sh
+      components/worktree-reap/lib/gh.sh: lib/gh.sh
       components/worktree-reap/lib/landed-work-parallel.sh: plugins/source-control/scripts/lib/landed-work-parallel.sh
       components/worktree-reap/lib/run-capped.sh: plugins/source-control/scripts/lib/run-capped.sh
       components/worktree-reap/lib/worktree-age.sh: plugins/source-control/scripts/lib/worktree-age.sh
@@ -207,6 +242,7 @@ components:
       components/worktree-reap/worktree-include.sh: plugins/source-control/scripts/worktree-include.sh
       components/worktree-reap/worktree-reap.sh: plugins/source-control/scripts/worktree-reap-engine.sh
       components/worktree-reap/worktree-root-legacy.sh: lib/worktree-root-legacy.sh
+      components/worktree-reap/worktree-root-resolve.sh: lib/worktree-root-resolve.sh
 
 targets:
   melodic-software/.github:
@@ -286,9 +322,11 @@ targets:
       - telemetry-schedule-caller
   melodic-software/ci-workflows:
     managed:
+      - actions-lock-engine
       - check-defaults
       - comment-hygiene
       - editorconfig
+      - github-actions-workflow-yaml
       - model-levels
       - node-runtime
       - npm-config
@@ -296,6 +334,7 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
+      - runner-roles-engine
       - tsconfig
     dest-overrides:
       comment-hygiene:
@@ -354,11 +393,13 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - command-label-caller
       - comment-lint-engine
       - editorconfig
       - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
+      - lefthook-lib
       - lychee-online-claude-code-plugins
       - node-runtime
       - npm-config
@@ -437,6 +478,7 @@ targets:
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
+      - winget-exit-codes
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
@@ -444,6 +486,8 @@ targets:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
       pages-publish:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
+      winget-exit-codes:
+        components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
     locally-owned:
       pr-review-version-bump-caller:
         reason: >-
@@ -599,9 +643,12 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+      - winget-exit-codes
     dest-overrides:
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
+      winget-exit-codes:
+        components/winget-exit-codes/WinGetExitCodes.json: data/WinGetExitCodes.json
   melodic-software/songwriting:
     managed:
       - ad-hoc-agent-caller

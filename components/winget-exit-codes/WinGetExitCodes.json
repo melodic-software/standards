@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "source": "https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md",
+  "default": "failed",
+  "codes": [
+    { "code": "0x00000000", "symbol": "S_OK", "meaning": "success" },
+    {
+      "code": "0x8A150010",
+      "symbol": "APPINSTALLER_CLI_ERROR_NO_APPLICABLE_INSTALLER",
+      "meaning": "retry-without-scope"
+    },
+    {
+      "code": "0x8A150014",
+      "symbol": "APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND",
+      "meaning": "not-installed"
+    },
+    {
+      "code": "0x8A15002B",
+      "symbol": "APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE",
+      "meaning": "failed"
+    },
+    {
+      "code": "0x8A150061",
+      "symbol": "APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED",
+      "meaning": "verify"
+    },
+    {
+      "code": "0x8A150101",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_PACKAGE_IN_USE",
+      "meaning": "in-use"
+    },
+    {
+      "code": "0x8A150102",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_INSTALL_IN_PROGRESS",
+      "meaning": "in-use"
+    },
+    {
+      "code": "0x8A150103",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_FILE_IN_USE",
+      "meaning": "in-use"
+    },
+    {
+      "code": "0x8A150109",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH",
+      "meaning": "verify"
+    },
+    {
+      "code": "0x8A15010D",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_ALREADY_INSTALLED",
+      "meaning": "verify"
+    },
+    {
+      "code": "0x8A15010E",
+      "symbol": "APPINSTALLER_CLI_ERROR_INSTALL_DOWNGRADE",
+      "meaning": "failed"
+    }
+  ]
+}

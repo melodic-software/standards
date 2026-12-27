@@ -157,6 +157,12 @@ assert_contains 'dotfiles resolves chezmoi markdownlint-home override' "$prod_do
   'dot_markdownlint-cli2.jsonc'
 assert_contains 'dotfiles resolves chezmoi pages-publish override' "$prod_dotfiles" \
   'dot_local/bin/executable_pages-publish'
+assert_contains 'dotfiles resolves winget-exit-codes override' "$prod_dotfiles" \
+  'tools/user-packages/WinGetExitCodes.json'
+
+prod_provisioning="$("$engine" dest-paths --source-root "$root" --target melodic-software/provisioning 2>&1)"
+assert_contains 'provisioning resolves winget-exit-codes override' "$prod_provisioning" \
+  'data/WinGetExitCodes.json'
 
 prod_ci="$("$engine" dest-paths --source-root "$root" --target melodic-software/ci-workflows 2>&1)"
 assert_contains 'ci-workflows resolves comment-hygiene override' "$prod_ci" \

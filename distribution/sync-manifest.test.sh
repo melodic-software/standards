@@ -583,7 +583,13 @@ assert_eq 'the trusted accounts go only to the repositories that consume a synce
   '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
-for component in comment-lint-engine hook-library worktree-reap; do
+for component in actions-lock-engine github-actions-workflow-yaml runner-roles-engine; do
+  assert_eq "$component goes only to ci-workflows" \
+    '["melodic-software/ci-workflows"]' "$(managing_targets "$component")"
+done
+assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
+  '["melodic-software/dotfiles","melodic-software/provisioning"]' "$(managing_targets winget-exit-codes)"
+for component in comment-lint-engine hook-library lefthook-lib worktree-reap; do
   assert_eq "$component goes only to the repository whose plugins ship it" \
     '["melodic-software/claude-code-plugins"]' "$(managing_targets "$component")"
 done
@@ -593,14 +599,16 @@ unsynced_files() {
     grep -vE '(/test[_-][^/]*|\.test\.sh|-test-fixtures\.sh|/README\.md)$|/fixtures/' |
     grep -vxFf <(COMPONENT="$1" yq -r '.components[strenv(COMPONENT)].files | keys[]' "$actual_manifest")
 }
-assert_eq 'the plugin gets every engine file except its own convention home resolver and the warm process' \
-  $'comment-lint-warm.py\ncomment-lint-warm.sh\nresolve-convention-home.sh' \
+assert_eq 'the plugin gets every engine file except the warm process' \
+  $'comment-lint-warm.py\ncomment-lint-warm.sh' \
   "$(unsynced_files comment-lint-engine components/lefthook/comment-lint | sed 's|.*/||')"
-assert_eq 'the plugin gets every reaper file except those it generates from its lib/' \
-  $'gh.sh\nyaml-subset.awk\nworktree-root-resolve.sh' \
+assert_eq 'the plugin gets every reaper file except yaml-subset.awk (synced from lefthook-lib)' \
+  'yaml-subset.awk' \
   "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
-assert_eq 'the plugin gets every content hook file except the identity guard, the test samples and those it keeps in its lib/' \
-  $'commit-identity.awk\nhook-json.sh\nhook-path.sh\nhook-stdin.sh\npre-push-identity.sh\nresolve-convention-pattern.sh\nsecret-rule-samples.py' \
+cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
+assert_exit 'worktree-reap yaml-subset.awk archive copy stays byte-identical to canonical lefthook/lib/yaml-subset.awk' 0 "$?"
+assert_eq 'the plugin gets every content hook file except the identity guard and the test samples' \
+  $'commit-identity.awk\npre-push-identity.sh\nsecret-rule-samples.py' \
   "$(unsynced_files hook-library components/lefthook/guardrails | sed 's|.*/||')"
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
