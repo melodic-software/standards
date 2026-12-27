@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { parse } from "yaml";
 
+import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import { auditRepository } from "./runner-policy.mjs";
 import {
   createTestHarness,
@@ -219,6 +220,12 @@ test("every synced workflow caller audits clean", async () => {
   }
 });
 
+const PUBLIC_ARM_WORKFLOW_JOBS = new Set([
+  ".github/workflows/_pr-policy-checks.yml#check-policies",
+  ".github/workflows/_pr-policy-checks.yml#check-callers",
+  ".github/workflows/_pr-policy-checks.yml#check-core-languages",
+]);
+
 test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
   const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
   const files = [
@@ -232,6 +239,9 @@ test("every synced caller and repository workflow aligns its runner role fallbac
     const workflow = parse(await readStandards(file));
     for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
       if (typeof job["runs-on"] !== "string") {
+        continue;
+      }
+      if (PUBLIC_ARM_WORKFLOW_JOBS.has(`${file}#${jobId}`) && PLATFORM_LABELS.has(job["runs-on"])) {
         continue;
       }
       const match = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"]);
