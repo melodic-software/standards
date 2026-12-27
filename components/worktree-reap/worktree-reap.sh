@@ -258,6 +258,11 @@ else
   fi
   gone_hours="$(resolve_option worktree_gone_after_hours 1)"
 fi
+prune_gone_branches="${WORKTREE_PRUNE_GONE_BRANCHES:-0}"
+[[ "$prune_gone_branches" =~ ^[01]$ ]] || {
+  printf '%s: WORKTREE_PRUNE_GONE_BRANCHES must be 0 or 1\n' "$PROG" >&2
+  exit 2
+}
 stale_days="$(resolve_stale_days)"
 release_days="$(resolve_held_release_days "$stale_days")"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
@@ -550,6 +555,7 @@ tree_kib() {
 
 regen_names=()
 repo_list=()
+prune_repos=()
 ((${#repos[@]} == 0)) || mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
 for repo in "${repo_list[@]}"; do
   cache_cand=()
@@ -575,6 +581,7 @@ for repo in "${repo_list[@]}"; do
     repo_keep "$repo" workspace-down
     continue
   fi
+  prune_repos+=("$repo")
   cache_repo_ids "$repo"
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
@@ -887,6 +894,19 @@ finish_args=("${roots[@]}")
 for repo in "${repo_list[@]}"; do finish_args+=("$repo/.claude/worktrees"); done
 ! $dry_run || finish_args=(--dry-run "${finish_args[@]}")
 reap_extension_finish "${finish_args[@]}" || failed=$((failed + 1))
+
+if [[ "$prune_gone_branches" == "1" ]] && ((${#prune_repos[@]} > 0)); then
+  prune_args=()
+  ! $dry_run || prune_args+=(--dry-run)
+  $no_pr_proof || $gh_limited || prune_args+=(--merged-pr-proof)
+  for repo in "${prune_repos[@]}"; do prune_args+=(--repo-dir "$repo"); done
+  if [[ -f "$scripts/prune-gone-branches.sh" ]]; then
+    bash "$scripts/prune-gone-branches.sh" "${prune_args[@]}" || failed=$((failed + 1))
+  else
+    printf '%s: source-control script prune-gone-branches.sh not found under %s\n' "$PROG" "$scripts" >&2
+    failed=$((failed + 1))
+  fi
+fi
 
 stale_work=""
 for repo in "${repo_list[@]}"; do

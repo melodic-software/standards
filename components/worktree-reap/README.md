@@ -28,6 +28,7 @@ Neutral environment variables take precedence, with fallback to legacy
 - `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `1024`)
 - `WORKTREE_RECOVERY_MIN_FREE_PERCENT` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT`, default `10`)
 - `WORKTREE_ARCHIVED_REGENERABLE` (default empty): names of ignored folders, separated by spaces, that do not hold a worktree but still go into its archive
+- `WORKTREE_PRUNE_GONE_BRANCHES` (default `0`): set to `1` to run [`prune-gone-branches.sh`](prune-gone-branches.sh) across discovered canonical repos after reaping worktrees (forwards `--dry-run` and uses `--merged-pr-proof` unless `--no-pr-proof` or rate-limited)
 - `WORKTREE_REAP_EXTENSION` (default empty): the [extension script](#extension-script)
 
 Idle window is configured via CLI flag `--idle-minutes N` (default `120`).
@@ -57,9 +58,24 @@ is synced from `components/lefthook/lib/yaml-subset.awk` via `lefthook-lib` and 
 here for the self-contained archive layout below. Behavior that only the plugin needs belongs in
 its own extension script. Every script finds its helpers relative to its own folder.
 
+## Pruning `[gone]` local branches
+
+[`prune-gone-branches.sh`](prune-gone-branches.sh) is a standalone, fail-closed pruner for
+non-checked-out local branches whose upstream tracking ref is `[gone]` (skipping `main`, `master`,
+`HEAD`, and the resolved `origin/HEAD` default branch). Each candidate must prove landed against the
+resolved base (`--base`, `origin/HEAD`, `origin/main`, or `origin/master`) via offline checks
+(`ancestor`, `tree-equal`, `patch-id`) or optional `--merged-pr-proof` GraphQL OID proof via
+`lib/gh.sh` before atomic CAS deletion (`git update-ref -d refs/heads/<branch> <tip>`).
+
+```bash
+bash components/worktree-reap/prune-gone-branches.sh --roots ~/repos --dry-run --merged-pr-proof
+bash components/worktree-reap/prune-gone-branches.sh --repo-dir /path/to/repo --merged-pr-proof
+```
+
 ## Self-contained layout
 
 `components/worktree-reap/` contains `worktree-reap.sh`, its direct helper scripts
-(`landed-work.sh`, `worktree-claim.sh`, `worktree-held-files.sh`, `worktree-include.sh`,
-`worktree-root-resolve.sh`, `worktree-root-legacy.sh`), and `lib/` so scheduled jobs can
-extract the component cleanly via `git archive refs/remotes/origin/main -- components/worktree-reap`.
+(`landed-work.sh`, `prune-gone-branches.sh`, `worktree-claim.sh`, `worktree-held-files.sh`,
+`worktree-include.sh`, `worktree-root-resolve.sh`, `worktree-root-legacy.sh`), and `lib/` so
+scheduled jobs can extract the component cleanly via
+`git archive refs/remotes/origin/main -- components/worktree-reap`.

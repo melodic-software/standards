@@ -259,6 +259,7 @@ components:
       components/worktree-reap/lib/worktree_in_use.py: plugins/source-control/scripts/lib/worktree_in_use.py
       components/worktree-reap/lib/worktree_in_use_proc.py: plugins/source-control/scripts/lib/worktree_in_use_proc.py
       components/worktree-reap/lib/worktree_reap_report.py: plugins/source-control/scripts/lib/worktree_reap_report.py
+      components/worktree-reap/prune-gone-branches.sh: plugins/source-control/scripts/prune-gone-branches.sh
       components/worktree-reap/worktree-claim.sh: plugins/source-control/scripts/worktree-claim.sh
       components/worktree-reap/worktree-held-files.sh: plugins/source-control/scripts/worktree-held-files.sh
       components/worktree-reap/worktree-include.sh: plugins/source-control/scripts/worktree-include.sh

@@ -256,6 +256,7 @@
       "plugins/source-control/scripts/lib/worktree_in_use.py",
       "plugins/source-control/scripts/lib/worktree_in_use_proc.py",
       "plugins/source-control/scripts/lib/worktree_reap_report.py",
+      "plugins/source-control/scripts/prune-gone-branches.sh",
       "plugins/source-control/scripts/worktree-claim.sh",
       "plugins/source-control/scripts/worktree-held-files.sh",
       "plugins/source-control/scripts/worktree-include.sh",

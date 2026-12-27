@@ -1,0 +1,455 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+
+# shellcheck source=worktree-reap-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
+
+PRUNE="$SCRIPT_DIR/prune-gone-branches.sh"
+
+branch_sha() {
+  git -C "$1" rev-parse -q --verify "refs/heads/$2" 2>/dev/null || true
+}
+
+make_gone_branch() {
+  local repo="$1" origin="$2" branch="$3"
+  git -C "$repo" push -q -u origin "$branch" >/dev/null 2>&1
+  git -C "$origin" branch -D "$branch" >/dev/null 2>&1
+  git -C "$repo" fetch --prune -q origin >/dev/null 2>&1
+}
+
+write_gh_stub() {
+  local stub="$1" list_json="$2" branch_json="$3" counter="$4" mode="${5:-ok}"
+  cat >"$stub" <<EOF
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'call\n' >>"$counter"
+mode="$mode"
+if [[ "\$mode" == "error" ]]; then
+  echo "GraphQL: simulated API error" >&2
+  exit 1
+fi
+if [[ "\$mode" == "rate-limit" ]]; then
+  echo "GraphQL: API rate limit exceeded" >&2
+  exit 1
+fi
+jq_expr=""
+query=""
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    --jq) jq_expr="\$2"; shift 2 ;;
+    -f)
+      case "\$2" in
+        query=*) query="\${2#query=}" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    *) shift ;;
+  esac
+done
+payload="$list_json"
+if [[ "\$query" == *'headRefName: \$head'* ]]; then
+  payload="$branch_json"
+fi
+jq -r "\$jq_expr" "\$payload"
+EOF
+  chmod +x "$stub"
+}
+
+IFS=$'\t' read -r REPO_OFF ORIGIN_OFF < <(mkrepo_with_origin) || exit 2
+
+git -C "$REPO_OFF" checkout -q -b feat/ancestor origin/main
+commit_at "$REPO_OFF" "ancestor.txt" "ancestor" "ancestor commit" "$OLD_TS"
+ANCESTOR_TIP="$(git -C "$REPO_OFF" rev-parse HEAD)"
+git -C "$REPO_OFF" checkout -q main
+git -C "$REPO_OFF" merge -q --ff-only feat/ancestor
+git -C "$REPO_OFF" push -q origin main
+make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/ancestor
+
+git -C "$REPO_OFF" checkout -q -b feat/cherry origin/main
+commit_at "$REPO_OFF" "cherry.txt" "cherry" "cherry commit" "$OLD_TS"
+CHERRY_TIP="$(git -C "$REPO_OFF" rev-parse HEAD)"
+git -C "$REPO_OFF" checkout -q main
+git -C "$REPO_OFF" cherry-pick "$CHERRY_TIP" >/dev/null 2>&1
+commit_at "$REPO_OFF" "advance.txt" "adv" "advance main past cherry" "$OLD_TS"
+git -C "$REPO_OFF" push -q origin main
+make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/cherry
+
+git -C "$REPO_OFF" checkout -q -b feat/tree-eq origin/main
+commit_at "$REPO_OFF" "t1.txt" "v1" "part 1" "$OLD_TS"
+commit_at "$REPO_OFF" "t2.txt" "v2" "part 2" "$OLD_TS"
+git -C "$REPO_OFF" checkout -q main
+git -C "$REPO_OFF" merge -q --squash feat/tree-eq >/dev/null 2>&1
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_OFF" commit -qm "squash tree-eq"
+git -C "$REPO_OFF" push -q origin main
+make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/tree-eq
+
+git -C "$REPO_OFF" checkout -q -b feat/checked-out origin/main
+git -C "$REPO_OFF" checkout -q main
+make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/checked-out
+WT_CO="$TEST_TMPDIR/wt-checked-out"
+git -C "$REPO_OFF" worktree add -q "$WT_CO" feat/checked-out
+
+git -C "$REPO_OFF" checkout -q -b feat/unlanded origin/main
+commit_at "$REPO_OFF" "unlanded.txt" "u1" "unlanded work" "$OLD_TS"
+UNLANDED_TIP="$(git -C "$REPO_OFF" rev-parse HEAD)"
+git -C "$REPO_OFF" checkout -q main
+make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/unlanded
+
+DRY_OUT="$(bash "$PRUNE" --repo-dir "$REPO_OFF" --dry-run 2>&1)"
+DRY_RC=$?
+assert_exit "dry-run exits 0" 0 "$DRY_RC"
+assert_contains "dry-run reports ancestor would_delete" "$DRY_OUT" "would_delete repo=$REPO_OFF branch=feat/ancestor tip=$ANCESTOR_TIP method=ancestor"
+assert_contains "dry-run reports patch-id would_delete" "$DRY_OUT" "would_delete repo=$REPO_OFF branch=feat/cherry tip=$CHERRY_TIP method=patch-id"
+assert_contains "dry-run reports tree-equal would_delete" "$DRY_OUT" "would_delete repo=$REPO_OFF branch=feat/tree-eq"
+assert_contains "dry-run reports tree-equal method" "$DRY_OUT" "method=tree-equal"
+assert_contains "dry-run keeps unlanded branch" "$DRY_OUT" "keep repo=$REPO_OFF branch=feat/unlanded tip=$UNLANDED_TIP reason=unproven-offline"
+assert_not_contains "dry-run skips checked-out worktree branch" "$DRY_OUT" "branch=feat/checked-out"
+assert_contains "dry-run totals zero deleted and zero gh calls" "$DRY_OUT" "totals deleted=0 would_delete=3 kept=1 failed=0 gh_calls=0"
+assert_eq "dry-run does not mutate feat/ancestor" "$ANCESTOR_TIP" "$(branch_sha "$REPO_OFF" feat/ancestor)"
+assert_eq "dry-run does not mutate feat/cherry" "$CHERRY_TIP" "$(branch_sha "$REPO_OFF" feat/cherry)"
+
+LIVE_OUT="$(bash "$PRUNE" --repo-dir "$REPO_OFF" 2>&1)"
+LIVE_RC=$?
+assert_exit "offline live run exits 0" 0 "$LIVE_RC"
+assert_contains "offline live deletes ancestor" "$LIVE_OUT" "delete repo=$REPO_OFF branch=feat/ancestor tip=$ANCESTOR_TIP method=ancestor"
+assert_contains "offline live deletes patch-id" "$LIVE_OUT" "delete repo=$REPO_OFF branch=feat/cherry tip=$CHERRY_TIP method=patch-id"
+assert_contains "offline live deletes tree-equal" "$LIVE_OUT" "branch=feat/tree-eq"
+assert_contains "offline live totals" "$LIVE_OUT" "totals deleted=3 would_delete=0 kept=1 failed=0 gh_calls=0"
+assert_eq "feat/ancestor deleted" "" "$(branch_sha "$REPO_OFF" feat/ancestor)"
+assert_eq "feat/cherry deleted" "" "$(branch_sha "$REPO_OFF" feat/cherry)"
+assert_eq "feat/tree-eq deleted" "" "$(branch_sha "$REPO_OFF" feat/tree-eq)"
+assert_eq "feat/checked-out preserved" "$(git -C "$WT_CO" rev-parse HEAD)" "$(branch_sha "$REPO_OFF" feat/checked-out)"
+assert_eq "feat/unlanded preserved" "$UNLANDED_TIP" "$(branch_sha "$REPO_OFF" feat/unlanded)"
+
+IFS=$'\t' read -r REPO_DEF ORIGIN_DEF < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_DEF" checkout -q -b trunk origin/main
+git -C "$REPO_DEF" push -q -u origin trunk
+git -C "$ORIGIN_DEF" symbolic-ref HEAD refs/heads/trunk
+git -C "$REPO_DEF" remote set-head origin trunk
+git -C "$REPO_DEF" checkout -q -b master origin/trunk
+git -C "$REPO_DEF" push -q -u origin master
+git -C "$REPO_DEF" checkout -q -b helper origin/trunk
+git -C "$ORIGIN_DEF" branch -D master >/dev/null 2>&1
+git -C "$ORIGIN_DEF" branch -D main >/dev/null 2>&1
+git -C "$REPO_DEF" fetch --prune -q origin
+git -C "$REPO_DEF" config branch.trunk.remote origin
+git -C "$REPO_DEF" config branch.trunk.merge refs/heads/missing-trunk
+DEF_OUT="$(bash "$PRUNE" --repo-dir "$REPO_DEF" 2>&1)"
+assert_exit "default branch protection run exits 0" 0 "$?"
+assert_contains "protected branches produce zero deletions" "$DEF_OUT" "totals deleted=0 would_delete=0 kept=0 failed=0 gh_calls=0"
+assert_eq "main preserved" "$(git -C "$REPO_DEF" rev-parse main)" "$(branch_sha "$REPO_DEF" main)"
+assert_eq "master preserved" "$(git -C "$REPO_DEF" rev-parse master)" "$(branch_sha "$REPO_DEF" master)"
+assert_eq "resolved default branch trunk preserved" "$(git -C "$REPO_DEF" rev-parse trunk)" "$(branch_sha "$REPO_DEF" trunk)"
+
+IFS=$'\t' read -r REPO_PR ORIGIN_PR < <(mkrepo_with_origin) || exit 2
+
+git -C "$REPO_PR" checkout -q -b feat/squash-head origin/main
+commit_at "$REPO_PR" "sh1.txt" "1" "sh1" "$OLD_TS"
+commit_at "$REPO_PR" "sh2.txt" "2" "sh2" "$OLD_TS"
+SH_TIP="$(git -C "$REPO_PR" rev-parse HEAD)"
+git -C "$REPO_PR" checkout -q main
+git -C "$REPO_PR" merge -q --squash feat/squash-head >/dev/null 2>&1
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_PR" commit -qm "squash feat/squash-head"
+commit_at "$REPO_PR" "later1.txt" "l1" "later on main" "$OLD_TS"
+git -C "$REPO_PR" push -q origin main
+make_gone_branch "$REPO_PR" "$ORIGIN_PR" feat/squash-head
+
+git -C "$REPO_PR" checkout -q -b feat/squash-commits origin/main
+commit_at "$REPO_PR" "sc1.txt" "1" "sc1" "$OLD_TS"
+SC_C1="$(git -C "$REPO_PR" rev-parse HEAD)"
+commit_at "$REPO_PR" "sc2.txt" "2" "sc2" "$OLD_TS"
+SC_C2="$(git -C "$REPO_PR" rev-parse HEAD)"
+git -C "$REPO_PR" checkout -q main
+make_gone_branch "$REPO_PR" "$ORIGIN_PR" feat/squash-commits
+
+git -C "$REPO_PR" checkout -q -b feat/closed-pr origin/main
+commit_at "$REPO_PR" "cl1.txt" "1" "cl1" "$OLD_TS"
+commit_at "$REPO_PR" "cl2.txt" "2" "cl2" "$OLD_TS"
+CL_TIP="$(git -C "$REPO_PR" rev-parse HEAD)"
+git -C "$REPO_PR" checkout -q main
+make_gone_branch "$REPO_PR" "$ORIGIN_PR" feat/closed-pr
+
+git -C "$REPO_PR" checkout -q -b feat/reused origin/main
+commit_at "$REPO_PR" "ru1.txt" "1" "ru1" "$OLD_TS"
+RU_OLD="$(git -C "$REPO_PR" rev-parse HEAD)"
+commit_at "$REPO_PR" "ru2.txt" "2" "ru2 new unmerged" "$OLD_TS"
+RU_NEW="$(git -C "$REPO_PR" rev-parse HEAD)"
+git -C "$REPO_PR" checkout -q main
+make_gone_branch "$REPO_PR" "$ORIGIN_PR" feat/reused
+
+LIST_JSON="$TEST_TMPDIR/pr-list.json"
+BRANCH_JSON="$TEST_TMPDIR/pr-branch.json"
+GH_COUNTER="$TEST_TMPDIR/gh-calls.log"
+GH_STUB="$TEST_TMPDIR/gh-stub.sh"
+
+cat >"$LIST_JSON" <<EOF
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/squash-head",
+            "headRefOid": "$SH_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          },
+          {
+            "state": "MERGED",
+            "headRefName": "feat/squash-commits",
+            "headRefOid": "0000000000000000000000000000000000000001",
+            "baseRefName": "main",
+            "commits": {
+              "nodes": [
+                { "commit": { "oid": "$SC_C1" } },
+                { "commit": { "oid": "$SC_C2" } }
+              ]
+            }
+          },
+          {
+            "state": "CLOSED",
+            "headRefName": "feat/closed-pr",
+            "headRefOid": "$CL_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [{ "commit": { "oid": "$CL_TIP" } }] }
+          },
+          {
+            "state": "MERGED",
+            "headRefName": "feat/reused",
+            "headRefOid": "$RU_OLD",
+            "baseRefName": "main",
+            "commits": { "nodes": [{ "commit": { "oid": "$RU_OLD" } }] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+printf '{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}\n' >"$BRANCH_JSON"
+
+: >"$GH_COUNTER"
+write_gh_stub "$GH_STUB" "$LIST_JSON" "$BRANCH_JSON" "$GH_COUNTER" "rate-limit"
+RL_OUT="$(GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_PR" --merged-pr-proof 2>&1)"
+assert_exit "rate-limited GraphQL fails closed with exit 0 and keeps all branches" 0 "$?"
+assert_contains "rate-limited run keeps squash-head" "$RL_OUT" "keep repo=$REPO_PR branch=feat/squash-head"
+assert_contains "rate-limited totals zero deleted" "$RL_OUT" "totals deleted=0 would_delete=0 kept=4 failed=0 gh_calls=1"
+assert_eq "rate-limited keeps feat/squash-head" "$SH_TIP" "$(branch_sha "$REPO_PR" feat/squash-head)"
+
+: >"$GH_COUNTER"
+write_gh_stub "$GH_STUB" "$LIST_JSON" "$BRANCH_JSON" "$GH_COUNTER" "ok"
+PR_OUT="$(GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_PR" --merged-pr-proof 2>&1)"
+assert_exit "merged-pr-proof run exits 0" 0 "$?"
+assert_contains "squash-head deleted via merged-pr" "$PR_OUT" "delete repo=$REPO_PR branch=feat/squash-head tip=$SH_TIP method=merged-pr"
+assert_contains "squash-commits deleted via merged-pr" "$PR_OUT" "delete repo=$REPO_PR branch=feat/squash-commits tip=$SC_C2 method=merged-pr"
+assert_contains "closed-pr kept" "$PR_OUT" "keep repo=$REPO_PR branch=feat/closed-pr tip=$CL_TIP reason=no-merged-pr-for-branch"
+assert_contains "reused branch kept" "$PR_OUT" "keep repo=$REPO_PR branch=feat/reused tip=$RU_NEW reason=local-commits-not-in-merged-pr"
+assert_contains "single GraphQL listing call per repo" "$PR_OUT" "totals deleted=2 would_delete=0 kept=2 failed=0 gh_calls=1"
+assert_eq "feat/squash-head removed" "" "$(branch_sha "$REPO_PR" feat/squash-head)"
+assert_eq "feat/squash-commits removed" "" "$(branch_sha "$REPO_PR" feat/squash-commits)"
+assert_eq "feat/closed-pr preserved" "$CL_TIP" "$(branch_sha "$REPO_PR" feat/closed-pr)"
+assert_eq "feat/reused preserved" "$RU_NEW" "$(branch_sha "$REPO_PR" feat/reused)"
+assert_eq "gh stub invoked exactly once for repo" "1" "$(wc -l <"$GH_COUNTER" | tr -d '[:space:]')"
+
+IFS=$'\t' read -r REPO_CAP ORIGIN_CAP < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_CAP" checkout -q -b feat/older-pr origin/main
+commit_at "$REPO_CAP" "old1.txt" "1" "old1" "$OLD_TS"
+commit_at "$REPO_CAP" "old2.txt" "2" "old2" "$OLD_TS"
+CAP_TIP="$(git -C "$REPO_CAP" rev-parse HEAD)"
+git -C "$REPO_CAP" checkout -q main
+make_gone_branch "$REPO_CAP" "$ORIGIN_CAP" feat/older-pr
+
+CAP_LIST="$TEST_TMPDIR/cap-list.json"
+CAP_BRANCH="$TEST_TMPDIR/cap-branch.json"
+cat >"$CAP_LIST" <<'EOF'
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": true, "endCursor": "c1" },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/unrelated",
+            "headRefOid": "1111111111111111111111111111111111111111",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+cat >"$CAP_BRANCH" <<EOF
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/older-pr",
+            "headRefOid": "$CAP_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+: >"$GH_COUNTER"
+write_gh_stub "$GH_STUB" "$CAP_LIST" "$CAP_BRANCH" "$GH_COUNTER" "ok"
+CAP_OUT="$(GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_CAP" --merged-pr-proof --merged-pr-limit 1 2>&1)"
+assert_exit "capped listing targeted lookup exits 0" 0 "$?"
+assert_contains "capped listing deletes via targeted branch lookup" "$CAP_OUT" "delete repo=$REPO_CAP branch=feat/older-pr tip=$CAP_TIP method=merged-pr"
+assert_contains "capped listing uses 2 gh calls" "$CAP_OUT" "gh_calls=2"
+assert_eq "feat/older-pr removed" "" "$(branch_sha "$REPO_CAP" feat/older-pr)"
+
+IFS=$'\t' read -r REPO_CAS ORIGIN_CAS < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_CAS" checkout -q -b feat/race origin/main
+OLD_RACE_TIP="$(git -C "$REPO_CAS" rev-parse HEAD)"
+git -C "$REPO_CAS" checkout -q main
+make_gone_branch "$REPO_CAS" "$ORIGIN_CAS" feat/race
+
+RACE_WT="$TEST_TMPDIR/race-wt"
+git -C "$REPO_CAS" worktree add -q --detach "$RACE_WT" "$OLD_RACE_TIP"
+commit_at "$RACE_WT" "race.txt" "raced" "concurrent commit" "$NOW_TS"
+NEW_RACE_TIP="$(git -C "$RACE_WT" rev-parse HEAD)"
+git -C "$REPO_CAS" worktree remove -f "$RACE_WT"
+
+REAL_GIT="$(command -v git)"
+CAS_BIN="$TEST_TMPDIR/cas-git-bin"
+mkdir -p "$CAS_BIN"
+cat >"$CAS_BIN/git" <<EOF
+#!/usr/bin/env bash
+if [[ " \$* " == *" update-ref -d refs/heads/feat/race $OLD_RACE_TIP "* ]]; then
+  "$REAL_GIT" -C "$REPO_CAS" update-ref refs/heads/feat/race "$NEW_RACE_TIP" "$OLD_RACE_TIP"
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$CAS_BIN/git"
+
+CAS_RC=0
+CAS_OUT="$(PATH="$CAS_BIN:$PATH" bash "$PRUNE" --repo-dir "$REPO_CAS" 2>&1)" || CAS_RC=$?
+assert_exit "atomic CAS mismatch exits 1" 1 "$CAS_RC"
+assert_contains "atomic CAS reports failed line" "$CAS_OUT" "failed repo=$REPO_CAS branch=feat/race tip=$OLD_RACE_TIP method=ancestor"
+assert_contains "atomic CAS totals failed=1 deleted=0" "$CAS_OUT" "totals deleted=0 would_delete=0 kept=0 failed=1 gh_calls=0"
+assert_eq "concurrently advanced branch preserved at new tip" "$NEW_RACE_TIP" "$(branch_sha "$REPO_CAS" feat/race)"
+
+DISCOVER_ROOT="$TEST_TMPDIR/discover-root"
+mkdir -p "$DISCOVER_ROOT/github.com/org" "$DISCOVER_ROOT/a/b/c/d"
+IFS=$'\t' read -r REPO_D3 ORIGIN_D3 < <(mkrepo_with_origin) || exit 2
+mv "$REPO_D3" "$DISCOVER_ROOT/github.com/org/repo-d3"
+REPO_D3="$DISCOVER_ROOT/github.com/org/repo-d3"
+git -C "$REPO_D3" checkout -q -b feat/d3-gone origin/main
+git -C "$REPO_D3" checkout -q main
+make_gone_branch "$REPO_D3" "$ORIGIN_D3" feat/d3-gone
+
+REPO_NOBASE="$DISCOVER_ROOT/nobase"
+mkdir -p "$REPO_NOBASE"
+git -C "$REPO_NOBASE" init -q -b main
+git -C "$REPO_NOBASE" config user.email t@t.t
+git -C "$REPO_NOBASE" config user.name t
+git -C "$REPO_NOBASE" config commit.gpgsign false
+commit_at "$REPO_NOBASE" "f.txt" "x" "init" "$OLD_TS"
+git -C "$REPO_NOBASE" checkout -q -b feat/nobase-gone
+git -C "$REPO_NOBASE" checkout -q main
+git -C "$REPO_NOBASE" config branch.feat/nobase-gone.remote origin
+git -C "$REPO_NOBASE" config branch.feat/nobase-gone.merge refs/heads/feat/nobase-gone
+
+ROOTS_OUT="$(bash "$PRUNE" --roots "$DISCOVER_ROOT" 2>&1)"
+assert_exit "roots discovery exits 0" 0 "$?"
+assert_contains "depth-3 repo branch pruned" "$ROOTS_OUT" "delete repo=$REPO_D3 branch=feat/d3-gone"
+assert_contains "no-base repo fails closed" "$ROOTS_OUT" "skip_repo repo=$REPO_NOBASE reason=no-resolvable-base"
+assert_eq "depth-3 gone branch removed" "" "$(branch_sha "$REPO_D3" feat/d3-gone)"
+assert_eq "no-base gone branch preserved" "$(git -C "$REPO_NOBASE" rev-parse main)" "$(branch_sha "$REPO_NOBASE" feat/nobase-gone)"
+
+IFS=$'\t' read -r REPO_INT ORIGIN_INT < <(mkrepo_with_origin) || exit 2
+ROOT_INT="$TEST_TMPDIR/root-int"
+mkdir -p "$ROOT_INT"
+aged_wt "$REPO_INT" "$ROOT_INT/wt-keep" feat/wt-stranded stranded
+
+git -C "$REPO_INT" checkout -q -b feat/int-merged origin/main
+git -C "$REPO_INT" checkout -q main
+make_gone_branch "$REPO_INT" "$ORIGIN_INT" feat/int-merged
+
+git -C "$REPO_INT" checkout -q -b feat/int-unlanded origin/main
+commit_at "$REPO_INT" "iu.txt" "iu" "unlanded" "$OLD_TS"
+INT_UNLANDED_TIP="$(git -C "$REPO_INT" rev-parse HEAD)"
+git -C "$REPO_INT" checkout -q main
+make_gone_branch "$REPO_INT" "$ORIGIN_INT" feat/int-unlanded
+
+INT_BAD_RC=0
+WORKTREE_PRUNE_GONE_BRANCHES=yes reap_out --dry-run --root "$ROOT_INT" >/dev/null 2>&1 || INT_BAD_RC=$?
+assert_exit "invalid WORKTREE_PRUNE_GONE_BRANCHES exits 2" 2 "$INT_BAD_RC"
+
+reap_out --root "$ROOT_INT" >/dev/null 2>&1
+assert_eq "default WORKTREE_PRUNE_GONE_BRANCHES=0 leaves non-worktree [gone] branch intact" \
+  "$(git -C "$REPO_INT" rev-parse origin/main)" "$(branch_sha "$REPO_INT" feat/int-merged)"
+
+INT_DRY="$(WORKTREE_PRUNE_GONE_BRANCHES=1 reap_out --dry-run --root "$ROOT_INT")"
+assert_contains "reap integration dry-run reports would_delete" "$INT_DRY" "would_delete repo=$REPO_INT branch=feat/int-merged"
+assert_eq "reap integration dry-run does not delete branch" \
+  "$(git -C "$REPO_INT" rev-parse origin/main)" "$(branch_sha "$REPO_INT" feat/int-merged)"
+
+INT_LIVE="$(WORKTREE_PRUNE_GONE_BRANCHES=1 reap_out --root "$ROOT_INT")"
+assert_contains "reap integration live deletes merged [gone] branch" "$INT_LIVE" "delete repo=$REPO_INT branch=feat/int-merged"
+assert_contains "reap integration live keeps unlanded [gone] branch" "$INT_LIVE" "keep repo=$REPO_INT branch=feat/int-unlanded"
+assert_eq "reap integration deleted feat/int-merged" "" "$(branch_sha "$REPO_INT" feat/int-merged)"
+assert_eq "reap integration preserved feat/int-unlanded" "$INT_UNLANDED_TIP" "$(branch_sha "$REPO_INT" feat/int-unlanded)"
+
+git -C "$REPO_INT" checkout -q -b feat/int-squash origin/main
+commit_at "$REPO_INT" "isq1.txt" "1" "isq1" "$OLD_TS"
+commit_at "$REPO_INT" "isq2.txt" "2" "isq2" "$OLD_TS"
+INT_SQ_TIP="$(git -C "$REPO_INT" rev-parse HEAD)"
+git -C "$REPO_INT" checkout -q main
+git -C "$REPO_INT" merge -q --squash feat/int-squash >/dev/null 2>&1
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_INT" commit -qm "squash feat/int-squash"
+commit_at "$REPO_INT" "isq-later.txt" "later" "later commit" "$OLD_TS"
+git -C "$REPO_INT" push -q origin main
+make_gone_branch "$REPO_INT" "$ORIGIN_INT" feat/int-squash
+
+INT_PR_JSON="$TEST_TMPDIR/int-pr-list.json"
+cat >"$INT_PR_JSON" <<EOF
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/int-squash",
+            "headRefOid": "$INT_SQ_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+: >"$GH_COUNTER"
+write_gh_stub "$GH_STUB" "$INT_PR_JSON" "$BRANCH_JSON" "$GH_COUNTER" "ok"
+INT_PR_OUT="$(CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
+  WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
+  WORKTREE_PRUNE_GONE_BRANCHES=1 GHX_BIN="$GH_STUB" \
+  bash "$REAP" --no-log --root "$ROOT_INT" 2>&1)"
+assert_contains "reap integration forwards --merged-pr-proof to prune-gone-branches.sh" \
+  "$INT_PR_OUT" "delete repo=$REPO_INT branch=feat/int-squash tip=$INT_SQ_TIP method=merged-pr"
+assert_eq "reap integration deleted squash-merged [gone] branch via PR proof" \
+  "" "$(branch_sha "$REPO_INT" feat/int-squash)"
+
+[[ $FAILED -eq 0 ]] || exit 1

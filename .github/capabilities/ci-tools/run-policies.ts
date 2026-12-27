@@ -287,6 +287,7 @@ function runShellLane(): void {
     "components/worktree-reap/worktree-reap-race.test.sh",
     "components/worktree-reap/worktree-reap-hold.test.sh",
     "components/worktree-reap/worktree-reap-discovery-branches.test.sh",
+    "components/worktree-reap/prune-gone-branches.test.sh",
     "components/worktree-reap/worktree-reap.test.sh",
   ]);
 }
