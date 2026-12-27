@@ -852,4 +852,64 @@ assert_eq "GraphQL receives explicit origin owner/repo with GH_REPO unset" \
   "owner=origin-owner name=origin-repo gh_repo=<unset>" "$(cat "$GB_ARGS_LOG")"
 assert_eq "feat/gh-bound deleted once bound to GitHub remote" "" "$(branch_sha "$REPO_GHBIND" feat/gh-bound)"
 
+IFS=$'\t' read -r REPO_SHAD ORIGIN_SHAD < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_SHAD" checkout -q -b feat/unlanded-shadow origin/main
+commit_at "$REPO_SHAD" "shadow.txt" "unlanded" "unlanded feature" "$OLD_TS"
+SHAD_TIP="$(git -C "$REPO_SHAD" rev-parse HEAD)"
+git -C "$REPO_SHAD" branch origin/main "$SHAD_TIP"
+git -C "$REPO_SHAD" checkout -q main
+make_gone_branch "$REPO_SHAD" "$ORIGIN_SHAD" feat/unlanded-shadow
+
+SHAD_OUT="$(bash "$PRUNE" --repo-dir "$REPO_SHAD" 2>&1)"
+assert_exit "shadowing local origin/main branch run exits 0" 0 "$?"
+assert_contains "local origin/main does not shadow refs/remotes/origin/main" "$SHAD_OUT" \
+  "keep repo=$REPO_SHAD branch=feat/unlanded-shadow tip=$SHAD_TIP reason=unproven-offline"
+assert_eq "feat/unlanded-shadow preserved despite local origin/main branch" "$SHAD_TIP" \
+  "$(branch_sha "$REPO_SHAD" feat/unlanded-shadow)"
+
+IFS=$'\t' read -r REPO_UP ORIGIN_UP < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_UP" remote add upstream "$ORIGIN_UP"
+git -C "$REPO_UP" fetch -q upstream
+git -C "$REPO_UP" remote set-url upstream "https://github.com/up-owner/up-repo.git"
+git -C "$REPO_UP" checkout -q -b feat/up-squash upstream/main
+commit_at "$REPO_UP" "up1.txt" "1" "up1" "$OLD_TS"
+commit_at "$REPO_UP" "up2.txt" "2" "up2" "$OLD_TS"
+UP_TIP="$(git -C "$REPO_UP" rev-parse HEAD)"
+git -C "$REPO_UP" checkout -q main
+make_gone_branch "$REPO_UP" "$ORIGIN_UP" feat/up-squash
+
+UP_JSON="$TEST_TMPDIR/up-list.json"
+cat >"$UP_JSON" <<EOF
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/up-squash",
+            "headRefOid": "$UP_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+UP_ARGS_LOG="$TEST_TMPDIR/up-args.log"
+: >"$GH_COUNTER"
+: >"$UP_ARGS_LOG"
+write_gh_stub "$GH_STUB" "$UP_JSON" "$BRANCH_JSON" "$GH_COUNTER" "ok" "$UP_ARGS_LOG"
+
+UP_OUT="$(GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_UP" --base upstream/main --merged-pr-proof 2>&1)"
+assert_exit "non-origin --base upstream/main merged-pr-proof exits 0" 0 "$?"
+assert_contains "non-origin --base upstream/main deletes proven branch" "$UP_OUT" \
+  "delete repo=$REPO_UP branch=feat/up-squash tip=$UP_TIP method=merged-pr"
+assert_eq "non-origin --base upstream/main queries upstream GitHub owner/repo" \
+  "owner=up-owner name=up-repo gh_repo=<unset>" "$(cat "$UP_ARGS_LOG")"
+assert_eq "feat/up-squash deleted via upstream/main PR proof" "" "$(branch_sha "$REPO_UP" feat/up-squash)"
+
 [[ $FAILED -eq 0 ]] || exit 1

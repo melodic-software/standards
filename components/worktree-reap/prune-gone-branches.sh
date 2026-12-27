@@ -226,13 +226,12 @@ resolve_base_ref() {
     return 1
   fi
   if ref="$(git -C "$repo" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)"; then
-    ref="${ref#refs/remotes/}"
     if git -C "$repo" rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1; then
       printf '%s' "$ref"
       return 0
     fi
   fi
-  for ref in origin/main origin/master; do
+  for ref in refs/remotes/origin/main refs/remotes/origin/master; do
     if git -C "$repo" rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1; then
       printf '%s' "$ref"
       return 0
@@ -242,13 +241,17 @@ resolve_base_ref() {
 }
 
 base_branch_name() {
-  local ref="$1"
-  ref="${ref#refs/remotes/*/}"
-  ref="${ref#refs/heads/}"
-  if [[ "$ref" == origin/* ]]; then
-    ref="${ref#origin/}"
+  local full_ref="$1" rest=""
+  if [[ "$full_ref" == refs/remotes/*/* ]]; then
+    rest="${full_ref#refs/remotes/}"
+    printf '%s' "${rest#*/}"
+    return 0
   fi
-  printf '%s' "$ref"
+  if [[ "$full_ref" == refs/heads/* ]]; then
+    printf '%s' "${full_ref#refs/heads/}"
+    return 0
+  fi
+  printf '%s' "$full_ref"
 }
 
 is_protected_branch() {
@@ -604,7 +607,7 @@ process_repo() {
           record_kept "$repo" "${unproven_branches[$i]}" "${unproven_tips[$i]}" "non-github-base-remote"
         done
       elif gh_present; then
-        base_name="$(base_branch_name "$base_ref")"
+        base_name="$(base_branch_name "${base_full_ref:-$base_ref}")"
         if fetch_merged_prs_for_repo "$repo" "$base_name" "$pr_file"; then
           for i in "${!unproven_branches[@]}"; do
             if prove_merged_pr "$repo" "$base_ref" "$base_name" "${unproven_branches[$i]}" "${unproven_tips[$i]}" "$pr_file"; then
