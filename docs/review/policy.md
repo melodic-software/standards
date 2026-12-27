@@ -4,8 +4,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Risk
 
-- **Org-wide fan-out and takeover controls:** Edits under `distribution/sync-manifest.yml`, `components/trusted-actors/`, `components/dependabot-policy/`, `components/model-routing/`, `components/pr-review/`, `components/pr-unblock/`, `components/red-main-recovery/`, `REVIEW.md`, or `standards/review/policy-defaults.md` propagate across the entire organization. Treat weakened trust boundaries, loosened actor allowlists, or broadened Dependabot auto-merge tiers as full-severity findings.
-- **Runner cost (no paid Actions use):** A job names a runner role ([Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection)), never a machine. Private repositories may use only the plan's included compute ([`github-iac` ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md)). Flag a job that names a machine, and a synced caller that adds a run to private repositories without a stated need.
+- **Org-wide fan-out and takeover controls:** Edits under `distribution/sync-manifest.yml`, `components/trusted-actors/`, `components/dependabot-policy/`, `components/model-routing/`, `components/pr-review/`, `components/pr-unblock/`, `components/red-main-recovery/`, `REVIEW.md`, or `standards/review/policy-defaults.md` propagate across the entire organization. Treat weakened trust boundaries, loosened actor allowlists, broadened Dependabot auto-merge tiers, or synced callers adding unstated runs to private repositories as full-severity findings.
 - **Public-repository hygiene:** Never leak private infrastructure details, credentials, or machine-specific paths outside test fixtures explicitly excluded by `automation.json`.
 
 ## Architecture

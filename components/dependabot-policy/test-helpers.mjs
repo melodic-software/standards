@@ -23,12 +23,48 @@ ${COOLDOWN}    groups:
 
 export const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
     directory: /
+    labels: ["dependencies"]
     open-pull-requests-limit: 5
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+      exclude:
+        - "melodic-software/*"
+        - "actions/*"
+        - "github/*"
+        - "dependabot/*"
+        - "microsoft/*"
+        - "azure/*"
+        - "anthropics/*"
+        - "google/*"
+        - "google-github-actions/*"
+        - "openai/*"
     groups:
+      platform-actions:
+        patterns:
+          - "melodic-software/*"
+          - "actions/*"
+          - "github/*"
+          - "dependabot/*"
+          - "microsoft/*"
+          - "azure/*"
+          - "anthropics/*"
+          - "google/*"
+          - "google-github-actions/*"
+          - "openai/*"
+        update-types:
+          - minor
+          - patch
+      ecosystem-actions:
+        patterns:
+          - "astral-sh/*"
+          - "docker/*"
+          - "pulumi/*"
+          - "tailscale/*"
+        update-types:
+          - minor
+          - patch
       github-actions:
         patterns:
           - "*"
@@ -116,7 +152,20 @@ function minimalTrustTiers() {
       skipAiReview: true,
       reviewed: "2026-12-20",
       basis: "test",
-      ecosystems: { "github-actions": ["actions/*"], npm: ["@azure/*"] },
+      ecosystems: {
+        "github-actions": [
+          "actions/*",
+          "github/*",
+          "dependabot/*",
+          "microsoft/*",
+          "azure/*",
+          "anthropics/*",
+          "google/*",
+          "google-github-actions/*",
+          "openai/*",
+        ],
+        npm: ["@azure/*"],
+      },
     },
     ecosystem: {
       autoMergeUpdates: ["patch", "minor", "zero-minor"],

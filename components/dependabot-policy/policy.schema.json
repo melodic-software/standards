@@ -208,6 +208,51 @@
         "excludeSemverMajor": { "type": "boolean" },
         "requiredCheck": { "type": "string", "minLength": 1 }
       }
+    },
+    "githubActionsContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requiredLabels", "requireCooldownExclude", "requiredGroups"],
+      "properties": {
+        "requiredLabels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "requireCooldownExclude": { "type": "boolean" },
+        "requiredGroups": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "platformTiers",
+            "ecosystemTiers",
+            "minorPatchUpdateTypes",
+            "catchAllPattern"
+          ],
+          "properties": {
+            "platformTiers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["own", "platform", "ecosystem"] }
+            },
+            "ecosystemTiers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["own", "platform", "ecosystem"] }
+            },
+            "minorPatchUpdateTypes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["minor", "patch", "major"] }
+            },
+            "catchAllPattern": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
     }
   }
 }

@@ -54,8 +54,11 @@ test("a cooldown exclude outside the ecosystem fast track is flagged", async () 
 });
 
 test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
-  const entry = withExclude(["anthropics/*", "melodic-software/*"], ACTIONS_ENTRY);
-  assert.deepEqual(await auditEntries(entry), []);
+  const entry = withExclude(
+    ["anthropics/*", "melodic-software/*"],
+    ACTIONS_ENTRY.replace(/ {6}exclude:\n(?: {8}- .*\n)+/u, ""),
+  );
+  assert.deepEqual(await auditWithPolicy(minimalPolicy(), entry), []);
 });
 
 test("semver-*-days cooldown keys are rejected on github-actions and cannot be waived", async () => {
@@ -119,8 +122,14 @@ test("a missing semver-major-days is flagged where the ecosystem supports it and
 
 test("an ecosystem without SemVer cooldown support needs only default-days", async () => {
   for (const ecosystem of ["docker", "github-actions", "terraform"]) {
-    const withMajor = CONFORMANT.replace("ecosystem: npm", `ecosystem: ${ecosystem}`);
-    const withoutMajor = withMajor.replace("      semver-major-days: 7\n", "");
+    const withoutMajor =
+      ecosystem === "github-actions"
+        ? ACTIONS_ENTRY
+        : CONFORMANT.replace("ecosystem: npm", `ecosystem: ${ecosystem}`).replace(
+            "      semver-major-days: 7\n",
+            "",
+          );
+    const withMajor = withCooldown("      semver-major-days: 7\n", withoutMajor);
     assert.deepEqual(await auditEntries(withoutMajor), [], `${ecosystem} needs no major days`);
     assert.deepEqual(rules(await auditEntries(withMajor)), [
       `${ecosystem}:/:cooldown-semver-days-unsupported`,

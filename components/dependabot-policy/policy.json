@@ -330,5 +330,15 @@
     ],
     "excludeSemverMajor": true,
     "requiredCheck": "CI Status"
+  },
+  "githubActionsContract": {
+    "requiredLabels": ["dependencies"],
+    "requireCooldownExclude": true,
+    "requiredGroups": {
+      "platformTiers": ["platform"],
+      "ecosystemTiers": ["ecosystem"],
+      "minorPatchUpdateTypes": ["minor", "patch"],
+      "catchAllPattern": "*"
+    }
   }
 }
