@@ -1,7 +1,4 @@
 rules:
-  dangerous-triggers:
-    ignore:
-      - on-work-implement.yml
   github-app:
     ignore:
       # outside-limit: only a token for the whole installation lists its repositories: https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation
