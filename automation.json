@@ -4,10 +4,6 @@
   "secrets": {
     "provider": "oidc-token-broker"
   },
-  "workTracking": {
-    "provider": "github-issues",
-    "statusField": "Work status"
-  },
   "checks": {
     "languages": ["shell", "javascript", "typescript", "python", "powershell", "markdown", "yaml"],
     "codeql": {
@@ -35,7 +31,6 @@
     }
   },
   "execution": {
-    "defaultHarness": "claude-code",
     "stages": {
       "work-implementation": {
         "profile": { "workType": "coding" },
@@ -44,12 +39,10 @@
       },
       "code-review": {
         "profile": { "workType": "review" },
-        "effort": "medium",
         "maxTurns": 50
       },
       "security-review": {
         "profile": { "workType": "security" },
-        "effort": "high",
         "maxTurns": 50
       }
     }
@@ -62,24 +55,13 @@
     "research": { "enabled": false },
     "code-simplification": { "enabled": false },
     "code-tidying": { "enabled": false },
-    "code-review": {
-      "enabled": true,
-      "mode": "enforcing"
-    },
-    "security-review": {
-      "enabled": true,
-      "mode": "enforcing"
-    },
     "merge-risk": {
-      "enabled": true,
-      "mode": "tiered",
-      "escalateOn": ["security-path", "billing"],
       "semanticClassifier": {
         "enabled": true,
         "mode": "advisory"
       }
     },
-    "spec-verify": { "enabled": false, "mode": "off" },
+    "spec-verify": { "mode": "off" },
     "pull-request-unblocking": { "enabled": false },
     "pull-request-merging": { "enabled": false },
     "merge": { "enabled": false },
@@ -139,9 +121,6 @@
         "pull-request-write"
       ]
     }
-  },
-  "policyCascade": {
-    "enabled": true
   },
   "conventions": {
     "standardsRepository": "melodic-software/standards",

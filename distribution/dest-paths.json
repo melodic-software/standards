@@ -103,6 +103,7 @@
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
       ".github/actions/resolve-run-checks-options/check-defaults.json",
       ".github/actions/run-automation-core/levels.json",
+      ".github/actions/setup-api-budget/rate-guard-cli.vectors.json",
       ".github/actions/setup-api-budget/rate-guard.mjs",
       ".github/actions/setup-api-budget/rate-guard.vectors.json",
       ".github/actions/setup-api-budget/rate-limit-classify.mjs",
@@ -156,6 +157,7 @@
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
       ".gitattributes",
+      ".github/actions/log-api-budget/rate-guard-cli.vectors.json",
       ".github/actions/log-api-budget/rate-guard.mjs",
       ".github/actions/log-api-budget/rate-guard.vectors.json",
       ".github/actions/log-api-budget/rate-limit-classify.mjs",

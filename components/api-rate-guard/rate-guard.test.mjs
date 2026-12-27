@@ -14,6 +14,9 @@ import {
 const VECTORS = JSON.parse(
   readFileSync(new URL("./fixtures/rate-guard.vectors.json", import.meta.url), "utf8"),
 );
+const CLI_VECTORS = JSON.parse(
+  readFileSync(new URL("./fixtures/rate-guard-cli.vectors.json", import.meta.url), "utf8"),
+);
 
 test("classify matches all canonical rate-guard.vectors.json cases", () => {
   const now = VECTORS.vector_now * 1000;
@@ -106,8 +109,8 @@ test("observe accepts both 3-arg options object and 4-arg method+options signatu
 });
 
 test("routeOf matches all shipped route vectors", () => {
-  assert.ok(Array.isArray(VECTORS.routes) && VECTORS.routes.length > 0);
-  for (const { url, route } of VECTORS.routes) {
+  assert.ok(Array.isArray(CLI_VECTORS.routes) && CLI_VECTORS.routes.length > 0);
+  for (const { url, route } of CLI_VECTORS.routes) {
     assert.equal(routeOf(url), route, String(url));
   }
 });

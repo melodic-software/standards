@@ -11,6 +11,7 @@ components:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
   api-rate-guard:
     files:
+      components/api-rate-guard/fixtures/rate-guard-cli.vectors.json: .github/actions/setup-api-budget/rate-guard-cli.vectors.json
       components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/setup-api-budget/rate-guard.vectors.json
       components/api-rate-guard/rate-guard.mjs: .github/actions/setup-api-budget/rate-guard.mjs
       components/api-rate-guard/rate-limit-classify.mjs: .github/actions/setup-api-budget/rate-limit-classify.mjs
@@ -452,6 +453,7 @@ targets:
       - worktree-reap
     dest-overrides:
       api-rate-guard:
+        components/api-rate-guard/fixtures/rate-guard-cli.vectors.json: .github/actions/log-api-budget/rate-guard-cli.vectors.json
         components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/log-api-budget/rate-guard.vectors.json
         components/api-rate-guard/rate-guard.mjs: .github/actions/log-api-budget/rate-guard.mjs
         components/api-rate-guard/rate-limit-classify.mjs: .github/actions/log-api-budget/rate-limit-classify.mjs
