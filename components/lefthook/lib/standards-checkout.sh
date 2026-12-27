@@ -71,6 +71,16 @@ checkout_origin_url() {
   elif [ -f "$STANDARDS_CHECKOUT/.git" ]; then
     sc_url="$(git_in_checkout config --get remote.origin.url | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   fi
+  if [ -z "$sc_url" ] && [ -f "$STANDARDS_CHECKOUT/docs/conventions/source-control.yaml" ]; then
+    sc_declared="$(
+      sed -n 's/^[[:space:]]*standards_repository:[[:space:]]*//p' "$STANDARDS_CHECKOUT/docs/conventions/source-control.yaml" |
+        head -n 1 | tr -d '\r"\047' | sed 's/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]'
+    )"
+    case "$sc_declared" in
+      */*) sc_url="/$sc_declared" ;;
+      *) ;;
+    esac
+  fi
   sc_url="${sc_url%/}"
 }
 
