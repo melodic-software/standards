@@ -373,7 +373,8 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
 
   const { "run-toolchains": anyLane, ...laneInputs } = jobs["check-languages"].with;
   assert.deepEqual(readScopes(anyLane), ["languages"]);
-  const groups = readFilterGroups(jobs["pr-run-checks"].with.filters);
+  const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
+  const groups = readFilterGroups(detectStep.with.filters);
   const languagePatterns = readScopes(Object.values(laneInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
@@ -397,7 +398,8 @@ test("a skipped policy step means that no path of its filter group changed", asy
     .flatMap((step) => step.parallel ?? [step]);
   assert.deepEqual(readInputs(steps.map((step) => step.if)), new Set(Object.keys(policyInputs)));
 
-  const groups = readFilterGroups(jobs["pr-run-checks"].with.filters);
+  const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
+  const groups = readFilterGroups(detectStep.with.filters);
   for (const [input, expression] of Object.entries(policyInputs)) {
     const [group] = readScopes(expression);
     assert.equal(input, `run-${group}`);

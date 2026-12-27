@@ -31,7 +31,7 @@ jobs:
     name: Check Policies
     permissions:
       contents: read
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - name: Check out
@@ -165,9 +165,47 @@ jobs:
       - name: Test workflow conventions and callers
         if: ${{ !cancelled() && inputs.run-policy }}
         run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+
+  check-callers:
+    name: Check Callers
+    if: ${{ inputs.run-policy }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - parallel:
+          - name: Install policy and distribution dependencies
+            if: ${{ !cancelled() }}
+            run: node .github/capabilities/ci-tools/run-policies.ts install-deps
+          - name: Check out the ci-workflows actions
+            if: ${{ !cancelled() }}
+            uses: actions/checkout@v7
+            with:
+              repository: melodic-software/ci-workflows
+              ref: main
+              path: .work/ci-workflows
+              sparse-checkout: |
+                /.github
+                /package.json
+                /packages
+                /schemas
+                /vendor
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
       - name: Detect tools needed to compare public callers
         id: caller-tools
-        if: ${{ !cancelled() && inputs.run-policy }}
+        if: ${{ !cancelled() }}
         env:
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
         run: node .github/capabilities/ci-tools/check-callers.ts --probe
@@ -190,7 +228,7 @@ jobs:
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-hadolint == 'true' }}
         run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
       - name: Compare the findings in the public callers with the base rules
-        if: ${{ !cancelled() && inputs.run-policy }}
+        if: ${{ !cancelled() }}
         env:
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
           CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
@@ -201,7 +239,7 @@ jobs:
     name: Check Core Languages
     permissions:
       contents: read
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - name: Check out
