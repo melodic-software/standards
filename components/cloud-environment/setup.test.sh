@@ -446,4 +446,16 @@ assert_eq 'degraded status JSON records each degraded tool and escaped reason' \
 assert_eq 'atomic status JSON write leaves no temp files behind' '' \
   "$(find "$status_tmp" -maxdepth 1 -name '*.tmp.*')"
 
+status_missing="$status_tmp/missing.json"
+write_status_json "$status_tmp/does-not-exist.tsv" '2026-12-27T16:10:00Z' "$status_missing"
+rc=$?
+assert_exit 'write_status_json succeeds with unknown status when events file is missing' 0 "$rc"
+missing_summary="$(node -e "const d = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); console.log([d.status, d.degradedCount, d.degradedTools.map(t => t.tool + '=' + t.reason).join(';')].join('|'));" "$status_missing")"
+assert_eq 'missing events file fails closed as unknown rather than ok' \
+  'unknown|1|setup-status=degraded-tool events file missing or unreadable' "$missing_summary"
+assert_contains 'install_ci_release_tools records degraded status if mktemp fails' \
+  "$(declare -f install_ci_release_tools)" "record_degraded_tool 'ci-release-tools' 'mktemp -d failed'"
+assert_contains 'install_registry_hook_tools records degraded status if mktemp fails' \
+  "$(declare -f install_registry_hook_tools)" "record_degraded_tool 'registry-hook-tools' 'mktemp -d failed'"
+
 [[ $FAILED -eq 0 ]] || exit 1

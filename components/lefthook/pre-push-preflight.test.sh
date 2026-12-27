@@ -57,7 +57,7 @@ rc=$?
 assert_exit 'clean workflow change passes pre-push-preflight' 0 "$rc"
 assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=fast with --base and pre-commit --skip' \
   "$(cat "$log_file")" "cwd=$repo head=$clean_sha args=preflight check --changed --profile=fast --base $base_sha --skip "
-assert_contains 'pre-push-preflight skips checks already run on pre-commit' \
+assert_contains 'pre-push-preflight skips pre-commit-covered checks (comment-hygiene and unwired-test run in CI)' \
   "$(cat "$log_file")" "--skip actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,max-file-lines,policy-ratchets,pre-commit-content,ruff,shellcheck,typos"
 
 : >"$log_file"

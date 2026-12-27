@@ -107,7 +107,9 @@ record_degraded_tool() {
   reason="${reason//$'\t'/ }"
   reason="${reason//$'\n'/ }"
   reason="${reason//$'\r'/ }"
-  printf '%s\t%s\n' "$tool" "$reason" >>"$DEGRADED_EVENTS" 2>/dev/null || true
+  if ! printf '%s\t%s\n' "$tool" "$reason" >>"$DEGRADED_EVENTS" 2>/dev/null; then
+    log "WARN degraded-events: failed to append $tool ($reason) to $DEGRADED_EVENTS"
+  fi
 }
 json_escape() {
   local s="$1"
@@ -122,15 +124,19 @@ write_status_json() {
   local events_file="$1" completed_at="$2" dest="$3" tmp="$3.tmp.$$"
   local count=0 status='ok' first=1 i tool reason
   local -a tools=() reasons=()
-  if [[ -n "$events_file" && -f "$events_file" ]]; then
+  if [[ -z "$events_file" || ! -f "$events_file" || ! -r "$events_file" ]]; then
+    status='unknown'
+    tools+=('setup-status')
+    reasons+=('degraded-tool events file missing or unreadable')
+  else
     while IFS=$'\t' read -r tool reason; do
       [[ -n "$tool" ]] || continue
       tools+=("$tool")
       reasons+=("$reason")
     done <"$events_file"
+    ((${#tools[@]} == 0)) || status='degraded'
   fi
   count="${#tools[@]}"
-  ((count == 0)) || status='degraded'
   {
     printf '{\n'
     printf '  "schemaVersion": 1,\n'
@@ -222,7 +228,11 @@ install_ci_release_tool() {
 }
 install_ci_release_tools() {
   local work tool installer
-  work="$(mktemp -d)" || return
+  if ! work="$(mktemp -d)"; then
+    log 'WARN ci-release-tools: mktemp -d failed'
+    record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
+    return 1
+  fi
   installer="$work/install-release.sh"
   fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
   for tool in "${CI_RELEASE_TOOLS[@]}"; do
@@ -299,7 +309,11 @@ install_pygments() {
 }
 install_registry_hook_tools() {
   local work
-  work="$(mktemp -d)" || return
+  if ! work="$(mktemp -d)"; then
+    log 'WARN registry-hook-tools: mktemp -d failed'
+    record_degraded_tool 'registry-hook-tools' 'mktemp -d failed'
+    return 1
+  fi
   install_npm_hook_tools "$work" &
   (
     install_uv_hook_tool ruff "$CI_WORKFLOWS_RAW/.github/actions/ruff/action.yml" action_default version "$work/ruff.yml"

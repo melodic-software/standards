@@ -28,7 +28,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## PR Contract Policy SSOT
 
-[`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix` / `Changes`, `Verification`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`.
+[`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix`, `Verification`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`. Local preflight also accepts `## Changes` as an alias for `## Fix` via `sectionAliases`; `## Fix` remains the canonical heading recognized by the `ci-workflows` `check-contract` gate until alias support ships there.
 
 ## Policies for the built-in checks
 
