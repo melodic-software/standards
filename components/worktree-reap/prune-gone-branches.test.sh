@@ -38,9 +38,11 @@ jq_expr=""
 query=""
 owner_arg=""
 name_arg=""
+hostname_arg=""
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
     --jq) jq_expr="\$2"; shift 2 ;;
+    --hostname) hostname_arg="\$2"; shift 2 ;;
     -f | -F)
       case "\$2" in
         query=*) query="\${2#query=}" ;;
@@ -54,7 +56,7 @@ while [[ \$# -gt 0 ]]; do
   esac
 done
 if [[ -n "\$args_log" ]]; then
-  printf 'owner=%s name=%s gh_repo=%s\n' "\$owner_arg" "\$name_arg" "\${GH_REPO-<unset>}" >>"\$args_log"
+  printf 'host=%s owner=%s name=%s gh_repo=%s gh_host=%s\n' "\$hostname_arg" "\$owner_arg" "\$name_arg" "\${GH_REPO-<unset>}" "\${GH_HOST-<unset>}" >>"\$args_log"
 fi
 payload="$list_json"
 if [[ "\$query" == *'headRefName: \$head'* ]]; then
@@ -844,12 +846,12 @@ assert_eq "feat/gh-bound preserved for non-GitHub remote" "$GB_TIP" "$(branch_sh
 git -C "$REPO_GHBIND" remote set-url origin "ssh://git@github.com/origin-owner/origin-repo.git"
 : >"$GH_COUNTER"
 : >"$GB_ARGS_LOG"
-GB_GH_OUT="$(GH_REPO="other-org/other-repo" GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_GHBIND" --merged-pr-proof 2>&1)"
+GB_GH_OUT="$(GH_HOST="enterprise.example.test" GH_REPO="other-org/other-repo" GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_GHBIND" --merged-pr-proof 2>&1)"
 assert_exit "GitHub base remote ignores ambient GH_REPO and exits 0" 0 "$?"
 assert_contains "GitHub base remote deletes proven branch" "$GB_GH_OUT" \
   "delete repo=$REPO_GHBIND branch=feat/gh-bound tip=$GB_TIP method=merged-pr"
-assert_eq "GraphQL receives explicit origin owner/repo with GH_REPO unset" \
-  "owner=origin-owner name=origin-repo gh_repo=<unset>" "$(cat "$GB_ARGS_LOG")"
+assert_eq "GraphQL receives explicit github.com host and origin owner/repo with GH_REPO/GH_HOST unset" \
+  "host=github.com owner=origin-owner name=origin-repo gh_repo=<unset> gh_host=<unset>" "$(cat "$GB_ARGS_LOG")"
 assert_eq "feat/gh-bound deleted once bound to GitHub remote" "" "$(branch_sha "$REPO_GHBIND" feat/gh-bound)"
 
 IFS=$'\t' read -r REPO_SHAD ORIGIN_SHAD < <(mkrepo_with_origin) || exit 2
@@ -909,7 +911,7 @@ assert_exit "non-origin --base upstream/main merged-pr-proof exits 0" 0 "$?"
 assert_contains "non-origin --base upstream/main deletes proven branch" "$UP_OUT" \
   "delete repo=$REPO_UP branch=feat/up-squash tip=$UP_TIP method=merged-pr"
 assert_eq "non-origin --base upstream/main queries upstream GitHub owner/repo" \
-  "owner=up-owner name=up-repo gh_repo=<unset>" "$(cat "$UP_ARGS_LOG")"
+  "host=github.com owner=up-owner name=up-repo gh_repo=<unset> gh_host=<unset>" "$(cat "$UP_ARGS_LOG")"
 assert_eq "feat/up-squash deleted via upstream/main PR proof" "" "$(branch_sha "$REPO_UP" feat/up-squash)"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -402,7 +402,7 @@ fetch_merged_prs_for_repo() {
     ((first > MAX_GRAPHQL_PAGE_SIZE)) && first="$MAX_GRAPHQL_PAGE_SIZE"
     REPO_GH_CALLS=$((REPO_GH_CALLS + 1))
     TOTAL_GH_CALLS=$((TOTAL_GH_CALLS + 1))
-    if ! (cd "$repo" && unset GH_REPO && gh api graphql -f query="$MERGED_PR_QUERY" \
+    if ! (cd "$repo" && unset GH_REPO GH_HOST && gh api --hostname github.com graphql -f query="$MERGED_PR_QUERY" \
       -f owner="$GH_OWNER" -f name="$GH_REPO_NAME" \
       -f base="$base_name" -F first="$first" ${after[@]+"${after[@]}"} --jq "$MERGED_PR_JQ") >"$page_file" 2>"$err_file"; then
       note_gh_failure "gh-pr-list-failed" "$err_file"
@@ -427,7 +427,7 @@ fetch_merged_prs_for_branch() {
   MP_ERR=""
   REPO_GH_CALLS=$((REPO_GH_CALLS + 1))
   TOTAL_GH_CALLS=$((TOTAL_GH_CALLS + 1))
-  if ! (cd "$repo" && unset GH_REPO && gh api graphql -f query="$MERGED_PR_BRANCH_QUERY" \
+  if ! (cd "$repo" && unset GH_REPO GH_HOST && gh api --hostname github.com graphql -f query="$MERGED_PR_BRANCH_QUERY" \
     -f owner="$GH_OWNER" -f name="$GH_REPO_NAME" \
     -f base="$base_name" -f head="$branch" -F first="$BRANCH_LOOKUP_PAGE_SIZE" --jq "$MERGED_PR_JQ") >"$page_file" 2>"$err_file"; then
     note_gh_failure "gh-pr-branch-failed" "$err_file"
