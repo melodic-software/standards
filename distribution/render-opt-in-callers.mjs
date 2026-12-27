@@ -97,16 +97,31 @@ jobs:
 `;
 }
 
+const READONLY_MODE = "readonly";
+const DRAFT_PR_MODE = "draft-pr";
+const DEFAULT_GARDENING_CAPABILITY = "simplify-code";
+const GARDENING_MAX_OPEN_PRS = 1;
+const GARDENING_LANES = [
+  { cron: "17 6 * * 1", capability: DEFAULT_GARDENING_CAPABILITY, mode: DRAFT_PR_MODE },
+  { cron: "17 6 * * 2", capability: "tidy-code", mode: DRAFT_PR_MODE },
+  { cron: "17 6 * * 3", capability: "perf-hill-climb", mode: READONLY_MODE },
+  { cron: "17 6 * * 4", capability: "retro-audit", mode: READONLY_MODE },
+  { cron: "17 6 * * 5", capability: "doc-ablation", mode: READONLY_MODE },
+];
+
+function renderLaneChoice(field, fallback) {
+  const choices = GARDENING_LANES.filter((lane) => lane[field] !== fallback).map(
+    (lane) => `(github.event.schedule == '${lane.cron}' && '${lane[field]}')`,
+  );
+  return `\${{ ${[`inputs.${field}`, ...choices, `'${fallback}'`].join(" || ")} }}`;
+}
+
 export function renderGardeningSchedule(ciUses) {
   return `name: On Gardening Schedule
 
 on:
   schedule:
-    - cron: "17 6 * * 1"
-    - cron: "17 6 * * 2"
-    - cron: "17 6 * * 3"
-    - cron: "17 6 * * 4"
-    - cron: "17 6 * * 5"
+${GARDENING_LANES.map(({ cron }) => `    - cron: "${cron}"`).join("\n")}
   workflow_dispatch:
     inputs:
       capability:
@@ -120,13 +135,13 @@ on:
           - doc-ablation
           - retro-audit
           - perf-hill-climb
-        default: simplify-code
+        default: ${DEFAULT_GARDENING_CAPABILITY}
       mode:
         description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
         required: false
         type: choice
-        options: [readonly, draft-pr]
-        default: readonly
+        options: [${READONLY_MODE}, ${DRAFT_PR_MODE}]
+        default: ${READONLY_MODE}
       base_branch:
         description: Target base branch for analysis or draft PR creation.
         required: false
@@ -156,10 +171,10 @@ jobs:
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
-      capability: \${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
-      mode: \${{ inputs.mode || 'readonly' }}
+      capability: ${renderLaneChoice("capability", DEFAULT_GARDENING_CAPABILITY)}
+      mode: ${renderLaneChoice("mode", READONLY_MODE)}
       base-branch: \${{ inputs.base_branch || 'main' }}
-      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"max-open-prs":${GARDENING_MAX_OPEN_PRS}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

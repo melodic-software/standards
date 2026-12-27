@@ -57,9 +57,9 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main
     with:
       capability: ${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
-      mode: ${{ inputs.mode || 'readonly' }}
+      mode: ${{ inputs.mode || (github.event.schedule == '17 6 * * 1' && 'draft-pr') || (github.event.schedule == '17 6 * * 2' && 'draft-pr') || 'readonly' }}
       base-branch: ${{ inputs.base_branch || 'main' }}
-      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"max-open-prs":1}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

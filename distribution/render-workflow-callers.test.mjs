@@ -507,13 +507,16 @@ test("every concurrency group fits the operator limit of the repositories that r
   }
 });
 
+const evaluateExpression = (expression, contexts) => {
+  const script = expression.replace(
+    /('[^']*')|\[|\.([A-Za-z_][\w-]*)/gu,
+    (_token, literal, key) => literal ?? (key ? `?.[${JSON.stringify(key)}]` : "?.["),
+  );
+  return runInNewContext(script, contexts) ?? "";
+};
+
 const evaluateGroup = (group, contexts) =>
-  group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => {
-    const script = expression
-      .replace(/\[/gu, "?.[")
-      .replace(/\.([A-Za-z_][\w-]*)/gu, (_match, key) => `?.[${JSON.stringify(key)}]`);
-    return runInNewContext(script, contexts) ?? "";
-  });
+  group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => evaluateExpression(expression, contexts));
 
 const groupOf = (
   { name, jobs },
@@ -636,13 +639,69 @@ test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with d
     job.with.capability,
     `\${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
   );
-  assert.equal(job.with.mode, `\${{ inputs.mode || 'readonly' }}`);
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[source] },
     ]),
     [],
   );
+});
+
+const formatExpression = (template, ...values) =>
+  template.replace(/\{\{|\}\}|\{(\d+)\}/gu, (token, index) =>
+    index === undefined ? token[0] : values[index],
+  );
+
+const gardeningInputsOf = ({ schedule, inputs = {} }) => {
+  const { with: values } = jobsOf("components/gardening-schedule/on-gardening-schedule.yml")[
+    "run-gardening-schedule"
+  ];
+  const contexts = {
+    format: formatExpression,
+    toJSON: JSON.stringify,
+    github: { event: { schedule } },
+    inputs,
+    vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
+  };
+  const evaluate = (value) => evaluateExpression(value.slice("${{".length, -"}}".length), contexts);
+  return {
+    capability: evaluate(values.capability),
+    mode: evaluate(values.mode),
+    options: JSON.parse(evaluate(values["options-json"])),
+  };
+};
+
+for (const { schedule, capability, mode } of [
+  { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 3", capability: "perf-hill-climb", mode: "readonly" },
+  { schedule: "17 6 * * 4", capability: "retro-audit", mode: "readonly" },
+  { schedule: "17 6 * * 5", capability: "doc-ablation", mode: "readonly" },
+]) {
+  test(`the gardening schedule ${schedule} runs ${capability} in ${mode} mode with at most one open pull request`, () => {
+    assert.deepEqual(gardeningInputsOf({ schedule }), {
+      capability,
+      mode,
+      options: {
+        role: "automations",
+        "config-path": "automation.json",
+        "broker-url": "https://broker.example",
+        "broker-audience": "broker",
+        "max-open-prs": 1,
+      },
+    });
+  });
+}
+
+test("a manual gardening run keeps the mode that the operator chose", () => {
+  for (const mode of ["readonly", "draft-pr"]) {
+    const inputs = { capability: "simplify-code", mode };
+    assert.equal(gardeningInputsOf({ inputs }).mode, mode);
+  }
+});
+
+test("a gardening run without a known schedule or a chosen mode stays readonly", () => {
+  assert.equal(gardeningInputsOf({ schedule: "0 0 * * 0" }).mode, "readonly");
 });
 
 test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {
