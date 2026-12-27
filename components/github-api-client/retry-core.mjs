@@ -322,7 +322,6 @@ export function createRetryCore(rateGuard, { defaultLog = stdoutLog } = {}) {
     } = options;
     const sendImpl = latch === null ? fetchImpl : latch.guard(fetchImpl, { sleep, floorGraceMs });
     const counted = Boolean(sendImpl?.[Symbol.for("api-budget.counted")]);
-    const state = { spent: 0, rateWaited: 0 };
     const policy = {
       delaysMs,
       attemptTimeoutMs,
@@ -340,7 +339,7 @@ export function createRetryCore(rateGuard, { defaultLog = stdoutLog } = {}) {
       now,
     };
     return function send(url, { safeToResend = false, ...init } = {}) {
-      return runRetryLoop({ url, init, safeToResend, policy, state });
+      return runRetryLoop({ url, init, safeToResend, policy, state: { spent: 0, rateWaited: 0 } });
     };
   }
 

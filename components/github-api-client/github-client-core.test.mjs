@@ -48,6 +48,33 @@ describe("github-api-client/github-client-core", () => {
     );
   });
 
+  test("createGitHubClientFactory preserves explicit defaultLatch: null without falling back to global latch", async () => {
+    let globalGuardCalled = false;
+    const customRateGuard = {
+      ...rateGuard,
+      rateLimitLatch: {
+        ...rateGuard.rateLimitLatch,
+        guard: () => {
+          globalGuardCalled = true;
+          throw new Error("global latch must not be used when defaultLatch is null");
+        },
+      },
+    };
+    const factory = createGitHubClientFactory({
+      rateGuard: customRateGuard,
+      defaultLatch: null,
+      defaultLog: () => {},
+    });
+    const gh = factory.createGitHub({
+      token: "tok",
+      sleep: noSleep,
+      fetchImpl: async () => new Response('{"ok":true}', { status: 200 }),
+    });
+    const data = await gh("GET", "/repos/o/r");
+    assert.deepEqual(data, { ok: true });
+    assert.equal(globalGuardCalled, false);
+  });
+
   test("attaches LINK to objects and arrays, attaches ETAG, and nextLink parses rel=next", async () => {
     const factory = createGitHubClientFactory({
       rateGuard,

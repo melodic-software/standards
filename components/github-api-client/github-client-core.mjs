@@ -207,7 +207,9 @@ export function createGitHubClientFactory({
   const resolveDefaultLatch = () =>
     typeof defaultLatch === "function"
       ? defaultLatch()
-      : (defaultLatch ?? rateGuard.rateLimitLatch);
+      : defaultLatch === undefined
+        ? rateGuard.rateLimitLatch
+        : defaultLatch;
 
   function createGitHub({
     token,
