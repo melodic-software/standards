@@ -40,6 +40,7 @@ resolves relative to this directory.
 | automation-glossary | naming or documenting an automation concept that several repositories share, such as a lane, harness, provider, effect, or checkpoint | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 agent-reviewed, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
+| cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |

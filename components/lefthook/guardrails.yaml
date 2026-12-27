@@ -16,6 +16,12 @@ pre-commit:
         - content-scan
       script: standards-pre-commit-content.sh
       runner: sh
+    - name: standards-pre-commit-worktree-guard
+      tags:
+        - guardrails
+        - worktree
+      script: standards-pre-commit-worktree-guard.sh
+      runner: sh
 pre-push:
   jobs:
     - name: standards-pre-push-content
