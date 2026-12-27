@@ -4,6 +4,7 @@ const HTML_COMMENT_OPEN = "<!--";
 const HTML_COMMENT_CLOSE = "-->";
 const HTML_COMMENT_CLOSE_SEARCH_OFFSET = 2;
 const BLOCK_INDENT_SUPPRESS = "    ";
+const INLINE_COMMENT_BOUNDARY = "\uE002";
 
 const LINE_KIND = Object.freeze({
   IGNORED: "ignored",
@@ -44,7 +45,9 @@ const INDENTED_CODE_RE = /^(?:[ ]{4}|\t)/u;
 const GFM_TABLE_SEPARATOR_RE =
   /^[ ]{0,3}(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?|\|\s*:?-+:?\s*\|)[ \t]*$/u;
 const HTML_BLOCK_START_RE =
-  /^[ ]{0,3}(?:<!DOCTYPE\b|<!\[CDATA\[|<\?|<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$))/iu;
+  /^[ ]{0,3}(?:<!DOCTYPE\b|<!\[CDATA\[|<\?|<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$))/iu;
+const TYPE1_HTML_BLOCK_START_RE = /^[ ]{0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/iu;
+const TYPE1_HTML_BLOCK_CLOSE_RE = /<\/(?:pre|script|style|textarea)>/iu;
 const LINK_REF_DEF_RE =
   /^[ ]{0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/u;
 const FULL_OR_COLLAPSED_REF_RE = /(!?)\[([^\]\n]+)\]\[([^\]\n]*)\]/gu;
@@ -147,7 +150,7 @@ function hasContentBeforeLineEnd(text, start) {
   return false;
 }
 
-function consumeInlineComment(text, pos) {
+function consumeInlineComment(text, pos, preserveCommentBoundary = false) {
   const closeIdx = text.indexOf(HTML_COMMENT_CLOSE, pos + HTML_COMMENT_CLOSE_SEARCH_OFFSET);
   if (closeIdx === -1) {
     return { replacement: HTML_COMMENT_OPEN, nextPos: pos + HTML_COMMENT_OPEN.length };
@@ -155,13 +158,16 @@ function consumeInlineComment(text, pos) {
   const commentEnd = closeIdx + HTML_COMMENT_CLOSE.length;
   const spannedNewlines = countChar(text, pos, commentEnd, "\n");
   if (spannedNewlines === 0) {
-    return { replacement: "", nextPos: commentEnd };
+    return {
+      replacement: preserveCommentBoundary ? INLINE_COMMENT_BOUNDARY : "",
+      nextPos: commentEnd,
+    };
   }
   const prefix = hasContentBeforeLineEnd(text, commentEnd) ? BLOCK_INDENT_SUPPRESS : "";
   return { replacement: `${"\n".repeat(spannedNewlines)}${prefix}`, nextPos: commentEnd };
 }
 
-function maskInlineInText(text) {
+function maskInlineInText(text, { preserveCommentBoundary = false } = {}) {
   if (!text.includes(HTML_COMMENT_OPEN)) {
     return text;
   }
@@ -184,7 +190,7 @@ function maskInlineInText(text) {
       continue;
     }
     if (text.startsWith(HTML_COMMENT_OPEN, pos)) {
-      const consumed = consumeInlineComment(text, pos);
+      const consumed = consumeInlineComment(text, pos, preserveCommentBoundary);
       out += consumed.replacement;
       pos = consumed.nextPos;
       continue;
@@ -243,7 +249,9 @@ function flushParagraphBuffer(state) {
   if (state.paragraphBuffer.length === 0) {
     return;
   }
-  const maskedText = maskInlineInText(state.paragraphBuffer.join("\n"));
+  const maskedText = maskInlineInText(state.paragraphBuffer.join("\n"), {
+    preserveCommentBoundary: state.preserveCommentBoundary,
+  });
   const maskedChunk = maskedText.split("\n");
   for (const maskedLine of maskedChunk) {
     state.masked.push(maskedLine);
@@ -269,6 +277,7 @@ function appendParagraphLine(line, state) {
 function processNonIgnoredLine(line, state) {
   if (BLANK_LINE_RE.test(line)) {
     flushParagraphBuffer(state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.masked.push("");
     state.kinds.push(LINE_KIND.BLANK);
     return;
@@ -286,6 +295,7 @@ function processNonIgnoredLine(line, state) {
   if (fence) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.fenceChar = fence.fenceChar;
     state.fenceLength = fence.fenceLength;
     state.masked.push("");
@@ -295,8 +305,17 @@ function processNonIgnoredLine(line, state) {
   if (BLOCK_COMMENT_OPEN_RE.test(line)) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     const openIdx = line.indexOf(HTML_COMMENT_OPEN);
     state.inBlockComment = blockCommentStaysOpen(line, openIdx + HTML_COMMENT_CLOSE_SEARCH_OFFSET);
+    state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
+    return;
+  }
+  if (!state.inBlankTerminatedHtmlBlock && TYPE1_HTML_BLOCK_START_RE.test(line)) {
+    flushParagraphBuffer(state);
+    maybeExitListScope(line, state);
+    state.inType1HtmlBlock = !TYPE1_HTML_BLOCK_CLOSE_RE.test(line);
     state.masked.push("");
     state.kinds.push(LINE_KIND.IGNORED);
     return;
@@ -304,7 +323,10 @@ function processNonIgnoredLine(line, state) {
   if (HEADING_RE.test(line) || EMPTY_ATX_HEADING_RE.test(line)) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
-    state.masked.push(maskInlineInText(line));
+    state.inBlankTerminatedHtmlBlock = false;
+    state.masked.push(
+      maskInlineInText(line, { preserveCommentBoundary: state.preserveCommentBoundary }),
+    );
     state.kinds.push(LINE_KIND.ATX);
     return;
   }
@@ -314,14 +336,18 @@ function processNonIgnoredLine(line, state) {
   ) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.masked.push(line);
     state.kinds.push(LINE_KIND.CONTENT);
     return;
   }
+  if (HTML_BLOCK_START_RE.test(line)) {
+    state.inBlankTerminatedHtmlBlock = true;
+  }
   appendParagraphLine(line, state);
 }
 
-function analyzeMarkdownLines(text) {
+function analyzeMarkdownLines(text, { preserveCommentBoundary = false } = {}) {
   const rawLines = text.split(/\r?\n/u);
   const frontmatterEnd = findFrontmatterEndLine(rawLines);
   const state = {
@@ -331,7 +357,10 @@ function analyzeMarkdownLines(text) {
     fenceChar: "",
     fenceLength: 0,
     inBlockComment: false,
+    inType1HtmlBlock: false,
+    inBlankTerminatedHtmlBlock: false,
     listContentIndent: null,
+    preserveCommentBoundary,
   };
 
   for (let idx = 0; idx < rawLines.length; idx += 1) {
@@ -352,6 +381,14 @@ function analyzeMarkdownLines(text) {
     }
     if (state.inBlockComment) {
       state.inBlockComment = blockCommentStaysOpen(line, 0);
+      state.masked.push("");
+      state.kinds.push(LINE_KIND.IGNORED);
+      continue;
+    }
+    if (state.inType1HtmlBlock) {
+      if (TYPE1_HTML_BLOCK_CLOSE_RE.test(line)) {
+        state.inType1HtmlBlock = false;
+      }
       state.masked.push("");
       state.kinds.push(LINE_KIND.IGNORED);
       continue;
@@ -698,7 +735,7 @@ function splitLinkTarget(target) {
 }
 
 function normalizeRefLabel(label) {
-  return label.trim().toLowerCase().replace(/\s+/gu, " ");
+  return label.replaceAll(INLINE_COMMENT_BOUNDARY, "").trim().toLowerCase().replace(/\s+/gu, " ");
 }
 
 function parseLinkReferenceDefinitions(maskedLines) {
@@ -725,7 +762,13 @@ function pushRelativeLink(links, { label, rawTarget, line }) {
     return;
   }
   const { filePart, anchor } = splitLinkTarget(rawTarget);
-  links.push({ label, target: rawTarget, filePart, anchor, line });
+  links.push({
+    label: label.replaceAll(INLINE_COMMENT_BOUNDARY, ""),
+    target: rawTarget,
+    filePart,
+    anchor,
+    line,
+  });
 }
 
 function extractInlineLinksFromLine(line, lineNumber, links) {
@@ -767,7 +810,7 @@ function extractReferenceLinksFromLine(line, lineNumber, definitions, links) {
 }
 
 export function extractRelativeLinks(text) {
-  const maskedLines = maskIgnoredMarkdown(text);
+  const { maskedLines } = analyzeMarkdownLines(text, { preserveCommentBoundary: true });
   const { definitions, definitionLines } = parseLinkReferenceDefinitions(maskedLines);
   const links = [];
 
