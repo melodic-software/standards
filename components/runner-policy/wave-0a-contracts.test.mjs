@@ -178,6 +178,8 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
     await auditCapabilityCaller({
       name: "review-pull-request.yml",
       permissions: {
+        actions: "read",
+        checks: "read",
         contents: "read",
         "id-token": "write",
         issues: "write",

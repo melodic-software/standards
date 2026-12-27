@@ -191,6 +191,8 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
     name: "review-pull-request.yml",
     role: "reviews",
     permissions: {
+      actions: "read",
+      checks: "read",
       contents: "read",
       "id-token": "write",
       issues: "write",
