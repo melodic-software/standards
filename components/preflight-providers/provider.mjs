@@ -13,7 +13,6 @@ import { runBiomeCheck } from "./biome-check.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { runFilterCoverage } from "./filter-coverage.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
 import { runKnipCheck } from "./knip-check.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
@@ -336,7 +335,10 @@ const CHECK_HANDLERS = new Map([
   ["ruff", runRuffCheck],
   ["knip", runKnipCheck],
   ["language-coverage", runLanguageCoverage],
-  ["filter-coverage", runFilterCoverage],
+  [
+    "filter-coverage",
+    async (options) => (await importEngine("./filter-coverage.mjs")).runFilterCoverage(options),
+  ],
 ]);
 
 export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);

@@ -1,13 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
 import {
   INDEX_RELATIVE_PATH,
   lookupDestPaths,
+  lookupSourcePath,
   readDestPathsIndex,
 } from "../../distribution/dest-paths.mjs";
+import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
 
@@ -67,14 +69,6 @@ function makeGuardDiagnostic({ rule, file, message, remediation }) {
   return diagnostic;
 }
 
-function lstatOrNull(filePath) {
-  try {
-    return lstatSync(filePath);
-  } catch {
-    return null;
-  }
-}
-
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -127,6 +121,58 @@ function gitPaths(repoRoot, args, files) {
 
 function diffPaths(repoRoot, compareRef, files = []) {
   return gitPaths(repoRoot, [...DIFF_PATHS, compareRef], files);
+}
+
+function matchesChangedBlob(repoRoot, baseRef, file, bytes) {
+  const base = baseRef.trim() || resolveDefaultBaseRef(repoRoot);
+  const mergeBase = mergeBaseWithHead(repoRoot, base);
+  if (!mergeBase) return false;
+
+  // Why: a matching worktree can hide a different change in the index.
+  const args = ["--raw", "--no-abbrev", "--no-renames", "-z", mergeBase];
+  const staged = gitPaths(repoRoot, ["diff", "--cached", ...args], [file]);
+  const [entry, changedFile] =
+    staged.length > 0 ? staged : gitPaths(repoRoot, ["diff", ...args], [file]);
+  if (changedFile !== file) return false;
+  const [, mode, before, after, status] = entry.split(" ");
+  if (!isRegularMode(mode) || (status !== "A" && status !== "M")) return false;
+  const blob = execFileSync("git", ["-C", repoRoot, "hash-object", "--stdin"], {
+    input: bytes,
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
+  return blob !== before && (staged.length === 0 || blob === after);
+}
+
+function isSourceCopy({ repoRoot, file, standardsRoot, source, baseRef }) {
+  if (!source || !existsSync(path.join(repoRoot, ".git"))) return false;
+  const destination = path.resolve(repoRoot, file);
+  const original = path.resolve(standardsRoot, source);
+  const stat = lstatOrNull(destination);
+  if (!stat?.isFile() || !lstatOrNull(original)?.isFile()) return false;
+  try {
+    const bytes = readFileSync(original);
+    return (
+      stat.size === bytes.length &&
+      bytes.equals(readFileSync(destination)) &&
+      matchesChangedBlob(repoRoot, baseRef, file, bytes)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function checkManagedFile({ target, ...copy }) {
+  if (isSourceCopy(copy)) return [];
+  const { file, source } = copy;
+  return [
+    makeGuardDiagnostic({
+      rule: "managed-file-edit",
+      file,
+      message: `File '${file}' is sync-managed by ${EXPECTED_STANDARDS_REPO} for ${target} and must not be hand-edited.`,
+      remediation: `Revert local edits and let the standards-sync PR deliver the change from ${EXPECTED_STANDARDS_REPO} (${source ?? "see distribution/sync-manifest.yml"}), or copy the merged source file byte for byte if both changes must land together.`,
+    }),
+  ];
 }
 
 function resolveGitChangedFiles(repoRoot, baseRef) {
@@ -594,13 +640,9 @@ export async function runManagedFilesGuard({
 
   for (const file of changedFiles) {
     if (managedSet.has(file)) {
+      const source = lookupSourcePath(index, target, file);
       diagnostics.push(
-        makeGuardDiagnostic({
-          rule: "managed-file-edit",
-          file,
-          message: `File '${file}' is sync-managed by ${EXPECTED_STANDARDS_REPO} for ${target} and must not be hand-edited.`,
-          remediation: `Revert local edits to '${file}' and apply the change in ${EXPECTED_STANDARDS_REPO} (see distribution/sync-manifest.yml); the standards-sync PR delivers it.`,
-        }),
+        ...checkManagedFile({ repoRoot, file, standardsRoot, source, baseRef, target }),
       );
       continue;
     }

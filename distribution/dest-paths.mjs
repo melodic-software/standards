@@ -68,18 +68,30 @@ export function lookupDestPaths(index, target) {
   return paths;
 }
 
+export function lookupSourcePath(index, target, destination) {
+  const source = index.sources?.[target]?.[destination];
+  return typeof source === "string" ? source : null;
+}
+
 export async function buildDestPathsIndex(sourceRoot = ROOT) {
-  const { loadValidatedManifest, managedDestPaths } = await import("./sync-manifest.mjs");
+  const { loadValidatedManifest, managedDestPaths, resolveManagedFiles } = await import(
+    "./sync-manifest.mjs"
+  );
   const validated = loadValidatedManifest({ sourceRoot });
   const targets = {};
+  const sources = {};
   for (const slug of validated.targetNames) {
     const destinations = managedDestPaths(validated, slug);
     if (destinations.length === 0) {
       throw new Error(`sync-manifest lists no files for ${slug}`);
     }
     targets[slug] = destinations;
+    const mappings = validated.managedByTarget
+      .get(slug)
+      .flatMap((component) => resolveManagedFiles(validated, slug, component));
+    sources[slug] = Object.fromEntries(mappings.map(([source, dest]) => [dest, source]));
   }
-  return { schemaVersion: 1, targets };
+  return { schemaVersion: 1, targets, sources };
 }
 
 async function buildAllowedIndex() {
@@ -91,17 +103,7 @@ async function buildAllowedIndex() {
 }
 
 export function formatDestPathsIndex(index) {
-  const entries = Object.entries(index.targets);
-  const formattedTargets = entries.map(([slug, paths], idx) => {
-    const comma = idx < entries.length - 1 ? "," : "";
-    const singleLine = `    ${JSON.stringify(slug)}: ${JSON.stringify(paths).replaceAll(",", ", ")}`;
-    if (`${singleLine}${comma}`.length <= 100) {
-      return `${singleLine}${comma}`;
-    }
-    const items = paths.map((item) => `      ${JSON.stringify(item)}`).join(",\n");
-    return `    ${JSON.stringify(slug)}: [\n${items}\n    ]${comma}`;
-  });
-  return `{\n  "schemaVersion": ${JSON.stringify(index.schemaVersion)},\n  "targets": {\n${formattedTargets.join("\n")}\n  }\n}\n`;
+  return `${JSON.stringify(index, null, 2)}\n`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

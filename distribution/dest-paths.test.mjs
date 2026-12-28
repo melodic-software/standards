@@ -14,6 +14,7 @@ import {
   formatDestPathsIndex,
   INDEX_RELATIVE_PATH,
   lookupDestPaths,
+  lookupSourcePath,
   parseDestPathsArgs,
   ROOT,
   readDestPathsIndex,
@@ -25,6 +26,19 @@ test("committed dest-paths.json matches sync-manifest.yml byte for byte", async 
   const committed = readDestPathsIndex(ROOT);
   assert.deepEqual(committed, expected);
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
+});
+
+test("the same destination resolves to the source selected for each target", () => {
+  const index = readDestPathsIndex(ROOT);
+  const file = "lefthook.yml";
+  assert.equal(
+    lookupSourcePath(index, "melodic-software/.github", file),
+    "components/lefthook/lefthook.yaml",
+  );
+  assert.equal(
+    lookupSourcePath(index, "melodic-software/ci-workflows", file),
+    "components/lefthook/lefthook-extras.yaml",
+  );
 });
 
 test("only named files are copied, and every named file still is", () => {
