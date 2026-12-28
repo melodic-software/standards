@@ -68,7 +68,7 @@ distribution/sync-manifest.sh validate --source-root . --manifest distribution/s
 distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-manifest.yml --targets melodic-software/ci-workflows
 ```
 
-`matrix` emits JSON for the reusable sync workflow; single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`) take `--target OWNER/REPO` (`apply` also takes `--target-root DIR`, reconciles bytes + mode, never commits/pushes/merges).
+`matrix` emits JSON for the reusable sync workflow; single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`, `update-shared-files`) take `--target OWNER/REPO` (the last two also take `--target-root DIR`; `apply` reconciles bytes + mode, never commits/pushes/merges).
 
 ## Adopting a new repository
 
