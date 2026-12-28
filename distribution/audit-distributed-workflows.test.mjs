@@ -33,7 +33,7 @@ function writeFile(root, relativePath, content) {
   fs.writeFileSync(file, content);
 }
 
-function renderCaller({ uses = `${REUSABLE}@main`, cacheMode = "    cache-mode: none\n" } = {}) {
+function renderCaller({ uses = `${REUSABLE}@v1`, cacheMode = "    cache-mode: none\n" } = {}) {
   return `name: Recover
 on:
   workflow_run:
@@ -51,7 +51,7 @@ ${cacheMode}    uses: ${uses}
 }
 
 function renderOptInCaller({
-  uses = `${REUSABLE}@main`,
+  uses = `${REUSABLE}@v1`,
   cacheMode = "    cache-mode: none\n",
   secrets = "",
 } = {}) {
@@ -92,6 +92,7 @@ function audit(
     ...["-c", "user.name=Test", "-c", "user.email=test@example.invalid"],
     ...["-c", "commit.gpgsign=false", "commit", "--quiet", "--message=seed"],
   );
+  git(ciWorkflows, "update-ref", "refs/tags/v1", "HEAD");
 
   const root = path.join(scratch, "standards");
   for (const config of [".github/actionlint.yaml", ".github/zizmor.yaml"]) {
@@ -168,14 +169,14 @@ test("a repository that cannot be read stops the audit with git's own error", OP
   const ciWorkflowsUrl = path.join(os.tmpdir(), "no-such-repository.git");
   assert.throws(
     () => audit(t, { caller: renderCaller(), ciWorkflowsUrl }),
-    /could not read main from .*no workflow reference was checked.*git says: .*no-such-repository/su,
+    /could not read v1 from .*no workflow reference was checked.*git says: .*no-such-repository/su,
   );
 });
 
 test("a caller that names a missing ref, workflow or action fails", OPTIONS, (t) => {
   const missing = {
     [`${REUSABLE}@no-such-ref`]: /ref no-such-ref does not exist/u,
-    [`${REUSABLE.replace("recover", "gone")}@main`]: /gone\.yml does not exist at main/u,
+    [`${REUSABLE.replace("recover", "gone")}@v1`]: /gone\.yml does not exist at v1/u,
   };
   for (const [uses, problem] of Object.entries(missing)) {
     const { findings } = audit(t, { caller: renderCaller({ uses }) });
@@ -255,7 +256,7 @@ test(
           secrets: "    secrets: inherit\n",
         }),
         "components/opt-in/on-opt-in-unenrolled.yml": renderOptInCaller({
-          uses: `${REUSABLE.replace("recover", "missing")}@main`,
+          uses: `${REUSABLE.replace("recover", "missing")}@v1`,
         }).replace("on:\n", "on: # zizmor: ignore[dangerous-triggers]\n"),
       },
       manifest: OPT_IN_MANIFEST,
@@ -279,7 +280,7 @@ test(
     );
     assert.ok(
       findings.some((finding) =>
-        /components\/opt-in\/on-opt-in-unenrolled\.yml:.*missing\.yml does not exist at main/u.test(
+        /components\/opt-in\/on-opt-in-unenrolled\.yml:.*missing\.yml does not exist at v1/u.test(
           finding,
         ),
       ),

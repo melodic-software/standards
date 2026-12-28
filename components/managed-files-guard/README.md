@@ -4,10 +4,10 @@ Enforces that non-sync pull requests do not hand-edit sync-managed files listed 
 
 ## Inline execution in `run-checks.yml`
 
-Standalone synced `.github/workflows/pr-check-managed-files*.yml` caller workflows are retired. Repositories invoke `melodic-software/ci-workflows/.github/actions/check-managed-files` inline inside their existing `pr-require-checks.yml` call to `melodic-software/ci-workflows/.github/workflows/run-checks.yml@main` by setting `"managed-files-guard": true` in `options-json`:
+Standalone synced `.github/workflows/pr-check-managed-files*.yml` caller workflows are retired. Repositories invoke `melodic-software/ci-workflows/.github/actions/check-managed-files` inline inside their existing `pr-require-checks.yml` call to `melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1` by setting `"managed-files-guard": true` in `options-json`:
 
 ```yaml
-uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
 with:
   options-json: '{"managed-files-guard":true}'
 ```
