@@ -16,18 +16,9 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 new_hook_consumer "$work"
 
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
-cp "$root/.hadolint.yaml" "$remote/"
 
-add_stand_in() {
-  local tool="$1" body="$2"
-  command -v "$tool" >/dev/null 2>&1 && return
-  mkdir -p "$work/bin"
-  printf '#!/usr/bin/env bash\n%s\n' "$body" >"$work/bin/$tool"
-  chmod +x "$work/bin/$tool"
-  PATH="$work/bin:$PATH"
-}
 add_stand_in zizmor '! grep -Hn "pull_request_target" "${@: -1}"'
-add_stand_in hadolint '! grep -Hn "FROM ubuntu:latest" "${@: -1}"'
+add_language_stand_ins
 add_stand_in lychee '
 excludes=()
 while [[ $# -gt 0 ]]; do
@@ -173,6 +164,47 @@ check_hadolint() {
   expect_stated_fix_passes 'pinned versioned base image' "$job" Dockerfile
 }
 check_hadolint
+
+check_lint_toml() {
+  local job=standards-lint-toml
+  assert_contains "$job says to correct the TOML" "$(stated_text standards-lint-toml)" 'Correct the TOML at each file:line:column above'
+  printf 'ports = [\n' >"$consumer/settings.toml"
+  expect_job_fails 'a missing bracket' 'settings.toml:' "$job" settings.toml
+  printf 'ports = [1]\n' >"$consumer/settings.toml"
+  expect_stated_fix_passes 'the missing bracket' "$job" settings.toml
+}
+check_lint_toml
+
+check_gdscript() {
+  local job=standards-format-gdscript
+  assert_contains "$job says to run gdformat" "$(stated_text standards-format-gdscript)" "Run 'gdformat <file>'"
+  printf 'class_name Player\n\n\nfunc run( ):\n\tpass\n' >"$consumer/player.gd"
+  expect_job_fails 'a space that gdformat removes' 'player.gd' "$job" player.gd
+  printf 'class_name Player\n\n\nfunc run():\n\tpass\n' >"$consumer/player.gd"
+  expect_stated_fix_passes 'the file as gdformat writes it' "$job" player.gd
+
+  job=standards-lint-gdscript
+  assert_contains "$job says to fix the code" "$(stated_text standards-lint-gdscript)" 'Fix the code at each file:line above'
+  printf 'class_name player\n' >"$consumer/player.gd"
+  expect_job_fails 'a class name in lower case' 'player.gd:1' "$job" player.gd
+  printf 'class_name Player\n' >"$consumer/player.gd"
+  expect_stated_fix_passes 'a class name in PascalCase' "$job" player.gd
+}
+check_gdscript
+
+check_lint_sql() {
+  local job=standards-lint-sql
+  assert_contains "$job says that a finding does not stop the commit" "$(stated_text standards-lint-sql)" \
+    'A SQL finding does not stop the commit; the WARNING above says how to fix it.'
+  printf 'SELECT id  FROM users\n' >"$consumer/users.sql"
+  run_job "$job" users.sql
+  assert_contains "$job reports a finding" "$out" 'users.sql'
+  assert_contains "$job says how to fix it" "$out" 'Fix: run "sqruff fix <file>"'
+  printf 'SELECT id FROM users\n' >"$consumer/users.sql"
+  expect_stated_fix_passes 'one space' "$job" users.sql
+  assert_not_contains "$job is quiet once the finding is fixed" "$out" 'WARNING'
+}
+check_lint_sql
 
 check_lychee_offline() {
   local job=standards-lychee-offline
