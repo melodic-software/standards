@@ -289,6 +289,34 @@ for tool in "${ci_release_tools[@]}"; do
   assert_contains "README names $tool among the tools that CI pins" "$(grep '^- \*\*Versions\*\*' "$readme")" "\`$tool\`"
 done
 
+HOOK_BIN_DIR="$hook_tmp/released"
+mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/release-bin"
+cat >"$hook_tmp/release-bin/curl" <<'SH'
+#!/bin/bash
+url="${*: -3:1}" destination="${*: -1}"
+case "$url" in
+  */_shared/install-release.sh)
+    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && echo "$URL $SHA256 $ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
+    ;;
+  */check-estate-extras/action.yml)
+    printf 'inputs:\n  sqruff-version:\n    default: 5.6.7\n  sqruff-sha256:\n    default: def456\n'
+    ;;
+  */install-hadolint.sh)
+    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/hadolint" && echo "from CI" >"$RUNNER_TEMP/ci-workflows/hadolint/hadolint"'
+    ;;
+  *) exit 1 ;;
+esac >"$destination"
+SH
+chmod 0755 "$hook_tmp/release-bin/curl"
+hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
+assert_eq 'sqruff installs at the version and checksum that CI pins' \
+  'https://github.com/quarylabs/sqruff/releases/download/v5.6.7/sqruff-linux-x86_64-musl.tar.gz def456 sqruff' \
+  "$(cat "$HOOK_BIN_DIR/sqruff")"
+assert_eq 'hadolint installs with the installer of CI' 'from CI' "$(cat "$HOOK_BIN_DIR/hadolint")"
+assert_eq 'only the tools whose CI action could not be read are reported' \
+  "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
+  "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"
+
 hook_line="$(report_hook_tool sample 1 2>&1)"
 assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"
 assert_contains 'the line names the tool, the fix and the log' "$hook_line" \
@@ -346,6 +374,8 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
+  */tombi-requirements.txt) printf 404 && exit 22 ;;
+  */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
   */versioned/*) printf 404 && exit 22 ;;
   */unavailable/*) printf 503 && exit 22 ;;
@@ -385,6 +415,13 @@ for fetch_failure in unavailable truncated; do
   assert_nonzero "a hashed requirements file that is $fetch_failure fails the install" "$rc"
   assert_eq "a hashed requirements file that is $fetch_failure installs nothing without hashes" '' "$(cat "$hook_tmp/uv-calls")"
 done
+
+declared GDTOOLKIT_VERSION '[0-9][0-9.]*' 'setup.sh pins gdtoolkit' '<version>'
+: >"$hook_tmp/uv-calls"
+PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
+  install_registry_hook_tools >/dev/null 2>&1
+assert_eq 'tombi installs at the version that CI pins, and gdtoolkit at the version of setup.sh' \
+  "tool install --force gdtoolkit==$decl"$'\n''tool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
 
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \

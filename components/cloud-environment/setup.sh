@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-27.1'
+SCRIPT_VERSION='2026-12-27.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -20,6 +20,9 @@ CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysi
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
 HOOK_BIN_DIR='/usr/local/bin'
 CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint)
+SQRUFF_RELEASES='https://github.com/quarylabs/sqruff/releases/download'
+SQRUFF_ASSET='sqruff-linux-x86_64-musl.tar.gz'
+GDTOOLKIT_VERSION='4.8.0'
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
 HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
@@ -213,18 +216,36 @@ replaceable_bin_dir() {
   fi
 }
 
+install_release_binary() {
+  local tool="$1" installer="$2" work="$3"
+  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH=X64 BIN="$tool" \
+    timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
+  install -m 0755 "$work/ci-workflows/bin/$tool" "$HOOK_BIN_DIR/$tool" 2>>"$LOG"
+}
 install_ci_release_tool() {
   local tool="$1" installer="$2" work="$3" version
   local action="$work/$tool.yml"
   fetch_to "$CI_WORKFLOWS_RAW/.github/actions/$tool/action.yml" "$action" || return 1
   version="$(action_default "$action" version)"
-  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH=X64 \
-    BIN="$tool" SHA256="$(action_default "$action" sha256)" \
-    URL="$(linux_install_env "$action" URL "$version")" \
-    ARCHIVE_MEMBER="$(linux_install_env "$action" ARCHIVE_MEMBER "$version")" \
-    VERSION_CMD="$(linux_install_env "$action" VERSION_CMD "$version")" \
+  SHA256="$(action_default "$action" sha256)" \
+  URL="$(linux_install_env "$action" URL "$version")" \
+  ARCHIVE_MEMBER="$(linux_install_env "$action" ARCHIVE_MEMBER "$version")" \
+  VERSION_CMD="$(linux_install_env "$action" VERSION_CMD "$version")" \
+    install_release_binary "$tool" "$installer" "$work"
+}
+install_sqruff() {
+  local installer="$1" work="$2" action="$2/sqruff.yml" version
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-estate-extras/action.yml" "$action" || return 1
+  version="$(action_default "$action" sqruff-version)"
+  SHA256="$(action_default "$action" sqruff-sha256)" URL="$SQRUFF_RELEASES/v$version/$SQRUFF_ASSET" \
+  ARCHIVE_MEMBER=sqruff install_release_binary sqruff "$installer" "$work"
+}
+install_hadolint() {
+  local work="$1" installer="$1/install-hadolint.sh"
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/install-hadolint.sh" "$installer" || return 1
+  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" \
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
-  install -m 0755 "$work/ci-workflows/bin/$tool" "$HOOK_BIN_DIR/$tool" 2>>"$LOG"
+  install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
 install_ci_release_tools() {
   local work tool installer
@@ -241,6 +262,14 @@ install_ci_release_tools() {
       report_hook_tool "$tool" "$?"
     ) &
   done
+  (
+    install_sqruff "$installer" "$work"
+    report_hook_tool sqruff "$?"
+  ) &
+  (
+    install_hadolint "$work"
+    report_hook_tool hadolint "$?"
+  ) &
   wait
   rm -rf "$work"
 }
@@ -289,6 +318,11 @@ install_hashed_python_tool() {
       --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 &&
     ln -sfn "$tool_env/bin/$tool" "$(replaceable_bin_dir "$tool")/$tool" 2>>"$LOG"
 }
+install_uv_tool() {
+  local package="$1" version="$2" command="$3"
+  UV_TOOL_BIN_DIR="$(replaceable_bin_dir "$command")" timeout "$(hook_tool_seconds_left)" \
+    uv tool install --force "$package==$version" >>"$LOG" 2>&1
+}
 install_uv_hook_tool() {
   local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
   if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
@@ -299,8 +333,7 @@ install_uv_hook_tool() {
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
-  UV_TOOL_BIN_DIR="$(replaceable_bin_dir "$tool")" timeout "$(hook_tool_seconds_left)" \
-    uv tool install --force "$tool==$version" >>"$LOG" 2>&1
+  install_uv_tool "$tool" "$version" "$tool"
 }
 install_pygments() {
   fetch_to "$STANDARDS_RAW/components/lefthook/comment-lint/requirements.txt" "$1" || return 1
@@ -322,6 +355,14 @@ install_registry_hook_tools() {
   (
     install_uv_hook_tool yamllint "$CI_STATIC_ANALYSIS_TOOLS/yamllint.mjs" quoted_pin PINNED_YAMLLINT_VERSION "$work/yamllint.mjs"
     report_hook_tool yamllint "$?"
+  ) &
+  (
+    install_uv_hook_tool tombi "$CI_STATIC_ANALYSIS_TOOLS/tombi.mjs" quoted_pin PINNED_TOMBI_VERSION "$work/tombi.mjs"
+    report_hook_tool tombi "$?"
+  ) &
+  (
+    install_uv_tool gdtoolkit "$GDTOOLKIT_VERSION" gdlint
+    report_hook_tool gdtoolkit "$?"
   ) &
   (
     install_pygments "$work/requirements.txt"
