@@ -28,7 +28,7 @@ The comment lint's resolver,
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. The code-tidying plugin in
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
-them, so change them here. List keys are the union of both files, org entries first; legacy YAML files may
+them, which are [frozen](../lefthook/README.md#copies-in-claude-code-plugins). List keys are the union of both files, org entries first; legacy YAML files may
 tighten `comment_lint`, `comment_posture`, `doc_scope` or `doc_max_lines`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
 may opt `comment_lint` down from `block` to `report` (never `off`) or raise

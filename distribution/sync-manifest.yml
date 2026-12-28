@@ -458,18 +458,14 @@ targets:
       - biome
       - codeql-scan
       - command-label-caller
-      - comment-lint-engine
       - dependabot-policy-runtime
       - editorconfig
       - github-api-client
-      - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
-      - lefthook-lib
       - lychee-online-claude-code-plugins
       - node-runtime
       - npm-config
-      - path-detection
       - pr-check-contract-caller
       - red-main-recovery-caller
       - repository-text
@@ -478,7 +474,6 @@ targets:
       - trusted-actors
       - trusted-actors-runtime
       - tsconfig
-      - worktree-reap
     dest-overrides:
       api-rate-guard:
         components/api-rate-guard/fixtures/rate-guard-cli.vectors.json: .github/actions/log-api-budget/rate-guard-cli.vectors.json
@@ -493,18 +488,26 @@ targets:
         components/github-api-client/github-client-core.mjs: .github/scripts/lib/standards-github-api-client/github-client-core.mjs
         components/github-api-client/github-request-core.mjs: .github/scripts/lib/standards-github-api-client/github-request-core.mjs
         components/github-api-client/retry-core.mjs: .github/scripts/lib/standards-github-api-client/retry-core.mjs
-      path-detection:
-        components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
       ruff:
         ruff.toml: .ruff-standards.toml
       trusted-actors-runtime:
         components/trusted-actors/trusted-actors-core.mjs: .github/scripts/lib/trusted-actors-core.mjs
     locally-owned:
+      comment-lint-engine:
+        reason: &frozen-plugin-copy >-
+          Its plugins ship this code, and the repository is frozen: the copies stay as they are
+          until the unused plugins are removed after 26 January 2027.
+      hook-library:
+        reason: *frozen-plugin-copy
       issue-triage-caller:
         reason: >-
           Filters verify-trigger on main and non-hold labels, keeps handoff artifacts enabled on
           triage-work-item, and routes investigation to its own on-triage-explore.yml instead of
           inline explore and research jobs.
+      lefthook-lib:
+        reason: *frozen-plugin-copy
+      path-detection:
+        reason: *frozen-plugin-copy
       pr-merge-caller:
         reason: >-
           Triggers on workflow_run and pull_request_target in addition to workflow_dispatch and
@@ -526,6 +529,8 @@ targets:
         reason: >-
           Triggers workflow_run on its local On Pull Request Merge workflow (trusted job Merge Pull
           Request) instead of PR Require Checks and CI Status.
+      worktree-reap:
+        reason: *frozen-plugin-copy
   melodic-software/claude-code-proxy:
     managed:
       - ad-hoc-agent-caller
@@ -599,6 +604,7 @@ targets:
       - biome
       - command-label-caller
       - editorconfig
+      - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
       - preview-deploy-caller
