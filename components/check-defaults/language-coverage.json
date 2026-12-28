@@ -2,9 +2,69 @@
   "$schema": "./language-coverage.schema.json",
   "schemaVersion": 1,
   "defaultExcludeGlobs": ["**/fixtures/**", "**/testdata/**", "**/vendor/**", "**/node_modules/**"],
+  "hookJobs": {
+    "standards-format-shell": {
+      "formatter": ["shfmt"]
+    },
+    "standards-format-go": {
+      "formatter": ["gofmt"]
+    },
+    "standards-format-js": {
+      "formatter": ["biome"]
+    },
+    "standards-format-python": {
+      "formatter": ["ruff"]
+    },
+    "standards-format-toml": {
+      "formatter": ["tombi"]
+    },
+    "standards-format-markdown": {
+      "formatter": ["markdownlint-cli2"],
+      "linter": ["markdownlint-cli2"]
+    },
+    "standards-yamllint": {
+      "linter": ["yamllint"]
+    },
+    "standards-ast-grep": {
+      "linter": ["ast-grep"]
+    },
+    "standards-psscriptanalyzer": {
+      "linter": ["psscriptanalyzer"]
+    },
+    "standards-actionlint": {
+      "linter": ["actionlint"]
+    },
+    "standards-lint-shell": {
+      "linter": ["shellcheck"]
+    },
+    "standards-lint-js": {
+      "linter": ["biome"]
+    },
+    "standards-lint-python": {
+      "linter": ["ruff"]
+    },
+    "standards-lint-toml": {
+      "linter": ["tombi"]
+    },
+    "standards-format-gdscript": {
+      "formatter": ["gdformat"]
+    },
+    "standards-lint-gdscript": {
+      "linter": ["gdlint"]
+    },
+    "standards-lint-sql": {
+      "linter": ["sqruff"]
+    },
+    "standards-hadolint": {
+      "linter": ["hadolint"]
+    },
+    "standards-lint-jq": {
+      "linter": ["jq"]
+    }
+  },
   "coveredLanguages": {
     "shell": {
-      "extensions": [".sh", ".bash", ".awk"],
+      "extensions": [".sh", ".bash"],
       "capabilities": {
         "formatter": "shfmt",
         "linter": "shellcheck",
@@ -14,26 +74,34 @@
       }
     },
     "javascript-typescript": {
-      "extensions": [
-        ".js",
-        ".cjs",
-        ".mjs",
-        ".jsx",
-        ".ts",
-        ".cts",
-        ".mts",
-        ".tsx",
-        ".css",
-        ".scss",
-        ".html",
-        ".htm",
-        ".vue",
-        ".svelte"
-      ],
+      "extensions": [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"],
       "capabilities": {
         "formatter": "biome",
         "linter": "biome+ast-grep",
         "typecheck": "tsc",
+        "deadCode": "knip",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "css-html": {
+      "extensions": [".css", ".html", ".htm"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "scss-vue-svelte": {
+      "extensions": [".scss", ".vue", ".svelte"],
+      "ciOnly": {
+        "biome": "The Biome hook globs leave these extensions out."
+      },
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome",
+        "typecheck": "none",
         "deadCode": "knip",
         "suppressionRatchet": "policy-ratchets"
       }
@@ -50,6 +118,9 @@
     },
     "go": {
       "extensions": [".go"],
+      "ciOnly": {
+        "golangci-lint": "No pre-commit job runs it."
+      },
       "capabilities": {
         "formatter": "gofmt",
         "linter": "golangci-lint+ast-grep",
@@ -59,7 +130,11 @@
       }
     },
     "dotnet": {
-      "extensions": [".cs", ".razor"],
+      "extensions": [".cs"],
+      "ciOnly": {
+        "dotnet-format": "Too slow for a commit hook.",
+        "roslyn": "Needs a .NET build, too slow for a commit hook."
+      },
       "capabilities": {
         "formatter": "dotnet-format",
         "linter": "roslyn+ast-grep",
@@ -68,8 +143,25 @@
         "suppressionRatchet": "policy-ratchets"
       }
     },
+    "razor": {
+      "extensions": [".razor"],
+      "ciOnly": {
+        "dotnet-format": "No pre-commit job runs it.",
+        "roslyn": "Needs a .NET build, too slow for a commit hook."
+      },
+      "capabilities": {
+        "formatter": "dotnet-format",
+        "linter": "roslyn",
+        "typecheck": "dotnet-build",
+        "deadCode": "roslyn",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
     "powershell": {
       "extensions": [".ps1", ".psm1", ".psd1"],
+      "ciOnly": {
+        "psscriptanalyzer": "The commit hook runs only the custom lint rules and formats nothing."
+      },
       "capabilities": {
         "formatter": "psscriptanalyzer",
         "linter": "psscriptanalyzer",
@@ -80,6 +172,10 @@
     },
     "lua": {
       "extensions": [".lua"],
+      "ciOnly": {
+        "stylua": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it.",
+        "selene": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
+      },
       "capabilities": {
         "formatter": "stylua",
         "linter": "selene",
@@ -131,6 +227,9 @@
     },
     "markdown": {
       "extensions": [".md", ".markdown"],
+      "ciOnly": {
+        "lychee": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+      },
       "capabilities": {
         "formatter": "markdownlint-cli2",
         "linter": "markdownlint-cli2+lychee",
@@ -141,8 +240,11 @@
     },
     "yaml": {
       "extensions": [".yml", ".yaml"],
+      "ciOnly": {
+        "zizmor": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+      },
       "capabilities": {
-        "formatter": "biome",
+        "formatter": "none",
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
         "deadCode": "none",
@@ -171,6 +273,10 @@
     }
   },
   "advisoryLanguages": {
+    "awk": {
+      "extensions": [".awk"],
+      "reason": "Neither shfmt nor ShellCheck reads awk, in a hook or in CI."
+    },
     "godot-shader": {
       "extensions": [".gdshader"],
       "reason": "Compiled by the engine checks of the repositories with Godot games."
