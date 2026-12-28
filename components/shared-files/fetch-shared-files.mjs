@@ -57,7 +57,8 @@ const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | ch
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
-  update         records the newest default branch commit where the listed files differ
+  update         records the newest default branch commit where the listed files differ;
+                 leaves a home with a digest alone, because its files need a review
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
 `;
@@ -438,17 +439,30 @@ function checkHome(root, home) {
   return describe(home, record.files);
 }
 
-function checkCommits(root, repository, commits) {
+const historyOf = (store, commit) =>
+  new Set(git(store, ["rev-list", commit], { encoding: "utf8" }).split("\n"));
+
+function refuseOlderCommits(store, repository, sources, earlier) {
+  for (const [folder, { commit }] of sources) {
+    const recorded = earlier.get(folder);
+    if (recorded?.repository !== repository || recorded.commit === commit) continue;
+    if (!historyOf(store, commit).has(recorded.commit)) {
+      throw new Error(`${folder}: ${commit} does not come after ${recorded.commit}`);
+    }
+  }
+}
+
+function checkCommits(root, repository, sources, earlier) {
   return inUnfinishedFolder(root, (store) => {
     fetchFromHome(store, repository, [DEFAULT_BRANCH], { scope: HISTORY_ONLY });
-    const merged = new Set(
-      git(store, ["rev-list", FETCHED_HEAD], { encoding: "utf8" }).split("\n"),
-    );
-    const unmerged = commits.filter((commit) => !merged.has(commit));
+    const merged = historyOf(store, FETCHED_HEAD);
+    const commits = new Set(sources.map(([, { commit }]) => commit));
+    const unmerged = [...commits].filter((commit) => !merged.has(commit));
     if (unmerged.length > 0) {
       throw new Error(`Not on the default branch of ${repository}: ${unmerged.join(", ")}
 Merge the change there, then record the commit that the merge made.`);
     }
+    refuseOlderCommits(store, repository, sources, earlier);
     return `${repository}: every recorded commit is on the default branch`;
   });
 }
@@ -644,8 +658,10 @@ export function update(
   } = {},
 ) {
   const { contents, ...manifest } = list;
-  const sources = [...sourcesByFolder(manifest)].filter(([, source], index) =>
-    mayFetch(source.repository, index === 0 ? "tool" : `homes[${index - 1}]`),
+  const sources = [...sourcesByFolder(manifest)].filter(
+    ([, source], index) =>
+      source.digest === undefined &&
+      mayFetch(source.repository, index === 0 ? "tool" : `homes[${index - 1}]`),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
     const commits = new Map();
@@ -671,19 +687,20 @@ const COMMANDS = {
   update: (root, list) => [() => update(root, { list }).summary],
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
   "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
-  "check-commits": (root, { tool, homes }) => {
-    const byRepository = Map.groupBy([tool, ...homes], ({ repository }) => repository);
+  "check-commits": (root, manifest, earlier) => {
+    const byRepository = Map.groupBy(sourcesByFolder(manifest), ([, { repository }]) => repository);
     return [
-      () => checkStarter(root, tool),
-      ...[...byRepository].map(([repository, sources]) => {
-        const commits = [...new Set(sources.map(({ commit }) => commit))];
-        return () => checkCommits(root, repository, commits);
-      }),
+      () => checkStarter(root, manifest.tool),
+      ...[...byRepository].map(
+        ([repository, sources]) =>
+          () =>
+            checkCommits(root, repository, sources, earlier),
+      ),
     ];
   },
 };
 
-export function run(root, [command = "fetch", ...rest]) {
+export function run(root, [command = "fetch", ...rest], { earlierList } = {}) {
   if (command === "--help" && rest.length === 0) {
     process.stdout.write(USAGE);
     return ExitCode.OK;
@@ -694,6 +711,9 @@ export function run(root, [command = "fetch", ...rest]) {
   }
   let exitCode = ExitCode.OK;
   const manifest = readSharedFiles(root);
+  if (command === "check-commits") {
+    rest.push(earlierList ? sourcesByFolder(readManifest(earlierList)) : new Map());
+  }
   const report = (action) => {
     try {
       return action();

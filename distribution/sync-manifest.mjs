@@ -393,7 +393,9 @@ const COMMANDS = {
     requires: { "--target": "OWNER/REPO", "--target-root": "DIR" },
     run({ validated, target, targetRoot }) {
       if (!validated.targetExists.has(target)) die(`unknown manifest target '${target}'`);
-      updateSharedFiles(canonicalGitRoot(targetRoot), target);
+      const checkout = canonicalGitRoot(targetRoot);
+      verifyTargetIdentity(checkout, target);
+      updateSharedFiles(checkout, target);
     },
   },
 };

@@ -498,6 +498,29 @@ describe("check-commits", () => {
     assertSucceeds(it.run(["check-commits"]));
   });
 
+  test("refuses a commit that does not come after the one in an earlier list", async (t) => {
+    const it = setUp(t);
+    const earlierList = it.read("shared-files.json");
+    const newer = commit(it.parts, { "ui/button.js": "second" });
+    it.record({ commit: newer });
+    const newerList = it.read("shared-files.json");
+    const check = (list) => {
+      write(it.consumer, { "earlier.json": list });
+      const start = `import { run } from ${JSON.stringify(import.meta.resolve("./fetch-shared-files.mjs"))};
+        import fs from "node:fs";
+        const earlierList = fs.readFileSync("earlier.json", "utf8");
+        process.exitCode = run(process.cwd(), ["check-commits"], { earlierList });`;
+      return spawnSync(process.execPath, ["--input-type=module", "--eval", start], {
+        cwd: it.consumer,
+        encoding: "utf8",
+        env: it.environmentWith(it.online),
+      });
+    };
+    assertSucceeds(check(earlierList));
+    write(it.consumer, { "shared-files.json": earlierList });
+    assertFails(check(newerList), new RegExp(`does not come after ${newer}`, "u"));
+  });
+
   test("refuses a commit that is only on another branch", (t) => {
     const it = setUp(t);
     git(it.parts, "switch", "--quiet", "--create", "proposal");
@@ -850,6 +873,15 @@ describe("update", () => {
       before.slice(0, index) + latest + before.slice(index + home.commit.length),
     );
     assert.equal(it.has(PARTS_FOLDER), false);
+  });
+
+  test("leaves a home with a digest alone", (t) => {
+    const it = setUp(t);
+    it.record({ digest: `sha256:${"0".repeat(64)}` });
+    const before = it.read("shared-files.json");
+    commit(it.parts, { "ui/button.js": "second" });
+    assertSucceeds(it.run(["update"]));
+    assert.equal(it.read("shared-files.json"), before);
   });
 
   test("records no commit that lost a listed path", (t) => {

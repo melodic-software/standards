@@ -297,6 +297,14 @@ out="$(update_shared 2>&1)"
 assert_exit 'a second update succeeds' 0 "$?"
 assert_eq 'no change adds nothing to the pull request' '' "$(<"$tmp_root/sync-env")"
 
+before="$(<"$list")"
+git -C "$target_repo" remote set-url origin https://github.com/alpha/one.git
+out="$(update_shared 2>&1)"
+assert_nonzero 'the update refuses the checkout of another repository' "$?"
+assert_contains 'the refusal names the expected repository' "$out" "expected 'beta/two'"
+assert_eq 'the refused checkout keeps its list' "$before" "$(<"$list")"
+git -C "$target_repo" remote set-url origin https://github.com/beta/two.git
+
 printf 'bad JSON\n' >"$list"
 out="$(update_shared 2>&1)"
 assert_exit 'a failed update does not fail the sync' 0 "$?"
