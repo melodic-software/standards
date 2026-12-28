@@ -114,7 +114,7 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. A single `resolve-review-trigger` job calls `pr-review-resolve-trigger.yml@v1` before `review-pull-request.yml@v1`. The [four resolver jobs](../components/pr-review/README.md#contract) handle pull requests and legacy dispatches, self-verification of manual dispatches, and separate `workflow_run` paths for non-Dependabot and Dependabot reviews.
+`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
 The version-bump variant maps to the same destination via `dest-overrides` and adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`.
 

@@ -230,7 +230,7 @@ fi
 #
 # The body must
 # carry a native closing keyword, an explicit non-closing `Refs:`/`Relates to:`
-# marker, or a no-issue opt-out, AND four non-empty contract sections. A negated
+# marker, or a no-issue opt-out, AND three non-empty contract sections. A negated
 # closing reference fails outright and is never excused by a valid marker
 # elsewhere, because GitHub's own parser is negation-blind and closes the issue
 # on merge regardless of the disclaimer.
@@ -386,7 +386,14 @@ function section_report(name,   candidates, count, c, candidate, i, trimmed, sta
 }
 
 BEGIN {
-  section_aliases["fix"] = "Changes"
+  raw_alias_spec = ("SECTION_ALIASES" in ENVIRON) ? ENVIRON["SECTION_ALIASES"] : "Fix=Changes"
+  alias_count = split(raw_alias_spec, raw_aliases, "\n")
+  for (i = 1; i <= alias_count; i++) {
+    eq = index(raw_aliases[i], "=")
+    if (!eq) continue
+    key = tolower(trim(substr(raw_aliases[i], 1, eq - 1)))
+    section_aliases[key] = trim(substr(raw_aliases[i], eq + 1))
+  }
   line_count = 0
   comment_open = 0
   inline_ticks = 0
