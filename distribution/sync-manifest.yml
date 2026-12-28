@@ -158,6 +158,12 @@ components:
   lychee-online-claude-code-plugins:
     files:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
+  lychee-online-game-studio:
+    files:
+      components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
+  lychee-online-games:
+    files:
+      components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online.yml
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
@@ -599,6 +605,7 @@ targets:
       - biome
       - command-label-caller
       - editorconfig
+      - lychee-online-game-studio
       - pr-check-contract-caller
       - pr-review-caller
       - preview-deploy-caller
@@ -613,6 +620,7 @@ targets:
       - codeql-scan
       - command-label-caller
       - gardening-schedule-caller
+      - lychee-online-games
       - node-runtime
       - npm-config
       - pr-check-contract-caller

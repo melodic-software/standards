@@ -43,6 +43,8 @@ same hosts at once.
 | Target | Cron (UTC) | Source |
 | --- | --- | --- |
 | `claude-code-plugins` | `37 11 * * 2` (Tuesday 11:37) | `targets/claude-code-plugins.yml` |
+| `games` | `13 11 * * 3` (Wednesday 11:13) | `targets/games.yml` |
+| `game-studio` | `13 11 * * 4` (Thursday 11:13) | `targets/game-studio.yml` |
 
 ## Pin
 
