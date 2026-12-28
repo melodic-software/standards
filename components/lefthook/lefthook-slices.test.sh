@@ -106,7 +106,7 @@ assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named he
 check_hadolint_files() {
   local repo="$work/dockerfiles" file ran
   make_slices_repo "$repo"
-  printf 'glob_matcher: doublestar\nsource_dir: hooks\nextends:\n  - native-extras.yaml\n' >"$repo/lefthook.yml"
+  printf 'glob_matcher: doublestar\nsource_dir: hooks\nextends:\n  - pipeline.yaml\n' >"$repo/lefthook.yml"
   mkdir -p "$repo/hooks/pre-commit" "$repo"/{app,old}
   printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/hadolint-files"\n' "$work" >"$repo/hooks/pre-commit/standards-hadolint.sh"
   chmod +x "$repo/hooks/pre-commit/standards-hadolint.sh"
@@ -121,7 +121,7 @@ check_hadolint_files() {
 }
 check_hadolint_files
 
-for opt_in_job in standards-zizmor standards-hadolint standards-lint-jq; do
+for opt_in_job in standards-zizmor standards-lychee-offline; do
   assert_not_contains "default.yaml leaves opt-in $opt_in_job out of default pipeline" \
     "$(slice_jobs default)" "$opt_in_job"
   assert_contains "native-extras.yaml provides opt-in $opt_in_job in standards-lint" \
