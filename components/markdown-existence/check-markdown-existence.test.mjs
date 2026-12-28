@@ -78,7 +78,10 @@ test("passes the names, folders and fixtures allowed without configuration", (t)
     "a/AGENTS.md",
     "a/SKILL.md",
     "a/GLOSSARY.md",
+    "a/REVIEW-POLICY.md",
+    "docs/review/policy.md",
     ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/bug.md",
     "docs/adr/0001-a.md",
     "LICENSE.md",
     "a/fixtures/page.md",
@@ -89,6 +92,12 @@ test("passes the names, folders and fixtures allowed without configuration", (t)
   const result = againstHead(root);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp(`${files.length} new Markdown file`));
+});
+
+test("refuses a page beside code under .github", (t) => {
+  const root = repository(t);
+  write(root, ".github/capabilities/x/README.md");
+  assert.equal(againstHead(root).status, 1);
 });
 
 test("passes a glob the repository allows, read from the index for staged files", (t) => {

@@ -21,12 +21,10 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'workflow_dispatch'
-        || github.event.issue_field_value.option.name == 'agent-ready'
-        || (github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event != 'pull_request'))
+      github.event_name == 'workflow_dispatch'
+      || github.event.issue_field_value.option.name == 'agent-ready'
+      || (github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event != 'pull_request')
     cache-mode: none
     permissions:
       actions: read
@@ -35,6 +33,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+      run-when-disabled: false
 
   implement-work-item:
     name: Implement Work Item
