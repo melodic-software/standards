@@ -14,7 +14,7 @@ Literal duplication is easy to grep. Semantic duplication is the harder, equally
 When two passages look duplicated, copy-count thresholds are not the decision. The Rule of Three and "share at the second consumer" are heuristics subordinated to the tests below; check T1 and T2 first to rule out false or boundary-crossing merges, then weigh T3–T6 together:
 
 1. **T1: Same knowledge or coincidental?** Identical text encoding different knowledge is a coincidence, not duplication ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)); never consolidate, because consolidation actively harms.
-2. **T2: Crosses an encapsulation boundary?** Bounded contexts, services, availability seams: duplication is correct by design ([DDD divergent models](https://martinfowler.com/bliki/BoundedContext.html); [event-carried state transfer](https://martinfowler.com/articles/201701-event-driven.html)). Consolidate only via an explicit shared-kernel-style decision with an owner.
+2. **T2: Crosses an encapsulation boundary?** Bounded contexts, services, availability seams: each side keeps its own model ([DDD divergent models](https://martinfowler.com/bliki/BoundedContext.html); [event-carried state transfer](https://martinfowler.com/articles/201701-event-driven.html)). Consolidate only via an explicit shared-kernel-style decision with an owner. A boundary between repositories alone does not count.
 3. **T3: Change-together acid test.** One fact forcing edits in multiple places or formats (including code+docs pairs) is true knowledge duplication: consolidate now, even at two copies; count is irrelevant ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)).
 4. **T4: Abstraction namable and stable?** Both must hold to consolidate at two copies. Cannot name it, or the shape is still changing → the [Rule-of-Three brake](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/) applies ([wrong-abstraction avoidance](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)); namable **and** stable → two copies suffice.
 5. **T5: Reversibility.** Cheap to inline back → early consolidation is low-risk; load-bearing/hard-to-unwind abstraction → demand the third occurrence as evidence ([Rainsberger](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/)).
@@ -51,6 +51,8 @@ Cite a source by something durable: a file's documented heading, a configuration
 ## The code and config equivalent
 
 The same discipline holds outside prose. Deduplicate with the language's idiomatic mechanism rather than copying a literal across call sites: a shared constant, a build property and its reference, a YAML anchor and alias, a JSON `$ref`, an environment variable with a default. A repeated literal is both the duplication and the missing name; the named constant deduplicates and documents in one move.
+
+Between repositories, [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) gives the order of choices and names the only code and config files that may be copied.
 
 ## History lives in version control
 

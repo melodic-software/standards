@@ -6,6 +6,16 @@ Diff-time checks for telemetry a change adds: traces, metrics, and logs. Severit
 
 New apps, services, long-lived tool servers, and non-trivial scripts expose inspectable signal, scaled to the surface's complexity and lifetime: structured logs, trace and metric hooks, or explicit progress output. The polyglot minimum for any executable surface is a meaningful exit code, an actionable error message, and correlation context across a multi-step flow. A production-reachable surface needs more than print debugging.
 
+An app, service or other program that keeps running also lets an agent do five things, without a person or a screenshot in between:
+
+- **Read its state**: the current values, and what is on screen, as data.
+- **Read its events**: what happened and in what order, such as input, requests and errors.
+- **Change a value live**: a setting or tuning value, without a restart.
+- **Capture a moment**: save the state at one point, so it can be loaded later.
+- **Replay it**: run again from a captured moment and get the same result.
+
+A program may leave one out when its docs say why; a missing one without a reason is a Suggestion. In a release, each one is left out or sits behind the program's access control. The [account rotation service](https://github.com/melodic-software/claude-code-account-rotation/blob/main/docs/automation-and-observability.md) shows the first three.
+
 ## Tracing
 
 - **Spans for domain-significant work**: wrap meaningful units (handlers, cross-module calls, external I/O), not every method. Set the right span kind rather than leaving the default. Over-spanning produces noise, not insight.

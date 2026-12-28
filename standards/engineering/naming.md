@@ -12,7 +12,7 @@ Three escape hatches keep verbosity reasonable:
 - **Keep a short form only when it is industry-standard and instantly recognized**: `HTTP`, `JSON`, `URL`, `API`, `CI`, `CVE`, `OS`, `ID`. Project-local shorthand is not industry-standard; expand it.
 - **Repeated inline markers** (opt-out tokens, annotations appearing many times in body text) may use a terse form derived from the verbose name.
 
-An on/off switch (environment variable, CI variable, settings key) also follows [`configuration-switch-naming.md`](configuration-switch-naming.md).
+An on/off switch (environment variable, CI variable, settings key) also follows [`configuration-switch-naming.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md).
 
 ## Name by current behavior, not current scope
 
@@ -49,7 +49,7 @@ A branch name states two things: the kind of change, and what changed.
 <type>/<short-description>
 ```
 
-The type is one of the [pull request title types](../process/filing-prs-and-issues.md#pull-request-title), so branches and titles share one list. The description is a kebab-case, lowercase slug that follows the rules above: verbose enough to name what changed (3-5 words is a reasonable aim), not an assumption about scope.
+The type is one of the [pull request title types](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-title), so branches and titles share one list. The description is a kebab-case, lowercase slug that follows the rules above: verbose enough to name what changed (3-5 words is a reasonable aim), not an assumption about scope.
 
 A branch a cloud coding agent (Claude Code, Codex, Cursor, Copilot) or a bot (e.g. Dependabot) generates on its own carries that tool's prefix instead of a type (`claude/`, `codex/`, `cursor/`, `copilot/`, `dependabot/`). Renaming it can orphan the agent's task-designated session or break the tool's own PR-creation path. Leave a generated prefix as generated rather than forcing it into the type grammar.
 

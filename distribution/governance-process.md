@@ -36,10 +36,8 @@ reconciles automatically through a reviewed pull request and, per the
 ownership model in [`README.md`](README.md), carries no downstream receipt or
 header bookkeeping because the manifest itself is the single source of truth.
 The back-link and drift-check requirement applies only to the manual copy
-path, where nothing else keeps the copy current. A copy that stabilizes and
-outgrows manual upkeep is a candidate to graduate into a tracked component
-under the [adopt lifecycle row](README.md#lifecycle) instead of continuing to
-carry its own drift-check.
+path, where nothing else keeps the copy current. Replace a copy that outgrows
+manual upkeep with a link to the canonical page.
 
 ## Cross-doc reconciliation before a normative-doc change merges
 

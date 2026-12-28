@@ -36,21 +36,27 @@ resolves relative to this directory.
 |---|---|---|
 | agent-prompt-overrides | loading the opt-in organization profile overrides for `melodic-software` or `kyle-sexton` agent sessions | process/agent-prompt-overrides.md |
 | agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
+| architecture-and-design | choosing dependency direction, feature slices, composition or inheritance, how expected failures are returned, transaction boundaries, or what is configurable | engineering/architecture-and-design.md |
 | architecture-decision-records | writing, changing, deleting or citing an architecture decision record, or choosing its repository, file name or number | engineering/architecture-decision-records.md |
 | automation-glossary | naming or documenting an automation concept that several repositories share, such as a lane, harness, provider, effect, or checkpoint | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 agent-reviewed, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
+| code-organization | sharing code between two or more callers, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
 | deterministic-work-execution | counts, diffs, sorting, arithmetic, inventories; composing shell commands an agent runs | engineering/deterministic-work-execution.md |
 | documentation-and-citations | citing upstream docs or using a fact from them; labeling the basis of a recommendation | engineering/documentation-and-citations.md |
 | documentation-existence | adding, keeping or deleting a Markdown file; deciding where content belongs that is not code | engineering/documentation-existence.md |
+| domain-driven-design | modeling a domain with entities, value objects, aggregates, domain events or repositories; naming types and operations in the language of the domain | engineering/domain-driven-design.md |
+| engineering-philosophy | any non-trivial design decision; choosing defaults for failures, timeouts, retries, idempotency or platform support | engineering/engineering-philosophy.md |
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
+| naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
+| progressive-disclosure | writing or splitting an instruction file, index, rule or long page; deciding what loads every session and what is read on demand | engineering/progressive-disclosure.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
 | review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or draft pull requests | review/policy-defaults.md |
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |

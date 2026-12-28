@@ -26,10 +26,9 @@ evidence means the component remains a consumer-local experiment.
   solved, the measurable acceptance condition, and the rollback path. Durable
   ownership and operating instructions live beside the component; consumer
   lists stay in their authoritative surfaces.
-- **Delivery boundary**: choose the natural authority: a native package or
-  reference, a reusable workflow in `ci-workflows`, an organization setting in
-  GitHub IaC, or exact materialization through this repository. Explain why the
-  selected boundary preserves one source of truth.
+- **Delivery boundary**: choose the delivery by the order in
+  [ADR 0012](adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
+  Explain why the selected boundary preserves one source of truth.
 - **Alternatives and overlap**: compare the platform's official facility and
   credible maintained alternatives against the requirement. Identify overlap
   with existing components and explain why composition will not duplicate

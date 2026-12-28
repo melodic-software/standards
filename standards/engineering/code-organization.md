@@ -5,7 +5,7 @@ How code is grouped, shared, and exposed determines how cheaply it can change. T
 ## Share at the second consumer; never copy
 
 - **One consumer**: co-locate the code with its consumer. No shared location.
-- **Two or more consumers of the same logic**: extract it to the nearest shared location and have every consumer import from there. Never copy a script or function into a second place; import it.
+- **Two or more consumers of the same logic**: extract it to the nearest shared location and have every consumer import from there. Never copy a script or function into a second place; import it. When the consumers are in different repositories, follow [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
 
 Promote a co-located helper to a shared location *in the same change* that adds its second consumer. Until two real consumers exist, inline duplication is cheaper than a premature abstraction.
 
@@ -42,7 +42,7 @@ There is no versioning of internal surfaces: no parallel old-and-new entry point
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 
-Duplication chosen for independent evolution is legal but always documented, never accidental: the README or decision record that owns the choice names every copy and the reason. Undocumented duplication is a defect.
+Duplication chosen for independent evolution is legal but always documented, never accidental: the README or decision record that owns the choice names every copy and the reason. Undocumented duplication is a defect. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
 
 ## Related
 

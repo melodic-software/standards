@@ -14,7 +14,7 @@ Tactical patterns for modeling a domain in code, plus the shared language that k
 
 ## Ubiquitous language
 
-The model is only as good as the language behind it, and each bounded context has its own. Types and methods carry the terms of the domain: `TransferFunds`, not `UpdateAccountBalance`. [glossaries.md](glossaries.md) owns where terms are written down and how they stay current. When a UI captures a task, name it for the intent a domain expert would use, not for the entity it happens to mutate; task-oriented operations align naturally with commands, where CRUD screens blur several intents into one. If an operation needs a domain expert to explain it beyond "you are editing field X", it deserves a named command in the ubiquitous language.
+The model is only as good as the language behind it, and each bounded context has its own. Types and methods carry the terms of the domain: `TransferFunds`, not `UpdateAccountBalance`. [glossaries.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/glossaries.md) owns where terms are written down and how they stay current. When a UI captures a task, name it for the intent a domain expert would use, not for the entity it happens to mutate; task-oriented operations align naturally with commands, where CRUD screens blur several intents into one. If an operation needs a domain expert to explain it beyond "you are editing field X", it deserves a named command in the ubiquitous language.
 
 ## Sources
 
