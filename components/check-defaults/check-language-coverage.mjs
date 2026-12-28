@@ -9,6 +9,10 @@ import { parseArgs } from "node:util";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
+export const DEFAULT_PIPELINE_PATH = path.join(import.meta.dirname, "../lefthook/pipeline.yaml");
+const STANDARDS_ROOT = path.join(import.meta.dirname, "../..");
+const HOOK_ROLES = ["formatter", "linter"];
+
 const EXCLUDED_SEGMENT_RE = /(?:^|\/)(?:fixtures|testdata|vendor|node_modules)(?:\/|$)/u;
 
 function indexCoveredLanguages(coveredLanguages, registryPath) {
@@ -138,6 +142,91 @@ export function evaluateLanguageCoverage({ files, registry = loadLanguageCoverag
   return findings;
 }
 
+export async function loadPipeline(pipelinePath = DEFAULT_PIPELINE_PATH) {
+  const { parse } = await import("yaml");
+  return parse(readFileSync(pipelinePath, "utf8"));
+}
+
+function flattenJobs(jobs = []) {
+  return jobs.flatMap((job) => (job.group ? flattenJobs(job.group.jobs) : [job]));
+}
+
+function matchesBasename(sample, globs) {
+  return [globs].flat().some((glob) => path.posix.matchesGlob(sample, path.posix.basename(glob)));
+}
+
+function jobCovers(job, sample) {
+  if (job.glob && !matchesBasename(sample, job.glob)) {
+    return false;
+  }
+  return !(job.exclude && matchesBasename(sample, job.exclude));
+}
+
+function claimedTools(capabilities) {
+  return HOOK_ROLES.flatMap((role) =>
+    capabilities[role]
+      .split("+")
+      .filter((tool) => tool !== "none")
+      .map((tool) => ({ role, tool })),
+  );
+}
+
+function languageSamples(entry) {
+  return [...entry.extensions.map((ext) => `x${ext}`), ...(entry.filenames ?? [])];
+}
+
+function evaluateLanguageHooks(language, entry, hooks) {
+  const findings = [];
+  const unhooked = new Set();
+  const samples = languageSamples(entry);
+  for (const { role, tool } of claimedTools(entry.capabilities)) {
+    const jobs = hooks.filter((hook) => hook.tools[role]?.includes(tool)).map((hook) => hook.job);
+    const missed = samples.filter((sample) => !jobs.some((job) => jobCovers(job, sample)));
+    if (missed.length === samples.length) {
+      unhooked.add(`${role} ${tool}`);
+    }
+    if (
+      missed.length > 0 &&
+      !(missed.length === samples.length && entry.noCommitHook?.[role]?.[tool])
+    ) {
+      findings.push({
+        rule: "language-hook-missing",
+        message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,
+      });
+    }
+  }
+  const reasons = Object.entries(entry.noCommitHook ?? {}).flatMap(([role, tools]) =>
+    Object.keys(tools).map((tool) => `${role} ${tool}`),
+  );
+  for (const reason of reasons.filter((name) => !unhooked.has(name))) {
+    findings.push({
+      rule: "language-hook-reason-stale",
+      message: `${language}: noCommitHook names '${reason}', which a hook runs or the language does not claim. Fix: delete the entry.`,
+    });
+  }
+  return findings;
+}
+
+export function evaluateHookCoverage({ registry, pipeline }) {
+  const jobs = new Map(flattenJobs(pipeline["pre-commit"].jobs).map((job) => [job.name, job]));
+  const findings = [];
+  const hooks = [];
+  for (const [name, tools] of Object.entries(registry.raw.hookJobs)) {
+    if (jobs.has(name)) {
+      hooks.push({ job: jobs.get(name), tools });
+    } else {
+      findings.push({
+        rule: "language-hook-job-unknown",
+        message: `hookJobs names '${name}', which pipeline.yaml does not have. Fix: correct or delete the entry.`,
+      });
+    }
+  }
+  for (const [language, entry] of Object.entries(registry.raw.coveredLanguages)) {
+    findings.push(...evaluateLanguageHooks(language, entry, hooks));
+  }
+  return findings;
+}
+
 function listGitFiles(root, changed) {
   const args = changed
     ? ["diff", "--name-only", "--diff-filter=ACMR", "-z", "HEAD"]
@@ -183,6 +272,9 @@ export async function main(argv = process.argv.slice(2), io = process) {
     ? await readStdinLines(stdin)
     : listGitFiles(root, values.changed);
   const findings = evaluateLanguageCoverage({ files, registry });
+  if (path.relative(STANDARDS_ROOT, root) === "") {
+    findings.push(...evaluateHookCoverage({ registry, pipeline: await loadPipeline() }));
+  }
   if (values.json) {
     stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings }, null, 2)}\n`);
   } else if (findings.length === 0) {

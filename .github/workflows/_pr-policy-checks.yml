@@ -207,7 +207,7 @@ jobs:
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/zizmor@main
             with:
-              paths: .github/workflows/pr-automerge-dependabot.yml
+              paths: .github/workflows/pr-automerge-dependabot-fleet.yml
               options-json: '{"config":".github/zizmor.yaml"}'
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}
@@ -411,4 +411,4 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Test the shared files tool
-        run: node --test components/shared-files/fetch-shared-files.test.mjs
+        run: node --test components/shared-files/*.test.mjs

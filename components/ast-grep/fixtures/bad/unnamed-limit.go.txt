@@ -3,4 +3,8 @@ package client
 func connect() {
     ctx, cancel := context.WithTimeout(parent, 30*time.Second) // finding
     client.Timeout = 1_000 * time.Second // finding
+    client.Timeout = 250 * time.Millisecond // finding
+    client.Timeout = 500 * time.Microsecond // finding
+    client.Timeout = 5 * time.Minute // finding
+    client.Timeout = 2 * time.Hour // finding
 }

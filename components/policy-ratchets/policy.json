@@ -11,6 +11,7 @@
   "noDeepParentTraversal": "error",
   "cantFailTests": "error",
   "banEnvScripts": "error",
+  "warnIfOperators": 3,
   "maxIfOperators": 6,
   "banNegatedCompoundIf": "error",
   "banIfFormatPacking": "error",

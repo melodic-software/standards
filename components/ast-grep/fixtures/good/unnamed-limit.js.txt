@@ -10,3 +10,6 @@ setTimeout(done, timeoutMs, 100);
 AbortSignal.timeout(0);
 other.timeout(200);
 run({ timeout: /12/, maxBuffer: 0 * 1024 });
+const RUN_DELAY_MS = 5 * 60 * 1000;
+setTimeout(run, RUN_DELAY_MS);
+setInterval(poll, POLL_INTERVAL_MS);

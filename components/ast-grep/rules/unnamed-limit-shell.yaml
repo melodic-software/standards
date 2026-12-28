@@ -15,9 +15,12 @@ rule:
   any:
     - any: [{ kind: number }, { kind: word }]
       matches: nonzero-number
+    - any: [{ kind: word }, { kind: concatenation }]
+      regex: '^([0-9]+\.?[0-9]*|\.[0-9]+)[smhd]$'
+      all: [{ regex: '[1-9]' }]
     - any: [{ kind: string }, { kind: raw_string }]
       regex: >-
-        ^["']([0-9]+\.?[0-9]*|\.[0-9]+)["']$
+        ^["']([0-9]+\.?[0-9]*|\.[0-9]+)[smhd]?["']$
       all: [{ regex: '[1-9]' }]
   inside:
     kind: command
@@ -28,4 +31,9 @@ rule:
         regex: '^timeout$'
       - kind: word
         regex: '^--(max-time|connect-timeout)$'
+      - &kill-after
+        kind: word
+        regex: '^(-k|--kill-after)$'
+        follows: { kind: command_name, regex: '^timeout$' }
+      - follows: *kill-after
   not: { matches: generated-source }

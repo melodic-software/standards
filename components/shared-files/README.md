@@ -82,4 +82,5 @@ run the recorded tool with a token on code from outsiders.
 ## Ownership
 
 Owner: the standards maintainers. Existing fetchers move to this tool one repository at a time. To
-undo a change, record the earlier commit under `tool`.
+undo a change, revert it in the home: the next daily sync records that commit. A pull request of the
+sync cannot record an earlier commit.

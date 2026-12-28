@@ -14,7 +14,6 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 
 - Every file lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the version-bump variant map it there via `dest-overrides`.
 - The version-bump variant is separate because it grants `contents: write`. Give it only to a repository that receives version-bump pull requests.
-- The `locally-owned` entries for `pr-review-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 

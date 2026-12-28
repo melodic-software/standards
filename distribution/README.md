@@ -100,13 +100,11 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## Dependabot merges
 
-[`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) runs the merge policy of [`components/dependabot-policy`](../components/dependabot-policy/README.md) once an hour for every repository in its `MERGE_REPOSITORIES` list, with the sync App and one token per repository. No repository needs a workflow of its own for this. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. The label `do-not-merge` or `needs-human`, or a draft, holds an update; turning auto-merge off does not, because the next run arms it again. This log is public, so a private repository gets counts only. A repository outside the list only ever gets a report. To stop all real merges, empty the list or disable the workflow.
+[Which repositories the fleet covers](select-dependabot-fleet.sh) · [Schedule and local merge exceptions](../.github/workflows/pr-automerge-dependabot-fleet.yml) · [Dependabot policy](../components/dependabot-policy/README.md) · [What the central job may merge](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0013-require-verified-review-proof-and-scoped-paths-for-fleet-automerge.md)
 
-The same run also merges or queues pull requests of the other accounts in [`trusted-actors.json`](../components/trusted-actors/trusted-actors.json), except sync, release and version-bump ones. Each needs a passing code and security review of its exact commit, which the job reads from the review run itself. A draft, a hold label, an unresolved review comment, a listed path or content that no reviewer was shown keeps it open. [ADR 0013 of `ci-workflows`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0013-require-verified-review-proof-and-scoped-paths-for-fleet-automerge.md) has the main rules. To keep a pull request open, for example because it waits for a release, make it a draft or add `do-not-merge`; the job does not read a request to wait in the description. If the pull request is already in the merge queue, also remove it from the queue, because a draft stays queued. To stop this part alone, remove `session-pull-requests` from the merging job.
+The fleet merges in this repository and in every repository that receives shared files, by decision of the owner. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
 
-Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37 UTC run writes one comment on each Dependabot pull request that has been open for more than a day without a hold label. Its own list, `REPOSITORIES`, also names the repositories that merge updates themselves or by hand. The comment says what to do next.
-
-`azure-iac` is not in the list: a merge there can lead to a deploy, so its own `pr-automerge-dependabot.yml` turns package auto-merge off. `ci-workflows` merges through its `pr-automerge-dependabot-queue.yml`.
+To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is already queued, remove it from the queue too. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
 
 ## pr-check-contract caller component
 
@@ -118,7 +116,7 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37
 
 ## pr-unblock caller component
 
-`pr-unblock-caller` materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@v1` (on `workflow_dispatch`) and `unblock-pull-request.yml@v1` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Non-`failure` `workflow_run` completions of either upstream workflow short-circuit with zero runner allocation (manual `workflow_dispatch` remains available for edge cases), and private-repository enrollment is bounded to `tier-0-ghec` only (max 2 rounds). Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+[Caller and prerequisites](../components/pr-unblock/README.md)
 
 ## ad-hoc-agent and stateful-verify opt-in caller components
 
@@ -139,5 +137,5 @@ Before enrolling private repositories into autonomous cloud automation callers (
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |
-| `game-studio` | `0` (ad-hoc/explore only) | `docs/**` | `ad-hoc-agent-caller` + `command-label-caller` (`explore`/`research`) enrolled; keep `work-admission` and `work-implement` off until first dogfooding run passes |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
+| `game-studio` | `0` (no work admission or implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review, auto-fix and central merge are on; keep `work-admission` and `work-implement` off until a first run passes |
