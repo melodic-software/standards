@@ -77,8 +77,8 @@ for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua app.tom
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 git -C "$plain" add run.ps1
-mkdir -p "$plain/components/markdown-existence"
-printf '{}\n' >"$plain/components/markdown-existence/policy.json"
+mkdir -p "$plain/.github"
+printf '{ "schemaVersion": 1, "allow": [] }\n' >"$plain/.github/markdown-existence.json"
 
 run_hook() {
   local event="$1" script="$2" repo="$3" path="$4"
