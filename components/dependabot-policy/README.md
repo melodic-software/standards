@@ -10,7 +10,7 @@ node components/dependabot-policy/dependabot-policy.mjs --root . --repository me
 
 Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `standards` checkout, `main` by default. A reader that cannot read it merges nothing, routes the pull request to AI review, or stops with an error. The automerge, review and `bump-versions` readers accept it only in a repository whose `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards` during migration):
 
-- `ci-workflows` `pr-automerge-dependabot.yml`, `pr-automerge-dependabot-queue.yml` and `pr-automerge-dependabot-fleet.yml`: read `trustTiers`, `autoMerge.ecosystems` and `autoMerge.reviewOnly` to decide what merges.
+- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-fleet.yml`: read `trustTiers`, `autoMerge.ecosystems` and `autoMerge.reviewOnly` to decide what merges.
 - `ci-workflows` `review-pull-request.yml`: reads the same keys to decide which Dependabot pull requests skip AI review.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
 - `ci-workflows` `repin-actions-lock`, which `sync-standards.yml` runs: reads `autoMerge.publishers`, `cooldownDays` and `fastTrack` to decide which official action releases a lockfile takes, and when.

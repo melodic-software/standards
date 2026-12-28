@@ -97,10 +97,10 @@
       "extensions": [".scss", ".vue", ".svelte"],
       "noCommitHook": {
         "formatter": {
-          "biome": "The Biome hook globs leave these extensions out."
+          "biome": "No repository has such a file, so the hook globs leave them out."
         },
         "linter": {
-          "biome": "The Biome hook globs leave these extensions out."
+          "biome": "No repository has such a file, so the hook globs leave them out."
         }
       },
       "capabilities": {
@@ -125,7 +125,7 @@
       "extensions": [".go"],
       "noCommitHook": {
         "linter": {
-          "golangci-lint": "No pre-commit job runs it."
+          "golangci-lint": "Loads and type-checks whole packages, too slow for a commit hook."
         }
       },
       "capabilities": {
@@ -158,7 +158,7 @@
       "extensions": [".razor"],
       "noCommitHook": {
         "formatter": {
-          "dotnet-format": "No pre-commit job runs it."
+          "dotnet-format": "Too slow for a commit hook."
         },
         "linter": {
           "roslyn": "Needs a .NET build, too slow for a commit hook."

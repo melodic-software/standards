@@ -6,8 +6,9 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Policy choices
 
-- Extends yamllint's `default` ruleset with 2-space indentation
-  (`indent-sequences: consistent`), trailing-space rejection, and final newline.
+- Extends yamllint's `default` ruleset with trailing-space rejection and final newline.
+- `indentation` disabled: Biome formats YAML, and yamllint refuses the way Biome indents a
+  multi-line `{ }` map inside a list. Indentation that breaks the syntax still fails.
 - `truthy`: allows `"true"`, `"false"`, `"on"`, `"off"` with `check-keys: false`
   so GitHub Actions `on:` triggers lint cleanly without quoting.
 - `document-start` and `line-length` disabled to match [`.editorconfig`](../../.editorconfig).

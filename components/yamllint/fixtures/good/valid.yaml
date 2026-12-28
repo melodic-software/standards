@@ -6,3 +6,8 @@ on:
 settings:
   enabled: true
   tags: [alpha, beta]
+maps:
+  - {
+      name: a map that the formatter breaks over several lines,
+      reason: its single line would be longer than one hundred columns,
+    }
