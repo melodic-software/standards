@@ -272,6 +272,7 @@ jobs:
               .github/workflows/_pr-policy-checks.yml
               .node-version
               components/shared-files/**
+              harness/shell/with-test-git-settings.sh
             policy:
               .github/**
               .lefthook/**
