@@ -66,7 +66,7 @@
       }
     },
     "spec-verify": { "mode": "off" },
-    "pull-request-unblocking": { "enabled": false },
+    "pull-request-unblocking": { "enabled": true },
     "pull-request-merging": { "enabled": false },
     "merge": { "enabled": false },
     "telemetry-analysis": { "enabled": true }
@@ -77,7 +77,7 @@
     "ad-hoc-agent": { "enabled": true },
     "implement-work-item": { "enabled": false },
     "review-pull-request": { "enabled": true },
-    "unblock-pull-request": { "enabled": false },
+    "unblock-pull-request": { "enabled": true },
     "merge-pull-request": {
       "enabled": false,
       "activities": {

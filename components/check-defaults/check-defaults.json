@@ -33,6 +33,9 @@
     "ty": true,
     "hadolint": true,
     "yamllint": true,
-    "tombi": true
+    "tombi": true,
+    "gdscript": true,
+    "sqruff": true,
+    "jq": true
   }
 }

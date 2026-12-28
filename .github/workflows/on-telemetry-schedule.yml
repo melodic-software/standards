@@ -26,7 +26,7 @@ jobs:
       contents: read
       issues: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 
   analyze-telemetry:
     name: Analyze Telemetry
@@ -46,7 +46,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@v1
     with:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       lookback-days: ${{ inputs['lookback-days'] || '14' }}

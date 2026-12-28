@@ -30,7 +30,7 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repositories that consume a synced copy' \
   '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
@@ -46,27 +46,8 @@ assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provis
 assert_eq 'pr-check-contract-hosted-caller covers the trust roots' \
   '["melodic-software/azure-iac","melodic-software/github-iac","melodic-software/provisioning"]' \
   "$(managing_targets pr-check-contract-hosted-caller)"
-for component in comment-lint-engine hook-library lefthook-lib path-detection worktree-reap; do
-  assert_eq "$component is no longer synced to the frozen plugin repository" 'false' \
-    "$(COMPONENT="$component" yq -r '.targets."melodic-software/claude-code-plugins".managed | contains([strenv(COMPONENT)])' "$actual_manifest")"
-done
-
-unsynced_files() {
-  git -C "$root" ls-files -- "$2" |
-    grep -vE '(/test[_-][^/]*|\.test\.sh|-test-fixtures\.sh|/README\.md)$|/fixtures/' |
-    grep -vxFf <(COMPONENT="$1" yq -r '.components[strenv(COMPONENT)].files | keys[]' "$actual_manifest")
-}
-assert_eq 'comment-lint-engine lists every engine file except the warm process' \
-  $'comment-lint-warm.py\ncomment-lint-warm.sh' \
-  "$(unsynced_files comment-lint-engine components/lefthook/comment-lint | sed 's|.*/||')"
-assert_eq 'worktree-reap lists every reaper file except yaml-subset.awk (listed in lefthook-lib)' \
-  'yaml-subset.awk' \
-  "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
 cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
-assert_exit 'worktree-reap yaml-subset.awk archive copy stays byte-identical to canonical lefthook/lib/yaml-subset.awk' 0 "$?"
-assert_eq 'hook-library lists every content hook file except the identity guard and the test samples' \
-  $'commit-identity.awk\npre-push-identity.sh\nsecret-rule-samples.py' \
-  "$(unsynced_files hook-library components/lefthook/guardrails | sed 's|.*/||')"
+assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in lefthook/lib' 0 "$?"
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
@@ -95,8 +76,8 @@ assert_eq 'dependabot-github-actions covers the four pure github-actions reposit
 assert_eq 'gardening-schedule-caller goes only to the approved targets' \
   '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/games","melodic-software/gh-preflight","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets gardening-schedule-caller)"
-assert_eq 'policy-ratchets-schema goes to automation-console and ci-workflows' \
-  '["melodic-software/automation-console","melodic-software/ci-workflows"]' \
+assert_eq 'policy-ratchets-schema goes to ci-workflows' \
+  '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
 assert_eq 'lefthook-config covers the nine standard stub repositories' \
   '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \

@@ -31,8 +31,13 @@ holders_proc_targets_z() {
 }
 
 holders_proc_snapshot() {
-  mapfile -d '' -t HOLDER_TARGETS < <(holders_proc_targets_z "$1" "$2") || return 2
-  wait "$!" && ((${#HOLDER_TARGETS[@]} > 0)) || return 2
+  local list rc=0
+  HOLDER_TARGETS=()
+  list="$(mktemp)" || return 2
+  holders_proc_targets_z "$1" "$2" >"$list" || rc=2
+  mapfile -d '' -t HOLDER_TARGETS <"$list" || rc=2
+  rm -f "$list"
+  ((rc == 0 && ${#HOLDER_TARGETS[@]} > 0)) || return 2
 }
 
 holders_proc_hold() {

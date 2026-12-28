@@ -5,14 +5,13 @@ on:
     inputs:
       dry-run:
         description: >-
-          Report only; nothing is merged, queued or disarmed. When off, only the
-          repositories in MERGE_REPOSITORIES merge and the others still report.
+          Report only. When off, only repositories that use the central merge job can merge.
         type: boolean
         default: true
       repositories:
         description: >-
-          Comma-separated repositories (owner/name); empty means every
-          repository in MERGE_REPOSITORIES.
+          Comma-separated repositories (owner/name). Leave empty for every
+          repository that uses the central merge job.
         type: string
         default: ""
   schedule:
@@ -36,6 +35,7 @@ jobs:
     outputs:
       merge: ${{ steps.select.outputs.merge }}
       report: ${{ steps.select.outputs.report }}
+      waiting: ${{ steps.select.outputs.waiting }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -46,18 +46,9 @@ jobs:
         id: select
         env:
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
-          MERGE_REPOSITORIES: >-
-            melodic-software/.github
-            melodic-software/agent-prompts
-            melodic-software/claude-code-account-rotation
-            melodic-software/control-hub
-            melodic-software/dotfiles
-            melodic-software/gh-preflight
-            melodic-software/github-iac
-            melodic-software/knowledge-corpus
-            melodic-software/mcp-servers
-            melodic-software/provisioning
-            melodic-software/songwriting
+          LOCAL_MERGE_AUTHORITIES: >-
+            {"melodic-software/azure-iac":"A merge there can deploy the token broker, so its pr-automerge-dependabot.yml leaves package updates to a person.",
+            "melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
         run: bash distribution/select-dependabot-fleet.sh
 
@@ -67,7 +58,7 @@ jobs:
     if: ${{ needs.select-repositories.outputs.merge != '' }}
     cache-mode: none
     permissions: {}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@v1
     with:
       repositories: ${{ needs.select-repositories.outputs.merge }}
       dry-run: false
@@ -82,7 +73,7 @@ jobs:
     if: ${{ needs.select-repositories.outputs.report != '' }}
     cache-mode: none
     permissions: {}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@v1
     with:
       repositories: ${{ needs.select-repositories.outputs.report }}
       dry-run: true
@@ -93,7 +84,8 @@ jobs:
 
   report-waiting-updates:
     name: Report Waiting Updates
-    if: ${{ vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event.schedule == '37 14 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.dry-run)) }}
+    needs: select-repositories
+    if: ${{ needs.select-repositories.outputs.waiting != '' && vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event.schedule == '37 14 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.dry-run)) }}
     permissions:
       contents: read
     environment:
@@ -103,7 +95,7 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     env:
-      REPOSITORIES: ".github,agent-prompts,automation-console,azure-iac,ci-workflows,claude-code-account-rotation,claude-code-plugins,control-hub,dotfiles,games,gh-preflight,github-iac,knowledge-corpus,mcp-servers,pr-pipeline-sandbox,provisioning,songwriting,standards"
+      REPOSITORIES: ${{ needs.select-repositories.outputs.waiting }}
     steps:
       - name: Check out
         uses: actions/checkout@v7

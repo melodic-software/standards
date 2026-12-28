@@ -7,6 +7,7 @@ What something is called, who owns it and what state it is in all change. What r
 - Imports, scripts, settings, saved data and links depend on file and folder names, so a rename spreads. Treat a path like a public interface.
 - Nothing that can be renamed, split, merged or redesigned goes into a path, and no code builds a path from a title or reads meaning out of one.
 - One catalog is generated from the metadata, and people, tools and agents find content through it. A tool knows the schema, never a specific item.
+- A tool that edits items reads and writes that one source through its schema, never a second copy, and a round trip loses nothing: what the edit did not touch comes back unchanged.
 
 ## Permanent identifiers
 
@@ -28,4 +29,4 @@ A name that is already the public contract, such as a package, a command or a re
 - A folder tree expresses one grouping. Use the one that changes least, and express every other grouping as metadata.
 - A place or name that a tool or standard dictates is kept, such as a numbered decision record or a dated log.
 
-The test: every title, category and owner can change without moving a file or editing code.
+The rename test: every title, category and owner can change without moving a file or editing code.

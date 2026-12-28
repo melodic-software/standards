@@ -193,6 +193,13 @@ function collectMonotonicPairs(sources, ratchets) {
   const runOnGrowth = (fn) => [...run(fn), "auto"];
   const ifFindings = (rule) => (f) =>
     evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators).filter((item) => item.rule === rule);
+  const longConditions = evaluateWorkflowIfComplexity(files, ratchets.warnIfOperators)
+    .filter(({ rule, actual }) => rule === "max-if-operators" && actual <= ratchets.maxIfOperators)
+    .map((item) => ({
+      ...item,
+      severity: "warning",
+      message: item.message.replace("(max ", "(hard to read above "),
+    }));
   const scannedPaths = new Set(files.map((file) => file.path));
   const isScanned = (finding) => scannedPaths.has(finding.file);
   const fixturePaths = new Set(sources.fixtureFiles.map((file) => file.path));
@@ -223,6 +230,7 @@ function collectMonotonicPairs(sources, ratchets) {
         ),
     ],
     runOnGrowth(ifFindings("max-if-operators")),
+    [longConditions, null],
     run(ifFindings("ban-if-fromjson")),
     runOnGrowth((f) => evaluateNegatedCompoundIf(f, ratchets.banNegatedCompoundIf)),
     run((f) => evaluateIfFormatPacking(f, ratchets.banIfFormatPacking)),

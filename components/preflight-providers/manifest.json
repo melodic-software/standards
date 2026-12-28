@@ -3,7 +3,10 @@
   "schemaVersion": "preflight.provider.v1",
   "prContractPolicy": "../pr-convention-policy/policy.json",
   "checkPolicies": {
+    "actionlint": "../../.github/actionlint.yaml",
+    "editorconfig": "../../.editorconfig-checker.json",
     "markdownlint": "../../.markdownlint-cli2.jsonc",
+    "shellcheck": "../../.shellcheckrc",
     "typos": "../../_typos.toml",
     "zizmor": "../../.github/zizmor.yaml"
   },

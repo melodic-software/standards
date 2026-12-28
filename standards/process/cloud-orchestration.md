@@ -2,6 +2,11 @@
 
 Organization runbook for operating a local session as a thin human-in-the-loop orchestrator across local and cloud work through [`gh-preflight`](https://github.com/melodic-software/gh-preflight) and [`cloud-delegate`](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md) (MCP tools or the matching CLI commands). Standing safety and autonomy rules in [agent-safety.md](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md) and [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md) govern every dispatched run without restatement.
 
+## Automate first, keep runs fast
+
+- **Automation first:** a repeatable software-lifecycle step (triage, review, verification, release, upkeep) runs as a GitHub Actions workflow, built per [github-actions-workflows.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md), before a person or a local session repeats it by hand. A local session orchestrates and decides; it does not redo what a workflow can do.
+- **Run latency:** keep each run as short as its task allows: give it the narrowest scope and context, start it from an event rather than a poll, and treat a run that has grown slower as something to fix (narrow, cache or split it), not to wait out. Git hook budgets stay with [check-placement.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#implementation).
+
 ## Local vs cloud boundary
 
 - **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, GPU- or host-bound hardware tasks, and research on the live web, which the [cloud agent's tool profiles](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/agent-execution/tool-policy.ts) deny.

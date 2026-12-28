@@ -6,7 +6,7 @@ Diff-time checks for the security concerns automated tooling cannot fully catch:
 
 - **No secrets in source**: tokens, keys, and connection strings live in environment variables or a secret store, never in code or tracked config. Watch for local-only config content leaking into a tracked file. (The Gitleaks component backstops this mechanically.) Rotation, expiry, revocation, and store placement follow [secrets-lifecycle.md](../engineering/secrets-lifecycle.md).
 - **Credential-bearing inputs via environment only**: a tool that consumes credentials, cookie files, or session state reads their location from the environment or detects them at runtime; it never embeds login state in a tracked file.
-- **No personal data in logs**: personally identifiable information logged without a data-classification control is a finding; flag it for redaction.
+- **No secrets or personal data in captured telemetry**: secrets (tokens, keys, session state, connection strings) and personally identifiable information in anything a program captures (logs, traces, metric tags, snapshots, replays, annotations, profiles) are scrubbed at capture, before the data is stored or leaves the process. A data-classification control may permit retaining personal data only, never secrets or credentials. Capture without scrubbing is a finding.
 
 ## Trust boundaries and injection
 

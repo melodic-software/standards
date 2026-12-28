@@ -2,7 +2,7 @@
 
 [`schema.json`](schema.json) is the single normative source of truth for the
 `<!-- factory-handoff:v1 -->` zero-trust handoff envelope used when transferring work between
-local interactive agent sessions and remote Software Factory automation lanes.
+local interactive agent sessions and remote automation lanes.
 [`validate.mjs`](validate.mjs) provides a zero-dependency, zero-I/O validator and thin CLI
 enforcing the schema.
 

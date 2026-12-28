@@ -82,6 +82,14 @@ export async function buildDestPathsIndex(sourceRoot = ROOT) {
   return { schemaVersion: 1, targets };
 }
 
+async function buildAllowedIndex() {
+  const { copiedFilesProblems } = await import("./copied-files.mjs");
+  const index = await buildDestPathsIndex(ROOT);
+  const problems = copiedFilesProblems(index);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  return index;
+}
+
 export function formatDestPathsIndex(index) {
   const entries = Object.entries(index.targets);
   const formattedTargets = entries.map(([slug, paths], idx) => {
@@ -100,13 +108,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const argv = process.argv.slice(2);
     if (argv[0] === "write") {
-      const index = await buildDestPathsIndex(ROOT);
+      const index = await buildAllowedIndex();
       fs.writeFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), formatDestPathsIndex(index));
       process.stdout.write(
         `dest-paths: wrote ${Object.keys(index.targets).length} targets to ${INDEX_RELATIVE_PATH}\n`,
       );
     } else if (argv[0] === "check") {
-      const expected = formatDestPathsIndex(await buildDestPathsIndex(ROOT));
+      const expected = formatDestPathsIndex(await buildAllowedIndex());
       const actual = fs.readFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), "utf8");
       if (actual !== expected) {
         process.stderr.write(

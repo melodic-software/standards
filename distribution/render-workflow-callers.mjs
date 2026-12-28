@@ -6,14 +6,15 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  CANARY_TAG_REF,
   CI_WORKFLOWS_REPOSITORY,
   DEFAULT_BRANCH_REF,
+  REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
-  renderPrMerge,
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
@@ -35,7 +36,9 @@ const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
 const HOSTED_LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
 
 function ciUses(relativePath) {
-  return `${CI_WORKFLOWS_REPOSITORY}/${relativePath}@${DEFAULT_BRANCH_REF}`;
+  const usesPath = `${CI_WORKFLOWS_REPOSITORY}/${relativePath}`;
+  const ref = usesPath.startsWith(REUSABLE_WORKFLOW_PREFIX) ? CANARY_TAG_REF : DEFAULT_BRANCH_REF;
+  return `${usesPath}@${ref}`;
 }
 
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
@@ -406,7 +409,6 @@ export function renderAllCallers() {
   const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
-  const prMerge = renderPrMerge(ciUses);
   const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
@@ -424,8 +426,6 @@ export function renderAllCallers() {
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-merge/on-pull-request-merge.yml": prMerge,
-    ".github/workflows/on-pull-request-merge.yml": prMerge,
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
@@ -434,6 +434,7 @@ export function renderAllCallers() {
       versionBumpApp: "melodic-standards-sync",
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
+    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/preview-deploy/on-preview-deploy.yml": renderPreviewDeploy(ciUses),
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),

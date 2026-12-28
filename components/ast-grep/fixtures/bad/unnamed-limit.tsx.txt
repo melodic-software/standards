@@ -1,0 +1,8 @@
+export function Panel() {
+  const load = () => send({ timeout: 1000 }); // finding
+  useEffect(() => { setTimeout(load, 250); }, []); // finding
+  useEffect(() => { setTimeout(load, 5 * 60 * 1000); }, []); // finding
+  return <View signal={AbortSignal.timeout(500)} // finding
+    options={{ maxBufferBytes: 2 ** 20 }} />; // finding
+}
+setInterval(poll, 5000); // finding

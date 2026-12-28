@@ -1,0 +1,9 @@
+const download = (url: string) => fetch(url, { timeoutMs: 5 * 1000 }); // finding
+const handle = setTimeout(done, 10, value); // finding
+const signal = AbortSignal.timeout(2_500); // finding
+spawn(cmd, { maxBuffer: (8 * 1024) * 1024 }); // finding
+send({ requestTimeoutMs: 250 }); // finding
+setTimeout(/* callback */ done, 15); // finding
+run({ timeout: /* wait */ 250 }); // finding
+setTimeout(run, 5 * 60 * 1000); // finding
+setInterval(poll, 5000); // finding
