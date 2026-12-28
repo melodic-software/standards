@@ -38,13 +38,15 @@ const ExitCode = { OK: 0, FAILED: 1, WRONG_ARGUMENTS: 2 };
 const GIT_ENVIRONMENT = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 const NO_REPOSITORY_FROM_A_HOOK = { GIT_DIR: undefined, GIT_WORK_TREE: undefined };
 const LOGIN_OF_GH = "credential.helper=!gh auth git-credential";
+const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
 
-const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits]
+const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | changes <ref>]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
   check-files    fetches none of those files; fails when one is missing, old or edited
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
+  changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
 `;
@@ -53,10 +55,20 @@ const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const byName = (left, right) => (left < right ? -1 : Number(left > right));
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value !== "";
+const samePaths = (left, right) => JSON.stringify(left.paths) === JSON.stringify(right.paths);
+
+function printable(text) {
+  return text.replace(
+    /(?![\t\n]|\r\n)\p{Cc}/gu,
+    (character) => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  );
+}
 
 function git(store, args, options = {}) {
-  return execFileSync("git", [`--git-dir=${store}`, ...args], {
-    env: GIT_ENVIRONMENT,
+  const flags = ["--no-pager", "-c", "core.hooksPath=/dev/null"];
+  if (store) flags.push(`--git-dir=${store}`);
+  return execFileSync("git", [...flags, ...args], {
+    env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK },
     maxBuffer: Number.POSITIVE_INFINITY,
     stdio: "pipe",
     ...options,
@@ -109,37 +121,50 @@ function requireKeys(name, value, required, optional = []) {
 
 function requireSource(name, { repository, commit }) {
   const wrong = (problem) => new Error(`${MANIFEST}: ${name} ${problem}`);
-  if (!URL.canParse(repository)) throw wrong("needs a full address as its repository");
+  if (!isText(repository) || !URL.canParse(repository)) {
+    throw wrong("needs a full address as its repository");
+  }
   const { protocol, username, password } = new URL(repository);
   if (!HOME_PROTOCOLS.includes(protocol)) throw wrong("needs a repository address with https");
   if (username || password) throw wrong("must not hold a login in its repository address");
-  if (!COMMIT.test(commit)) throw wrong("needs a full commit ID of 40 characters as its commit");
+  if (!isText(commit) || !COMMIT.test(commit)) {
+    throw wrong("needs a full commit ID of 40 characters as its commit");
+  }
 }
+
+const isCleanPath = (value) =>
+  isText(value) && staysInside(value) && path.posix.join(value, WHOLE_REPOSITORY) === value;
 
 function requireHome(name, home) {
   const wrong = (problem) => new Error(`${MANIFEST}: ${name} ${problem}`);
   requireKeys(name, home, HOME_KEYS, OPTIONAL_HOME_KEYS);
   requireSource(name, home);
   const { to, paths, digest } = home;
-  const isCleanPath = (value) =>
-    isText(value) && staysInside(value) && path.posix.join(value, WHOLE_REPOSITORY) === value;
   if (!isCleanPath(to) || to === WHOLE_REPOSITORY) {
     throw wrong(`needs a folder beside ${MANIFEST} as its to, such as .shared-files/parts`);
   }
   if (!Array.isArray(paths) || paths.length === 0 || !paths.every(isCleanPath)) {
     throw wrong("needs files or folders of the home as its paths, without a slash at the end");
   }
-  if (digest !== undefined && !DIGEST.test(digest)) {
+  if (digest !== undefined && (!isText(digest) || !DIGEST.test(digest))) {
     throw wrong("needs sha256: and 64 characters as its digest");
   }
 }
 
-function readManifest(root) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
+function readManifest(contents) {
+  let manifest;
+  try {
+    manifest = JSON.parse(contents);
+  } catch {
+    throw new Error(`${MANIFEST}: invalid JSON`);
+  }
   requireKeys("the file", manifest, MANIFEST_KEYS);
   const { tool, homes } = manifest;
   requireKeys("tool", tool, TOOL_KEYS);
   requireSource("tool", tool);
+  if (!isCleanPath(tool.path) || tool.path === WHOLE_REPOSITORY) {
+    throw new Error(`${MANIFEST}: tool needs a file as its path`);
+  }
   if (!Array.isArray(homes)) throw new Error(`${MANIFEST}: homes must be a list`);
   for (const [index, home] of homes.entries()) requireHome(`homes[${index}]`, home);
   const folders = [TOOL_FOLDER, ...homes.map(({ to }) => to)].sort(byName);
@@ -224,7 +249,7 @@ function holdsWhatIsWanted(record, home) {
   return (
     record.repository === home.repository &&
     record.commit === home.commit &&
-    JSON.stringify(record.paths) === JSON.stringify(home.paths)
+    samePaths(record, home)
   );
 }
 
@@ -387,8 +412,10 @@ Merge the change there, then record the commit that the merge made.`);
   });
 }
 
+const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STARTER);
+
 function checkStarter(root, tool) {
-  const original = `${tool.commit}:${path.posix.join(path.posix.dirname(tool.path), STARTER)}`;
+  const original = `${tool.commit}:${starterPath(tool)}`;
   const store = path.join(root, TOOL_SOURCE, tool.commit);
   const expected = git(store, ["show", original], { encoding: "utf8" });
   const found = fs.readFileSync(path.join(root, STARTER), "utf8").replaceAll("\r\n", "\n");
@@ -397,7 +424,84 @@ function checkStarter(root, tool) {
 ${original}`);
 }
 
+function manifestAt(root, ref) {
+  if (!ref || ref.startsWith(":")) {
+    throw new Error(`Invalid ref for ${MANIFEST}: ${JSON.stringify(ref)}`);
+  }
+  try {
+    const contents = git(
+      null,
+      ["show", ...PLAIN_DIFF, "--end-of-options", `${ref}:./${MANIFEST}`, "--"],
+      { cwd: root, encoding: "utf8" },
+    );
+    return readManifest(contents);
+  } catch (error) {
+    const reason = error.stderr ? `cannot read ${MANIFEST}: ${error.stderr.trim()}` : error.message;
+    throw new Error(printable(`${ref}: ${reason}`.replace(/[\r\n]+/gu, " ")));
+  }
+}
+
+function sourcesByFolder({ tool, homes }) {
+  const source = { ...tool, to: "tool", paths: [tool.path, starterPath(tool)] };
+  return new Map([[TOOL_FOLDER, source], ...homes.map((home) => [home.to, home])]);
+}
+
+function sourceHeading(before, after) {
+  const { to, repository } = before ?? after;
+  const oldCommit = before?.commit ?? "(added)";
+  const newCommit = after?.commit ?? "(removed)";
+  const heading = `${to}: ${repository} ${oldCommit} -> ${newCommit}`;
+  if (!before || !after || samePaths(before, after)) return heading;
+  return `${heading}\npaths: ${before.paths.join(", ")} -> ${after.paths.join(", ")}`;
+}
+
+function diffSource(root, before, after) {
+  const sources = [before, after].filter(Boolean);
+  const [{ repository }] = sources;
+  const commits = new Set(sources.map((source) => source.commit));
+  const paths = new Set(sources.flatMap((source) => source.paths));
+  return inUnfinishedFolder(root, (store) => {
+    fetchFromHome(store, repository, "--depth=1", "--", repository, ...commits);
+    const emptyTree = () => git(store, ["mktree"], { input: "", encoding: "utf8" }).trim();
+    const diff = git(
+      store,
+      [
+        "--literal-pathspecs",
+        "diff",
+        ...PLAIN_DIFF,
+        before?.commit ?? emptyTree(),
+        after?.commit ?? emptyTree(),
+        "--",
+        ...paths,
+      ],
+      { encoding: "utf8" },
+    );
+    return `${sourceHeading(before, after)}\n${diff}`.replace(/\n$/u, "");
+  });
+}
+
+function changes(root, manifest, ref) {
+  const oldSources = sourcesByFolder(manifest);
+  const newSources = sourcesByFolder(manifestAt(root, ref));
+  const steps = [];
+  for (const folder of new Set([...oldSources.keys(), ...newSources.keys()])) {
+    const before = oldSources.get(folder);
+    const after = newSources.get(folder);
+    if (before && after && holdsWhatIsWanted(before, after)) continue;
+    if (before && after && before.repository !== after.repository) {
+      steps.push(
+        () => diffSource(root, before),
+        () => diffSource(root, undefined, after),
+      );
+    } else {
+      steps.push(() => diffSource(root, before, after));
+    }
+  }
+  return steps.length ? steps : [() => "No recorded commit changes."];
+}
+
 const COMMANDS = {
+  changes,
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
   "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
   "check-commits": (root, { tool, homes }) => {
@@ -413,20 +517,21 @@ const COMMANDS = {
 };
 
 export function run(root, [command = "fetch", ...rest]) {
-  if (command === "--help") {
+  if (command === "--help" && rest.length === 0) {
     process.stdout.write(USAGE);
     return ExitCode.OK;
   }
-  if (!Object.hasOwn(COMMANDS, command) || rest.length > 0) {
+  if (!Object.hasOwn(COMMANDS, command) || rest.length !== (command === "changes" ? 1 : 0)) {
     process.stderr.write(USAGE);
     return ExitCode.WRONG_ARGUMENTS;
   }
   let exitCode = ExitCode.OK;
-  for (const step of COMMANDS[command](root, readManifest(root))) {
+  const manifest = readManifest(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
+  for (const step of COMMANDS[command](root, manifest, ...rest)) {
     try {
-      process.stdout.write(`${step()}\n`);
+      process.stdout.write(printable(`${step()}\n`));
     } catch (error) {
-      process.stderr.write(`${error.message}\n`);
+      process.stderr.write(printable(`${error.message}\n`));
       exitCode = ExitCode.FAILED;
     }
   }

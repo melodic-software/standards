@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 const TOOL_REPOSITORY = "https://homes.test/tools";
 const PARTS_REPOSITORY = "https://homes.test/parts";
 const TOOL_PATH = "components/shared-files/fetch-shared-files.mjs";
+const STARTER_PATH = "components/shared-files/shared-files.mjs";
 const PARTS_FOLDER = ".shared-files/parts";
 const BUTTON = `${PARTS_FOLDER}/ui/button.js`;
 const EMPTY_FILE = path.join(import.meta.dirname, "no-such-git-config");
@@ -21,6 +22,7 @@ const ENVIRONMENT = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
   GIT_CONFIG_GLOBAL: EMPTY_FILE,
   GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CEILING_DIRECTORIES: os.tmpdir(),
   GIT_AUTHOR_NAME: "Test",
   GIT_AUTHOR_EMAIL: "test@example.com",
   GIT_COMMITTER_NAME: "Test",
@@ -74,7 +76,7 @@ function setUp(t) {
   );
   const toolCommit = createRepository(tools, {
     [TOOL_PATH]: read("fetch-shared-files.mjs"),
-    "components/shared-files/shared-files.mjs": read("shared-files.mjs"),
+    [STARTER_PATH]: read("shared-files.mjs"),
   });
   const firstCommit = createRepository(parts, {
     "ui/button.js": "first\r\n",
@@ -124,6 +126,15 @@ function setUp(t) {
     recordTool(change) {
       Object.assign(manifest.tool, change);
       write(consumer, { "shared-files.json": JSON.stringify(manifest) });
+    },
+    propose(change, folder = ".") {
+      const file = path.join(folder, "shared-files.json");
+      const original = fs.readFileSync(path.join(consumer, file), "utf8");
+      const proposal = JSON.parse(original);
+      change(proposal);
+      const ref = commit(consumer, { [file]: JSON.stringify(proposal) });
+      write(consumer, { [file]: original });
+      return ref;
     },
     read: (name) => fs.readFileSync(path.join(consumer, name), "utf8"),
     has: (name) => fs.existsSync(path.join(consumer, name)),
@@ -503,9 +514,237 @@ describe("check-commits", () => {
   });
 });
 
+describe("changes", () => {
+  test("compares the working list to the ref, showing only the files the home supplies", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    const before = git(it.parts, "rev-parse", "HEAD");
+    const outside = Object.fromEntries(
+      Array.from({ length: 301 }, (_, index) => [`secret/${index}.txt`, "hidden"]),
+    );
+    const after = commit(it.parts, { ...outside, "ui/button.js": "second\n" });
+    const ref = it.propose(({ homes }) => {
+      homes[0].commit = after;
+    });
+    write(it.consumer, { [BUTTON]: "mine" });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.ok(result.stdout.includes(`${PARTS_FOLDER}: ${PARTS_REPOSITORY} ${before} -> ${after}`));
+    assert.match(result.stdout, /diff --git a\/ui\/button.js b\/ui\/button.js/u);
+    assert.match(result.stdout, /-first\r?\n\+second/u);
+    assert.doesNotMatch(result.stdout, /secret|hidden|mine|homes\.test\/tools/u);
+    assert.equal(it.read(BUTTON), "mine");
+    assert.deepEqual(fs.readdirSync(path.join(it.consumer, ".shared-files/.tool/unfinished")), []);
+  });
+
+  test("shows the proposed tool and its starter without running them", (t) => {
+    const it = setUp(t);
+    const before = git(it.tools, "rev-parse", "HEAD");
+    const after = commit(it.tools, {
+      [TOOL_PATH]: 'throw new Error("proposed tool");\n',
+      [STARTER_PATH]: 'throw new Error("proposed starter");\n',
+      "components/shared-files/README.md": "unrelated",
+    });
+    const ref = it.propose(({ tool }) => {
+      tool.commit = after;
+    });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.ok(result.stdout.includes(`tool: ${TOOL_REPOSITORY} ${before} -> ${after}`));
+    assert.match(result.stdout, /\+throw .*proposed tool/u);
+    assert.match(result.stdout, /\+throw .*proposed starter/u);
+    assert.doesNotMatch(result.stdout, /unrelated|homes\.test\/parts/u);
+    assert.equal(it.has(`.shared-files/.tool/source/${after}`), false);
+  });
+
+  test("shows every listed file of an added home as new", (t) => {
+    const it = setUp(t);
+    const ref = it.propose(({ homes }) => {
+      homes.push({ ...homes[0], to: ".shared-files/extra" });
+    });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /\.shared-files\/extra.*added/iu);
+    assert.match(result.stdout, /new file mode .*\n.*\n--- \/dev\/null\n\+\+\+ b\/ui\/button.js/u);
+    assert.match(result.stdout, /\+first/u);
+    assert.match(result.stdout, /ui\/icon.bin/u);
+    assert.doesNotMatch(result.stdout, /secret/u);
+    assert.equal(it.has(".shared-files/extra"), false);
+  });
+
+  test("shows every listed file of a removed home as deleted", (t) => {
+    const it = setUp(t);
+    const ref = it.propose(({ homes }) => homes.pop());
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /\.shared-files\/parts.*removed/iu);
+    assert.match(result.stdout, /deleted file mode/u);
+    assert.match(result.stdout, /-first/u);
+    assert.match(result.stdout, /ui\/icon.bin/u);
+    assert.doesNotMatch(result.stdout, /secret/u);
+    assert.equal(it.has(PARTS_FOLDER), false);
+  });
+
+  test("shows a replacement repository as a removal and an addition", (t) => {
+    const it = setUp(t);
+    const replacement = commit(it.tools, { "ui/button.js": "replacement\n" });
+    const ref = it.propose(({ homes }) => {
+      Object.assign(homes[0], { repository: TOOL_REPOSITORY, commit: replacement });
+    });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /homes\.test\/parts.*removed.*-first/isu);
+    assert.match(result.stdout, /homes\.test\/tools.*added.*\+replacement/isu);
+    assert.doesNotMatch(result.stdout, /secret|fetch-shared-files/u);
+  });
+
+  test("names a path added at the same commit", (t) => {
+    const it = setUp(t);
+    const ref = it.propose(({ homes }) => homes[0].paths.push("secret/plan.txt"));
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.ok(result.stdout.includes(PARTS_FOLDER));
+    assert.match(result.stdout, /secret\/plan\.txt/u);
+  });
+
+  test("preserves trailing spaces and line endings in a whole-repository diff", (t) => {
+    const it = setUp(t);
+    it.record({ paths: ["."] });
+    const after = commit(it.parts, { "secret/plan.txt": "with spaces  \r\n" });
+    const ref = it.propose(({ homes }) => {
+      homes[0].commit = after;
+    });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /\+with spaces {2}\r\n$/u);
+  });
+
+  test("limits the diff to the union of the old and new literal paths", (t) => {
+    const it = setUp(t);
+    const after = commit(it.parts, {
+      "ui/button.js": "second\n",
+      "secret/[ab].txt": "included\n",
+      "secret/a.txt": "unlisted\n",
+    });
+    const ref = it.propose(({ homes }) => {
+      Object.assign(homes[0], { commit: after, paths: ["secret/[ab].txt"] });
+    });
+    const result = it.run(["changes", ref]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /\+second/u);
+    assert.match(result.stdout, /\+included/u);
+    assert.doesNotMatch(result.stdout, /unlisted/u);
+  });
+
+  test("reads the list beside the starter in a subfolder", (t) => {
+    const it = setUp(t);
+    for (const name of ["shared-files.mjs", "shared-files.json", ".gitignore"]) {
+      write(it.consumer, { [`app/${name}`]: it.read(name) });
+    }
+    const after = commit(it.parts, { "ui/button.js": "in the app" });
+    const ref = it.propose(({ homes }) => {
+      homes[0].commit = after;
+    }, "app");
+    const result = it.run(["changes", ref], it.online, "app");
+    assertSucceeds(result);
+    assert.match(result.stdout, /\+in the app/u);
+  });
+
+  test("has nothing to fetch when no source changed", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run(["--help"]));
+    const result = it.run(["changes", "HEAD"], it.offline);
+    assertSucceeds(result);
+    assert.equal(result.stdout, "No recorded commit changes.\n");
+  });
+
+  test("cleans up after a failed fetch and identifies the home", (t) => {
+    const it = setUp(t);
+    const ref = it.propose(({ homes }) => {
+      homes[0].commit = "0".repeat(40);
+    });
+    assertFails(it.run(["changes", ref]), /could not fetch from .*parts/u);
+    assert.deepEqual(fs.readdirSync(path.join(it.consumer, ".shared-files/.tool/unfinished")), []);
+    assert.equal(it.has(PARTS_FOLDER), false);
+  });
+
+  test("names a bad ref or a missing list in one line", (t) => {
+    const it = setUp(t);
+    assertFails(it.run(["changes", ""]), /ref/u);
+    git(it.consumer, "rm", "shared-files.json");
+    git(it.consumer, "commit", "--quiet", "-m", "remove list");
+    git(it.consumer, "restore", "--source=HEAD^", "shared-files.json");
+    for (const ref of ["missing-ref", "--help", "HEAD"]) {
+      const result = it.run(["changes", ref]);
+      assertFails(result, /shared-files\.json/u);
+      assert.ok(result.stderr.includes(ref));
+      assert.match(result.stderr, /^[^\n]+\n$/u);
+    }
+  });
+
+  test("identifies both malformed JSON and invalid entries at the ref in one line", (t) => {
+    const it = setUp(t);
+    const invalid = it.propose(({ homes }) => {
+      homes[0].commit = "main";
+    });
+    const wrongType = it.propose(({ homes }) => {
+      homes[0].digest = [`sha256:${"0".repeat(64)}`];
+    });
+    const invalidTool = it.propose(({ tool }) => {
+      tool.path = "../elsewhere";
+    });
+    const original = it.read("shared-files.json");
+    const malformed = commit(it.consumer, { "shared-files.json": "{\n\n" });
+    write(it.consumer, { "shared-files.json": original });
+    for (const [ref, reason] of [
+      [invalid, /full commit ID/u],
+      [wrongType, /digest/u],
+      [invalidTool, /tool.*path/u],
+      [malformed, /JSON/u],
+    ]) {
+      const result = it.run(["changes", ref]);
+      assertFails(result, reason);
+      assert.ok(result.stderr.includes(ref));
+      assert.match(result.stderr, /^[^\n]*shared-files\.json[^\n]*\n$/u);
+    }
+  });
+
+  test("ignores external diffs, text conversion, pagers and color", (t) => {
+    const it = setUp(t);
+    const after = commit(it.parts, { "ui/button.js": "second\u001b[31m\n" });
+    const ref = it.propose(({ homes }) => {
+      homes[0].commit = after;
+    });
+    write(it.consumer, {
+      ".gitattributes": "*.js diff=custom\n",
+      "git-config": '[diff "custom"]\n textconv = false\n[color]\n ui = always\n',
+    });
+    const result = it.run(["changes", ref], {
+      ...it.online,
+      GIT_CONFIG_GLOBAL: path.join(it.consumer, "git-config"),
+      GIT_EXTERNAL_DIFF: "false",
+      GIT_PAGER: "false",
+    });
+    assertSucceeds(result);
+    assert.match(result.stdout, /\+second/u);
+    assert.equal(result.stdout.includes("\u001b"), false);
+  });
+});
+
 test("wrong arguments print the usage", (t) => {
   const it = setUp(t);
-  const { status, stderr } = it.run(["check"]);
-  assert.equal(status, 2);
-  assert.match(stderr, /^Usage: node shared-files\.mjs/u);
+  for (const args of [
+    ["check"],
+    ["fetch", "extra"],
+    ["check-files", "extra"],
+    ["check-commits", "extra"],
+    ["--help", "extra"],
+    ["changes"],
+    ["changes", "HEAD", "extra"],
+  ]) {
+    const { status, stderr } = it.run(args);
+    assert.equal(status, 2);
+    assert.match(stderr, /^Usage: node shared-files\.mjs/u);
+    assert.match(stderr, /changes <ref>/u);
+  }
 });
