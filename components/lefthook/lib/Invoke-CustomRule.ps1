@@ -20,7 +20,9 @@ try {
     exit $analyzerMissingStatus
 }
 
-$rules = (Get-ChildItem -LiteralPath $RuleFolder -Filter *.psm1 -File).FullName
+$reports = @(Get-ChildItem -LiteralPath (Join-Path $RuleFolder 'report') -Filter *.psm1 -File)
+$rules = @(Get-ChildItem -LiteralPath $RuleFolder -Filter *.psm1 -File) + $reports
+$rules = $rules.FullName
 $measures = (Import-Module $rules -PassThru).ExportedFunctions.Values
 
 filter Get-Finding {
@@ -38,6 +40,14 @@ filter Get-Finding {
 
 $findings = foreach ($path in $File) {
     $path | Get-Finding |
-        ForEach-Object { @{ file = $path; line = $_.Line; rule = $_.RuleName; message = $_.Message } }
+        ForEach-Object {
+            @{
+                file    = $path
+                line    = $_.Line
+                rule    = $_.RuleName
+                message = $_.Message
+                gate    = $reports.BaseName -contains $_.RuleName ? 'report' : 'new-only'
+            }
+        }
 }
 ConvertTo-Json -InputObject @($findings) -Compress -EscapeHandling EscapeNonAscii

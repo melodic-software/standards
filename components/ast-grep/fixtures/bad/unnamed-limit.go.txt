@@ -1,0 +1,6 @@
+package client
+
+func connect() {
+    ctx, cancel := context.WithTimeout(parent, 30*time.Second) // finding
+    client.Timeout = 1_000 * time.Second // finding
+}

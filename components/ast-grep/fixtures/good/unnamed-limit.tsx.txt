@@ -1,0 +1,5 @@
+const FETCH_TIMEOUT_MS = 1_000;
+const OPTIONS = { timeout: 250 } as const;
+function Panel({ options = { timeout: 1000 } }) {
+  return <View signal={AbortSignal.timeout(FETCH_TIMEOUT_MS)} options={options} />;
+}

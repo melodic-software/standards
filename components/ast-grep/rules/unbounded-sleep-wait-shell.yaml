@@ -1,6 +1,7 @@
 id: unbounded-sleep-wait-shell
 language: Bash
 severity: error
+metadata: { gate: new-only }
 message: >-
   This loop only sleeps until its condition changes and has no limit, so it can wait forever.
   Fix: wait for the event itself, such as `wait "$pid"`, `inotifywait` or `gh run watch`; where none

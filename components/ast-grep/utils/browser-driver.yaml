@@ -1,0 +1,7 @@
+id: browser-driver
+language: JavaScript
+rule:
+  inside:
+    stopBy: end
+    regex: >-
+      (?:from\s*|(?:require|import)\(\s*)['"](?:@playwright/test|playwright(?:-core)?|puppeteer(?:-core)?|selenium-webdriver)['"]|\b(?:page|frame)\.(goto|locator|waitFor\w*)\(|\.(?:waitForSelector|waitForFunction|waitForLoadState)\(

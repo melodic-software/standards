@@ -1,0 +1,9 @@
+const FETCH_TIMEOUT_MS = 5_000;
+const options = { maxBuffer: 4096 } as const;
+function fetchData(opts: Options = { timeout: 1000 }) {
+  send({ timeoutMs: FETCH_TIMEOUT_MS, maxBuffer: 2 * blockSize });
+}
+AbortSignal.timeout(FETCH_TIMEOUT_MS);
+setTimeout(() => send(options), 0);
+type Limits = { timeout: 30 };
+const DEFAULT_SIGNALS = { signal: AbortSignal.timeout(500) };

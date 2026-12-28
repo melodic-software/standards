@@ -1,0 +1,12 @@
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const DEFAULTS = Object.freeze({ timeout: 5000 });
+const limits = { upload: { timeoutMs: 2000 } };
+run({ timeout: 0, maxBuffer: MAX_OUTPUT_BYTES, bufferSize: bytes * 2 });
+run({ timeout: "500", retry: 3, delay: 10, pageSize: 100 });
+function run(options = { timeout: 20 }, signal = AbortSignal.timeout(500)) {}
+setTimeout(done, 0);
+setTimeout(done, -1);
+setTimeout(done, timeoutMs, 100);
+AbortSignal.timeout(0);
+other.timeout(200);
+run({ timeout: /12/, maxBuffer: 0 * 1024 });

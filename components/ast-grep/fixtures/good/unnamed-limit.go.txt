@@ -1,0 +1,12 @@
+package client
+
+const fetchTimeout = 5 * time.Second
+var defaultTimeout = 30*time.Second
+
+func connect() {
+    var limit = 2 * time.Second
+    client.Timeout = limit
+    client.Timeout = seconds * time.Second
+    client.Timeout = 0 * time.Second
+    client.Timeout = 2 * other.Second
+}
