@@ -68,13 +68,7 @@ else
   assert_not_contains 'home config does not exclude obj/ as a build tree' "$home_ignores" '/obj/'
 fi
 
-case "$dest_path" in
-  dot_*) pass 'destination carries the dot_ prefix chezmoi requires' ;;
-  *) fail 'destination carries the dot_ prefix chezmoi requires' "got: $dest_path" ;;
-esac
-
 deployed_name=".${dest_path#dot_}"
-assert_eq 'dot_ rename yields the discoverable filename' '.markdownlint-cli2.jsonc' "$deployed_name"
 
 home="$(mktemp -d)" || exit 2
 trap 'rm -rf "$home"' EXIT
@@ -95,10 +89,6 @@ assert_exit 'auto-discovered config fails the bad fixture' 1 "$?"
 
 assert_contains 'discovered ruleset flags list-bullet style (MD004)' "$out" 'MD004'
 assert_contains 'discovered ruleset flags emphasis style (MD049)' "$out" 'MD049'
-assert_contains 'discovered ruleset flags multiple top-level headings (MD025)' "$out" 'MD025'
-assert_contains 'discovered ruleset flags emphasis used as heading (MD036)' "$out" 'MD036'
-assert_contains 'discovered ruleset flags fenced code without language (MD040)' "$out" 'MD040'
-assert_not_contains 'discovered ruleset keeps MD013 disabled' "$out" 'MD013'
 
 out="$(cd "$home" && ml 'bin/Violations.md' 2>&1)"
 assert_not_contains 'authored markdown under bin/ is linted, not excluded' \

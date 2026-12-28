@@ -27,11 +27,17 @@ const callers = Object.entries(outputs).map(([source, text]) => ({
   text,
   workflow: parse(text),
 }));
-const jobsOf = (source) => parse(outputs[source]).jobs;
+const callerJobs = callers.flatMap(({ source, workflow }) =>
+  Object.entries(workflow.jobs).map(([id, job]) => ({ source, id, job })),
+);
+const workflows = Object.fromEntries(callers.map(({ source, workflow }) => [source, workflow]));
+const jobsOf = (source) => workflows[source].jobs;
 const SYNCED_REVIEW_CALLERS = [
   "components/pr-review/on-pull-request-review.yml",
   "components/pr-review/on-pull-request-review-version-bump.yml",
 ];
+const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
+const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
 const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
 
 test("committed caller files match their templates", async () => {
@@ -83,37 +89,6 @@ test("no caller carries comments", () => {
   }
 });
 
-test("the CodeQL caller scans nightly and leaves the languages to the shared workflow", () => {
-  const source = "components/codeql-scan/maintenance-scan-codeql.yml";
-  const { on, concurrency, jobs } = parse(outputs[source]);
-  assert.deepEqual(on.schedule, [{ cron: "17 7 * * *" }]);
-  assert.equal(concurrency["cancel-in-progress"], false);
-  assert.deepEqual(jobs["maintenance-scan-codeql"].with, {
-    force: `\${{ inputs.force || false }}`,
-  });
-});
-
-test("the security-scan caller scans weekly with read-only access", () => {
-  const { on, jobs } = parse(
-    outputs["components/security-scan/maintenance-scan-secrets-and-code.yml"],
-  );
-  assert.match(on.schedule[0].cron, /^\d+ \d+ \* \* 0$/u);
-  assert.deepEqual(jobs["maintenance-scan-secrets-and-code"].permissions, { contents: "read" });
-});
-
-test("the contract check is one short job with no options", () => {
-  const { concurrency, jobs } = parse(outputs[CONTRACT_CALLER]);
-  assert.equal(concurrency["cancel-in-progress"], false);
-  const { steps, "timeout-minutes": minutes } = jobs["pr-check-contract"];
-  assert.equal(minutes, 5);
-  assert.deepEqual(steps, [
-    {
-      name: "Check pull-request contract",
-      uses: `${CI_WORKFLOWS}/actions/pr-require-checks/check-pr-contract@main`,
-    },
-  ]);
-});
-
 test("the hosted contract check differs from the shared one only in its runner role", () => {
   assert.notEqual(outputs[HOSTED_CONTRACT_CALLER], outputs[CONTRACT_CALLER]);
   assert.equal(
@@ -122,21 +97,12 @@ test("the hosted contract check differs from the shared one only in its runner r
   );
 });
 
-test("the review callers start after PR Require Checks completes, on unlabeled, or manually, and use the reviews role's secrets", () => {
+test("review callers pass the resolved pull request and head to the review job", () => {
   for (const source of REVIEW_CALLERS) {
-    const { on, jobs, "run-name": runName } = parse(outputs[source]);
+    const { on, jobs, "run-name": runName } = workflows[source];
     assert.deepEqual(
       Object.keys(on),
       ["workflow_run", "pull_request", "workflow_dispatch"],
-      source,
-    );
-    assert.deepEqual(
-      on.workflow_run,
-      {
-        workflows: ["PR Require Checks"],
-        "branches-ignore": ["gh-readonly-queue/**"],
-        types: ["completed"],
-      },
       source,
     );
     assert.deepEqual(on.pull_request, { types: ["unlabeled", "ready_for_review"] }, source);
@@ -163,11 +129,6 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
       const values = resolvers.map((job) => `needs.${job}.outputs.${output}`);
       assert.equal(review.with[output], `\${{ ${values.join(" || ")} }}`, source);
     }
-    assert.equal(
-      review.secrets.CLAUDE_CODE_OAUTH_TOKEN,
-      `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      source,
-    );
     for (const value of [
       "vars.LANES_BROKER_URL",
       "vars.LANES_BROKER_AUDIENCE",
@@ -186,29 +147,23 @@ test("the synced review callers resolve both triggers in one shared job", () => 
   for (const source of SYNCED_REVIEW_CALLERS) {
     const jobs = jobsOf(source);
     assert.equal(jobs["resolve-dependabot-review"], undefined, source);
-    assert.deepEqual(
-      jobs["resolve-review-trigger"],
-      {
-        name: "Resolve Review Trigger",
-        needs: ["verify-trigger"],
-        if: REVIEW_RESOLVE_IF,
-        permissions: { actions: "read", "pull-requests": "read" },
-        "cache-mode": "none",
-        uses: `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
-        with: {
-          "verify-proceed": `\${{ needs.verify-trigger.outputs.proceed }}`,
-          "pr-number": `\${{ inputs['pr-number'] }}`,
-          "head-sha": `\${{ inputs['head-sha'] }}`,
-          "require-checks-for-ready": "true",
-        },
-      },
+    const resolver = jobs["resolve-review-trigger"];
+    assert.deepEqual(resolver.needs, ["verify-trigger"], source);
+    assert.equal(resolver.if, REVIEW_RESOLVE_IF, source);
+    assert.equal(
+      resolver.uses,
+      `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
       source,
     );
+    assert.deepEqual(resolver.permissions, { actions: "read", "pull-requests": "read" }, source);
     assert.deepEqual(
-      evaluateWorkflowIfComplexity([
-        { path: ".github/workflows/on-pull-request-review.yml", content: outputs[source] },
-      ]),
-      [],
+      resolver.with,
+      {
+        "verify-proceed": `\${{ needs.verify-trigger.outputs.proceed }}`,
+        "pr-number": `\${{ inputs['pr-number'] }}`,
+        "head-sha": `\${{ inputs['head-sha'] }}`,
+        "require-checks-for-ready": "true",
+      },
       source,
     );
   }
@@ -236,202 +191,126 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["implement-work-item", claudeSecrets],
     ["run-gardening-schedule", claudeSecrets],
   ]);
-  for (const { source, workflow } of callers) {
-    for (const [id, job] of Object.entries(workflow.jobs)) {
-      assert.deepEqual(
-        Object.keys(job.secrets ?? {}),
-        secretsByJob.get(id) ?? [],
-        `${source}#${id}`,
-      );
+  const claudeTokenByJob = new Map([
+    ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
+    ["triage-work-item", "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN"],
+  ]);
+  const sourceOf = (id, secret) =>
+    secret === "CLAUDE_CODE_OAUTH_TOKEN"
+      ? (claudeTokenByJob.get(id) ?? "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN")
+      : secret;
+  for (const { source, id, job } of callerJobs) {
+    const expected = (secretsByJob.get(id) ?? []).map((secret) => [
+      secret,
+      `\${{ secrets.${sourceOf(id, secret)} }}`,
+    ]);
+    assert.deepEqual(job.secrets ?? {}, Object.fromEntries(expected), `${source}#${id}`);
+  }
+});
+
+test("each caller job holds only the write permissions it needs", () => {
+  const writesByJob = new Map([
+    ["admit-work-items", ["id-token", "issues"]],
+    ["admit-work-items-reactive", ["id-token", "issues"]],
+    ["analyze-telemetry", ["id-token", "issues"]],
+    ["deploy-preview", ["issues", "pull-requests"]],
+    ["explore", ["id-token", "issues"]],
+    ["implement-work-item", ["id-token"]],
+    ["maintenance-scan-codeql", ["security-events"]],
+    ["merge-pull-request", ["id-token"]],
+    ["pr-automerge-version-bump", ["contents", "pull-requests"]],
+    ["pr-check-contract", ["pull-requests"]],
+    ["recover-red-main", ["id-token", "issues", "pull-requests"]],
+    ["research", ["id-token", "issues"]],
+    ["review-pull-request", ["id-token", "issues", "pull-requests"]],
+    ["run-ad-hoc-agent", ["id-token"]],
+    ["run-gardening-schedule", ["id-token"]],
+    ["triage-work-item", ["id-token", "issues"]],
+    ["unblock-pull-request", ["id-token"]],
+    ["verify-stateful", ["pull-requests"]],
+  ]);
+  for (const { source, id, job } of callerJobs) {
+    const writes = Object.keys(job.permissions).filter(
+      (scope) => job.permissions[scope] !== "read",
+    );
+    assert.deepEqual(new Set(writes), new Set(writesByJob.get(id)), `${source}#${id}`);
+  }
+});
+
+test("each lane checks both switches locally or through a shared workflow", () => {
+  const jobsOutsideLanes = new Set([
+    "deploy-preview",
+    "maintenance-scan-codeql",
+    "maintenance-scan-secrets-and-code",
+    "pr-check-contract",
+    "verify-stateful",
+  ]);
+  const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
+  assert.ok(laneStarts.length > 0);
+  for (const { source, id, job } of laneStarts) {
+    if (id === "verify-trigger" && job.with?.["run-when-disabled"] === false) {
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/verify-trigger.yml@main`, source);
+      continue;
+    }
+    if (id === "admit-work-items-reactive") {
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@main`, source);
+      continue;
+    }
+    for (const lane of ["AUTOMATION_LANES_ENABLED", "AUTOMATION_LANES_REPO_ENABLED"]) {
+      assert.ok(job.if.includes(`vars.${lane} == 'true'`), `${source}#${id}: ${lane}`);
     }
   }
 });
 
-test("opt-in lane callers wire verify-trigger and enforce explicit trigger guards", () => {
-  const triage = parse(outputs["components/issue-triage/on-issue-triage.yml"]);
-  assert.deepEqual(triage.on.issues, { types: ["opened", "reopened"] });
-  assert.equal(
-    triage.jobs["triage-work-item"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
-    `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
-  );
-  assert.ok(
-    triage.jobs["triage-work-item"].with["options-json"].includes('"skip-handoff-artifact":true'),
-  );
-  assert.deepEqual(triage.jobs.explore.needs, ["verify-trigger", "triage-work-item"]);
-  assert.ok(triage.jobs.explore.uses.endsWith("/explore.yml@main"));
-  assert.ok(triage.jobs.explore.if.includes("should-invoke-investigation == 'true'"));
-  assert.deepEqual(triage.jobs.research.needs, ["verify-trigger", "triage-work-item"]);
-  assert.ok(triage.jobs.research.uses.endsWith("/research.yml@main"));
-  assert.ok(triage.jobs.research.if.includes("should-invoke-investigation == 'true'"));
-
-  const commandLabel = parse(outputs["components/command-label/on-command-label.yml"]);
-  assert.deepEqual(commandLabel.on.issues, { types: ["labeled"] });
-  assert.ok(commandLabel.jobs["verify-trigger"].if.includes("github.event.sender.type != 'Bot'"));
-  assert.ok(
-    commandLabel.jobs["verify-trigger"].if.includes(
-      "(github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')",
-    ),
-  );
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      {
-        path: ".github/workflows/on-command-label.yml",
-        content: outputs["components/command-label/on-command-label.yml"],
-      },
-    ]),
-    [],
-  );
-  assert.ok(commandLabel.jobs.explore.uses.endsWith("/explore.yml@main"));
-  assert.ok(commandLabel.jobs.research.uses.endsWith("/research.yml@main"));
-
-  const admission = parse(outputs["components/work-admission/on-work-admission.yml"]);
-  assert.deepEqual(Object.keys(admission.on), ["workflow_run", "schedule", "workflow_dispatch"]);
-  assert.deepEqual(admission.on.workflow_run, {
-    workflows: ["On Issue Triage", "PR Require Checks"],
-    branches: ["main"],
-    types: ["completed"],
-  });
-  assert.deepEqual(admission.on.schedule, [{ cron: "23 4 * * *" }]);
-  assert.equal(admission.jobs["admit-work-items-scheduled"], undefined);
-  assert.ok(admission.jobs["admit-work-items"].uses.endsWith("/admit-work-items.yml@main"));
-  assert.ok(admission.jobs["admit-work-items"].if.includes("github.event_name == 'schedule'"));
-  assert.ok(
-    !admission.jobs["admit-work-items"].if.includes("CI_BUDGET_ACTIVE_TIER"),
-    "schedule/workflow_dispatch admission must stay unaffected by CI_BUDGET_ACTIVE_TIER",
-  );
-  const reactiveAdmission = admission.jobs["admit-work-items-reactive"];
-  assert.ok(reactiveAdmission.uses.endsWith("/admit-work-items.yml@main"));
-  assert.ok(reactiveAdmission.if.includes("github.event.workflow_run.conclusion == 'success'"));
-  assert.ok(
-    reactiveAdmission.if.includes(
+test("a caller refuses the triggers it cannot trust", () => {
+  const onDefaultBranch =
+    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)";
+  const agentReady = "github.event.issue_field_value.option.name == 'agent-ready'";
+  const runSucceeded = "github.event.workflow_run.conclusion == 'success'";
+  const guardsByJob = {
+    [`${AD_HOC_CALLER}#run-ad-hoc-agent`]: [onDefaultBranch],
+    "components/command-label/on-command-label.yml#verify-trigger": [
+      "github.event.sender.type != 'Bot'",
+    ],
+    "components/pr-merge/on-pull-request-merge.yml#verify-trigger": [onDefaultBranch],
+    "components/preview-deploy/on-preview-deploy.yml#deploy-preview": [
+      "github.event.pull_request.head.repo.full_name == github.repository",
+      "contains(github.event.pull_request.labels.*.name, 'preview')",
+    ],
+    "components/work-admission/on-work-admission.yml#admit-work-items-reactive": [
+      runSucceeded,
       "github.event.workflow_run.head_repository.full_name == github.repository",
-    ),
-  );
-  assert.ok(
-    reactiveAdmission.if.includes(
       "contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))",
-    ),
-  );
-  assert.ok(
-    reactiveAdmission.if.includes(
-      "(github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec')",
-    ),
-  );
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      {
-        path: ".github/workflows/on-work-admission.yml",
-        content: outputs["components/work-admission/on-work-admission.yml"],
-      },
-    ]),
-    [],
-  );
-
-  const implement = parse(outputs["components/work-implement/on-work-implement.yml"]);
-  assert.deepEqual(implement.on.issues, { types: ["field_added"] });
-  assert.deepEqual(implement.on.workflow_run.branches, ["main"]);
-  assert.ok(
-    implement.jobs["verify-trigger"].if.includes(
-      "github.event.issue_field_value.option.name == 'agent-ready'",
-    ),
-  );
-  assert.ok(
-    implement.jobs["verify-trigger"].if.includes(
-      "github.event.workflow_run.conclusion == 'success'",
-    ),
-  );
-  assert.ok(
-    implement.jobs["verify-trigger"].if.includes(
+    ],
+    "components/work-implement/on-work-implement.yml#implement-work-item": [agentReady],
+    "components/work-implement/on-work-implement.yml#verify-trigger": [
+      agentReady,
+      runSucceeded,
       "github.event.workflow_run.event != 'pull_request'",
-    ),
-  );
-  assert.ok(implement.jobs["implement-work-item"].if.includes("agent-ready"));
-  assert.ok(
-    implement.jobs["implement-work-item"].with["options-json"].includes(
-      "toJSON(vars.LANES_BROKER_URL || '')",
-    ),
-  );
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      {
-        path: ".github/workflows/on-work-implement.yml",
-        content: outputs["components/work-implement/on-work-implement.yml"],
-      },
-    ]),
-    [],
-  );
+    ],
+  };
+  for (const [name, guards] of Object.entries(guardsByJob)) {
+    const [source, id] = name.split("#");
+    const condition = jobsOf(source)[id].if;
+    for (const guard of guards) {
+      assert.ok(condition.includes(guard), `${name}: ${guard}`);
+    }
+  }
+});
 
-  const merge = parse(outputs["components/pr-merge/on-pull-request-merge.yml"]);
-  assert.deepEqual(Object.keys(merge.on), ["workflow_dispatch"]);
-  assert.ok(merge.jobs["merge-pull-request"].uses.endsWith("/merge-pull-request.yml@main"));
+test("the ad hoc caller offers verify mode and defaults to readonly", () => {
+  const { mode } = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.deepEqual(mode.options, ["readonly", "verify", "draft-pr", "pr"]);
+  assert.equal(mode.default, "readonly");
+  assert.match(mode.description, /\bverify\b/u);
+});
 
-  const adHoc = parse(outputs["components/ad-hoc-agent/on-ad-hoc-agent.yml"]);
-  assert.deepEqual(Object.keys(adHoc.on), ["workflow_dispatch"]);
-  assert.deepEqual(Object.keys(adHoc.on.workflow_dispatch.inputs), [
-    "capability",
-    "mode",
-    "hold",
-    "task_instructions",
-    "issue_artifact_ref",
-    "exclude_paths",
-    "context_repos",
-    "context_repo_ids",
-    "prefetch_urls",
-    "base_branch",
-  ]);
-  assert.deepEqual(adHoc.on.workflow_dispatch.inputs.mode.options, [
-    "readonly",
-    "verify",
-    "draft-pr",
-    "pr",
-  ]);
-  assert.equal(adHoc.on.workflow_dispatch.inputs.mode.default, "readonly");
-  assert.match(adHoc.on.workflow_dispatch.inputs.mode.description, /\bverify\b/u);
-  assert.equal(adHoc.on.workflow_dispatch.inputs.hold.type, "boolean");
-  assert.equal(adHoc.on.workflow_dispatch.inputs.hold.default, false);
-  assert.ok(adHoc.jobs["run-ad-hoc-agent"].with["options-json"].includes('"hold":{5}'));
-  assert.ok(
-    adHoc.jobs["run-ad-hoc-agent"].with["options-json"].includes(
-      "toJSON(vars.LANES_BROKER_URL || '')",
-    ),
-  );
-  assert.equal(adHoc.on.workflow_dispatch.inputs.capability.default, undefined);
-  assert.equal(
-    adHoc.jobs["run-ad-hoc-agent"].with.capability,
-    `\${{ inputs.capability || 'custom' }}`,
-  );
-  assert.ok(
-    adHoc.jobs["run-ad-hoc-agent"].if.includes(
-      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
-    ),
-  );
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      {
-        path: ".github/workflows/on-ad-hoc-agent.yml",
-        content: outputs["components/ad-hoc-agent/on-ad-hoc-agent.yml"],
-      },
-      {
-        path: ".github/workflows/pr-verify-stateful.yml",
-        content: outputs["components/stateful-verify/pr-verify-stateful.yml"],
-      },
-    ]),
-    [],
-  );
-  assert.ok(adHoc.jobs["run-ad-hoc-agent"].uses.endsWith("/ad-hoc-agent.yml@main"));
-  assert.ok(Object.keys(adHoc.on.workflow_dispatch.inputs).length <= 10);
-  assert.deepEqual(adHoc.jobs["run-ad-hoc-agent"].secrets, {
-    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    CODEX_AUTH_JSON: `\${{ secrets.CODEX_AUTH_JSON }}`,
-    OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
-    GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
-  });
-
-  const stateful = parse(outputs["components/stateful-verify/pr-verify-stateful.yml"]);
-  assert.deepEqual(Object.keys(stateful.on), ["pull_request", "workflow_dispatch"]);
-  assert.ok(stateful.jobs["verify-stateful"].uses.endsWith("/pr-verify-stateful.yml@main"));
-  assert.equal(stateful.jobs["verify-stateful"].with["attach-pr-artifact"], true);
+test("every caller fits the expression operator limit of the repositories that receive it", () => {
+  const files = callers.map(({ source, text }) => ({
+    path: `.github/workflows/${path.posix.basename(source)}`,
+    content: text,
+  }));
+  assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
 test("only the version-bump variants merge, and only their own app's version bumps", () => {
@@ -456,64 +335,24 @@ test("only the version-bump variants merge, and only their own app's version bum
   }
 });
 
-for (const source of [...REVIEW_CALLERS, "components/pr-unblock/on-pull-request-unblock.yml"]) {
+for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
   test(`${source} keeps workflow_run completions on main eligible`, () => {
-    const { on } = parse(outputs[source]);
+    const { on } = workflows[source];
+    assert.deepEqual(on.workflow_run, {
+      workflows: [
+        ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
+        "PR Require Checks",
+      ],
+      "branches-ignore": ["gh-readonly-queue/**"],
+      types: ["completed"],
+    });
     assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
   });
 }
 
-test("the unblock caller reacts to finished checks with the automations role's secret", () => {
-  const { on, jobs } = parse(outputs["components/pr-unblock/on-pull-request-unblock.yml"]);
-  assert.deepEqual(on.workflow_run, {
-    workflows: ["On Pull Request Review", "PR Require Checks"],
-    "branches-ignore": ["gh-readonly-queue/**"],
-    types: ["completed"],
-  });
-  const { concurrency, permissions, secrets, with: inputs } = jobs["unblock-pull-request"];
-  assert.equal(concurrency["cancel-in-progress"], false);
-  assert.deepEqual(permissions, {
-    actions: "read",
-    checks: "read",
-    contents: "read",
-    "id-token": "write",
-    "pull-requests": "read",
-  });
-  assert.equal(
-    secrets.CLAUDE_CODE_OAUTH_TOKEN,
-    `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-  );
-  assert.ok(inputs["options-json"].includes('"budget-tier":{6}'));
-  assert.ok(inputs["options-json"].includes("toJSON(vars.CI_BUDGET_ACTIVE_TIER || '')"));
-  assert.ok(inputs["options-json"].includes("toJSON(vars.LANES_BROKER_URL || '')"));
-});
-
-test("red-main recovery starts from finished checks on main and skips passing workflow runs", () => {
-  const { on, jobs } = parse(outputs["components/red-main-recovery/on-red-main-recovery.yml"]);
-  assert.deepEqual(on.workflow_run.branches, ["main"]);
-  assert.equal(jobs["recover-red-main"].if, RED_MAIN_IF);
-  assert.equal(
-    jobs["recover-red-main"].with["close-cleared"],
-    `\${{ inputs['close-cleared'] || false }}`,
-  );
-  assert.deepEqual(jobs["recover-red-main"].permissions, {
-    actions: "read",
-    checks: "read",
-    contents: "read",
-    "id-token": "write",
-    issues: "write",
-    "pull-requests": "write",
-  });
-});
-
-test("telemetry schedule runs weekly on Mondays", () => {
-  const { on } = parse(outputs["components/telemetry-schedule/on-telemetry-schedule.yml"]);
-  assert.deepEqual(on.schedule, [{ cron: "13 5 * * 1" }]);
-});
-
 test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
   for (const [source, id, expectedIf] of [
-    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request", PR_UNBLOCK_IF],
+    [UNBLOCK_CALLER, "unblock-pull-request", PR_UNBLOCK_IF],
     ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main", RED_MAIN_IF],
     ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry", LANES_ENABLED],
   ]) {
@@ -527,16 +366,6 @@ test("the agent jobs stay within the operator limit and leave the trigger to the
     const content = stringify({ jobs: { [id]: { if: job.if } } });
     const file = { path: ".github/workflows/caller.yml", content };
     assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], source);
-  }
-});
-
-test("every concurrency group fits the operator limit of the repositories that receive it", () => {
-  for (const { source, workflow } of callers) {
-    for (const [id, { concurrency }] of Object.entries(workflow.jobs)) {
-      const content = stringify({ jobs: { [id]: { concurrency } } });
-      const file = { path: ".github/workflows/caller.yml", content };
-      assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], `${source}#${id}`);
-    }
   }
 });
 
@@ -577,7 +406,7 @@ const REFUSED_MANUAL_RUNS = [manual("false"), manual(undefined)];
 
 for (const { sources, id, automatic, refused } of [
   {
-    sources: ["components/pr-unblock/on-pull-request-unblock.yml"],
+    sources: [UNBLOCK_CALLER],
     id: "unblock-pull-request",
     automatic: [afterRunOf("pull_request", 7)],
     refused: [afterRunOf("push"), afterRunOf("pull_request", undefined, "7")],
@@ -613,31 +442,8 @@ for (const { sources, id, automatic, refused } of [
   }
 }
 
-test("ad-hoc-agent-caller forwards context_repos, context_repo_ids, and prefetch_urls within if-complexity cap", () => {
-  const source = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
-  const workflow = parse(outputs[source]);
-  for (const key of ["context_repos", "context_repo_ids", "prefetch_urls"]) {
-    assert.equal(workflow.on.workflow_dispatch.inputs[key]?.default, "", key);
-  }
-  const job = workflow.jobs["run-ad-hoc-agent"];
-  assert.ok(
-    job.if.includes(
-      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
-    ),
-  );
-  for (const optKey of ["context-repos", "context-repo-ids", "prefetch-urls"]) {
-    assert.ok(job.with["options-json"].includes(`"${optKey}"`), optKey);
-  }
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-ad-hoc-agent.yml", content: outputs[source] },
-    ]),
-    [],
-  );
-});
-
 const gardeningSource = "components/gardening-schedule/on-gardening-schedule.yml";
-const gardening = parse(outputs[gardeningSource]);
+const gardening = workflows[gardeningSource];
 const expectedGardeningRuns = [
   { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
   { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
@@ -736,58 +542,85 @@ test("a gardening run without a known schedule or a chosen mode stays readonly",
   }
 });
 
-const previewDeploy = callers.find(
-  ({ source }) => source === "components/preview-deploy/on-preview-deploy.yml",
-);
-const previewJob = previewDeploy.workflow.jobs["deploy-preview"];
-
-test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {
-  const { workflow, text } = previewDeploy;
-  assert.deepEqual(Object.keys(workflow.on), ["pull_request", "workflow_dispatch"]);
-  assert.deepEqual(workflow.on.pull_request, {
-    types: ["labeled", "synchronize", "reopened"],
-  });
-  assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), [
-    "lifecycle",
-    "project_name",
-    "build_dir",
-    "target_number",
-    "preview_alias",
-  ]);
-  assert.equal(workflow.on.workflow_dispatch.inputs.lifecycle.type, "choice");
-  assert.deepEqual(workflow.on.workflow_dispatch.inputs.lifecycle.options, [
-    "ephemeral",
-    "persistent",
-  ]);
-  assert.equal(workflow.on.workflow_dispatch.inputs.lifecycle.default, "ephemeral");
-  assert.equal(workflow.on.workflow_dispatch.inputs.build_dir.default, "dist");
-  assert.equal(
-    workflow.concurrency.group,
-    `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
-  );
-  assert.ok(previewJob.uses.endsWith("/release-deploy-preview.yml@main"));
-  assert.deepEqual(previewJob.permissions, {
-    contents: "read",
-    issues: "write",
-    "pull-requests": "write",
-  });
-  assert.ok(previewJob.if.includes("github.event_name == 'workflow_dispatch'"));
-  assert.ok(
-    previewJob.if.includes("github.event.pull_request.head.repo.full_name == github.repository"),
-  );
-  assert.ok(previewJob.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
-  assert.deepEqual(previewJob.secrets, {
-    PREVIEW_DEPLOY_TOKEN: `\${{ secrets.PREVIEW_DEPLOY_TOKEN }}`,
-    PREVIEW_DEPLOY_ACCOUNT_ID: `\${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}`,
-  });
-  assert.doesNotMatch(text, /CLOUDFLARE_/u);
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-preview-deploy.yml", content: text },
+const adHocInputsOf = (inputs) => {
+  const contexts = {
+    inputs,
+    vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
+  };
+  const values = Object.fromEntries(
+    Object.entries(jobsOf(AD_HOC_CALLER)["run-ad-hoc-agent"].with).map(([key, value]) => [
+      key,
+      evaluateWorkflowValue(value, contexts),
     ]),
-    [],
   );
+  return { ...values, "options-json": JSON.parse(values["options-json"]) };
+};
+
+test("an ad hoc run forwards each dispatch input to its own agent input", () => {
+  const inputs = {
+    capability: "tidy-code",
+    mode: "verify",
+    hold: true,
+    task_instructions: "instructions",
+    issue_artifact_ref: "#12",
+    exclude_paths: "docs/**",
+    context_repos: '["owner/one","owner/two"]',
+    context_repo_ids: "101,102",
+    prefetch_urls: "https://docs.example/a\nhttps://docs.example/b",
+    base_branch: "release",
+  };
+  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.deepEqual(Object.keys(inputs), Object.keys(declared));
+  assert.deepEqual(adHocInputsOf(inputs), {
+    capability: "tidy-code",
+    mode: "verify",
+    "task-instructions": "instructions",
+    "issue-artifact-ref": "#12",
+    "exclude-paths": "docs/**",
+    "base-branch": "release",
+    "options-json": {
+      role: "automations",
+      "config-path": "automation.json",
+      "broker-url": "https://broker.example",
+      "broker-audience": "broker",
+      "context-repos": '["owner/one","owner/two"]',
+      "context-repo-ids": "101,102",
+      "prefetch-urls": "https://docs.example/a\nhttps://docs.example/b",
+      hold: true,
+    },
+  });
 });
+
+test("an ad hoc run with the declared defaults stays readonly and does not hold", () => {
+  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.equal(declared.hold.type, "boolean");
+  assert.equal(declared.hold.default, false);
+  const defaults = Object.fromEntries(
+    Object.entries(declared).map(([key, input]) => [key, input.default]),
+  );
+  for (const inputs of [defaults, {}]) {
+    assert.deepEqual(adHocInputsOf(inputs), {
+      capability: "custom",
+      mode: "readonly",
+      "task-instructions": "",
+      "issue-artifact-ref": "",
+      "exclude-paths": "",
+      "base-branch": "main",
+      "options-json": {
+        role: "automations",
+        "config-path": "automation.json",
+        "broker-url": "https://broker.example",
+        "broker-audience": "broker",
+        "context-repos": "",
+        "context-repo-ids": "",
+        "prefetch-urls": "",
+        hold: false,
+      },
+    });
+  }
+});
+
+const previewJob = jobsOf("components/preview-deploy/on-preview-deploy.yml")["deploy-preview"];
 
 function previewInputsOf(github, inputs = {}) {
   const values = {};

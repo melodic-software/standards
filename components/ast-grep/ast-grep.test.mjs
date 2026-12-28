@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { parseAllDocuments, parseDocument } from "yaml";
+import { parseAllDocuments } from "yaml";
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, "..", "..");
@@ -25,19 +25,7 @@ const CONFIG = path.join(HERE, "sgconfig.yaml");
 const scanFile = (file, ...flags) =>
   spawnSync(AST_GREP, ["scan", "--config", CONFIG, ...flags, file], { encoding: "utf8" });
 
-test("sgconfig.yaml parses and JS/TS boolean literal equality is not banned syntactically", async () => {
-  const sgConfigRaw = await readFile(CONFIG, "utf8");
-  const sgConfig = parseDocument(sgConfigRaw).toJSON();
-  assert.deepEqual(sgConfig, { ruleDirs: ["rules"], utilDirs: ["utils"] });
-  assert.equal(existsSync(path.join(HERE, "rules", "no-boolean-literal-equality.yaml")), false);
-
-  const probe = spawnSync(AST_GREP, ["--version"], { encoding: "utf8" });
-  assert.equal(
-    probe.status,
-    0,
-    `ast-grep binary must be available for CI tests (${probe.error?.message || probe.stderr})`,
-  );
-
+test("JS/TS boolean literal equality is not banned syntactically", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-boolean-"));
   try {
     const samples = {

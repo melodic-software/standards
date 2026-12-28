@@ -589,14 +589,14 @@ targets:
       - go-analysis
       - issue-triage-caller
       - lefthook-config
+      - pr-check-contract-caller
       - repository-text
       - work-admission-caller
       - work-implement-caller
     locally-owned:
       pr-review-caller:
         reason: >-
-          PR Require Checks runs local Go jobs. The CLI maintains its own pr-check-contract.yml
-          and has not enrolled in automated PR review.
+          PR Require Checks runs local Go jobs. The CLI has not enrolled in automated PR review.
       pr-unblock-caller:
         reason: >-
           The CLI has no On Pull Request Review workflow to supply review completions to Unblock.

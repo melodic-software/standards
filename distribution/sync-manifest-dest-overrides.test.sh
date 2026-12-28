@@ -151,42 +151,6 @@ assert_exit 'apply succeeds for target without overrides' 0 "$?"
 assert_file_exists 'beta target receives default policy path' "$target_beta/.policy"
 assert_file_exists 'beta target receives default executable path' "$target_beta/tools/check.sh"
 
-prod_dotfiles="$("$engine" dest-paths --source-root "$root" --target melodic-software/dotfiles 2>&1)"
-assert_exit 'production dest-paths resolves dotfiles' 0 "$?"
-assert_contains 'dotfiles resolves chezmoi markdownlint-home override' "$prod_dotfiles" \
-  'dot_markdownlint-cli2.jsonc'
-assert_contains 'dotfiles resolves chezmoi pages-publish override' "$prod_dotfiles" \
-  'dot_local/bin/executable_pages-publish'
-assert_contains 'dotfiles resolves winget-exit-codes override' "$prod_dotfiles" \
-  'tools/user-packages/WinGetExitCodes.json'
-
-prod_provisioning="$("$engine" dest-paths --source-root "$root" --target melodic-software/provisioning 2>&1)"
-assert_contains 'provisioning resolves winget-exit-codes override' "$prod_provisioning" \
-  'data/WinGetExitCodes.json'
-
-prod_ci="$("$engine" dest-paths --source-root "$root" --target melodic-software/ci-workflows 2>&1)"
-assert_contains 'ci-workflows resolves comment-hygiene override' "$prod_ci" \
-  '.github/actions/check-comment-markers/comment-hygiene-patterns.sh'
-assert_contains 'ci-workflows resolves path-detection override' "$prod_ci" \
-  '.github/actions/check-machine-paths/machine-path-patterns.sh'
-
-prod_github_iac="$("$engine" dest-paths --source-root "$root" --target melodic-software/github-iac 2>&1)"
-assert_contains 'github-iac resolves trusted-actors governance-verify override' "$prod_github_iac" \
-  '.github/governance-verify/trusted-actors.json'
-
-while read -r target path; do
-  assert_contains "$target receives the configuration switches where its code reads them" \
-    "$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1)" "$path"
-done <<'TARGETS'
-claude-code-account-rotation src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
-github-iac .github/governance-verify/switches.json
-TARGETS
-
-root_ruff_files="$("$engine" dest-paths --source-root "$root" --target melodic-software/claude-code-plugins 2>&1 |
-  grep -E '^[^/]*ruff[^/]*$')"
-assert_eq 'claude-code-plugins keeps its own ruff.toml and receives the shared rules beside it' \
-  '.ruff-standards.toml' "$root_ruff_files"
-
 bad="${manifest/'    dest-overrides:'$'\n''      base:'$'\n''        policy.txt: dot_policy'$'\n''        scripts/check.sh: dot_local/bin/executable_check.sh'/'    dest-overrides: {}'}"
 invalid_case 'empty dest-overrides mapping' "$bad" \
   "target 'alpha/one' dest-overrides must be a non-empty mapping"

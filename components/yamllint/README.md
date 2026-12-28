@@ -20,6 +20,7 @@ repository has no effect.
 
 ## Verification
 
-`yamllint.test.sh` validates `.yamllint.yaml` structure unconditionally and
-exercises `yamllint -c .yamllint.yaml` against `fixtures/good/valid.yaml` and
-`fixtures/bad/invalid.yaml.txt` when `yamllint` is installed.
+`yamllint.test.sh` runs `yamllint -c .yamllint.yaml` on `fixtures/good/valid.yaml`
+and `fixtures/bad/invalid.yaml.txt`. It needs `yamllint` on `PATH` and skips
+without it. In CI a skip fails the run; the `Check Core Languages` job uses the
+`yamllint` of its runner image.

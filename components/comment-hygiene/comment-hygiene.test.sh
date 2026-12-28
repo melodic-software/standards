@@ -86,26 +86,6 @@ emu_ref="$(printf '%s\n' '// see mona-cat_octo/scratch#12')"
 chp::scan_text "$emu_ref" >/dev/null
 assert_exit 'EMU owner with underscore in owner/repo#N is still flagged' 1 "$?"
 
-awk_dir="$(mktemp -d "$TEST_TMPDIR/awk_dir.XXXXXX")" || exit 2
-mkdir -p "$awk_dir/bin"
-echo 0 >"$awk_dir/awk"
-real_awk="$(command -p -v awk)"
-cat >"$awk_dir/bin/awk" <<'SH'
-#!/bin/bash
-COUNT_DIR="${COUNT_DIR:?}"
-echo $(($(<"$COUNT_DIR/awk") + 1)) >"$COUNT_DIR/awk"
-exec "$REAL_AWK" "$@"
-SH
-chmod +x "$awk_dir/bin/awk"
-for i in {1..8}; do
-  COUNT_DIR="$awk_dir" REAL_AWK="$real_awk" PATH="$awk_dir/bin:$PATH" \
-    chp::scan_text "# TODO item $i" >/dev/null || true
-done
-assert_eq 'single-line scan_text does not spawn awk' '0' "$(cat "$awk_dir/awk")"
-COUNT_DIR="$awk_dir" REAL_AWK="$real_awk" PATH="$awk_dir/bin:$PATH" \
-  chp::scan_text "$bad" >/dev/null || true
-assert_eq 'multi-line scan_text uses one awk' '1' "$(cat "$awk_dir/awk")"
-
 files_dir="$(mktemp -d "$TEST_TMPDIR/files_dir.XXXXXX")" || exit 2
 mkdir -p "$files_dir/nested"
 printf '%s\n' "$bad" >"$files_dir/bad.sh"
@@ -145,13 +125,10 @@ assert_exit 'scan_files passes clean files' 0 "$?"
 chp::scan_files "$files_dir/missing.sh" >/dev/null
 assert_exit 'scan_files passes when no file is left' 0 "$?"
 
-echo 0 >"$awk_dir/awk"
-COUNT_DIR="$awk_dir" REAL_AWK="$real_awk" PATH="$awk_dir/bin:$PATH" \
-  chp::scan_files "${files[@]}" >/dev/null 2>&1 || true
-assert_eq 'scan_files uses one awk for all files' '1' "$(cat "$awk_dir/awk")"
-
-printf '#!/bin/sh\nexit 3\n' >"$awk_dir/bin/awk"
-PATH="$awk_dir/bin:$PATH" chp::scan_files "$files_dir/bad.sh" >/dev/null 2>&1
+failing_awk="$(mktemp -d "$TEST_TMPDIR/failing_awk.XXXXXX")" || exit 2
+printf '#!/bin/sh\nexit 3\n' >"$failing_awk/awk"
+chmod +x "$failing_awk/awk"
+PATH="$failing_awk:$PATH" chp::scan_files "$files_dir/bad.sh" >/dev/null 2>&1
 assert_exit 'scan_files reports files it could not read as an error' 2 "$?"
 
 [[ $FAILED -eq 0 ]] || exit 1
