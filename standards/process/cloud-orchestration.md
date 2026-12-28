@@ -12,14 +12,14 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 
 - **Read-only and draft pull request runs:** start them without asking, from any harness, on public and private repositories, within the limits below.
 - **Every other workflow start:** ask a person first, and only from Claude Code. This covers `dispatch_cloud_workflow`, `gh preflight dispatch` in any mode because it does not check the limits below, and a `delegate_cloud_issue` call that names a workflow or a trigger label.
-- **Open pull request limit:** start no draft pull request run on a repository that is at `workAdmission.highWater` in its `automation.json` ([schema](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json)). Read-only runs continue.
+- **Cloud pull request limit:** the workflow refuses a draft pull request run while too many pull requests from cloud runs of the same capability are open ([limits](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/ad-hoc/ad-hoc-context.ts)). Pull requests of people and local agents do not count.
 - **Monthly budget:** while the [budget failover](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/reconcile-ci-budget-failover/action.yml) is active, work on private repositories stays local.
 - **Public repositories:** never put private text into a run. Its instructions and results are public, and no tool checks the text for you.
 
 ## Step 1: Probe headroom, peers, and targets
 
 1. Check local host headroom and peer overlap (`gh preflight peers -R <owner>/<repo>`) before queuing heavy local work.
-2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the budget and any pull request limit the repository declares.
+2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the budget.
 3. On a [refusal](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#refusals), distinguish transient capacity limits from permanent policy refusals:
    - **Transient capacity refusals:** on `RUN_LIMIT_REACHED`, wait via `await_cloud_event` on the returned `activeRunIds` and retry once a slot opens; on `API_RESERVE_REACHED`, wait until `retryAt` and retry. Do not fall back to local work just because cloud slots are full.
    - **Permanent policy refusals or missing tools** (`CHANGES_NOT_ALLOWED`, `NOT_INSTALLED`, `USAGE_ALLOWANCE_EXHAUSTED`, `NOT_ENABLED`, or an unavailable tool): work locally and report the reason verbatim. Never widen an allowlist or start the run another way.
