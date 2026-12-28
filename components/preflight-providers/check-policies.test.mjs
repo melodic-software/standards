@@ -10,9 +10,12 @@ import { loadManifest } from "./provider.mjs";
 const EXPECTED_CHECK_POLICIES = {
   actionlint: "../../.github/actionlint.yaml",
   editorconfig: "../../.editorconfig-checker.json",
+  hadolint: "../../.hadolint.yaml",
   markdownlint: "../../.markdownlint-cli2.jsonc",
+  "powershell-analyzer": "../../PSScriptAnalyzerSettings.psd1",
   shellcheck: "../../.shellcheckrc",
   typos: "../../_typos.toml",
+  yamllint: "../../.yamllint.yaml",
   zizmor: "../../.github/zizmor.yaml",
 };
 const MARKDOWNLINT_CLI = "markdownlint-cli2";

@@ -40,9 +40,12 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 - `actionlint`: a repository's own config replaces the entire shared [`.github/actionlint.yaml`](../../.github/actionlint.yaml). Needs a `gh-preflight` newer than `v0.9.0`.
 - `editorconfig`: a repository's own checker config replaces the entire shared [`.editorconfig-checker.json`](../../.editorconfig-checker.json). The repository still needs `.editorconfig`. Needs a `gh-preflight` newer than `v0.9.0`.
+- `hadolint`: always uses the shared [`.hadolint.yaml`](../../.hadolint.yaml) (never discovers a repository config). Needs a `gh-preflight` newer than `v0.9.0`.
 - `markdownlint`: see [`../markdownlint/README.md`](../markdownlint/README.md) for layering and overrides. Needs a `gh-preflight` newer than `v0.7.0`.
+- `powershell-analyzer`: a repository's own `PSScriptAnalyzerSettings.psd1` replaces the entire shared [`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1). Needs a `gh-preflight` newer than `v0.11.1`.
 - `shellcheck`: a repository's own config replaces the entire shared [`.shellcheckrc`](../../.shellcheckrc). Requires ShellCheck `0.10.0` or later. Needs a `gh-preflight` newer than `v0.9.0`.
 - `typos`: it is laid over a repository's own config. Needs a `gh-preflight` newer than `v0.7.0`.
+- `yamllint`: always uses the shared [`.yamllint.yaml`](../../.yamllint.yaml) (never discovers a repository config). Needs a `gh-preflight` newer than `v0.9.0`.
 - `zizmor`: a repository's own `.github/zizmor.yaml` is laid over it. Needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
 
 ## Usage
