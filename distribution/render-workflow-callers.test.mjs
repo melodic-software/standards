@@ -15,7 +15,11 @@ const RUNNER_ROLES = JSON.parse(
   await readFile(new URL("../components/runner-roles/runner-roles.json", import.meta.url), "utf8"),
 );
 const LIGHT_ROLE = RUNNER_ROLES.roles.find((entry) => entry.role === "LIGHT");
+const HOSTED_LIGHT_ROLE = RUNNER_ROLES.roles.find((entry) => entry.role === "HOSTED_LIGHT");
 const LIGHT = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
+const HOSTED_LIGHT = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
+const CONTRACT_CALLER = "components/pr-check-contract/pr-check-contract.yml";
+const HOSTED_CONTRACT_CALLER = "components/pr-check-contract/pr-check-contract-hosted.yml";
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
 const outputs = renderAllCallers();
 const callers = Object.entries(outputs).map(([source, text]) => ({
@@ -34,20 +38,26 @@ test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
 });
 
-test("light runner fallback matches canonical runner-roles.json SSOT", () => {
-  assert.equal(LIGHT_ROLE?.defaultRunner, "ubuntu-slim");
-  assert.equal(LIGHT, `\${{ vars.${LIGHT_ROLE.variable} || '${LIGHT_ROLE.defaultRunner}' }}`);
+test("light runner fallbacks match canonical runner-roles.json SSOT", () => {
+  for (const [role, expression] of [
+    [LIGHT_ROLE, LIGHT],
+    [HOSTED_LIGHT_ROLE, HOSTED_LIGHT],
+  ]) {
+    assert.equal(role?.defaultRunner, "ubuntu-slim");
+    assert.equal(expression, `\${{ vars.${role.variable} || '${role.defaultRunner}' }}`);
+  }
 });
 
 test("no caller names a machine or passes a runner", () => {
   for (const { source, workflow } of callers) {
+    const runner = source === HOSTED_CONTRACT_CALLER ? HOSTED_LIGHT : LIGHT;
     for (const [id, job] of Object.entries(workflow.jobs)) {
       assert.deepEqual(
         Object.keys(job.with ?? {}).filter((input) => input.includes("runner")),
         [],
         `${source}#${id}`,
       );
-      assert.equal(job["runs-on"], job.uses ? undefined : LIGHT, `${source}#${id}`);
+      assert.equal(job["runs-on"], job.uses ? undefined : runner, `${source}#${id}`);
     }
   }
 });
@@ -92,9 +102,7 @@ test("the security-scan caller scans weekly with read-only access", () => {
 });
 
 test("the contract check is one short job with no options", () => {
-  const { concurrency, jobs } = parse(
-    outputs["components/pr-check-contract/pr-check-contract.yml"],
-  );
+  const { concurrency, jobs } = parse(outputs[CONTRACT_CALLER]);
   assert.equal(concurrency["cancel-in-progress"], false);
   const { steps, "timeout-minutes": minutes } = jobs["pr-check-contract"];
   assert.equal(minutes, 5);
@@ -104,6 +112,14 @@ test("the contract check is one short job with no options", () => {
       uses: `${CI_WORKFLOWS}/actions/pr-require-checks/check-pr-contract@main`,
     },
   ]);
+});
+
+test("the hosted contract check differs from the shared one only in its runner role", () => {
+  assert.notEqual(outputs[HOSTED_CONTRACT_CALLER], outputs[CONTRACT_CALLER]);
+  assert.equal(
+    outputs[HOSTED_CONTRACT_CALLER],
+    outputs[CONTRACT_CALLER].replace(LIGHT, () => HOSTED_LIGHT),
+  );
 });
 
 test("the review callers start after PR Require Checks completes, on unlabeled, or manually, and use the reviews role's secrets", () => {

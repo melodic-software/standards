@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { parse as parseYaml } from "yaml";
 
 import { loadIssueFieldsManifest } from "../../components/issue-fields/fields.mjs";
@@ -33,6 +34,8 @@ const ALLOWED_SELF_CALLER_DELTAS = new Map([
     "Runs daily telemetry schedule with explicit schedule-or-verified-dispatch guard locally instead of the weekly distributed default.",
   ],
 ]);
+const ORG_KERNEL_REL = "standards/process/org-kernel.json";
+const ORG_KERNEL_SCHEMA_REL = "standards/process/org-kernel.schema.json";
 const ON_CALLER_FILENAME_PATTERN = /^on-.*\.yml$/;
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const INDEXED_STANDARDS_DIRS = ["engineering", "process"];
@@ -480,6 +483,94 @@ export async function checkIssueFieldsContract(root) {
   }
 }
 
+export function renderOrgKernel({ rules }) {
+  return rules.map((rule) => `- ${rule.label}: ${rule.text}\n`).join("");
+}
+
+export function renderOrgKernelReanchor({ rules }) {
+  return rules
+    .filter((rule) => rule.reanchor)
+    .map((rule) => rule.reanchorText ?? rule.text)
+    .join("; ");
+}
+
+async function isFileInside(root, target) {
+  const relative = path.relative(root, path.resolve(root, target));
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return false;
+  }
+  try {
+    return (await stat(path.join(root, relative))).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function orgKernelFinding(rule, message) {
+  return { rule, file: ORG_KERNEL_REL, message: `${ORG_KERNEL_REL} ${message}` };
+}
+
+function checkOrgKernelBudget(kernel) {
+  const markdown = renderOrgKernel(kernel);
+  const { maxBytes, maxLines, reanchorMaxBytes } = kernel.budget;
+  return [
+    ["org-kernel-max-bytes", "rendered bytes", Buffer.byteLength(markdown), maxBytes],
+    ["org-kernel-max-lines", "rendered lines", markdown.split("\n").length - 1, maxLines],
+    [
+      "org-kernel-reanchor-max-bytes",
+      "reanchor bytes",
+      Buffer.byteLength(renderOrgKernelReanchor(kernel)),
+      reanchorMaxBytes,
+    ],
+  ]
+    .filter(([, , actual, limit]) => actual > limit)
+    .map(([rule, measure, actual, limit]) =>
+      orgKernelFinding(
+        rule,
+        `has ${actual} ${measure}, over its budget of ${limit}. Fix: shorten or merge rules. Not a fix: raising the caps in ${ORG_KERNEL_SCHEMA_REL}.`,
+      ),
+    );
+}
+
+export async function checkOrgKernelContract(root) {
+  const kernelPath = path.join(root, ORG_KERNEL_REL);
+  const schemaPath = path.join(root, ORG_KERNEL_SCHEMA_REL);
+  if (!existsSync(kernelPath) && !existsSync(schemaPath)) {
+    return [];
+  }
+  let kernel;
+  let validate;
+  try {
+    kernel = JSON.parse(await readFile(kernelPath, "utf8"));
+    const schema = JSON.parse(await readFile(schemaPath, "utf8"));
+    validate = new Ajv2020({ strict: true, allErrors: true }).compile(schema);
+  } catch (error) {
+    return [orgKernelFinding("org-kernel-unreadable", `cannot be validated: ${error.message}`)];
+  }
+  if (!validate(kernel)) {
+    return validate.errors.map(({ instancePath, message }) =>
+      orgKernelFinding("org-kernel-schema", `${instancePath || "/"} ${message}.`),
+    );
+  }
+
+  const findings = checkOrgKernelBudget(kernel);
+  const ids = kernel.rules.map((rule) => rule.id);
+  for (const id of new Set(ids.filter((id, index) => ids.indexOf(id) !== index))) {
+    findings.push(orgKernelFinding("org-kernel-duplicate-rule", `repeats rule id "${id}".`));
+  }
+  for (const [name, target] of Object.entries(kernel.pointers)) {
+    if (!(await isFileInside(root, target))) {
+      findings.push(
+        orgKernelFinding(
+          "org-kernel-pointer",
+          `pointers.${name} "${target}" is not a file in this repository.`,
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
 async function collectCanonicalCallers(root) {
   const componentsDir = path.join(root, "components");
   const componentEntries = await listDirectoryEntries(componentsDir);
@@ -577,6 +668,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
     checkIssueFieldsContract(root),
+    checkOrgKernelContract(root),
     checkSelfWorkflowCallerParity(root),
   ]);
   return groups.flat();

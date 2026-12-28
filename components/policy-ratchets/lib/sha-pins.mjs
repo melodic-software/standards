@@ -1,3 +1,9 @@
+import {
+  allowedFirstPartyRefs,
+  CANARY_TAG_REF,
+  CI_WORKFLOWS_REPOSITORY,
+  DEFAULT_BRANCH_REF,
+} from "../../github-actions-conventions/first-party-refs.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
 import {
@@ -18,8 +24,6 @@ const HEX_40_RE = /^[0-9a-f]{40}$/u;
 const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
 const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
 const FIRST_PARTY_ORG_PREFIX = "melodic-software/";
-const FIRST_PARTY_MAIN_PREFIX = "melodic-software/ci-workflows/.github/";
-const FIRST_PARTY_FLOAT_REF = "main";
 const PLATFORM_ACTION_OWNERS = new Set([
   "actions",
   "github",
@@ -40,9 +44,9 @@ function isExemptUsesRef(usesTarget, strict) {
   const repoPath = usesTarget.slice(0, atIndex);
   const ref = usesTarget.slice(atIndex + 1);
   if (HEX_40_RE.test(ref)) return true;
-  if (repoPath.startsWith(FIRST_PARTY_MAIN_PREFIX) && ref === FIRST_PARTY_FLOAT_REF) return true;
+  if (allowedFirstPartyRefs(repoPath).includes(ref)) return true;
   if (strict) return false;
-  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && ref === FIRST_PARTY_FLOAT_REF) return true;
+  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && ref === DEFAULT_BRANCH_REF) return true;
   const slashIndex = repoPath.indexOf("/");
   if (slashIndex > 0) {
     const owner = repoPath.slice(0, slashIndex).toLowerCase();
@@ -55,7 +59,7 @@ function describeUnpinnedUses(usesTarget) {
   if (usesTarget.startsWith("docker://")) {
     return `image reference '${usesTarget}' is not pinned to a digest. Fix: end it with @sha256:<64-character digest>. Not a fix: a tag.`;
   }
-  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, or with @${FIRST_PARTY_FLOAT_REF} for ${FIRST_PARTY_MAIN_PREFIX}. Not a fix: a short SHA, a branch other than ${FIRST_PARTY_FLOAT_REF}, or a tag of a third-party action.`;
+  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, or with @${DEFAULT_BRANCH_REF} for ${CI_WORKFLOWS_REPOSITORY}, whose reusable workflows may also use @${CANARY_TAG_REF}. Not a fix: a short SHA, a branch other than ${DEFAULT_BRANCH_REF}, or any other tag of a shared or third-party action or workflow.`;
 }
 
 function normalizeFlowLine(line) {

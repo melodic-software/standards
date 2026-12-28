@@ -13,6 +13,16 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 - **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell (`mode: readonly`). Pass `runTests: true` to `start_readonly_cloud_run` (`mode: verify`) for safe report-only test runs in the cloud sandbox with no repository writes or pull request.
 - **Offload to cloud, draft pull request:** scoped changes with acceptance criteria that the run can check itself.
 
+## Local harness diversification
+
+When work stays local (because it belongs on the local side of the boundary above or cloud dispatch hits a permanent policy refusal or unavailable tool), delegate across installed external agent harnesses to diversify provider usage and preserve the driving session's quota while keeping wall-clock latency bounded:
+
+1. **Codex** at its highest reasoning effort (`xhigh`)
+2. **Gemini** at high reasoning effort (`high`)
+3. **Claude Code** at high reasoning effort (`high`)
+
+Skip whichever harness is already driving the active session, and fan out independent repository or file slices in parallel rather than serially so diversification does not inflate turnaround time.
+
 ## What may start without asking
 
 - **Read-only and draft pull request runs:** start them without asking, from any harness, on public and private repositories, within the limits below.

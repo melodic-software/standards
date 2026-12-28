@@ -9,4 +9,4 @@ node components/markdown-existence/check-markdown-existence.mjs --base-ref origi
 node components/markdown-existence/check-markdown-existence.mjs --files -- path/to/staged.md
 ```
 
-The `standards-markdown-existence` [hook job](../lefthook/README.md) runs it, in this repository only: the job does nothing in a repository without this component. The policy checks of a pull request run it against the base branch.
+The `standards-markdown-existence` [hook job](../lefthook/README.md) runs it in every repository that has `.github/markdown-existence.json`; an empty `allow` list is enough. The policy checks of a pull request run it against the base branch.
