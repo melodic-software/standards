@@ -307,7 +307,6 @@ targets:
       - lefthook-config-extras
       - node-runtime
       - npm-config
-      - policy-ratchets-schema
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller

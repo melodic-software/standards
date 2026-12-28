@@ -68,8 +68,7 @@
       ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
       ".npmrc",
-      "lefthook.yml",
-      "schemas/v1/ratchet-overrides.schema.json"
+      "lefthook.yml"
     ],
     "melodic-software/azure-iac": [
       ".editorconfig",
