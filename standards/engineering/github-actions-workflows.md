@@ -11,7 +11,7 @@ runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
 timeout-minutes: 5
 ```
 
-- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role.
+- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md#role-table) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role.
 - **The machine behind a role** is one organization variable per role, set in `melodic-software/github-iac`. Only private repositories can read it. Public repositories and pull requests from forks use the fallback, which is free for public repositories.
 - **Callers of a shared workflow pass no runner.** Each job in the shared workflow already names its role. Only `run-checks.yml` takes an optional `runner-role`, because its size depends on the repository.
 - **Platform checks and arm64 queue relief** in public repositories may name `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. A non-platform CI job in a public repository qualifies for `ubuntu-24.04-arm` only when all of its tools ship native arm64 builds, it requires no x64 coverage, and it uses no credentials beyond read-only `github.token` (avoiding `ubuntu-24.04` x64 queue spikes). Private repositories may not use machine labels.
@@ -66,7 +66,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 
 | Concern | Owner |
 | --- | --- |
-| The runner role of every job (`check-runner-roles`) | [`ci-workflows` automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) |
+| The runner role of every job (`check-runner-roles`) | [`check-runner-roles`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-runner-roles/action.yml) |
 | Canonical runner role defaults and spillover eligibility (`runner-roles.json`) | [`components/runner-roles/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md) |
 | CI budget failover ladder (`runner-tiers.json`) | `melodic-software/github-iac` `config/ci-budget/runner-tiers.json` (org policy SSOT); schema and reconciler in [`ci-workflows` `reconcile-ci-budget-failover`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/reconcile-ci-budget-failover/runner-tiers.schema.json) |
 | Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
