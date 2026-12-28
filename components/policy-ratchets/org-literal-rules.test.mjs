@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { DEFAULT_POLICY_PATH } from "../literal-ban-policy/lib/exceptions.mjs";
+import { SourceText } from "../literal-ban-policy/lib/source-text.mjs";
 import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
-import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+import { DEFAULT_RATCHETS, evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+import { collectOrgLiteralPairs } from "./lib/org-literal-rules.mjs";
 import { automation, usePullRequest } from "./test-repository.mjs";
 
 const WORKFLOW = ".github/workflows/sample.yml";
@@ -169,6 +171,65 @@ test("every rule of the literal-ban policy has a tested remedy", () => {
   );
 });
 
+const SHELL_VIOLATIONS = {
+  "issue-title-bracket-prefix": 'gh issue create --title "[CI] fix the build"',
+  "adhoc-gh-label-create": "gh label create triage",
+  "raw-git-push-force": "git push --force origin topic",
+  "git-no-verify-in-automation": "git commit --no-verify",
+  "broad-process-kill": "pkill worker",
+  "rm-unguarded-variable-path": 'rm -rf "$work/cache"',
+  "git-push-unpinned-force": "git push --force-with-lease origin topic",
+  "remote-script-pipe-shell": "curl https://example.com/install.sh | bash",
+};
+
+for (const [path, firstLine] of [
+  [SCRIPT, 1],
+  [WORKFLOW, 6],
+]) {
+  test(`${path} parses once per revision for all eight shell rules`, (t) => {
+    const parse = t.mock.method(SourceText, "fromLines");
+    const commands = Object.values(SHELL_VIOLATIONS);
+    const file = (lines) =>
+      path === SCRIPT
+        ? { path, content: lines.join("\n") }
+        : step(`run: |\n          ${lines.join("\n          ")}`);
+    const sources = {
+      files: [file(commands)],
+      baseFiles: [file(["true", ...commands])],
+      fixtureFiles: [],
+      baseFixtureFiles: [],
+    };
+    const pairs = collectOrgLiteralPairs(sources, DEFAULT_RATCHETS);
+    const findings = pairs.filter(([head, base]) => head.length || base?.length);
+    assert.deepEqual(
+      findings.map(([head]) => head.map(({ rule, file, line }) => [rule, file, line])),
+      Object.keys(SHELL_VIOLATIONS).map((rule, index) => [[rule, path, firstLine + index]]),
+    );
+    for (const [[head], base] of findings) {
+      assert.deepEqual(base, [{ ...head, line: head.line + 1 }]);
+    }
+    const revisions = parse.mock.calls.map(({ arguments: [text] }) =>
+      text.startsWith("true\n") ? "base" : "head",
+    );
+    t.diagnostic(`${path}: ${revisions.length} parses across head and base`);
+    assert.deepEqual(revisions, ["head", "base"]);
+  });
+}
+
+test("disabled literal rules skip parsing and preserve missing and empty bases", (t) => {
+  const parse = t.mock.method(SourceText, "fromLines");
+  const ratchets = { ...DEFAULT_RATCHETS, bannedLiterals: "off" };
+  for (const baseFiles of [null, [LABEL_SCRIPT]]) {
+    const sources = { files: [LABEL_SCRIPT], baseFiles, fixtureFiles: [], baseFixtureFiles: [] };
+    const pairs = collectOrgLiteralPairs(sources, ratchets);
+    assert.deepEqual(
+      pairs.slice(0, -1),
+      Object.keys(REMEDIES).map(() => [[], baseFiles && []]),
+    );
+  }
+  assert.equal(parse.mock.callCount(), 0);
+});
+
 const ACTION = ".github/actions/sample/action.yaml";
 const EVASIVE_SPELLINGS = {
   "floating-runner-latest": [
@@ -271,6 +332,26 @@ test("an exception covers one rule in one path", () => {
   assert.deepEqual(blockedRules(evaluate(LABEL_SCRIPT, exempt(hit[0], SCRIPT))), []);
   assert.deepEqual(blockedRules(evaluate(LABEL_SCRIPT, exempt(hit[0], "scripts/b.sh"))), hit);
   assert.deepEqual(blockedRules(evaluate(LABEL_SCRIPT, exempt("raw-git-push-force", SCRIPT))), hit);
+});
+
+test("a batch preserves policy, file and line order after path exceptions", () => {
+  const content = `gh actions-lock\n${LABEL_SCRIPT.content.repeat(2)}`;
+  const fixture = "scripts/fixtures/a.sh";
+  const script = { path: SCRIPT.replace("/", "\\"), content };
+  const { blockingFindings } = evaluate(script, {
+    fixtureFiles: [{ path: fixture, content }],
+    ratchets: { bannedLiteralExceptions: { "actions-lock-narrow": { [SCRIPT]: REASON } } },
+  });
+  assert.deepEqual(
+    blockingFindings.map(({ rule, file, line }) => [rule, file, line]),
+    [
+      ["actions-lock-narrow", fixture, 1],
+      ["adhoc-gh-label-create", SCRIPT, 2],
+      ["adhoc-gh-label-create", SCRIPT, 3],
+      ["adhoc-gh-label-create", fixture, 2],
+      ["adhoc-gh-label-create", fixture, 3],
+    ],
+  );
 });
 
 test("a pull request cannot except its own finding", (t) => {

@@ -23,15 +23,21 @@ function toRatchetFindings(findings, mode) {
   }));
 }
 
-function findBannedLiteral(files, rule, { bannedLiterals, bannedLiteralExceptions }) {
-  if (bannedLiterals === "off") return [];
-  const exceptions = bannedLiteralExceptions[rule.id] ?? {};
-  return files.flatMap(({ path, content }) => {
+function findBannedLiterals(files, { bannedLiterals, bannedLiteralExceptions }) {
+  const byRule = new Map(BANNED_LITERALS.map(({ id }) => [id, []]));
+  if (bannedLiterals === "off") return byRule;
+  for (const { path, content } of files) {
     const file = normalizePath(path);
-    if (Object.hasOwn(exceptions, file)) return [];
-    const findings = scanFile(content, file, selectRules(file, [rule]));
-    return toRatchetFindings(findings, bannedLiterals);
-  });
+    const rules = selectRules(file, BANNED_LITERALS).filter(
+      ({ id }) => !Object.hasOwn(bannedLiteralExceptions[id] ?? {}, file),
+    );
+    if (rules.length === 0) continue;
+    const findings = scanFile(content, file, rules);
+    for (const finding of toRatchetFindings(findings, bannedLiterals)) {
+      byRule.get(finding.rule).push(finding);
+    }
+  }
+  return byRule;
 }
 
 function findMagicIds(files, { magicIds }) {
@@ -47,14 +53,11 @@ export function collectOrgLiteralPairs(
   ratchets,
 ) {
   const pairWithBase = (find) => [find(files), baseFiles ? find(baseFiles) : null];
-  const literalFiles = [...files, ...fixtureFiles];
-  const baseLiteralFiles = baseFiles && [...baseFiles, ...baseFixtureFiles];
+  const head = findBannedLiterals([...files, ...fixtureFiles], ratchets);
+  const base = baseFiles && findBannedLiterals([...baseFiles, ...baseFixtureFiles], ratchets);
   const findIds = (scanned) => findMagicIds(scanned, ratchets);
   return [
-    ...BANNED_LITERALS.map((rule) => [
-      findBannedLiteral(literalFiles, rule, ratchets),
-      baseLiteralFiles && findBannedLiteral(baseLiteralFiles, rule, ratchets),
-    ]),
+    ...BANNED_LITERALS.map(({ id }) => [head.get(id), base?.get(id) ?? null]),
     ratchets.magicIds === "error" ? pairWithBase(findIds) : [findIds(files), null],
   ];
 }
