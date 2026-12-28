@@ -342,6 +342,17 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     [],
   );
 
+  assert.deepEqual(
+    await auditLiveCaller({
+      name: "verify-trigger.yml",
+      permissions: { actions: "read", contents: "read", issues: "read" },
+      inputs: { "run-when-disabled": false },
+      secrets: {},
+    }),
+    [],
+    "a caller may leave the lane switch test to verify-trigger.yml",
+  );
+
   for (const badStageCase of [
     {
       inputs: { role: "automations" },

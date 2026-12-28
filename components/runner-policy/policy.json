@@ -460,7 +460,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml": {
-      "allowedInputs": ["allow-schedule", "options-json"],
+      "allowedInputs": ["allow-schedule", "options-json", "run-when-disabled"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     }
