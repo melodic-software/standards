@@ -280,10 +280,8 @@ function updateSharedFiles(targetRoot, target) {
         `did not update ${entry} in ${SHARED_FILES}. Its repository no longer has a listed path. Run 'node ${STARTER} update' there to see which.`,
       );
     }
-    for (const { entry } of updated.behind) {
-      warn(
-        `${entry} in ${SHARED_FILES} is behind its home and needs a review. Run 'node ${STARTER} update' there to see the commits, then record the new commit and digest.`,
-      );
+    for (const { entry, state } of updated.notices) {
+      warn(`${entry} in ${SHARED_FILES} ${state}. Run 'node ${STARTER} update' there for details.`);
     }
   } catch {
     warn(

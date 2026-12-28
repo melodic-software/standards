@@ -653,9 +653,35 @@ function* changedSources(folder, sources, deadline) {
   }
 }
 
-const behindNotice = (source, latest) =>
-  `Behind, not updated: ${sourceHeading(source, latest)}
-Review the changed files, then record the commit and the new digest in ${MANIFEST}.`;
+const isReviewed = ([, { digest }]) => digest !== undefined;
+
+const unchecked = (to, reason) => ({
+  to,
+  state: "could not be compared with its home",
+  detail: `Not compared: ${to}: ${reason}`,
+});
+
+const behind = (to, source, latest) => ({
+  to,
+  state: "is behind its home and needs a review",
+  detail: `Behind, not updated: ${sourceHeading(source, latest)}
+Review the changed files, then record the commit and the new digest in ${MANIFEST}.`,
+});
+
+function reviewNotices(folder, reviewed, deadline) {
+  const byRepository = Map.groupBy(reviewed, ([, { repository }]) => repository);
+  return [...byRepository.values()].flatMap((sources) => {
+    try {
+      return Array.from(
+        changedSources(folder, sources, deadline),
+        ({ destination, source, latest, problem }) =>
+          problem ? unchecked(destination, problem) : behind(destination, source, latest),
+      );
+    } catch ({ message }) {
+      return sources.map(([to]) => unchecked(to, message));
+    }
+  });
+}
 
 export function update(
   root,
@@ -677,32 +703,38 @@ export function update(
     const commits = new Map();
     const summary = [];
     const problems = [];
-    const behind = [];
     let starter;
-    for (const change of changedSources(folder, sources, deadline)) {
+    const [reviewed, moving] = [sources.filter(isReviewed), sources.filter((s) => !isReviewed(s))];
+    for (const change of changedSources(folder, moving, deadline)) {
       const { destination, source, latest, store, problem } = change;
       if (problem) {
         problems.push({ entry: entries.get(destination), message: `${destination}: ${problem}` });
-        continue;
-      }
-      if (source.digest !== undefined) {
-        behind.push({ entry: entries.get(destination), message: behindNotice(source, latest) });
         continue;
       }
       commits.set(destination, latest.commit);
       summary.push(sourceHeading(source, latest));
       if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
     }
-    if (!commits.size) return { files: [], summary: NO_CHANGES, problems, behind };
-    replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
-    const files = starter ? [MANIFEST, STARTER] : [MANIFEST];
-    return { files, summary: summary.join("\n"), problems, behind };
+    const files = [];
+    if (commits.size) {
+      replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
+      files.push(MANIFEST, ...(starter ? [STARTER] : []));
+    }
+    const notices = reviewNotices(folder, reviewed, deadline).map(({ to, ...notice }) => ({
+      entry: entries.get(to),
+      ...notice,
+    }));
+    return { files, summary: summary.join("\n") || NO_CHANGES, problems, notices };
   });
 }
 
 function reportUpdate(root, list) {
-  const { summary, problems, behind } = update(root, { list });
-  const report = [summary, ...[...behind, ...problems].map(({ message }) => message)].join("\n");
+  const { summary, problems, notices } = update(root, { list });
+  const details = [
+    ...notices.map(({ detail }) => detail),
+    ...problems.map(({ message }) => message),
+  ];
+  const report = [summary, ...details].join("\n");
   if (problems.length > 0) throw new Error(report);
   return report;
 }
