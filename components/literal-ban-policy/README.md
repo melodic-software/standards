@@ -19,9 +19,9 @@ The pre-commit hook of a repository that does not run [`policy-ratchets`](../pol
 A rule reads the files that its `pathGlobs` name and its `excludeGlobs` do not. Globs are case-sensitive. A rule has a `pattern` or an `analyzer`.
 
 - **`pattern`** is a regular expression for one line, or for the lines that a `\` at the end joins. A line that is only a comment is left out.
-- **`analyzer`** names a function of [`lib/shell-analyzers.mjs`](lib/shell-analyzers.mjs) for rules that depend on quotes, comments, expansions, options, pipelines or here-documents. [`check-literal-bans.mjs`](check-literal-bans.mjs) [parses](lib/shell-syntax.mjs) each script once for all analyzer rules in a scan. Callers that scan one rule at a time parse the script on each call. [`shell-rules.test.mjs`](shell-rules.test.mjs) checks linear growth and the time budget on long inputs.
+- **`analyzer`** names a [statement analyzer](lib/statement-analyzers.mjs) that reads the same lines as a pattern or a [shell analyzer](lib/shell-analyzers.mjs) that reads parsed commands. The [scanner](check-literal-bans.mjs) and [policy ratchets](../policy-ratchets/lib/org-literal-rules.mjs) batch applicable rules so each file is parsed once per revision.
 
-The analyzers read commands in the following places.
+The shell analyzers read commands in the following places.
 
 - [`lib/shell-sources.mjs`](lib/shell-sources.mjs) reads `jobs.<id>.steps[*].run` in workflows and `runs.steps[*].run` in composite actions. A fragment with a top-level `steps:` list uses `steps[*].run`. A `run` key in `env` or `with` is data. The step's `shell` or the job or workflow default selects PowerShell. Without an explicit shell, a Windows runner defaults to PowerShell. A step shared through an alias is read once per shell.
 - Among files matched by a rule's globs, the analyzers read scripts ending in `.sh`, `.bash`, `.dash`, `.zsh`, `.ksh`, `.ps1`, `.psm1` or `.psd1` in any letter case, and extensionless scripts unless their first line names another language. The script globs for `rm-unguarded-variable-path` match only `*.sh` and `*.bash`, so they skip `clean.SH`, `clean.zsh` and `clean`.

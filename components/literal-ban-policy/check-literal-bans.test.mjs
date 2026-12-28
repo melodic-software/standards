@@ -3,11 +3,14 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { assertLinearGrowth } from "../policy-ratchets/linear-growth.mjs";
 import {
+  CONTENT_ANALYZERS,
   compileRules,
   parseArguments,
   scanFileContent,
@@ -15,7 +18,6 @@ import {
   validatePolicy,
 } from "./check-literal-bans.mjs";
 import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
-import { SHELL_ANALYZERS } from "./lib/shell-analyzers.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
@@ -231,6 +233,111 @@ test("the name gh actions-lock in backticks is no command, and a command after i
   );
 });
 
+test("actions-lock-narrow checks the command boundary and the options that follow it", () => {
+  const rules = compileRules(POLICY).filter(({ id }) => id === "actions-lock-narrow");
+  const lines = (text, rel = "scripts/a.mjs") =>
+    scanFileContent(text, rel, rules).map(({ line }) => line);
+  for (const [text, expected] of [
+    ["--no-narrowgh actions-lock", []],
+    ["gh actions-lock --no-narrowgh actions-lock", []],
+    ["--no-narrow gh actions-lock", [1]],
+    ["gh actions-lock; gh actions-lock --no-narrow", []],
+    ["gh actions-lock --no-narrow; gh actions-lock", [1]],
+    ["gh actions-lock --no-narrow; gh actions-lock --no-narrow", []],
+    ["gh actions-lock--no-narrow", []],
+    ["gh actions-lockfile", []],
+    ["xgh actions-lock", []],
+    ["gh\tactions-lock", [1]],
+    ["gh actions-lock`", []],
+    ["gh actions-lock\\`", []],
+    ["gh actions-lock`; gh actions-lock", [1]],
+    ["gh actions-lock\u2028--no-narrow", [1]],
+    ["// gh actions-lock\n# gh actions-lock\ngh actions-lock", [3]],
+    ["gh \\\n  actions-lock", [1]],
+    ["gh actions-lock \\\n  --no-narrow", []],
+    ["true && \\\n  gh actions-lock", [2]],
+  ]) {
+    assert.deepEqual(lines(text), expected, text);
+  }
+  const marked =
+    "# literal-ban: allow actions-lock-narrow false-positive: example\ngh actions-lock";
+  assert.deepEqual(lines(marked), []);
+  assert.deepEqual(lines(marked, ".github/workflows/a.yml"), [2]);
+});
+
+test("floating-runner-latest recognizes runner expressions, inline values and lists", () => {
+  const rules = compileRules(POLICY).filter(({ id }) => id === "floating-runner-latest");
+  for (const [text, expected] of [
+    ["runs-on: ubuntu-latest", [1]],
+    [`runs-on: \${{ matrix.os || 'windows-latest' }}`, [1]],
+    ["runs-on: [self-hosted, macos-latest]", [1]],
+    ["runs-on:\n  - 'ubuntu-latest'", [2]],
+    ['os: "windows-latest"', [1]],
+    ["- os: macos-latest", [1]],
+    ["matrix: [ubuntu-24.04, 'windows-latest']", [1]],
+    ["[self-hosted] ubuntu-latest", []],
+    ["[self-hosted] [linux, ubuntu-latest]", [1]],
+    ["ubuntu-latest runs-on: linux", []],
+    ["ubuntu-latest runs-on: linux || macos-latest", [1]],
+    ["runs-on: linux || xubuntu-latest", []],
+    ["runs-on: ubuntu-latest2", []],
+    ["preruns-on: linux || ubuntu-latest", []],
+    ["runs-on: linux\u2028ubuntu-latest", []],
+    ["runs-on: linux\u2028runs-on: linux || macos-latest", [1]],
+    ["# runs-on: ubuntu-latest", []],
+    ["runs-on: \\\n  ubuntu-latest", [1]],
+  ]) {
+    const findings = scanFileContent(text, ".github/workflows/a.yaml", rules);
+    assert.deepEqual(
+      findings.map(({ line }) => line),
+      expected,
+      text,
+    );
+  }
+});
+
+const STATEMENT_BYTES = 54 * 1024;
+const SCAN_BUDGET_MS = 5;
+const CPU_SAMPLES = 5;
+
+function medianCpuMs(scan) {
+  const samples = Array.from({ length: CPU_SAMPLES }, () => {
+    const before = process.cpuUsage();
+    scan();
+    const { user, system } = process.cpuUsage(before);
+    return (user + system) / 1000;
+  });
+  return samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+}
+
+for (const [id, repeated, start = "", end = ""] of [
+  ["floating-runner-latest", "runs-on: x "],
+  ["floating-runner-latest", "runs-on: x ", "ubuntu-latest "],
+  ["actions-lock-narrow", "gh actions-lock ", "", "--no-narrow"],
+  ["actions-lock-narrow", "gh actions-lock` "],
+]) {
+  const label = `${id} on ${JSON.stringify(start + repeated + end)}`;
+  test(`${label} scales linearly within the CPU budget`, (t) => {
+    const rules = compileRules(POLICY).filter((rule) => rule.id === id);
+    const scan = (text) => scanFileContent(text, ".github/workflows/a.yml", rules);
+    const contentOfSize = (size) => {
+      const length = size - start.length - end.length;
+      return start + repeated.repeat(Math.floor(length / repeated.length)).padEnd(length) + end;
+    };
+    const text = contentOfSize(STATEMENT_BYTES);
+    assert.deepEqual(scan(text), []);
+    const ms = medianCpuMs(() => scan(text));
+    t.diagnostic(`${label}: ${ms} ms median CPU on ${text.length} bytes`);
+    assert.ok(ms < SCAN_BUDGET_MS, `${ms} ms on ${text.length} bytes`);
+    assertLinearGrowth(label, {
+      scanner: scanFileContent,
+      scan,
+      contentOfSize,
+      size: STATEMENT_BYTES,
+    });
+  });
+}
+
 test("workflow-shell-sleep catches variable, arithmetic, quoted, and infinity forms without prose false positives", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/sleep-cases.yml": `name: Avoid sleep in workflows
@@ -351,11 +458,12 @@ test("validatePolicy and policy.schema.json accept and reject the same rules", a
   }
 });
 
-test("policy.schema.json names each shell analyzer", async () => {
+test("policy.schema.json names each content analyzer", async () => {
   const schemaPath = path.join(import.meta.dirname, "policy.schema.json");
   const schema = JSON.parse(await readFile(schemaPath, "utf8"));
   const { analyzer } = schema.properties.rules.items.properties;
-  assert.deepEqual(analyzer.enum, Object.keys(SHELL_ANALYZERS));
+  assert.ok(Object.isFrozen(CONTENT_ANALYZERS));
+  assert.deepEqual(analyzer.enum, Object.keys(CONTENT_ANALYZERS));
 });
 
 test("model-version flags a model name with a version across Anthropic, OpenAI, and Google, also after a link in compact JSON, but not a link, an alias, a percentage, a poem, or an excluded path", async (t) => {

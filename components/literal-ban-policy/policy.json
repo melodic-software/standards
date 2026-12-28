@@ -60,8 +60,7 @@
     {
       "id": "actions-lock-narrow",
       "target": "content",
-      "pattern": "\\bgh\\s+actions-lock\\b(?!\\\\?`)(?!.*--no-narrow)",
-      "flags": "",
+      "analyzer": "actions-lock-narrow",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
@@ -157,8 +156,7 @@
     {
       "id": "floating-runner-latest",
       "target": "content",
-      "pattern": "(?:\\bruns-on:.*|:\\s*['\"]?|^\\s*-\\s*['\"]?|\\[[^\\][]*)\\b(?:ubuntu|windows|macos)-latest\\b",
-      "flags": "",
+      "analyzer": "floating-runner-latest",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Floating `*-latest` runner label used.",
       "fixGuidance": "Name a runner role, or a versioned label for a platform check, per standards/engineering/github-actions-workflows.md in melodic-software/standards.",

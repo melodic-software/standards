@@ -38,11 +38,13 @@
             "pattern": "^[dgimsuvy]*$"
           },
           "analyzer": {
-            "description": "Shell command analyzer of lib/shell-analyzers.mjs that finds the banned commands.",
+            "description": "Name of a statement or shell command analyzer in check-literal-bans.mjs (CONTENT_ANALYZERS).",
             "type": "string",
             "enum": [
+              "actions-lock-narrow",
               "adhoc-gh-label-create",
               "broad-process-kill",
+              "floating-runner-latest",
               "git-no-verify-in-automation",
               "git-push-unpinned-force",
               "issue-title-bracket-prefix",
