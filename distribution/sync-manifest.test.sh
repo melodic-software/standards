@@ -200,6 +200,7 @@ rc=$?
 assert_exit 'full plan render succeeds' 0 "$rc"
 assert_eq 'plan output is byte-exact' \
   'Distribution plan:
+  Check shared-files.json at each repository root and update commits only for changed files.
 ## alpha/one
   automerge: true
   managed base:
@@ -226,6 +227,87 @@ assert_exit 'apply accepts a dependency satisfied by locally-owned' 0 "$rc"
 assert_eq 'managed file content copied' 'consumer' "$(tr -d '\r\n' <"$target_repo/consumer.txt")"
 assert_eq 'locally-owned file remains untouched' 'local policy' "$(tr -d '\r\n' <"$target_repo/.policy")"
 assert_file_absent 'locally-owned component support file is not copied' "$target_repo/tools/check.sh"
+
+home_repo="$tmp_root/home"
+make_repo "$home_repo"
+printf 'throw new Error("do not run the recorded tool");\n' >"$home_repo/tool.mjs"
+printf 'throw new Error("do not run the starter");\n' >"$home_repo/shared-files.mjs"
+printf 'first\n' >"$home_repo/button"
+git -C "$home_repo" add .
+git -C "$home_repo" commit -qm first
+first="$(git -C "$home_repo" rev-parse HEAD)"
+target_repo="$tmp_root/target-shared"
+make_target "$target_repo" beta/two
+cp "$home_repo/shared-files.mjs" "$target_repo/"
+printf 'second\n' >"$home_repo/button"
+printf 'new starter\n' >"$home_repo/shared-files.mjs"
+git -C "$home_repo" commit -qam second
+latest="$(git -C "$home_repo" rev-parse HEAD)"
+org=https://github.com/melodic-software
+list="$target_repo/shared-files.json"
+cat >"$list" <<JSON
+{
+  "tool": {"repository":"$org/standards","commit":"$first","path":"tool.mjs"},
+  "homes": [
+    {"repository":"$org/games","commit":"$first","paths":["button"],"to":"buttons"},
+    {"repository":"$org/ci-workflows","commit":"$first","paths":["button"],"to":"actions"},
+    {"repository":"$org/games-other","commit":"$first","paths":["button"],"to":"other"},
+    {"repository":"file://$home_repo","commit":"$first","paths":["button"],"to":"local"}
+  ]
+}
+JSON
+mkdir "$target_repo/review"
+cp "$list" "$target_repo/review/"
+git -C "$target_repo" add .
+git -C "$target_repo" commit -qm lists
+update_shared() {
+  GIT_ALLOW_PROTOCOL=file GIT_CONFIG_COUNT=3 \
+    GIT_CONFIG_KEY_0="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_0="$org/standards" \
+    GIT_CONFIG_KEY_1="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_1="$org/games" \
+    GIT_CONFIG_KEY_2="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_2="$org/ci-workflows" \
+    GITHUB_ENV="$tmp_root/sync-env" run_engine "$source_repo" update-shared-files --target beta/two --target-root "$target_repo"
+}
+touch "$tmp_root/sync-env"
+out="$(update_shared 2>&1)"
+assert_exit 'the update uses the trusted tool and leaves unknown repositories alone' 0 "$?"
+assert_contains 'the update reports the changed list' "$out" 'shared-files.json'
+assert_contains 'the update names the skipped entry' "$out" 'homes[3]'
+assert_not_contains 'public logs omit target addresses' "$out" "$home_repo"
+assert_eq 'only allowlisted entries move' "$latest $latest $latest $first $first" \
+  "$(node -p 'const {tool, homes} = require(process.argv[1]); [tool,...homes].map(x => x.commit).join(" ")' "$list")"
+assert_eq 'the starter moves with the tool' 'new starter' "$(<"$target_repo/shared-files.mjs")"
+git -C "$target_repo" add -A
+assert_eq 'the prepared tree includes both root files and no nested list' \
+  $'shared-files.json\nshared-files.mjs' "$(git -C "$target_repo" diff --cached --name-only)"
+sync_files="$(<"$tmp_root/sync-env")"
+out="$(STANDARDS_SYNC_SHARED_FILES="${sync_files#STANDARDS_SYNC_SHARED_FILES=}" run_engine "$source_repo" mappings --target beta/two)"
+assert_contains 'the pull request names the updated list' "$out" 'shared-files.json'
+assert_contains 'the pull request names the updated starter' "$out" 'shared-files.mjs'
+
+sed "s|$org/standards|file://$home_repo|" "$target_repo/review/shared-files.json" >"$list"
+: >"$tmp_root/sync-env"
+out="$(update_shared 2>&1)"
+assert_exit 'a tool outside the allowlist does not stop the homes' 0 "$?"
+assert_contains 'the update reports the skipped tool' "$out" 'skipped tool'
+assert_eq 'the unapproved tool stays at its recorded commit' "$first" \
+  "$(node -p 'require(process.argv[1]).tool.commit' "$list")"
+assert_eq 'a manifest-only update reaches the pull request' 'STANDARDS_SYNC_SHARED_FILES=shared-files.json' "$(<"$tmp_root/sync-env")"
+: >"$tmp_root/sync-env"
+out="$(update_shared 2>&1)"
+assert_exit 'a second update succeeds' 0 "$?"
+assert_eq 'no change adds nothing to the pull request' '' "$(<"$tmp_root/sync-env")"
+
+printf 'bad JSON\n' >"$list"
+out="$(update_shared 2>&1)"
+assert_exit 'a failed update does not fail the sync' 0 "$?"
+assert_contains 'the update warns about the failing target' "$out" '::warning::beta/two'
+assert_eq 'a failed update leaves the list alone' 'bad JSON' "$(<"$list")"
+if ln -sf review/shared-files.json "$list" 2>/dev/null && [[ -L "$list" ]]; then
+  out="$(update_shared 2>&1)"
+  assert_exit 'a linked list does not stop the sync' 0 "$?"
+  assert_contains 'the update reports a linked list' "$out" '::warning::beta/two'
+  assert_eq 'the update never follows a link to a nested list' '' "$(git -C "$target_repo" diff --name-only -- review)"
+fi
 
 target_repo="$tmp_root/target-alpha"
 make_target "$target_repo"
@@ -318,6 +400,8 @@ cp "$root/distribution/sync-manifest-git.mjs" "$runtime_engine_dir/sync-manifest
 cp "$root/distribution/sync-manifest-overrides.mjs" "$runtime_engine_dir/sync-manifest-overrides.mjs"
 cp "$root/distribution/sync-manifest-validate.mjs" "$runtime_engine_dir/sync-manifest-validate.mjs"
 cp "$root/distribution/sync-manifest-yaml.mjs" "$runtime_engine_dir/sync-manifest-yaml.mjs"
+mkdir -p "$runtime_engine_dir/../components/shared-files"
+cp "$root/components/shared-files/fetch-shared-files.mjs" "$runtime_engine_dir/../components/shared-files/"
 cp -R "$root/distribution/node_modules" "$runtime_engine_dir/node_modules"
 runtime_engine="$runtime_engine_dir/sync-manifest.sh"
 out="$(

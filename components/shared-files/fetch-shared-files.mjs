@@ -4,13 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-const MANIFEST = "shared-files.json";
-const STARTER = "shared-files.mjs";
+export const MANIFEST = "shared-files.json";
+export const STARTER = "shared-files.mjs";
 const START_COMMAND = `node ${STARTER}`;
 const RECORD = ".fetched.json";
 const TOOL_FOLDER = ".shared-files/.tool";
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
 const UNFINISHED_FOLDER = `${TOOL_FOLDER}/unfinished`;
+const UPDATE_PREFIX = ".shared-files-";
 const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
 const GIT_FOLDER = /^(?:\.git|git~1)$/iu;
 
@@ -37,15 +38,26 @@ const ExitCode = { OK: 0, FAILED: 1, WRONG_ARGUMENTS: 2 };
 const GIT_ENVIRONMENT = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 const NO_REPOSITORY_FROM_A_HOOK = { GIT_DIR: undefined, GIT_WORK_TREE: undefined };
 const LOGIN_OF_GH = "credential.helper=!gh auth git-credential";
+const DEFAULT_BRANCH = "HEAD";
+const FETCHED_HEAD = "FETCH_HEAD";
+const SNAPSHOTS = "--depth=1";
+const HISTORY_ONLY = "--filter=tree:0";
 const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
+const NO_CHANGES = "No recorded commit changes.";
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/u;
+const STRING_FIELD = new RegExp(
+  `(${JSON_STRING.source})(?:(\\s*:\\s*)${JSON_STRING.source})?`,
+  "gu",
+);
 
-const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | changes <ref>]
+const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | changes <ref> | update]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
   check-files    fetches none of those files; fails when one is missing, old or edited
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
+  update         records the newest default branch commit where the listed files differ
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
 `;
@@ -81,12 +93,19 @@ function pause(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
-function fetchFromHome(store, repository, ...wanted) {
+function fetchFromHome(
+  store,
+  repository,
+  refs,
+  { scope = SNAPSHOTS, deadline = Number.POSITIVE_INFINITY } = {},
+) {
   git(store, ["init", "--quiet", "--template="]);
   const fetch = ["-c", LOGIN_OF_GH, "fetch", "--quiet", "--no-tags", "--no-auto-maintenance"];
   for (let attempt = 1; ; attempt += 1) {
+    const timeout = Math.min(FETCH_TIMEOUT_MS, deadline - Date.now());
+    if (timeout <= 0) throw new Error(`Ran out of time fetching from ${repository}. Try again.`);
     try {
-      git(store, [...fetch, ...wanted], { timeout: FETCH_TIMEOUT_MS });
+      git(store, [...fetch, scope, "--", repository, ...refs], { timeout });
       return;
     } catch (error) {
       if (attempt === FETCH_ATTEMPTS) {
@@ -178,7 +197,11 @@ function readManifest(contents) {
     folders.some((other, place) => place !== index && covers(other, folder)),
   );
   if (shared) throw new Error(`${MANIFEST}: ${shared} lies inside the folder of another home`);
-  return manifest;
+  return { ...manifest, contents };
+}
+
+function readSharedFiles(root) {
+  return readManifest(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
 }
 
 function listFiles(folder, prefix = "") {
@@ -259,8 +282,8 @@ function holdsWhatIsWanted(record, home) {
   );
 }
 
-function listWantedFiles(store, { repository, commit, paths }) {
-  const files = git(store, ["ls-tree", "-r", "-z", commit], { encoding: "utf8" })
+function listFilesAt(store, commit) {
+  return git(store, ["ls-tree", "-r", "-z", commit], { encoding: "utf8" })
     .split("\0")
     .filter(Boolean)
     .map((line) => {
@@ -269,10 +292,18 @@ function listWantedFiles(store, { repository, commit, paths }) {
       const [mode, , id] = facts.split(" ");
       return { mode, id, name };
     });
+}
+
+function refuseAbsentPaths(files, { repository, commit, paths }) {
   const absent = paths.filter((wanted) => !files.some(({ name }) => covers(wanted, name)));
   if (absent.length > 0) {
     throw new Error(`${repository} at ${commit} does not have: ${absent.join(", ")}`);
   }
+}
+
+function listWantedFiles(store, { repository, commit, paths }) {
+  const files = listFilesAt(store, commit);
+  refuseAbsentPaths(files, { repository, commit, paths });
   const wantedFiles = files.filter(({ name }) => paths.some((wanted) => covers(wanted, name)));
   const unusable = wantedFiles.filter(
     ({ mode, name }) =>
@@ -317,7 +348,11 @@ function inUnfinishedFolder(root, work) {
     if (age > UNFINISHED_IS_ABANDONED_AFTER_MS)
       fs.rmSync(leftover, { recursive: true, force: true });
   }
-  const unfinished = fs.mkdtempSync(path.join(parent, "fetch-"));
+  return inTemporaryFolder(path.join(parent, "fetch-"), work);
+}
+
+function inTemporaryFolder(prefix, work) {
+  const unfinished = fs.mkdtempSync(prefix);
   try {
     return work(unfinished);
   } finally {
@@ -375,7 +410,7 @@ function fetchHome(root, home) {
     const store = path.join(unfinished, "store");
     const complete = path.join(unfinished, "complete");
     const { repository, commit, paths } = home;
-    fetchFromHome(store, repository, "--depth=1", repository, commit);
+    fetchFromHome(store, repository, [commit]);
     const wantedFiles = listWantedFiles(store, home);
     writeFiles(store, wantedFiles, complete);
     const files = hashFiles(complete);
@@ -405,9 +440,9 @@ function checkHome(root, home) {
 
 function checkCommits(root, repository, commits) {
   return inUnfinishedFolder(root, (store) => {
-    fetchFromHome(store, repository, "--filter=tree:0", repository, "HEAD");
+    fetchFromHome(store, repository, [DEFAULT_BRANCH], { scope: HISTORY_ONLY });
     const merged = new Set(
-      git(store, ["rev-list", "FETCH_HEAD"], { encoding: "utf8" }).split("\n"),
+      git(store, ["rev-list", FETCHED_HEAD], { encoding: "utf8" }).split("\n"),
     );
     const unmerged = commits.filter((commit) => !merged.has(commit));
     if (unmerged.length > 0) {
@@ -423,13 +458,20 @@ const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STA
 function checkStarter(root, tool) {
   const original = `${tool.commit}:${starterPath(tool)}`;
   const expected = inUnfinishedFolder(root, (store) => {
-    fetchFromHome(store, tool.repository, "--depth=1", tool.repository, tool.commit);
+    fetchFromHome(store, tool.repository, [tool.commit]);
     return git(store, ["show", original], { encoding: "utf8" });
   });
-  const found = fs.readFileSync(path.join(root, STARTER), "utf8").replaceAll("\r\n", "\n");
-  if (found === expected) return `${STARTER}: same as the original`;
+  if (matchesStarter(root, expected)) return `${STARTER}: same as the original`;
   throw new Error(`${STARTER} differs from the original. Copy it again from ${tool.repository}, at
 ${original}`);
+}
+
+function matchesStarter(root, expected) {
+  const file = path.join(root, STARTER);
+  return (
+    fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() &&
+    fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n") === expected
+  );
 }
 
 function manifestAt(root, ref) {
@@ -473,6 +515,7 @@ function writeTreeOf(store, source) {
   };
   if (source) {
     const { commit, paths } = source;
+    refuseAbsentPaths(listFilesAt(store, commit), source);
     const wanted = paths.includes(WHOLE_REPOSITORY) ? [] : paths;
     const entries = git(store, [
       "--literal-pathspecs",
@@ -488,7 +531,7 @@ function diffSource(root, before, after) {
   const [{ repository }] = sources;
   const commits = new Set(sources.map((source) => source.commit));
   return inUnfinishedFolder(root, (store) => {
-    fetchFromHome(store, repository, "--depth=1", "--", repository, ...commits);
+    fetchFromHome(store, repository, commits);
     const trees = [before, after].map((source) => writeTreeOf(store, source));
     const diff = git(store, ["diff", ...PLAIN_DIFF, ...trees], { encoding: "utf8" });
     return `${sourceHeading(before, after)}\n${diff}`.replace(/\n$/u, "");
@@ -529,11 +572,103 @@ function changes(root, manifest, ref) {
       steps.push(() => diffSource(root, before, after));
     }
   }
-  return steps.length ? steps : [() => "No recorded commit changes."];
+  return steps.length ? steps : [() => NO_CHANGES];
+}
+
+function withNewCommits(contents, manifest, commits) {
+  const entries = Object.values(manifest).flat();
+  let index = 0;
+  const updated = contents.replace(STRING_FIELD, (field, key, separator) => {
+    if (!separator || JSON.parse(key) !== "commit") return field;
+    const next = commits.get(entries[index++]?.to ?? TOOL_FOLDER);
+    return next ? key + separator + JSON.stringify(next) : field;
+  });
+  if (index !== entries.length) throw new Error(`Remove duplicate keys from ${MANIFEST}.`);
+  return updated;
+}
+
+function replaceRecords(root, folder, contents, starter) {
+  const stage = (name, data) => {
+    const staged = path.join(folder, name);
+    const { mode } = fs.lstatSync(path.join(root, name));
+    fs.writeFileSync(staged, data, { mode, flush: true });
+    return staged;
+  };
+  const manifest = stage(MANIFEST, contents);
+  const original = path.join(root, STARTER);
+  const backup = path.join(folder, "previous");
+  if (starter) {
+    fs.copyFileSync(original, backup);
+    fs.renameSync(stage(STARTER, starter), original);
+  }
+  try {
+    fs.renameSync(manifest, path.join(root, MANIFEST));
+  } catch (error) {
+    if (starter) fs.renameSync(backup, original);
+    throw error;
+  }
+}
+
+function newStarter(root, store, tool, latest) {
+  if (!fs.existsSync(path.join(root, STARTER))) return;
+  const read = (commit) => git(store, ["cat-file", "blob", `${commit}:${starterPath(tool)}`]);
+  const before = read(tool.commit);
+  if (!matchesStarter(root, before.toString("utf8"))) return;
+  const after = read(latest);
+  if (!before.equals(after)) return after;
+}
+
+function* changedSources(folder, sources, deadline) {
+  const byRepository = Map.groupBy(sources, ([, source]) => source.repository);
+  for (const [repository, entries] of byRepository) {
+    const store = path.join(folder, randomUUID());
+    const recorded = new Set(entries.map(([, source]) => source.commit));
+    fetchFromHome(store, repository, [DEFAULT_BRANCH, ...recorded], { deadline });
+    const commit = git(store, ["rev-parse", FETCHED_HEAD], { encoding: "utf8" }).trim();
+    for (const [destination, source] of entries) {
+      if (commit === source.commit) continue;
+      const latest = { ...source, commit };
+      if (writeTreeOf(store, source) !== writeTreeOf(store, latest)) {
+        yield { destination, source, latest, store };
+      }
+    }
+  }
+}
+
+export function update(
+  root,
+  {
+    list = readSharedFiles(root),
+    mayFetch = () => true,
+    deadline = Date.now() + FETCH_TIMEOUT_MS,
+  } = {},
+) {
+  const { contents, ...manifest } = list;
+  const sources = [...sourcesByFolder(manifest)].filter(([, source], index) =>
+    mayFetch(source.repository, index === 0 ? "tool" : `homes[${index - 1}]`),
+  );
+  return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
+    const commits = new Map();
+    const summary = [];
+    let starter;
+    for (const { destination, source, latest, store } of changedSources(
+      folder,
+      sources,
+      deadline,
+    )) {
+      commits.set(destination, latest.commit);
+      summary.push(sourceHeading(source, latest));
+      if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
+    }
+    if (!commits.size) return { files: [], summary: NO_CHANGES };
+    replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
+    return { files: starter ? [MANIFEST, STARTER] : [MANIFEST], summary: summary.join("\n") };
+  });
 }
 
 const COMMANDS = {
   changes,
+  update: (root, list) => [() => update(root, { list }).summary],
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
   "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
   "check-commits": (root, { tool, homes }) => {
@@ -558,7 +693,7 @@ export function run(root, [command = "fetch", ...rest]) {
     return ExitCode.WRONG_ARGUMENTS;
   }
   let exitCode = ExitCode.OK;
-  const manifest = readManifest(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
+  const manifest = readSharedFiles(root);
   const report = (action) => {
     try {
       return action();

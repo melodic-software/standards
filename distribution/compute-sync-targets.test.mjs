@@ -206,6 +206,27 @@ test("the nightly run leaves an up-to-date public target alone", (t) => {
   assert.equal(stillRunning.output, "run=true\ntargets=melodic-software/vault\n");
 });
 
+test("the nightly run checks a root shared-files.json even when managed files match", (t) => {
+  const withList = (path) => ({
+    ...CURRENT_TREE,
+    tree: [...CURRENT_TREE.tree, { ...CURRENT_TREE.tree[0], path }],
+  });
+  const nightly = (file) =>
+    runNightly(t, { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: withList(file) });
+  const nested = nightly("review/shared-files.json");
+  assert.equal(nested.status, 0, nested.stderr);
+  assert.equal(nested.output, "run=true\ntargets=melodic-software/vault\n");
+  const root = nightly("shared-files.json");
+  assert.equal(root.status, 0, root.stderr);
+  assert.equal(root.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+  const failing = runNightly(t, {
+    ...ALPHA_FAILS,
+    [alphaTree("abc123")]: withList("shared-files.json"),
+  });
+  assert.equal(failing.status, 0, failing.stderr);
+  assert.match(failing.output, /^run=true\ntargets=melodic-software\/vault\nissue-updates=/u);
+});
+
 test("the Monday run syncs an up-to-date public target too, so that its lock advances", (t) => {
   const monday = runNightly(
     t,

@@ -6,6 +6,11 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  MANIFEST as SHARED_FILES,
+  STARTER,
+  update,
+} from "../components/shared-files/fetch-shared-files.mjs";
+import {
   canonicalGitRoot,
   die,
   gitToplevel,
@@ -24,6 +29,12 @@ import {
 } from "./sync-manifest-validate.mjs";
 
 const SCRIPT_DIR = realPath(path.dirname(fileURLToPath(import.meta.url)));
+const SHARED_REPOSITORIES = new Set([
+  "https://github.com/melodic-software/standards",
+  "https://github.com/melodic-software/ci-workflows",
+  "https://github.com/melodic-software/games",
+]);
+const UPDATED_FILES = "STANDARDS_SYNC_SHARED_FILES";
 
 export { SyncManifestError };
 
@@ -40,14 +51,16 @@ Commands:
   validate    Validate the schema, catalog, sources, and adoption graph.
   matrix      Emit only the filtered GitHub Actions matrix JSON.
   plan        Print the filtered, human-readable dry-run plan.
-  mappings    Print Markdown bullets for one target's managed mappings.
+  mappings    Print one target's managed mappings and shared file updates for its pull request.
   dest-paths  Print one managed destination path per line for machine use.
               Unknown targets exit 0 with no output (reusable PR-check no-op).
   retired-paths
               Print one previous destination path per line that apply deletes
               for one target. Unknown targets exit 0 with no output.
   apply       Copy one target's managed components, reproduce Git modes, and
-              delete each managed component's tracked previous destinations.
+              delete tracked previous destinations.
+  update-shared-files
+              Record the newest commits in the target's root ${SHARED_FILES}.
 
 PATH is relative to source-root. --targets is a comma-separated exact
 allowlist; empty selects every target in manifest order.
@@ -122,6 +135,11 @@ function emitManagedMappings(validated, target) {
       );
     }
   }
+  const updated = process.env[UPDATED_FILES]?.split(",");
+  if (updated?.includes(SHARED_FILES)) {
+    const starter = updated.includes(STARTER) ? ` and refreshes \`${STARTER}\`` : "";
+    process.stdout.write(`\nAlso updates the recorded commits in \`${SHARED_FILES}\`${starter}.\n`);
+  }
 }
 
 function emitManagedDestPaths(validated, target) {
@@ -139,6 +157,9 @@ export function retiredPathsForTarget(validated, target) {
 
 function emitPlan(validated, selected) {
   process.stdout.write("Distribution plan:\n");
+  process.stdout.write(
+    `  Check ${SHARED_FILES} at each repository root and update commits only for changed files.\n`,
+  );
   for (const target of selected) {
     process.stdout.write(`## ${target}\n`);
     process.stdout.write(`  automerge: ${validated.automergeByTarget.get(target)}\n`);
@@ -181,7 +202,7 @@ function parentPrefixes(destination) {
   return segments.map((_, i) => segments.slice(0, i + 1).join("/"));
 }
 
-function preflightDestination(targetRoot, destination) {
+function preflightParents(targetRoot, destination) {
   for (const prefix of parentPrefixes(destination)) {
     const stat = lstatOrNull(path.join(targetRoot, prefix));
     if (stat?.isSymbolicLink()) {
@@ -195,6 +216,10 @@ function preflightDestination(targetRoot, destination) {
       die(`destination parent is a tracked non-directory entry: ${prefix}`);
     }
   }
+}
+
+function preflightDestination(targetRoot, destination) {
+  preflightParents(targetRoot, destination);
   const stat = lstatOrNull(path.join(targetRoot, destination));
   if (stat?.isSymbolicLink()) die(`destination is a symlink: ${destination}`);
   const entries = readExactIndexEntries(targetRoot, destination);
@@ -232,6 +257,39 @@ function retiredPathPresent(targetRoot, retired) {
     die(`previous destination is not a tracked stage-0 regular file: ${retired}`);
   }
   return true;
+}
+
+function updateSharedFiles(targetRoot, target) {
+  if (!lstatOrNull(path.join(targetRoot, SHARED_FILES))) return;
+  const warn = (message) => process.stderr.write(`::warning::${target} ${message}\n`);
+  const mayFetch = (repository, entry) => {
+    if (SHARED_REPOSITORIES.has(repository)) return true;
+    warn(
+      `skipped ${entry} in ${SHARED_FILES}. Its repository is outside the sync allowlist. Update it by hand.`,
+    );
+    return false;
+  };
+  let files;
+  try {
+    preflightDestination(targetRoot, SHARED_FILES);
+    preflightDestination(targetRoot, STARTER);
+    files = update(targetRoot, { mayFetch }).files;
+  } catch {
+    warn(
+      `could not update ${SHARED_FILES}. Check the root files, recorded commits and read access, then retry the sync.`,
+    );
+    return;
+  }
+  if (!files.length) return;
+  for (const file of files) process.stdout.write(`updated ${file}\n`);
+  if (!process.env.GITHUB_ENV) return;
+  try {
+    fs.appendFileSync(process.env.GITHUB_ENV, `${UPDATED_FILES}=${files.join(",")}\n`);
+  } catch {
+    warn(
+      `could not list the ${SHARED_FILES} update in the pull request text. Check the changed files.`,
+    );
+  }
 }
 
 function applyTarget(validated, target, targetRootRequested) {
@@ -330,10 +388,17 @@ const COMMANDS = {
       applyTarget(validated, target, targetRoot);
     },
   },
+  "update-shared-files": {
+    rejects: ["--targets"],
+    requires: { "--target": "OWNER/REPO", "--target-root": "DIR" },
+    run({ validated, target, targetRoot }) {
+      if (!validated.targetExists.has(target)) die(`unknown manifest target '${target}'`);
+      updateSharedFiles(canonicalGitRoot(targetRoot), target);
+    },
+  },
 };
 
-function main(rawArgv = process.argv.slice(2)) {
-  const argv = [...rawArgv];
+function readCommand(argv) {
   if (argv.length === 0) {
     usage(process.stderr);
     process.exit(2);
@@ -347,8 +412,10 @@ function main(rawArgv = process.argv.slice(2)) {
     usage(process.stderr);
     die(`unknown command '${command}'`);
   }
-  const { rejects, requires, run } = COMMANDS[command];
+  return command;
+}
 
+function readOptions(argv) {
   const options = {
     "--source-root": gitToplevel(SCRIPT_DIR) ?? "",
     "--manifest": DEFAULT_MANIFEST,
@@ -368,8 +435,14 @@ function main(rawArgv = process.argv.slice(2)) {
       die(`unknown argument '${argument}'`);
     }
   }
-  const manifest = options["--manifest"];
+  return options;
+}
 
+function main(rawArgv = process.argv.slice(2)) {
+  const argv = [...rawArgv];
+  const command = readCommand(argv);
+  const { rejects, requires, run } = COMMANDS[command];
+  const options = readOptions(argv);
   for (const option of rejects) {
     if (options[option]) die(`${command} does not accept ${optionList.format(rejects)}`);
   }
@@ -379,7 +452,7 @@ function main(rawArgv = process.argv.slice(2)) {
 
   const validated = loadValidatedManifest({
     sourceRoot: options["--source-root"],
-    manifest,
+    manifest: options["--manifest"],
   });
   run({
     validated,

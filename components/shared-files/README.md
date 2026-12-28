@@ -45,10 +45,11 @@ It needs Git and Node, and no packages.
 | `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Fetches none of them, and needs a network only when the tool itself is not there yet |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
 | `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working list and the list at `<ref>` |
+| `node shared-files.mjs update` | Records the latest default branch commit only where listed files changed and updates an unedited starter with the tool |
 
 Reviewers run `changes` on `main` so the trusted tool shows changes to the tool itself.
 
-To take a newer version, change `commit` and run the first command. In CI, a private home needs
+After `update`, run `node shared-files.mjs` to fetch the files. In CI, a private home needs
 `GH_TOKEN` with read access to it.
 
 ## When something is wrong
