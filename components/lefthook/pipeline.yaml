@@ -57,11 +57,12 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
-                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
+                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
                   exclude:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
+                    - "**/pnpm-lock.yaml"
                   stage_fixed: true
                   fail_text: "Biome did not format every file. Fix the cause above: correct the syntax at each file:line, correct the configuration, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file, formatWithErrors, or turning the formatter off."
                 - name: standards-format-python

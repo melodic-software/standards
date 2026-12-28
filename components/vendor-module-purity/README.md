@@ -10,7 +10,7 @@ Canonical lexical purity verifier for zero-I/O vendored JavaScript bundles, dist
 ## Consumers
 
 - `melodic-software/ci-workflows`: `.github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs`
-- `melodic-software/automation-console`: `.github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs`
+- `melodic-software/automation-console`: fetches it at a recorded commit with [`shared-files`](../shared-files/README.md)
 - `melodic-software/azure-iac`: `src/lanes-token-broker/test/vendor-module-purity.mjs` (via `dest-overrides`)
 
 Validate changes locally with `npm run test:vendor-module-purity`.

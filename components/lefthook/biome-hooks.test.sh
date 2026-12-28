@@ -87,12 +87,14 @@ check_enforced_biome_hooks() {
 
   printf '{\n\t"version": 1\n}\n' >"$dir/tabs.json"
   printf "export const quoted = 'single'\n" >"$dir/quotes.js"
-  git -C "$dir" add tabs.json quotes.js
+  printf "steps:\n    - name: 'single'\n" >"$dir/steps.yml"
+  git -C "$dir" add tabs.json quotes.js steps.yml
   run_hook_job "$dir" standards-format-js >/dev/null
   assert_exit "$label: standards-format-js succeeds without a repository Biome config" 0 "$?"
   assert_eq "$label: standards-format-js keeps 2-space JSON" "$two_space_json" "$(cat "$dir/two-space.json")"
   assert_eq "$label: standards-format-js turns tabs into 2 spaces" "$two_space_json" "$(cat "$dir/tabs.json")"
   assert_eq "$label: standards-format-js applies the org quote style" 'export const quoted = "single";' "$(cat "$dir/quotes.js")"
+  assert_eq "$label: standards-format-js formats YAML" $'steps:\n  - name: "single"' "$(cat "$dir/steps.yml")"
 
   printf 'console.log("debug");\n' >"$dir/bad.js"
   git -C "$dir" add bad.js

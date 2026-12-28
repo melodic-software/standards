@@ -49,7 +49,6 @@
     "melodic-software/automation-console": [
       ".editorconfig",
       ".gitattributes",
-      ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
