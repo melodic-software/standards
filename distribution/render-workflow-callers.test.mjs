@@ -279,11 +279,7 @@ test("each lane checks both switches locally or through a shared workflow", () =
       continue;
     }
     if (id === "resolve-review-trigger") {
-      assert.equal(
-        job.uses,
-        `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
-        source,
-      );
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@v1`, source);
       continue;
     }
     for (const lane of ["AUTOMATION_LANES_ENABLED", "AUTOMATION_LANES_REPO_ENABLED"]) {
