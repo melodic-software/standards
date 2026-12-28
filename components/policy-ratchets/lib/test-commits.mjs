@@ -11,8 +11,8 @@ const SCAFFOLD_FILE_NAME = "scaffold.sh";
 const DOTTED_TEST_FILE_RE = /\.test\.[^/]+$/u;
 const SHELL_FILE_RE = /\.(?:sh|bash|bats|zsh)$/u;
 const GO_TEST_FILE_RE = TEST_FILE_PATTERNS.go;
-const SHELL_GIT_GLOBAL_OPTIONS_THEN_COMMIT_RE =
-  /(?:^|[\s;&|(`])git(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+commit(?![\w.-])/u;
+const SHELL_GLOBAL_VALUE_FLAGS = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace"]);
+const SHELL_SEPARATORS = new Set([";", "&", "|", "(", "`"]);
 // Why: in code a "git commit" string is data, so only a quoted commit argument is a call.
 const CODE_GIT_LINE_RE = /git/iu;
 const CODE_COMMIT_ARGUMENT_RE = /["'`]commit["'`]/u;
@@ -34,9 +34,68 @@ export function isTestCommitScanPath(filePath) {
   );
 }
 
+function readQuotedSegment(line, start, quote) {
+  let i = start + 1;
+  while (i < line.length) {
+    if (quote === '"' && line[i] === "\\" && i + 1 < line.length) {
+      i += 2;
+      continue;
+    }
+    if (line[i] === quote) return i + 1;
+    i += 1;
+  }
+  return line.length;
+}
+
+function readShellWord(line, start) {
+  let i = start;
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === " " || ch === "\t" || SHELL_SEPARATORS.has(ch)) break;
+    if (ch === '"' || ch === "'") i = readQuotedSegment(line, i, ch);
+    else i += ch === "\\" && i + 1 < line.length ? 2 : 1;
+  }
+  return i;
+}
+
+function tokenizeShellLine(line) {
+  const tokens = [];
+  let i = 0;
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === "#") break;
+    if (ch === " " || ch === "\t") {
+      i += 1;
+    } else if (SHELL_SEPARATORS.has(ch)) {
+      tokens.push(ch);
+      i += 1;
+    } else {
+      const end = readShellWord(line, i);
+      tokens.push(line.slice(i, end));
+      i = end;
+    }
+  }
+  return tokens;
+}
+
+function hasShellGitCommit(line) {
+  const tokens = tokenizeShellLine(line);
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] !== "git") continue;
+    let j = i + 1;
+    while (j < tokens.length && !SHELL_SEPARATORS.has(tokens[j])) {
+      const token = tokens[j];
+      if (token === "commit") return true;
+      if (!token.startsWith("-")) break;
+      j += SHELL_GLOBAL_VALUE_FLAGS.has(token) ? 2 : 1;
+    }
+  }
+  return false;
+}
+
 function isCommitLine(line, isShell) {
   return isShell
-    ? SHELL_GIT_GLOBAL_OPTIONS_THEN_COMMIT_RE.test(line)
+    ? hasShellGitCommit(line)
     : CODE_GIT_LINE_RE.test(line) && CODE_COMMIT_ARGUMENT_RE.test(line);
 }
 
@@ -67,19 +126,26 @@ function createHermeticReader(repositoryFiles) {
     repositoryFiles.map(({ path, content }) => [normalizePath(path), content]),
   );
   const memo = new Map();
-  // Invariant: a path still being visited reads as not hermetic, which ends import cycles.
-  function isHermetic(filePath, content) {
+
+  function walk(filePath, content, visited) {
     if (memo.has(filePath)) return memo.get(filePath);
-    memo.set(filePath, false);
-    const hermetic =
-      SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(content)) ||
-      referencedPaths(filePath, content, contentByPath).some((path) =>
-        isHermetic(path, contentByPath.get(path)),
-      );
-    memo.set(filePath, hermetic);
-    return hermetic;
+    if (visited.has(filePath)) return false;
+    visited.add(filePath);
+    if (SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(content))) {
+      memo.set(filePath, true);
+      return true;
+    }
+    return referencedPaths(filePath, content, contentByPath).some((path) =>
+      walk(path, contentByPath.get(path), visited),
+    );
   }
-  return isHermetic;
+
+  return (filePath, content) => {
+    if (memo.has(filePath)) return memo.get(filePath);
+    const result = walk(filePath, content, new Set());
+    memo.set(filePath, result);
+    return result;
+  };
 }
 
 /**
@@ -109,6 +175,7 @@ export function evaluateHermeticTestCommits(
           severity,
           file: normalized,
           line: i + 1,
+          actual: 1,
           message:
             "git commit in a test that neither turns off commit signing nor isolates the global git config. Fix: pass `-c commit.gpgsign=false` (or `--no-gpg-sign`) to the commit, or set GIT_CONFIG_GLOBAL to an empty file in the test or a helper it imports. Not a fix: relying on the machine's global git config.",
         }),

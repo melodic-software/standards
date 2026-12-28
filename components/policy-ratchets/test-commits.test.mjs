@@ -127,6 +127,46 @@ test("evaluatePolicyRatchets blocks an unsigned test commit only when the rule i
     ratchets: { hermeticTestCommits: "error" },
   });
   assert.deepEqual(rules(blocking.blockingFindings), [HERMETIC_TEST_COMMIT_RULE]);
+
+  const autoBlocking = evaluatePolicyRatchets({
+    files,
+    baseFiles: [],
+    mode: "auto",
+    ratchets: { mode: "auto", hermeticTestCommits: "error" },
+  });
+  assert.deepEqual(rules(autoBlocking.blockingFindings), [HERMETIC_TEST_COMMIT_RULE]);
+  assert.equal(evaluateHermeticTestCommits(files, "error")[0].actual, 1);
+});
+
+test("detects shell git commit after global options with quoted spaces", () => {
+  const findings = scan([
+    {
+      path: "evals/p/scaffold.sh",
+      content: [
+        'git -C "$tmp/my repo" -c user.name="Test User" commit -qm seed',
+        "git -c 'user.email=a b@example.com' commit -m ok",
+        'git -C "$tmp/my repo" status # git commit',
+      ].join("\n"),
+    },
+  ]);
+  assert.deepEqual(lines(findings), ["evals/p/scaffold.sh:1", "evals/p/scaffold.sh:2"]);
+});
+
+test("import cycles do not cause order-dependent false negatives", () => {
+  const hermeticLeaf = {
+    path: "src/leaf.mjs",
+    content: 'export const env = { GIT_CONFIG_GLOBAL: "/dev/null" };\n',
+  };
+  const a = {
+    path: "src/a.test.mjs",
+    content: 'import "./b.test.mjs";\ngit(dir, "commit", "-m", "a");\n',
+  };
+  const b = {
+    path: "src/b.test.mjs",
+    content: 'import "./a.test.mjs";\nimport "./leaf.mjs";\ngit(dir, "commit", "-m", "b");\n',
+  };
+  assert.deepEqual(scan([a, b], [a, b, hermeticLeaf]), []);
+  assert.deepEqual(scan([b, a], [a, b, hermeticLeaf]), []);
 });
 
 test("staged scans resolve imported hermetic helpers from both staged and committed index entries", (t) => {

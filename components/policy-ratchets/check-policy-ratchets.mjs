@@ -25,6 +25,7 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
+import { isTestCommitScanPath } from "./lib/test-commits.mjs";
 
 export {
   DEFAULT_RATCHETS,
@@ -639,7 +640,7 @@ function collectStagedHelperFiles(rootDir, comparisonCommit, stagedEntries) {
   return { helperFiles, baseHelperFiles };
 }
 
-function selectStagedFiles(rootDir, comparisonCommit) {
+function selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers) {
   const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
   const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
     openIndex(rootDir, commit),
@@ -647,17 +648,17 @@ function selectStagedFiles(rootDir, comparisonCommit) {
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
-  const { helperFiles, baseHelperFiles } = collectStagedHelperFiles(
-    rootDir,
-    comparisonCommit,
-    sources[0].entryByPath,
-  );
+  const scanHasTestCommitTarget =
+    needsTestCommitHelpers && trackedFiles.some((filePath) => isTestCommitScanPath(filePath));
+  const { helperFiles, baseHelperFiles } = scanHasTestCommitTarget
+    ? collectStagedHelperFiles(rootDir, comparisonCommit, sources[0].entryByPath)
+    : {};
   return {
     trackedFiles,
     sources,
     wholeTree: {
       repositoryFiles: [],
-      helperFiles,
+      ...(helperFiles ? { helperFiles } : {}),
       ...(baseHelperFiles ? { baseHelperFiles } : {}),
     },
   };
@@ -696,10 +697,14 @@ export function runPolicyRatchets(options = {}) {
     : loadWorkingTreeConfig(rootDir, configPath);
   const baseSettings = baseRef ? loadBaseConfig(rootDir, baseRef, configPath) : null;
 
+  const enforcedRatchets = listEnforcedRatchets(headSettings, baseSettings);
+  const needsTestCommitHelpers = enforcedRatchets.some(
+    (ratchets) => resolvePolicyRatchetSettings(ratchets).hermeticTestCommits !== "off",
+  );
   const comparisonCommit =
     baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
   const { trackedFiles, sources, wholeTree } = options.staged
-    ? selectStagedFiles(rootDir, comparisonCommit)
+    ? selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
@@ -733,10 +738,7 @@ export function runPolicyRatchets(options = {}) {
     );
 
   const authority = baseSettings ?? headSettings;
-  const strictest = evaluateStrictest(
-    listEnforcedRatchets(headSettings, baseSettings),
-    evaluateWith,
-  );
+  const strictest = evaluateStrictest(enforcedRatchets, evaluateWith);
   const evaluation =
     options.staged && !options.baseRef
       ? keepSuppressionsNewToDefaultBranch(rootDir, { files, fixtureFiles }, strictest)
