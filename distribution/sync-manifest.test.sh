@@ -252,7 +252,8 @@ cat >"$list" <<JSON
     {"repository":"$org/games","commit":"$first","paths":["button"],"to":"buttons"},
     {"repository":"$org/ci-workflows","commit":"$first","paths":["button"],"to":"actions"},
     {"repository":"$org/games-other","commit":"$first","paths":["button"],"to":"other"},
-    {"repository":"file://$home_repo","commit":"$first","paths":["button"],"to":"local"}
+    {"repository":"file://$home_repo","commit":"$first","paths":["button"],"to":"local"},
+    {"repository":"$org/games","commit":"$first","paths":["button"],"to":"reviewed","digest":"sha256:$(printf '%064d' 0)"}
   ]
 }
 JSON
@@ -272,8 +273,9 @@ out="$(update_shared 2>&1)"
 assert_exit 'the update uses the trusted tool and leaves unknown repositories alone' 0 "$?"
 assert_contains 'the update reports the changed list' "$out" 'shared-files.json'
 assert_contains 'the update names the skipped entry' "$out" 'homes[3]'
+assert_contains 'the update names the reviewed home that is behind' "$out" 'homes[4] in shared-files.json is behind its home'
 assert_not_contains 'public logs omit target addresses' "$out" "$home_repo"
-assert_eq 'only allowlisted entries move' "$latest $latest $latest $first $first" \
+assert_eq 'only allowlisted entries move' "$latest $latest $latest $first $first $first" \
   "$(node -p 'const {tool, homes} = require(process.argv[1]); [tool,...homes].map(x => x.commit).join(" ")' "$list")"
 assert_eq 'the starter moves with the tool' 'new starter' "$(<"$target_repo/shared-files.mjs")"
 git -C "$target_repo" add -A

@@ -58,7 +58,7 @@ const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | ch
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
   update         records the newest default branch commit where the listed files differ;
-                 leaves a home with a digest alone, because its files need a review
+                 only reports a home with a digest, because its files need a review
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
 `;
@@ -653,6 +653,36 @@ function* changedSources(folder, sources, deadline) {
   }
 }
 
+const isReviewed = ([, { digest }]) => digest !== undefined;
+
+const unchecked = (to, reason) => ({
+  to,
+  state: "could not be compared with its home",
+  detail: `Not compared: ${to}: ${reason}`,
+});
+
+const behind = (to, source, latest) => ({
+  to,
+  state: "is behind its home and needs a review",
+  detail: `Behind, not updated: ${sourceHeading(source, latest)}
+Review the changed files, then record the commit and the new digest in ${MANIFEST}.`,
+});
+
+function reviewNotices(folder, reviewed, deadline) {
+  const byRepository = Map.groupBy(reviewed, ([, { repository }]) => repository);
+  return [...byRepository.values()].flatMap((sources) => {
+    try {
+      return Array.from(
+        changedSources(folder, sources, deadline),
+        ({ destination, source, latest, problem }) =>
+          problem ? unchecked(destination, problem) : behind(destination, source, latest),
+      );
+    } catch ({ message }) {
+      return sources.map(([to]) => unchecked(to, message));
+    }
+  });
+}
+
 export function update(
   root,
   {
@@ -666,16 +696,16 @@ export function update(
   const entries = new Map(
     everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
   );
-  const sources = everySource.filter(
-    ([folder, source]) =>
-      source.digest === undefined && mayFetch(source.repository, entries.get(folder)),
+  const sources = everySource.filter(([folder, { repository }]) =>
+    mayFetch(repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
     const commits = new Map();
     const summary = [];
     const problems = [];
     let starter;
-    for (const change of changedSources(folder, sources, deadline)) {
+    const [reviewed, moving] = [sources.filter(isReviewed), sources.filter((s) => !isReviewed(s))];
+    for (const change of changedSources(folder, moving, deadline)) {
       const { destination, source, latest, store, problem } = change;
       if (problem) {
         problems.push({ entry: entries.get(destination), message: `${destination}: ${problem}` });
@@ -685,19 +715,28 @@ export function update(
       summary.push(sourceHeading(source, latest));
       if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
     }
-    if (!commits.size) return { files: [], summary: NO_CHANGES, problems };
-    replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
-    const files = starter ? [MANIFEST, STARTER] : [MANIFEST];
-    return { files, summary: summary.join("\n"), problems };
+    const files = [];
+    if (commits.size) {
+      replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
+      files.push(MANIFEST, ...(starter ? [STARTER] : []));
+    }
+    const notices = reviewNotices(folder, reviewed, deadline).map(({ to, ...notice }) => ({
+      entry: entries.get(to),
+      ...notice,
+    }));
+    return { files, summary: summary.join("\n") || NO_CHANGES, problems, notices };
   });
 }
 
 function reportUpdate(root, list) {
-  const { summary, problems } = update(root, { list });
-  if (problems.length > 0) {
-    throw new Error([summary, ...problems.map(({ message }) => message)].join("\n"));
-  }
-  return summary;
+  const { summary, problems, notices } = update(root, { list });
+  const details = [
+    ...notices.map(({ detail }) => detail),
+    ...problems.map(({ message }) => message),
+  ];
+  const report = [summary, ...details].join("\n");
+  if (problems.length > 0) throw new Error(report);
+  return report;
 }
 
 const COMMANDS = {
