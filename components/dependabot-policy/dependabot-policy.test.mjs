@@ -328,6 +328,20 @@ test("duplicate JSON members in the config fail closed", () => {
   );
 });
 
+test("every package update of the infrastructure repository waits for the AI review", async () => {
+  const { autoMerge } = JSON.parse(await readFile(new URL("policy.json", import.meta.url), "utf8"));
+  assert.deepEqual(
+    autoMerge.reviewOnly
+      .filter(({ repository }) => repository === "melodic-software/azure-iac")
+      .map(({ ecosystem, directory, dependency }) => [ecosystem, directory, dependency]),
+    [
+      ["npm", "/src/lanes-token-broker", "*"],
+      ["nuget", "/", "*"],
+      ["dotnet-sdk", "/", "*"],
+    ],
+  );
+});
+
 test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated reviewOnly", async () => {
   const policy = parseUniqueJson(
     await readFile(new URL("./policy.json", import.meta.url), "utf8"),
