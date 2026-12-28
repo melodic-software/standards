@@ -219,7 +219,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
     ["maintenance-scan-codeql", ["security-events"]],
-    ["merge-pull-request", ["id-token"]],
     ["pr-automerge-version-bump", ["contents", "pull-requests"]],
     ["pr-check-contract", ["pull-requests"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
@@ -274,7 +273,6 @@ test("a caller refuses the triggers it cannot trust", () => {
     "components/command-label/on-command-label.yml#verify-trigger": [
       "github.event.sender.type != 'Bot'",
     ],
-    "components/pr-merge/on-pull-request-merge.yml#verify-trigger": [onDefaultBranch],
     "components/preview-deploy/on-preview-deploy.yml#deploy-preview": [
       "github.event.pull_request.head.repo.full_name == github.repository",
       "contains(github.event.pull_request.labels.*.name, 'preview')",
@@ -351,6 +349,13 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
     assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
   });
 }
+
+test("standards uses the synced unblock caller and enables both switches", async () => {
+  const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
+  assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
+  assert.equal(config.stages["pull-request-unblocking"].enabled, true);
+  assert.equal(outputs[".github/workflows/on-pull-request-unblock.yml"], outputs[UNBLOCK_CALLER]);
+});
 
 test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
   for (const [source, id, expectedIf] of [

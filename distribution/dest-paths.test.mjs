@@ -86,22 +86,30 @@ test("malformed dest-paths.json fails closed", async () => {
 const readRepoYaml = (file) => parseYaml(readFileSync(path.join(ROOT, file), "utf8"));
 const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
 
-const UNENROLLED = "melodic-software/mcp-servers";
+const selector = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
+const source = "melodic-software/standards";
+const localMerge = "melodic-software/claude-code-plugins";
+const outside = "melodic-software/retired";
 
-async function selectRepositories({ input = "", reportOnly = false, mergeList } = {}) {
+function activeRepositories() {
+  const { targetNames } = loadValidatedManifest({ sourceRoot: ROOT });
+  return [...targetNames, source].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+async function selectRepositories({ input = "", reportOnly = false, env = {} } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
   try {
     const output = path.join(directory, "output");
-    const step = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
-    const { status, stderr } = spawnSync("bash", ["-c", step.run], {
+    const { status, stderr } = spawnSync("bash", ["-c", selector.run], {
       cwd: ROOT,
       encoding: "utf8",
       env: {
         ...process.env,
+        ...selector.env,
         GITHUB_OUTPUT: output,
         INPUT_REPOSITORIES: input,
-        MERGE_REPOSITORIES: mergeList ?? step.env.MERGE_REPOSITORIES,
         REPORT_ONLY: String(reportOnly),
+        ...env,
       },
     });
     assert.equal(status, 0, stderr);
@@ -117,81 +125,108 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
   }
 }
 
-test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
+test("every sync target receives review and unblock or owns a caller with a reason", () => {
+  const manifest = loadValidatedManifest({ sourceRoot: ROOT });
+  const missing = [];
+  for (const slug of manifest.targetNames) {
+    const paths = managedDestPaths(manifest, slug);
+    for (const lane of ["review", "unblock"]) {
+      const caller = `pr-${lane}-caller`;
+      if (manifest.localByTarget.get(slug).includes(caller)) continue;
+      if (!paths.includes(`.github/workflows/on-pull-request-${lane}.yml`)) {
+        missing.push(`${slug} needs ${caller}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("the fleet merges in every active repository except those that name a reason", async () => {
+  const active = activeRepositories();
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 11);
-  assert.equal(new Set(merge).size, merge.length);
-  assert.ok(merge.includes(UNENROLLED));
-  assert.ok(merge.includes("melodic-software/gh-preflight"));
-  assert.ok(!merge.includes("melodic-software/automation-console"));
-  assert.ok(!merge.includes("melodic-software/pr-pipeline-sandbox"));
+  const exceptions = Object.keys(JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES));
+  assert.deepEqual(exceptions, ["melodic-software/azure-iac", localMerge]);
+  assert.deepEqual(
+    merge,
+    active.filter((slug) => !exceptions.includes(slug)),
+  );
   assert.deepEqual(report, []);
 });
 
-test("a repository enrolled in per-repo pr-merge-caller never merges via fleet even if listed", async () => {
-  const enrolled = "melodic-software/automation-console";
-  assert.deepEqual(
-    await selectRepositories({
-      input: `${enrolled}, ${UNENROLLED}`,
-      mergeList: `${enrolled} ${UNENROLLED}`,
-    }),
-    {
-      merge: [UNENROLLED],
-      report: [enrolled],
-    },
+test("a new sync target joins both lists without changing the workflow", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "fleet-index-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const index = path.join(directory, "dest-paths.json");
+  const env = {
+    DEST_PATHS_FILE: index,
+    LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: "Merges by itself." }),
+  };
+  const added = "melodic-software/new-target";
+  const targets = { [added]: ["README.md"], [localMerge]: ["README.md"] };
+  await writeFile(index, JSON.stringify({ schemaVersion: 1, targets }));
+  assert.deepEqual(await selectRepositories({ env }), {
+    merge: [added, source],
+    report: [],
+    waiting: ["claude-code-plugins", "new-target", "standards"],
+  });
+  await writeFile(index, JSON.stringify({ schemaVersion: 1, targets: { "other/repo": [] } }));
+  await assert.rejects(selectRepositories({ env }), /invalid repository/u);
+  await writeFile(index, "{}");
+  await assert.rejects(selectRepositories({ env }), /invalid destination index/u);
+});
+
+test("manual selection can narrow the merge list but cannot extend it", async () => {
+  const { merge, report, waiting } = await selectRepositories({
+    input: `${localMerge}, ${source},${outside},${source}`,
+  });
+  assert.deepEqual(merge, [source]);
+  assert.deepEqual(report, [localMerge, outside]);
+  assert.deepEqual(waiting, (await selectRepositories()).waiting);
+});
+
+test("invalid inputs cannot broaden the App token or inject workflow outputs", async () => {
+  for (const input of [`${source}\nwaiting=other`, `merge=other\n${source}`]) {
+    await assert.rejects(selectRepositories({ input }), /invalid repository/u);
+  }
+  await assert.rejects(
+    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }) } }),
+    /reason/u,
+  );
+  const misspelled = JSON.stringify({ [`${localMerge}s`]: "Merges by itself." });
+  await assert.rejects(
+    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: misspelled } }),
+    /unknown repository/u,
   );
 });
 
-test("a repository outside the list never merges for real", async () => {
-  const outside = "melodic-software/azure-iac";
-  assert.deepEqual(await selectRepositories({ input: `${outside}, ${UNENROLLED}` }), {
-    merge: [UNENROLLED],
-    report: [outside],
-  });
-});
-
-test("an empty merge list stops every real merge without failing the run", async () => {
-  assert.deepEqual(await selectRepositories({ mergeList: "" }), { merge: [], report: [] });
-  assert.deepEqual(await selectRepositories({ mergeList: "", input: UNENROLLED }), {
-    merge: [],
-    report: [UNENROLLED],
-  });
-});
-
-test("a manual Dependabot fleet run only reports unless dry-run is turned off", async () => {
-  assert.deepEqual(await selectRepositories({ input: UNENROLLED, reportOnly: true }), {
-    merge: [],
-    report: [UNENROLLED],
-  });
+test("a manual run only reports unless dry-run is turned off", async () => {
+  const { merge, report } = await selectRepositories({ reportOnly: true });
+  assert.deepEqual(merge, []);
+  assert.deepEqual(report, (await selectRepositories()).merge);
   assert.equal(fleetWorkflow.on.workflow_dispatch.inputs["dry-run"].default, true);
-  const step = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
-  assert.match(step.env.REPORT_ONLY, /github\.event_name != 'schedule' && inputs\.dry-run/u);
+  assert.match(selector.env.REPORT_ONLY, /github\.event_name != 'schedule' && inputs\.dry-run/u);
 });
 
-test("each repository of the merge list, and those that merge otherwise, get the message about a waiting update", async () => {
-  const { merge } = await selectRepositories();
-  const job = fleetWorkflow.jobs["report-waiting-updates"];
-  const watched = job.env.REPOSITORIES.split(",").map((name) => `melodic-software/${name}`);
-  const others = [
-    "automation-console",
-    "azure-iac",
-    "ci-workflows",
-    "claude-code-plugins",
-    "games",
-    "pr-pipeline-sandbox",
-    "standards",
-  ];
+test("waiting updates cover every active repository, including local merge authorities", async () => {
+  const { waiting } = await selectRepositories();
   assert.deepEqual(
-    new Set(watched),
-    new Set([...merge, ...others.map((name) => `melodic-software/${name}`)]),
+    waiting,
+    activeRepositories().map((slug) => path.basename(slug)),
   );
+  const job = fleetWorkflow.jobs["report-waiting-updates"];
+  assert.equal(job.needs, "select-repositories");
+  assert.equal(
+    fleetWorkflow.jobs[job.needs].outputs.waiting,
+    `\${{ steps.select.outputs.waiting }}`,
+  );
+  assert.equal(job.env.REPOSITORIES, `\${{ needs.select-repositories.outputs.waiting }}`);
   assert.deepEqual(fleetWorkflow.on.schedule, [
     { cron: "37 0-13,15-23 * * *" },
     { cron: "37 14 * * *" },
   ]);
   assert.equal(
     job.if,
-    `\${{ vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event.schedule == '37 14 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.dry-run)) }}`,
+    `\${{ needs.select-repositories.outputs.waiting != '' && vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event.schedule == '37 14 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.dry-run)) }}`,
   );
   const token = job.steps.find(({ id }) => id === "app-token").with;
   assert.equal(token.repositories, `\${{ env.REPOSITORIES }}`);
@@ -203,56 +238,15 @@ test("each repository of the merge list, and those that merge otherwise, get the
 
 test("the Dependabot fleet jobs merge one list and report the other", () => {
   const { "automerge-dependabot-prs": merge, "report-dependabot-prs": report } = fleetWorkflow.jobs;
+  const { outputs } = fleetWorkflow.jobs["select-repositories"];
+  assert.equal(outputs.merge, `\${{ steps.select.outputs.merge }}`);
+  assert.equal(outputs.report, `\${{ steps.select.outputs.report }}`);
   assert.equal(merge.with["dry-run"], false);
-  assert.match(merge.with.repositories, /outputs\.merge /u);
+  assert.equal(merge.with["session-pull-requests"], true);
+  assert.equal(merge.with.repositories, `\${{ needs.select-repositories.outputs.merge }}`);
   assert.equal(report.with["dry-run"], true);
-  assert.match(report.with.repositories, /outputs\.report /u);
+  assert.equal(report.with.repositories, `\${{ needs.select-repositories.outputs.report }}`);
   assert.equal(report.with["session-pull-requests"], true);
-});
-
-test("pr-automerge-dependabot-fleet.yml stays in parity with distribution/sync-manifest.yml", () => {
-  const validated = loadValidatedManifest({ sourceRoot: ROOT });
-  const selectStep = fleetWorkflow.jobs["select-repositories"].steps.find(
-    ({ id }) => id === "select",
-  );
-  const mergeRepos = selectStep.env.MERGE_REPOSITORIES.trim().split(/\s+/u).filter(Boolean);
-  const watchedNames = fleetWorkflow.jobs["report-waiting-updates"].env.REPOSITORIES.split(",")
-    .map((name) => name.trim())
-    .filter(Boolean);
-  const watchedSlugs = watchedNames.map((name) => `melodic-software/${name}`);
-
-  assert.deepEqual(
-    mergeRepos,
-    [...new Set(mergeRepos)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    "MERGE_REPOSITORIES must be sorted and unique",
-  );
-  assert.deepEqual(
-    watchedNames,
-    [...new Set(watchedNames)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    "report-waiting-updates REPOSITORIES must be sorted and unique",
-  );
-
-  for (const slug of mergeRepos) {
-    assert.ok(
-      validated.targetExists.has(slug),
-      `MERGE_REPOSITORIES entry ${slug} must exist in distribution/sync-manifest.yml`,
-    );
-    assert.ok(
-      !validated.managedByTarget.get(slug).includes("pr-merge-caller"),
-      `MERGE_REPOSITORIES entry ${slug} manages pr-merge-caller and must not also fleet-automerge`,
-    );
-    assert.ok(
-      watchedSlugs.includes(slug),
-      `MERGE_REPOSITORIES entry ${slug} must also be in report-waiting-updates REPOSITORIES`,
-    );
-  }
-
-  const unenrolledFromDependabotFleet = new Set(["melodic-software/game-studio"]);
-  const expectedWatched = new Set([
-    ...validated.targetNames.filter((slug) => !unenrolledFromDependabotFleet.has(slug)),
-    "melodic-software/standards",
-  ]);
-  assert.deepEqual(new Set(watchedSlugs), expectedWatched);
 });
 
 test("loadValidatedManifest is pure across calls and throws SyncManifestError on invalid paths", () => {

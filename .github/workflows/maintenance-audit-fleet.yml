@@ -132,7 +132,7 @@ jobs:
         id: zizmor_tool
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
-          paths: .github/workflows/pr-automerge-dependabot.yml
+          paths: .github/workflows/pr-automerge-dependabot-fleet.yml
           token: ${{ github.token }}
           options-json: '{"config":".github/zizmor.yaml"}'
 
