@@ -1,9 +1,9 @@
 # Agent safety
 
 Read before an agent force-pushes, pushes to a default branch, comments on a pull request or issue,
-pushes or posts anything, or meets a denied command. These rules apply to every agent session and
-lane in melodic-software and kyle-sexton repositories; a repository's own instructions may add to
-them.
+pushes or posts anything, meets a denied command, or wants to skip a hook. These rules apply to
+every agent session and lane in melodic-software and kyle-sexton repositories; a repository's own
+instructions may add to them.
 
 ## Force-push with a pinned lease
 

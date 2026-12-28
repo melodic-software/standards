@@ -126,9 +126,9 @@ function diffPaths(repoRoot, compareRef, files = []) {
 function matchesChange(change, file, mode, blob) {
   const [entry, changedFile] = change;
   if (change.length !== 2 || changedFile !== file) return false;
-  const [, actualMode, before, after, status] = entry.split(" ");
+  const [, actualMode, , after, status] = entry.split(" ");
   if (actualMode !== mode || (status !== "A" && status !== "M")) return false;
-  return blob === undefined || (blob !== before && blob === after);
+  return blob === undefined || blob === after;
 }
 
 function untrackedMode(repoRoot, file, stat) {
@@ -187,7 +187,7 @@ function checkManagedFile({ target, ...copy }) {
       rule: "managed-file-edit",
       file,
       message: `File '${file}' is sync-managed by ${EXPECTED_STANDARDS_REPO} for ${target} and must not be hand-edited.`,
-      remediation: `Revert local edits and let the standards-sync PR deliver the change from ${EXPECTED_STANDARDS_REPO} (${source ?? "see distribution/sync-manifest.yml"}), or copy the merged source file byte for byte with its Git mode if both changes must land together.`,
+      remediation: `Revert local edits and let the standards-sync PR deliver the change from ${EXPECTED_STANDARDS_REPO} (${source ?? "see distribution/sync-manifest.yml"}), or copy the merged source file byte for byte with its Git mode (git add --chmod=+x or --chmod=-x) if both changes must land together.`,
     }),
   ];
 }

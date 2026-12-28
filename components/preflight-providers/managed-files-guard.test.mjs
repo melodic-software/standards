@@ -200,6 +200,17 @@ test("managed-files-guard refuses a mode-only change even when the bytes match",
   assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
 });
 
+test("managed-files-guard accepts a correction of only the wrong mode", async (t) => {
+  const repo = usePullRequest(t, { base: COPY, head: {} });
+  git(repo, "update-index", "--chmod=+x", MANAGED);
+  git(repo, "commit", "-qm", "wrong mode");
+  git(repo, "update-ref", REMOTE_MAIN, "HEAD");
+  git(repo, "update-index", "--chmod=-x", MANAGED);
+  git(repo, "commit", "-qm", "right mode");
+  git(repo, "checkout-index", "-f", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), []);
+});
+
 test("managed-files-guard refuses a copy without its source mapping, mode or file", async (t) => {
   const repoRoot = usePullRequest(t, { base: INITIAL, head: SYNC });
   const standardsRoot = useDirectory(t);

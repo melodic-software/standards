@@ -15,7 +15,7 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 
 ## Local harness diversification
 
-When work stays local (because it belongs on the local side of the boundary above or cloud dispatch hits a permanent policy refusal or unavailable tool), delegate across installed external agent harnesses to diversify provider usage and preserve the driving session's quota while keeping wall-clock latency bounded. Take the order, models and effort from the [user's delegation preferences](https://github.com/melodic-software/standards/blob/main/standards/process/agent-prompt-overrides.md#operational-invariants).
+When work stays local (because it belongs on the local side of the boundary above or cloud dispatch hits a permanent policy refusal or unavailable tool), delegate across installed external agent harnesses to diversify provider usage and preserve the driving session's quota while keeping wall-clock latency bounded. Take the order, models and effort from the user's `delegation-preferences.json` ([location](https://github.com/melodic-software/standards/blob/main/standards/process/agent-prompt-overrides.md#operational-invariants)).
 
 Skip whichever harness is already driving the active session, and fan out independent repository or file slices in parallel rather than serially so diversification does not inflate turnaround time.
 
@@ -41,7 +41,7 @@ Skip whichever harness is already driving the active session, and fan out indepe
 1. Pick the narrowest execution shape for each cloud slice:
    - **One read-only run:** `start_readonly_cloud_run` (set `runTests: true` for `mode: verify` when the run needs sandboxed test execution and a report-only result).
    - **One draft pull request run:** `start_draft_pr_cloud_run`.
-   - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Give every issue acceptance criteria and, where its form has the field, `Out of scope` per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
+   - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Fill the acceptance criteria and `Out of scope` where the issue's form has them, per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
 2. Attach same-owner sibling repositories with `contextRepos` only when needed. The start tools take no documentation URLs, so put the facts the run needs into the task.
 3. Pass narrow task instructions and issue or PR artifact pointers instead of pasting raw logs into local context.
 4. If a start returns no run ID, follow [Starting runs](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#starting-runs) before you start it again.
