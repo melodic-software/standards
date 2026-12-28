@@ -17,6 +17,7 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-scheduled-workflows.yml",
   "maintenance-bump-pinned-versions.yml",
   "maintenance-file-recurring-issues.yml",
+  "maintenance-sync-standards.yml",
 ]);
 const ALLOWED_SELF_CALLER_DELTAS = new Map([
   [
