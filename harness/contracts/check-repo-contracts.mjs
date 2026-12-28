@@ -35,6 +35,7 @@ const ALLOWED_SELF_CALLER_DELTAS = new Map([
 ]);
 const ON_CALLER_FILENAME_PATTERN = /^on-.*\.yml$/;
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
+const INDEXED_STANDARDS_DIRS = ["engineering", "process"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ADR_REQUIRED_HEADING = "Considered options";
 const ADR_FORBIDDEN_STATUS_HEADING_PATTERN = /^status(?:\b|$)/i;
@@ -191,6 +192,23 @@ export async function checkStandardsIndexContract(root) {
           rule: "standards-index-relative-link",
           file: repoRel,
           message: `Indexed standard "${repoRel}" contains relative link "${target}"; indexed standards are read from main outside this tree and must use absolute URLs.`,
+        });
+      }
+    }
+  }
+
+  for (const folder of INDEXED_STANDARDS_DIRS) {
+    for (const entry of await listDirectoryEntries(path.join(standardsDir, folder))) {
+      if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name === "README.md") {
+        continue;
+      }
+      const relFile = path.posix.join(folder, entry.name);
+      if (!seenFiles.has(relFile)) {
+        const repoRel = path.posix.join("standards", relFile);
+        findings.push({
+          rule: "standards-index-unindexed-file",
+          file: repoRel,
+          message: `Standards file "${repoRel}" is missing from the Standards index. Fix: add a row for "${relFile}" to the table in standards/README.md, and use only absolute URLs for the links in the page.`,
         });
       }
     }

@@ -41,7 +41,7 @@ cover, what it costs, and what its output does to the person or agent reading it
    [Justifying a blocking check](#justifying-a-blocking-check) below.
 
 A new check may start as a warning.
-[Enforcement rollout](../../docs/component-lifecycle.md#enforcement-rollout) says when it must
+[Enforcement rollout](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md#enforcement-rollout) says when it must
 become an error.
 
 ## Justifying a blocking check

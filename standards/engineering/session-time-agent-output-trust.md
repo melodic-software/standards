@@ -9,14 +9,14 @@ states what the consumer of such a claim owes before acting, and what the
 producer owes to make the claim usable.
 
 The complementary diff-time criteria are in
-[`../review/ai-generated-code.md`](../review/ai-generated-code.md), whose
-[Empirical failure modes](../review/ai-generated-code.md#empirical-failure-modes)
+[`../review/ai-generated-code.md`](https://github.com/melodic-software/standards/blob/main/standards/review/ai-generated-code.md), whose
+[Empirical failure modes](https://github.com/melodic-software/standards/blob/main/standards/review/ai-generated-code.md#empirical-failure-modes)
 section carries the measured basis and is not restated here. Those criteria
 judge the artifact. This file judges the claim made about it, which no review
 sees.
 
 These are **reasoning-only** judgments in the sense
-[`enforceability-tiers.md`](enforceability-tiers.md) uses the word: whether a
+[`enforceability-tiers.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/enforceability-tiers.md) uses the word: whether a
 report's scope matches the request, and whether stated confidence matches the
 evidence behind it, turn on meaning. One half is deterministic in nature:
 whether a report cites an invocation and its output at all is an existence
@@ -27,7 +27,7 @@ anything to gate. The obligation stays with the reader.
 
 What a claim needs is decided by what could verify it. The axis is where a check
 can run, not who decides the verdict, which is the axis
-[`enforceability-tiers.md`](enforceability-tiers.md) sorts on:
+[`enforceability-tiers.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/enforceability-tiers.md) sorts on:
 
 - **Verifiable now**: a mechanical check exists in this session, such as a count, a
   file's contents, an exit status, whether a symbol or package exists, whether a
@@ -63,11 +63,11 @@ carries no information about whether a check was available.
   subagent's return, or a recollection of earlier session work, presented as
   findings. The conclusion survived; the evidence did not. What it is now worth
   is set by
-  [`source-authority-tiers.md#four-kinds-of-source`](source-authority-tiers.md#four-kinds-of-source).
+  [`source-authority-tiers.md#four-kinds-of-source`](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md#four-kinds-of-source).
 - **Agreement mistaken for corroboration**: several agents, or several passes
   of one agent, converging on an answer. The tell is a count of agreeing reports
   offered where independent sources were needed;
-  [`source-authority-tiers.md#how-many-sources-a-claim-needs`](source-authority-tiers.md#how-many-sources-a-claim-needs)
+  [`source-authority-tiers.md#how-many-sources-a-claim-needs`](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md#how-many-sources-a-claim-needs)
   decides what such a count is worth.
 - **A constraint that quietly stopped being mentioned**: a late claim that
   contravenes a limit set early: a directory that was out of bounds, a step that
@@ -76,7 +76,7 @@ carries no information about whether a check was available.
   constraint set once is not.
 - **An answer more confident than its retrieval**: an authority-shaped
   assertion about an external fact with no source named. Route it through
-  [`source-authority-tiers.md#four-kinds-of-source`](source-authority-tiers.md#four-kinds-of-source)
+  [`source-authority-tiers.md#four-kinds-of-source`](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md#four-kinds-of-source)
   rather than judging it on how well it reads.
 
 ## What a usable report carries
@@ -87,7 +87,7 @@ instead of re-verifiable:
 - The scope actually covered, stated against the scope requested, including what
   was deliberately left out and why.
 - For anything executed, the record required by
-  [`deterministic-work-execution.md#make-the-execution-honest`](deterministic-work-execution.md#make-the-execution-honest).
+  [`deterministic-work-execution.md#make-the-execution-honest`](https://github.com/melodic-software/standards/blob/main/standards/engineering/deterministic-work-execution.md#make-the-execution-honest).
 - For any external fact, the source and what kind of source it is.
 - For a claim relayed from a subagent or peer, the cited line, read by the
   relayer. Without that, the claim is labeled `UNVERIFIED` or left out, and
@@ -101,21 +101,21 @@ a reader discovering the downgrade later has already acted on it.
 
 ## Boundaries
 
-- **vs [`deterministic-work-execution.md`](deterministic-work-execution.md)**:
+- **vs [`deterministic-work-execution.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/deterministic-work-execution.md)**:
   that file owns the producer's side: run the mechanical operation rather than
   predict its result, and record the invocation and input scope that make the run
   repeatable. This file owns the consumer's side, what is owed before acting on
   the report, whether or not anything was executed.
-- **vs [`../review/ai-generated-code.md`](../review/ai-generated-code.md)**:
+- **vs [`../review/ai-generated-code.md`](https://github.com/melodic-software/standards/blob/main/standards/review/ai-generated-code.md)**:
   that file owns the committed artifact at diff time: generation smells,
   hallucinated APIs and packages, injection surface, and confidently-wrong code.
   This file owns the confidently-wrong *claim about* the code, which no review
   sees. The confidence failure is split along that line, not stated twice
   across it.
-- **vs [`source-authority-tiers.md`](source-authority-tiers.md)**: that file
+- **vs [`source-authority-tiers.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md)**: that file
   ranks an external source. This file governs an agent's assertion about its own
   work, which is worth nothing as evidence until a source is named.
-- **vs [`../review/testing.md#verification-honesty`](../review/testing.md#verification-honesty)**:
+- **vs [`../review/testing.md#verification-honesty`](https://github.com/melodic-software/standards/blob/main/standards/review/testing.md#verification-honesty)**:
   that file owns which kind of proof a change's verification claim rests on,
   reviewed against the change. This file owns whether a session-time claim
   carries any proof at all.
