@@ -144,3 +144,25 @@ test("breaking how the composite reaches its verdict is behavioral drift", () =>
 test("pr-preflight matches every behavioral linkage matrix vector in lockstep", () => {
   assert.doesNotThrow(() => checkPreflightBehavior(POLICY));
 });
+
+test("a composite that rejects a policy sectionAlias is behavioral drift", () => {
+  const errors = mutate("gateRun", 'section_aliases["fix"] = "Changes"\n', "");
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /## Changes \(alias for ## Fix\).*should be accepted section alias, got section-missing/,
+  );
+});
+
+test("a composite that accepts an empty aliased section is behavioral drift", () => {
+  const errors = mutate(
+    "gateRun",
+    '  if (trim(content) == "") print "section-empty\\t" name\n',
+    '  if (trim(content) == "" && matched_name == name) print "section-empty\\t" name\n',
+  );
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /empty ## Changes \(alias for ## Fix\).*should be section-empty, got accepted/,
+  );
+});

@@ -346,14 +346,23 @@ function scan_line(line,   indent, rest, lower, offset, chunk, start, len, befor
   }
 }
 
-function section_report(name,   i, trimmed, start, hashes, next_char, tail, content) {
+function section_report(name,   candidates, count, c, candidate, i, trimmed, start, matched_name, hashes, next_char, tail, content) {
+  count = split(section_aliases[tolower(name)], candidates, ",")
+  candidates[0] = name
   start = 0
-  for (i = 1; i <= line_count; i++) {
-    trimmed = tolower(trim(masked[i]))
-    if (trimmed ~ ("^##[ \t]+" tolower(name) "$")) {
-      start = i
-      break
+  matched_name = ""
+  for (c = 0; c <= count; c++) {
+    candidate = trim(candidates[c])
+    if (candidate == "") continue
+    for (i = 1; i <= line_count; i++) {
+      trimmed = tolower(trim(masked[i]))
+      if (trimmed ~ ("^##[ \t]+" tolower(candidate) "$")) {
+        start = i
+        matched_name = candidate
+        break
+      }
     }
+    if (start != 0) break
   }
   if (start == 0) {
     print "section-missing\t" name
@@ -376,6 +385,7 @@ function section_report(name,   i, trimmed, start, hashes, next_char, tail, cont
 }
 
 BEGIN {
+  section_aliases["fix"] = "Changes"
   line_count = 0
   comment_open = 0
   inline_ticks = 0
@@ -477,7 +487,6 @@ END {
   section_report("Summary")
   section_report("Fix")
   section_report("Verification")
-  section_report("Related")
 
   body = ""
   for (i = 1; i <= line_count; i++) {

@@ -337,6 +337,67 @@ function readVerdict(report) {
   };
 }
 
+function sectionBody(policy, sections, emptySection = null) {
+  const rendered = sections.map((section) =>
+    section === emptySection
+      ? `\n\n## ${section}\n`
+      : `\n\n## ${section}\n${section[0].toLowerCase()}`,
+  );
+  return `${policy.body.closingKeywords[0]} #12${rendered.join("")}\n`;
+}
+
+function sectionAliasSamples(policy) {
+  const samples = [];
+  for (const [canonical, aliases] of Object.entries(policy.body.sectionAliases ?? {})) {
+    for (const alias of aliases) {
+      const aliasedSections = policy.body.requiredSections.map((section) =>
+        section === canonical ? alias : section,
+      );
+      samples.push(
+        {
+          line: `## ${alias} (alias for ## ${canonical})`,
+          body: sectionBody(policy, aliasedSections),
+          expected: "accepted section alias",
+        },
+        {
+          line: `empty ## ${alias} (alias for ## ${canonical})`,
+          body: sectionBody(policy, aliasedSections, alias),
+          expected: "section-empty",
+        },
+        {
+          line: `missing ## ${canonical} / ## ${alias}`,
+          body: sectionBody(
+            policy,
+            policy.body.requiredSections.filter((section) => section !== canonical),
+          ),
+          expected: "section-missing",
+        },
+      );
+    }
+  }
+  return samples;
+}
+
+function compositeSectionOutcome(report, expected) {
+  const rules = report
+    .filter((line) => line.startsWith("section-missing\t") || line.startsWith("section-empty\t"))
+    .map((line) => line.split("\t")[0]);
+  if (rules.length === 0) {
+    return expected === "accepted section alias" ? "accepted section alias" : "accepted";
+  }
+  return rules.join(", ");
+}
+
+function preflightSectionOutcome(findings, expected) {
+  const rules = findings
+    .filter((item) => item.rule === "section-missing" || item.rule === "section-empty")
+    .map((item) => item.rule);
+  if (rules.length === 0) {
+    return expected === "accepted section alias" ? "accepted section alias" : "accepted";
+  }
+  return rules.join(", ");
+}
+
 const compositeMismatchCache = new Map();
 
 export function checkCompositeBehavior(runShText, policy, location, wiringLocation = location) {
@@ -345,7 +406,8 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
   const key = `${JSON.stringify(policy.body)}\0${program}\0${issueRef}`;
   if (!compositeMismatchCache.has(key)) {
     const samples = linkageMatrix(policy);
-    const bodies = samples.map(({ body }) => body);
+    const aliasSamples = sectionAliasSamples(policy);
+    const bodies = [...samples, ...aliasSamples].map(({ body }) => body);
     const env =
       issueRef === null ? {} : { ISSUE_REF_PATTERN: issueRef, DEFAULT_ISSUE_REF_PATTERN: issueRef };
     const reports = analyzeBodies(program, bodies, env, location);
@@ -356,6 +418,12 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
         actual: describe(readVerdict(reports[index])),
       }))
       .filter(({ expected, actual }) => expected !== actual);
+    for (const [offset, { line, expected }] of aliasSamples.entries()) {
+      const actual = compositeSectionOutcome(reports[samples.length + offset], expected);
+      if (actual !== expected) {
+        mismatches.push({ line, expected, actual });
+      }
+    }
     compositeMismatchCache.set(key, mismatches);
   }
   reportMismatches(compositeMismatchCache.get(key), location);
@@ -389,22 +457,13 @@ export function checkPreflightBehavior(policy, location = "pr-preflight (behavio
       mismatches.push({ line, expected: show(expected), actual: show(actual) });
     }
   }
-  for (const [canonical, aliases] of Object.entries(policy.body.sectionAliases ?? {})) {
-    for (const alias of aliases) {
-      const aliasedSections = policy.body.requiredSections.map((section) =>
-        section === canonical ? alias : section,
-      );
-      const body = `${policy.body.closingKeywords[0]} #12${sectionsTail(aliasedSections)}`;
-      const sectionErrors = runPrPreflight({ title: validTitle, body, policy }).filter(
-        (item) => item.rule === "section-missing" || item.rule === "section-empty",
-      );
-      if (sectionErrors.length > 0) {
-        mismatches.push({
-          line: `## ${alias} (alias for ## ${canonical})`,
-          expected: "accepted section alias",
-          actual: sectionErrors.map((item) => item.rule).join(", "),
-        });
-      }
+  for (const { line, body, expected } of sectionAliasSamples(policy)) {
+    const actual = preflightSectionOutcome(
+      runPrPreflight({ title: validTitle, body, policy }),
+      expected,
+    );
+    if (actual !== expected) {
+      mismatches.push({ line, expected, actual });
     }
   }
   reportMismatches(mismatches, location);
