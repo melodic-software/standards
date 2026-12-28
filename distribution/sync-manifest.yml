@@ -1,22 +1,9 @@
 version: 2
 
 components:
-  actions-lock-engine:
-    requires:
-      - github-actions-workflow-yaml
-    files:
-      components/actions-lock/verify-actions-lock.mjs: .github/scripts/standards-engines/actions-lock/verify-actions-lock.mjs
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
-  api-rate-guard:
-    files:
-      components/api-rate-guard/fixtures/rate-guard-cli.vectors.json: .github/actions/setup-api-budget/rate-guard-cli.vectors.json
-      components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/setup-api-budget/rate-guard.vectors.json
-      components/api-rate-guard/rate-guard.mjs: .github/actions/setup-api-budget/rate-guard.mjs
-      components/api-rate-guard/rate-limit-classify.mjs: .github/actions/setup-api-budget/rate-limit-classify.mjs
-      components/api-rate-guard/rate-limits.json: .github/actions/setup-api-budget/rate-limits.json
-      components/api-rate-guard/rate-limits.mjs: .github/actions/setup-api-budget/rate-limits.mjs
   biome:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
@@ -68,9 +55,6 @@ components:
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
-  dependabot-policy-runtime:
-    files:
-      components/dependabot-policy/dependabot-policy-core.mjs: .github/scripts/standards-engines/dependabot-policy/dependabot-policy-core.mjs
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.production.txt: eng/dotnet-analysis/BannedSymbols.production.txt
@@ -94,13 +78,6 @@ components:
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
-  github-api-client:
-    requires:
-      - api-rate-guard
-    files:
-      components/github-api-client/github-client-core.mjs: .github/scripts/standards-engines/github-api-client/github-client-core.mjs
-      components/github-api-client/github-request-core.mjs: .github/scripts/standards-engines/github-api-client/github-request-core.mjs
-      components/github-api-client/retry-core.mjs: .github/scripts/standards-engines/github-api-client/retry-core.mjs
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -220,12 +197,6 @@ components:
   ruff:
     files:
       ruff.toml: ruff.toml
-  runner-roles-engine:
-    requires:
-      - github-actions-workflow-yaml
-    files:
-      components/runner-roles/check-runner-roles.mjs: .github/scripts/standards-engines/runner-roles/check-runner-roles.mjs
-      components/runner-roles/runner-roles.json: .github/scripts/standards-engines/runner-roles/runner-roles.json
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
@@ -238,9 +209,6 @@ components:
   trusted-actors:
     files:
       components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
-  trusted-actors-runtime:
-    files:
-      components/trusted-actors/trusted-actors-core.mjs: .github/scripts/standards-engines/trusted-actors/trusted-actors-core.mjs
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -380,15 +348,11 @@ targets:
         components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
   melodic-software/ci-workflows:
     managed:
-      - actions-lock-engine
-      - api-rate-guard
       - biome
       - check-defaults
       - comment-hygiene
-      - dependabot-policy-runtime
       - editorconfig
       - github-actions-workflow-yaml
-      - github-api-client
       - lefthook-config-extras
       - model-levels
       - node-runtime
@@ -397,8 +361,6 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
-      - runner-roles-engine
-      - trusted-actors-runtime
       - tsconfig
       - vendor-module-purity
     dest-overrides:
@@ -460,13 +422,10 @@ targets:
         components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
-      - api-rate-guard
       - biome
       - codeql-scan
       - command-label-caller
-      - dependabot-policy-runtime
       - editorconfig
-      - github-api-client
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -478,26 +437,10 @@ targets:
       - ruff
       - telemetry-schedule-caller
       - trusted-actors
-      - trusted-actors-runtime
       - tsconfig
     dest-overrides:
-      api-rate-guard:
-        components/api-rate-guard/fixtures/rate-guard-cli.vectors.json: .github/actions/log-api-budget/rate-guard-cli.vectors.json
-        components/api-rate-guard/fixtures/rate-guard.vectors.json: .github/actions/log-api-budget/rate-guard.vectors.json
-        components/api-rate-guard/rate-guard.mjs: .github/actions/log-api-budget/rate-guard.mjs
-        components/api-rate-guard/rate-limit-classify.mjs: .github/actions/log-api-budget/rate-limit-classify.mjs
-        components/api-rate-guard/rate-limits.json: .github/actions/log-api-budget/rate-limits.json
-        components/api-rate-guard/rate-limits.mjs: .github/actions/log-api-budget/rate-limits.mjs
-      dependabot-policy-runtime:
-        components/dependabot-policy/dependabot-policy-core.mjs: .github/scripts/pr-pipeline/dependabot-policy-core.mjs
-      github-api-client:
-        components/github-api-client/github-client-core.mjs: .github/scripts/lib/standards-github-api-client/github-client-core.mjs
-        components/github-api-client/github-request-core.mjs: .github/scripts/lib/standards-github-api-client/github-request-core.mjs
-        components/github-api-client/retry-core.mjs: .github/scripts/lib/standards-github-api-client/retry-core.mjs
       ruff:
         ruff.toml: .ruff-standards.toml
-      trusted-actors-runtime:
-        components/trusted-actors/trusted-actors-core.mjs: .github/scripts/lib/trusted-actors-core.mjs
     locally-owned:
       comment-lint-engine:
         reason: &frozen-plugin-copy >-

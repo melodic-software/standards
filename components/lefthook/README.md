@@ -60,7 +60,7 @@ The secret scans are stricter:
 
 ## Copies in claude-code-plugins
 
-The code-tidying and guardrails plugins in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship the comment lint, content hooks, and shared shell helpers. That repository is [frozen](https://github.com/melodic-software/claude-code-plugins#readme), so the [sync](../../distribution/README.md) no longer writes the files that the components `comment-lint-engine`, `hook-library`, and `lefthook-lib` list in [`sync-manifest.yml`](../../distribution/sync-manifest.yml). Change them here first; a security fix there needs its own pull request. Behavior that only a plugin needs belongs in the plugin's own wrapper script.
+The code-tidying and guardrails plugins in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship the comment lint, content hooks, and shared shell helpers. That repository is [frozen](https://github.com/melodic-software/claude-code-plugins#readme), so the [sync](../../distribution/README.md) no longer writes the files that the components `comment-lint-engine`, `hook-library`, and `lefthook-lib` list in [`sync-manifest.yml`](../../distribution/sync-manifest.yml). Change them here first and list a new file there too; a security fix in the plugin repository needs its own pull request. Behavior that only a plugin needs belongs in the plugin's own wrapper script.
 
 - The plugin's `git-hooks/entries.json` must name each file that its hooks load, or an installed hook lacks it.
 - Users get a fix only with the plugin's next release. When they need it now, add a `patch` fragment under `.changes/<plugin>/` in the same pull request there.

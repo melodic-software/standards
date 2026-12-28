@@ -36,10 +36,8 @@ assert_eq 'the trusted accounts go only to the repositories that consume a synce
   '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
-for component in actions-lock-engine github-actions-workflow-yaml runner-roles-engine; do
-  assert_eq "$component goes only to ci-workflows" \
-    '["melodic-software/ci-workflows"]' "$(managing_targets "$component")"
-done
+assert_eq 'the workflow YAML reader goes only to ci-workflows' \
+  '["melodic-software/ci-workflows"]' "$(managing_targets github-actions-workflow-yaml)"
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
   '["melodic-software/dotfiles","melodic-software/provisioning"]' "$(managing_targets winget-exit-codes)"
 assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provisioning' \
@@ -55,15 +53,15 @@ unsynced_files() {
     grep -vE '(/test[_-][^/]*|\.test\.sh|-test-fixtures\.sh|/README\.md)$|/fixtures/' |
     grep -vxFf <(COMPONENT="$1" yq -r '.components[strenv(COMPONENT)].files | keys[]' "$actual_manifest")
 }
-assert_eq 'the plugin gets every engine file except the warm process' \
+assert_eq 'comment-lint-engine lists every engine file except the warm process' \
   $'comment-lint-warm.py\ncomment-lint-warm.sh' \
   "$(unsynced_files comment-lint-engine components/lefthook/comment-lint | sed 's|.*/||')"
-assert_eq 'the plugin gets every reaper file except yaml-subset.awk (synced from lefthook-lib)' \
+assert_eq 'worktree-reap lists every reaper file except yaml-subset.awk (listed in lefthook-lib)' \
   'yaml-subset.awk' \
   "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
 cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
 assert_exit 'worktree-reap yaml-subset.awk archive copy stays byte-identical to canonical lefthook/lib/yaml-subset.awk' 0 "$?"
-assert_eq 'the plugin gets every content hook file except the identity guard and the test samples' \
+assert_eq 'hook-library lists every content hook file except the identity guard and the test samples' \
   $'commit-identity.awk\npre-push-identity.sh\nsecret-rule-samples.py' \
   "$(unsynced_files hook-library components/lefthook/guardrails | sed 's|.*/||')"
 
@@ -88,9 +86,6 @@ assert_eq 'Go analysis covers exactly the dotfiles and gh-preflight targets' \
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/game-studio","melodic-software/games","melodic-software/knowledge-corpus","melodic-software/mcp-servers","melodic-software/songwriting"]' \
   "$(managing_targets biome)"
-assert_eq 'api-rate-guard covers ci-workflows and claude-code-plugins' \
-  '["melodic-software/ci-workflows","melodic-software/claude-code-plugins"]' \
-  "$(managing_targets api-rate-guard)"
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
@@ -138,7 +133,8 @@ for component in agent-orientation engineering-standards filing-guide review-ins
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
   silent-revert-canary-fleet-caller silent-revert-canary-main-caller \
-  comment-policy commit-convention policy-ratchets-engine; do
+  comment-policy commit-convention policy-ratchets-engine actions-lock-engine runner-roles-engine \
+  api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
