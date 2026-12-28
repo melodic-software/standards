@@ -54,6 +54,7 @@ jobs:
             Check Policies / Check Cloud And Actions
             Check Policies / Check Callers
             Check Policies / Check Core Languages
+            Check Policies / Check Platforms
       - name: Detect relevant jobs
         id: detect
         if: ${{ !cancelled() && steps.earlier-pass.outputs.run-url == '' }}
@@ -264,6 +265,10 @@ jobs:
               package-lock.json
               components/lychee/**
               components/markdownlint/**
+            platforms:
+              .github/workflows/_pr-policy-checks.yml
+              .node-version
+              components/shared-files/**
             policy:
               .github/**
               .lefthook/**
@@ -387,6 +392,7 @@ jobs:
       run-powershell: ${{ !contains(needs.detect-changes.outputs.results, '"powershell":"false"') }}
       run-typescript: ${{ !contains(needs.detect-changes.outputs.results, '"typescript":"false"') }}
       run-markdown: ${{ !contains(needs.detect-changes.outputs.results, '"markdown":"false"') }}
+      run-platforms: ${{ !contains(needs.detect-changes.outputs.results, '"platforms":"false"') }}
       run-policy: ${{ !contains(needs.detect-changes.outputs.results, '"policy":"false"') }}
 
   ci-status:

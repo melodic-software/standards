@@ -27,6 +27,10 @@ on:
         description: Run the tests of the CI tools, the cloud environment, the distribution engine and the workflow conventions.
         type: boolean
         default: true
+      run-platforms:
+        description: Run the tests of the shared files tool on Windows and macOS.
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -379,3 +383,27 @@ jobs:
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
+
+  check-platforms:
+    name: Check Platforms
+    if: ${{ !inputs.earlier-pass && inputs.run-platforms }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Test the shared files tool
+        run: node --test components/shared-files/fetch-shared-files.test.mjs
