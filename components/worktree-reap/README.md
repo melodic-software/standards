@@ -81,7 +81,7 @@ reads local upstream status without fetching. Refresh standalone repos with
 `git fetch --prune` or your usual sync job before pruning to see remote deletions.
 
 Before deleting a branch, the pruner saves and verifies its exact tip under
-`refs/reaped/<utc>/gone/<slug>`. Names that need sanitizing or shortening include
+`refs/reaped/gone/<utc>/<slug>`. Names that need sanitizing or shortening include
 a hash of the original name. Same-second collisions get a numeric suffix.
 The pruner deletes the branch only if its tip still matches the saved commit.
 A failed recovery write keeps the branch. If deletion fails or is blocked,

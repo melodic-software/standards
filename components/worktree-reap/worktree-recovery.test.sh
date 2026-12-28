@@ -122,10 +122,10 @@ case "$OSTYPE" in
 esac
 write nested "$outside/store" || exit 1
 touch -d "@$old" "$RECOVERY_ARCHIVE"
-git -C "$repo" update-ref "$prefix/gone/redirect" "$head" || exit 1
+git -C "$repo" update-ref "refs/reaped/gone/$stamp/redirect" "$head" || exit 1
 recovery_expire "$repo" "$redirect/store" "$late"
 assert_eq "an ancestor redirect prevents expiry" "yes $head" "$(exists "$RECOVERY_ARCHIVE") $(oid "$prefix/nested")"
-assert_eq "a redirected archive directory still permits gone ref expiry" "" "$(oid "$prefix/gone/redirect")"
+assert_eq "a redirected archive directory still permits gone ref expiry" "" "$(oid "refs/reaped/gone/$stamp/redirect")"
 if write redirect "$redirect/new"; then _fail_with "redirect" "wrote through an ancestor link"; fi
 assert_eq "a redirected root cannot create directories" no "$(exists "$outside/new")"
 leaf="$dir/$(recovery_name "$repo" "$stamp" linked)"
@@ -190,43 +190,51 @@ assert_eq "recovery_count counts nothing in a folder without archives" "0 0" "$R
 repo="$(mkrepo)" || exit 1
 head="$(git -C "$repo" rev-parse HEAD)"
 RECOVERY_REFS=0
-assert_eq "a worktree branch named gone/topic keeps its archive outside the ref-only namespace" \
-  "worktree/gone/topic" "$(recovery_branch_slug gone/topic "$head" "$repo")"
+gone_prefix="refs/reaped/gone/$stamp"
+assert_eq "a worktree branch named gone/topic keeps its natural archive slug" \
+  "gone/topic" "$(recovery_branch_slug gone/topic "$head" "$repo")"
 for branch in 'topic+a' 'topic=a' 'topic-a' 'topic-a' 'topic@a/sub' 'fix/étrange!' "$(printf '%0240d' 1)/long-name"; do
-  recovery_write_ref "$repo" "gone/$branch" "$head" "$old"
+  recovery_write_ref "$repo" "$branch" "$head" "$old"
   assert_exit "write a unique recovery ref for $branch" 0 "$?"
   assert_eq "new recovery is a direct commit for $branch" "$head" "$(oid "${RECOVERY_REF:-}")"
   if [[ "$branch" == topic+a ]]; then
-    hash="$(printf '%s' 'gone/topic+a' | git -C "$repo" hash-object --stdin)" || exit 1
-    assert_eq "the sanitized slug uses the full hash of gone/topic+a" "$prefix/gone/topic-a-$hash" "$RECOVERY_REF"
+    hash="$(printf '%s' 'topic+a' | git -C "$repo" hash-object --stdin)" || exit 1
+    assert_eq "the sanitized slug uses the full hash of topic+a" "$gone_prefix/topic-a-$hash" "$RECOVERY_REF"
   fi
 done
 assert_eq "collisions never overwrite a ref and all writes count" "7 7" \
-  "$RECOVERY_REFS $(git -C "$repo" for-each-ref --format=x "$prefix/gone/" | grep -c x)"
+  "$RECOVERY_REFS $(git -C "$repo" for-each-ref --format=x "$gone_prefix/" | grep -c x)"
 git -C "$repo" update-ref "$prefix/feat/worktree" "$head"
-git -C "$repo" symbolic-ref "$prefix/gone/alias" refs/heads/main
-git -C "$repo" update-ref refs/reaped/20200230T000000Z/gone/invalid "$head"
+git -C "$repo" update-ref "$prefix/gone/legacy-topic" "$head"
+git -C "$repo" symbolic-ref "$gone_prefix/alias" refs/heads/main
+git -C "$repo" update-ref refs/reaped/gone/20200230T000000Z/invalid "$head"
 recovery_expire_refs "$repo" "$late"
-assert_eq "ref-only expiry skips worktree refs, symbolic refs and malformed dates" \
-  "$prefix/feat/worktree $prefix/gone/alias refs/reaped/20200230T000000Z/gone/invalid" \
+assert_eq "ref-only expiry skips worktree refs, legacy gone/* worktree refs, symbolic refs and malformed dates" \
+  "$prefix/feat/worktree $prefix/gone/legacy-topic $gone_prefix/alias refs/reaped/gone/20200230T000000Z/invalid" \
   "$(git -C "$repo" for-each-ref --format='%(refname)' refs/reaped/ | paste -sd ' ')"
 write protected || exit 1
+write gone/legacy-archive || exit 1
+WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire_refs "$repo" 1578009600
+assert_eq "ref-only expiry with short retention preserves two-day-old legacy gone/* worktree ref" \
+  "$head" "$(oid "$prefix/gone/legacy-archive")"
 WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$dir" 1578009600
-assert_eq "short ref retention leaves an archive and its ref together" "yes $head" "$(exists "$RECOVERY_ARCHIVE") $(oid "$prefix/protected")"
-git -C "$repo" update-ref "$prefix/gone/short" "$head" || exit 1
+assert_eq "short ref retention leaves an archive and its ref together" "yes $head" "$(exists "$RECOVERY_ARCHIVE") $(oid "$prefix/gone/legacy-archive")"
+git -C "$repo" update-ref "$gone_prefix/short" "$head" || exit 1
 WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$TEST_TMPDIR/no-archives" 1578009600
 assert_eq "a moved archive directory preserves a two-day-old worktree ref" "$head" "$(oid "$prefix/protected")"
-assert_eq "short ref retention expires gone refs independently of archives" "" "$(oid "$prefix/gone/short")"
+assert_eq "a moved archive directory preserves a two-day-old legacy gone/* worktree ref" "$head" "$(oid "$prefix/gone/legacy-archive")"
+assert_eq "short ref retention expires gone refs independently of archives" "" "$(oid "$gone_prefix/short")"
 WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$TEST_TMPDIR/no-archives" "$((old + 30 * 86400))"
 assert_eq "the worktree ref survives exactly 30 days after a directory change" "$head" "$(oid "$prefix/protected")"
-git -C "$repo" update-ref "$prefix/gone/long" "$head"
+git -C "$repo" update-ref "$gone_prefix/long" "$head"
 recovery_expire "$repo" "$dir" "$late"
-assert_eq "full recovery expiry removes old gone refs" "" "$(oid "$prefix/gone/long")"
+assert_eq "full recovery expiry removes old gone refs" "" "$(oid "$gone_prefix/long")"
 
-if ln -s "$outside" "$repo/.git/refs/reaped/20200102T000000Z" 2>/dev/null && [[ -L "$repo/.git/refs/reaped/20200102T000000Z" ]]; then
-  recovery_write_ref "$repo" gone/link "$head" 1577923200
+mkdir -p "$repo/.git/refs/reaped/gone"
+if ln -s "$outside" "$repo/.git/refs/reaped/gone/20200102T000000Z" 2>/dev/null && [[ -L "$repo/.git/refs/reaped/gone/20200102T000000Z" ]]; then
+  recovery_write_ref "$repo" link "$head" 1577923200
   assert_exit "a symlink in the recovery path blocks creation" 1 "$?"
-  assert_eq "recovery never writes through the link" no "$(exists "$outside/gone/link")"
+  assert_eq "recovery never writes through the link" no "$(exists "$outside/link")"
 else
   skip_case "cannot create a directory symlink on this host"
 fi

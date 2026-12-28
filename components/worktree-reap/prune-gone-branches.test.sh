@@ -108,9 +108,9 @@ UNLANDED_TIP="$(git -C "$REPO_OFF" rev-parse HEAD)"
 git -C "$REPO_OFF" checkout -q main
 make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/unlanded
 
-GONE_PREFIX=refs/reaped/20231117T221320Z/gone
-EXPIRED=refs/reaped/20231115T221319Z/gone/old
-BOUNDARY=refs/reaped/20231115T221320Z/gone/boundary
+GONE_PREFIX=refs/reaped/gone/20231117T221320Z
+EXPIRED=refs/reaped/gone/20231115T221319Z/old
+BOUNDARY=refs/reaped/gone/20231115T221320Z/boundary
 git -C "$REPO_OFF" update-ref "$EXPIRED" "$ANCESTOR_TIP"
 git -C "$REPO_OFF" update-ref "$BOUNDARY" "$CHERRY_TIP"
 BEFORE_DRY="$(git -C "$REPO_OFF" for-each-ref refs/reaped/)"

@@ -73,7 +73,7 @@ Usage: $PROG [--repo-dir <dir>]... [--repos-root <dir>]... [--dry-run]
 
 Fail-closed pruning of non-checked-out local git branches whose upstream is [gone].
 Uses local tracking refs. Fetch with --prune first to refresh them. Each deletion
-keeps the tip under refs/reaped/<utc>/gone/ for WORKTREE_RECOVERY_REF_DAYS
+keeps the tip under refs/reaped/gone/<utc>/ for WORKTREE_RECOVERY_REF_DAYS
 (default $RECOVERY_REF_RETENTION_DAYS_DEFAULT days).
 
 Options:
@@ -541,7 +541,7 @@ apply_branch_delete() {
     printf 'would_delete repo=%s branch=%s tip=%s method=%s\n' "$repo" "$branch" "$tip" "$method"
     return 0
   fi
-  if ! recovery_write_ref "$repo" "gone/$branch" "$tip" "$NOW"; then
+  if ! recovery_write_ref "$repo" "$branch" "$tip" "$NOW"; then
     record_failed "$repo" "$branch" "$tip" "$method" recovery-ref-failed
     return 1
   fi
