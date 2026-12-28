@@ -110,6 +110,11 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const glossaryPolicy = manifest.providers.find((p) => p.id === "glossary-policy");
   assert.equal(glossaryPolicy.profile, "fast");
   assert.deepEqual(glossaryPolicy.surfaces, ["docs", "glossaries"]);
+  const adrPolicy = manifest.providers.find((p) => p.id === "adr-policy");
+  assert.equal(adrPolicy.profile, "fast");
+  assert.deepEqual(adrPolicy.surfaces, ["docs", "adrs"]);
+  assert.deepEqual(adrPolicy.matchGlobs, ["docs/adr/**", ".github/adr-policy.json"]);
+  assert.equal(adrPolicy.timeoutSeconds, 15);
 });
 
 test("manifest.checkPolicies maps each built-in check to its shared policy file", async () => {
@@ -906,6 +911,51 @@ test("glossary-policy reports blocking diagnostics on invalid glossaries and pas
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("adr-policy preserves warning and error severity across changed-file scopes", async (t) => {
+  const warning = "docs/adr/0001-share.md";
+  const error = "docs/adr/0002-split.md";
+  const repo = initTempGitRepo({
+    [warning]: "# Share the queue\n\n## Context\n",
+    [error]: "# ADR 2 Split the queue\n",
+  });
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const args = ["check", "--repo", repo, "--check", "adr-policy", "--files-stdin"];
+  const advisory = captureIo(warning);
+  assert.equal(await main(args, advisory.io), 0, advisory.read().stderr);
+  const payload = JSON.parse(advisory.read().stdout);
+  assert.equal(payload.schemaVersion, SCHEMA_VERSION);
+  assert.equal(payload.diagnostics.length, 1);
+  const [item] = payload.diagnostics;
+  assert.equal(item.checkId, "adr-policy");
+  assert.equal(item.severity, "warning");
+  assert.equal(item.file, warning);
+  assert.equal(item.line, 3);
+  assert.match(item.remediation, /^Fix: /u);
+
+  const all = captureIo(".github/adr-policy.json");
+  assert.equal(await main(args, all.io), 1, all.read().stderr);
+  const { diagnostics } = JSON.parse(all.read().stdout);
+  assert.deepEqual(diagnostics[0], item);
+  assert.equal(diagnostics[1].severity, "error");
+  assert.equal(diagnostics[1].file, error);
+  writeFileSync(path.join(repo, error), "# Split the queue\n");
+  for (const files of [[error], [], ["README.md"]]) {
+    assert.deepEqual(await runCheck({ checkId: "adr-policy", repoRoot: repo, files }), []);
+  }
+});
+
+test("adr-policy keeps missing history notes outside the provider diagnostics", async () => {
+  const repo = path.resolve(import.meta.dirname, "../adr-policy/fixtures/good");
+  const io = captureIo(".github/adr-policy.json");
+  const code = await main(
+    ["check", "--repo", repo, "--check", "adr-policy", "--files-stdin"],
+    io.io,
+  );
+  assert.equal(code, 0);
+  assert.match(io.read().stderr, /adr-policy: .*\.git/u);
+  assert.deepEqual(JSON.parse(io.read().stdout).diagnostics, []);
 });
 
 test("empty stdin returns empty diagnostics with exit 0 and invalid inputs fail closed with exit 2", async () => {

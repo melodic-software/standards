@@ -333,6 +333,7 @@ function processNonIgnoredLine(line, state) {
 }
 
 export function analyzeMarkdownLines(text, { preserveCommentBoundary = false } = {}) {
+  const fencedLines = new Set();
   const rawLines = text.split(/\r?\n/u);
   const frontmatterEnd = findFrontmatterEndLine(rawLines);
   const state = {
@@ -356,6 +357,7 @@ export function analyzeMarkdownLines(text, { preserveCommentBoundary = false } =
     }
     const line = rawLines[idx];
     if (state.fenceChar !== "") {
+      fencedLines.add(idx);
       if (isFenceClose(line, state.fenceChar, state.fenceLength)) {
         state.fenceChar = "";
         state.fenceLength = 0;
@@ -379,10 +381,11 @@ export function analyzeMarkdownLines(text, { preserveCommentBoundary = false } =
       continue;
     }
     processNonIgnoredLine(line, state);
+    if (state.fenceChar !== "") fencedLines.add(idx);
   }
 
   flushParagraphBuffer(state);
-  return { rawLines, maskedLines: state.masked, kinds: state.kinds };
+  return { rawLines, maskedLines: state.masked, kinds: state.kinds, fencedLines };
 }
 
 export function maskIgnoredMarkdown(text) {

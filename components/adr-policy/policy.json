@@ -1,0 +1,32 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "adrDirectory": "docs/adr",
+  "fileNamePattern": "^\\d{4}-[a-z0-9-]+\\.md$",
+  "forbidNonAdrFilesInDirectory": true,
+  "forbidNumberedH1": true,
+  "forbidDuplicateNumbers": true,
+  "forbidReusedRetiredNumbers": true,
+  "forbiddenMetadataPrefixes": [
+    "Status:",
+    "Source:",
+    "Date:",
+    "Updated:",
+    "Amended:",
+    "Superseded:",
+    "Supersedes:",
+    "Last updated:",
+    "Amendment log:"
+  ],
+  "forbidRawDates": true,
+  "allowedDatePatterns": ["https?://[^\\s)<>]+", "\\bMCP\\s+\\d{4}-\\d{2}-\\d{2}\\b"],
+  "allowedSubheadings": ["Considered options", "Consequences"],
+  "extraSubheadingsSeverity": "warning",
+  "softWordLimit": 220,
+  "hardWordLimit": 350,
+  "checkRelativeLinks": true,
+  "requireStaleBaselineCleanup": true,
+  "allowOverCeilingFiles": [],
+  "allowExtraSubheadingsFiles": [],
+  "allowDuplicateBaselines": []
+}
