@@ -6,15 +6,15 @@ message: >-
   Give this limit a named constant with its unit, such as FETCH_TIMEOUT_SECONDS.
   Not a fix: a comment beside the number.
 ignores:
-  - '**/{test,tests,Tests,__tests__,testdata,test-support,*-tests,integration,fixture,fixtures,__fixtures__,e2e,playwright,cypress}/**'
-  - '**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**'
-  - '**/{test,test_*,test-*,*_test,*-test,*.test,*.tests,*-test-helpers,*.spec,*.e2e,*Tests,*Test,*-testing,fake-*}.*'
-  - '**/{fixture-*,*-fixture,*.fixture,*-browser,*-browser-*,browser-*,*.browser,playwright*,verify-stateful}.*'
-  - '**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*'
+  - "**/{test,tests,Tests,__tests__,testdata,test-support,*-tests,integration,fixture,fixtures,__fixtures__,e2e,playwright,cypress}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{test,test_*,test-*,*_test,*-test,*.test,*.tests,*-test-helpers,*.spec,*.e2e,*Tests,*Test,*-testing,fake-*}.*"
+  - "**/{fixture-*,*-fixture,*.fixture,*-browser,*-browser-*,browser-*,*.browser,playwright*,verify-stateful}.*"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
 rule:
   kind: keyword_argument
   all:
-    - has: { field: name, regex: '^timeout$' }
+    - has: { field: name, regex: "^timeout$" }
     - has: { field: value, matches: literal-limit }
     - inside: { kind: argument_list, inside: { kind: call } }
   not:
@@ -23,6 +23,6 @@ rule:
       - inside: { kind: lambda_parameters, stopBy: end }
       - inside:
           kind: assignment
-          has: { field: left, kind: identifier, regex: '^[A-Z][A-Z0-9_]*$' }
+          has: { field: left, kind: identifier, regex: "^[A-Z][A-Z0-9_]*$" }
           stopBy: end
       - matches: generated-source

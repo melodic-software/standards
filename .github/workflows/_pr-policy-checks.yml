@@ -354,12 +354,12 @@ jobs:
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
             with:
-              install-only: 'true'
+              install-only: "true"
           - name: Install gitleaks
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
             with:
-              install-only: 'true'
+              install-only: "true"
           - name: Install typos
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/typos@main

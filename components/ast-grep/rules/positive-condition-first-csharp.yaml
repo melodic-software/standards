@@ -10,8 +10,8 @@ utils:
     has: { stopBy: end, kind: binary_expression, has: { field: operator, regex: '^(&&|\|\|)$' } }
   negated:
     any:
-      - all: [{ kind: prefix_unary_expression }, { regex: '^!' }, { not: { regex: '^!!' } }]
-      - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^!=$' } }]
+      - all: [{ kind: prefix_unary_expression }, { regex: "^!" }, { not: { regex: "^!!" } }]
+      - all: [{ kind: binary_expression }, { has: { field: operator, regex: "^!=$" } }]
       - kind: is_pattern_expression
         not: { matches: pattern-holding-second-part }
         has:
