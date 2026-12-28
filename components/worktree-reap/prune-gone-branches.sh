@@ -25,6 +25,11 @@ source "$SCRIPT_DIR/lib/worktree-facts.sh" || {
   echo "error: cannot load lib/worktree-facts.sh" >&2
   exit 4
 }
+# shellcheck source=lib/worktree-recovery.sh
+source "$SCRIPT_DIR/lib/worktree-recovery.sh" || {
+  echo "error: cannot load lib/worktree-recovery.sh" >&2
+  exit 4
+}
 
 PROG=${0##*/}
 DEFAULT_MERGED_PR_LIMIT=1000
@@ -63,15 +68,21 @@ MERGED_PR_JQ='.data.repository.pullRequests
 
 usage() {
   cat <<EOF
-Usage: $PROG [--repo-dir <dir>]... [--roots <dir>]... [--dry-run]
+Usage: $PROG [--repo-dir <dir>]... [--repos-root <dir>]... [--dry-run]
              [--merged-pr-proof] [--merged-pr-limit <n>] [--base <ref>] [--help]
 
 Fail-closed pruning of non-checked-out local git branches whose upstream is [gone].
+Uses local tracking refs. Fetch with --prune first to refresh them. Each deletion
+keeps the tip under refs/reaped/<utc>/gone/ for WORKTREE_RECOVERY_REF_DAYS
+(default $RECOVERY_REF_RETENTION_DAYS_DEFAULT days).
 
 Options:
   --repo-dir <dir>       Repository directory to inspect (repeatable).
-  --roots <dir>          Root directory to discover canonical repos up to depth
+  --repos-root <dir>     Root directory to discover canonical repos up to depth
                          $DISCOVERY_MAX_DEPTH without traversing .git (repeatable).
+  --roots <dir>          Alias for --repos-root.
+  --reaped-repo-dir <dir>  Inspect a repo whose recovery expiry the reaper ran.
+  --exclude-repo-dir <dir> Skip a repo even if a discovery root includes it.
   --dry-run              Report branches that would be deleted without mutating refs.
   --merged-pr-proof      Query merged PRs once per repo via GraphQL (lib/gh.sh)
                          when at least one [gone] branch is unproven offline.
@@ -83,7 +94,7 @@ Exit codes:
   0  Completed with zero failures
   1  One or more deletions or repository checks failed
   2  Invalid CLI usage
-  4  Environment error (git or lib/gh.sh unavailable)
+  4  Environment error (git or a required library unavailable)
 EOF
 }
 
@@ -108,17 +119,19 @@ MERGED_PR_LIMIT="$DEFAULT_MERGED_PR_LIMIT"
 BASE_REF=""
 EXPLICIT_REPOS=()
 DISCOVERY_ROOTS=()
+REAPED_REPOS=()
+EXCLUDED_REPOS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --repo-dir)
-      [[ $# -ge 2 ]] || die "--repo-dir requires a value"
-      EXPLICIT_REPOS+=("$2")
-      shift 2
-      ;;
-    --roots)
-      [[ $# -ge 2 ]] || die "--roots requires a value"
-      DISCOVERY_ROOTS+=("$2")
+    --repo-dir | --reaped-repo-dir | --exclude-repo-dir | --repos-root | --roots)
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "$1 requires a value"
+      case "$1" in
+        --repo-dir) EXPLICIT_REPOS+=("$2") ;;
+        --reaped-repo-dir) REAPED_REPOS+=("$2") ;;
+        --exclude-repo-dir) EXCLUDED_REPOS+=("$2") ;;
+        *) DISCOVERY_ROOTS+=("$2") ;;
+      esac
       shift 2
       ;;
     --dry-run)
@@ -151,8 +164,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" "$ERR_ENV"
+NOW="${WORKTREE_REAP_NOW:-$(date +%s)}"
+recovery_validate_settings "$NOW" || exit "$ERR_USAGE"
 
-if ((${#EXPLICIT_REPOS[@]} == 0 && ${#DISCOVERY_ROOTS[@]} == 0)); then
+if ((${#EXPLICIT_REPOS[@]} + ${#DISCOVERY_ROOTS[@]} + ${#REAPED_REPOS[@]} + ${#EXCLUDED_REPOS[@]} == 0)); then
   EXPLICIT_REPOS=(".")
 fi
 
@@ -161,7 +176,7 @@ cleanup() { rm -rf -- "$WORKDIR"; }
 trap cleanup EXIT
 
 REPOS=()
-declare -A SEEN_COMMON=()
+declare -A SEEN_COMMON=() EXPIRY_DONE=()
 
 TOTAL_DELETED=0
 TOTAL_WOULD_DELETE=0
@@ -180,6 +195,8 @@ register_repo() {
   common="$(repo_common_dir "$resolved")" || common="$resolved"
   if [[ -z "${SEEN_COMMON[$common]+x}" ]]; then
     SEEN_COMMON["$common"]=1
+    [[ "${2:-}" == exclude ]] && return 0
+    [[ "${2:-}" == reaped ]] && EXPIRY_DONE["$resolved"]=1
     REPOS+=("$resolved")
   fi
   return 0
@@ -509,6 +526,13 @@ REPO_WOULD=0
 REPO_KEPT=0
 REPO_FAILED=0
 
+record_failed() {
+  REPO_FAILED=$((REPO_FAILED + 1))
+  TOTAL_FAILED=$((TOTAL_FAILED + 1))
+  printf 'failed repo=%s branch=%s tip=%s method=%s reason=%s\n' "$@"
+  return 1
+}
+
 apply_branch_delete() {
   local repo="$1" branch="$2" tip="$3" method="$4" err_file="$WORKDIR/update-ref.err" err_msg rc=0
   if $DRY_RUN; then
@@ -517,22 +541,32 @@ apply_branch_delete() {
     printf 'would_delete repo=%s branch=%s tip=%s method=%s\n' "$repo" "$branch" "$tip" "$method"
     return 0
   fi
+  if ! recovery_write_ref "$repo" "gone/$branch" "$tip" "$NOW"; then
+    record_failed "$repo" "$branch" "$tip" "$method" recovery-ref-failed
+    return 1
+  fi
   worktree_delete_branch_at_tip "$repo" "$branch" "$tip" "$err_file" || rc=$?
   if ((rc == 0)); then
     REPO_DELETED=$((REPO_DELETED + 1))
     TOTAL_DELETED=$((TOTAL_DELETED + 1))
-    printf 'delete repo=%s branch=%s tip=%s method=%s\n' "$repo" "$branch" "$tip" "$method"
+    printf 'delete repo=%s branch=%s tip=%s method=%s recovery_ref=%s\n' "$repo" "$branch" "$tip" "$method" "$RECOVERY_REF"
     return 0
   fi
+  if ! git -C "$repo" show-ref --verify --quiet "refs/heads/$branch"; then
+    record_failed "$repo" "$branch" "$tip" "$method" "branch-missing-after-failure recovery_ref=$RECOVERY_REF"
+    return 1
+  fi
+  if ! recovery_delete_ref "$repo" "$RECOVERY_REF" "$tip"; then
+    record_failed "$repo" "$branch" "$tip" "$method" "recovery-rollback-failed recovery_ref=$RECOVERY_REF"
+    return 1
+  fi
+  RECOVERY_REFS=$((RECOVERY_REFS - 1))
   err_msg="$(head -n 1 "$err_file" 2>/dev/null | tr '\t\r\n' '   ')"
   if ((rc == 3)); then
     record_kept "$repo" "$branch" "$tip" "${err_msg:-branch-occupied}"
     return 0
   fi
-  REPO_FAILED=$((REPO_FAILED + 1))
-  TOTAL_FAILED=$((TOTAL_FAILED + 1))
-  printf 'failed repo=%s branch=%s tip=%s method=%s reason=%s\n' "$repo" "$branch" "$tip" "$method" "${err_msg:-update-ref-failed}"
-  return 1
+  record_failed "$repo" "$branch" "$tip" "$method" "${err_msg:-update-ref-failed}"
 }
 
 record_kept() {
@@ -553,6 +587,9 @@ process_repo() {
   REPO_FAILED=0
   REPO_GH_CALLS=0
 
+  if ! $DRY_RUN && [[ -z "${EXPIRY_DONE[$repo]+x}" ]]; then
+    recovery_expire_refs "$repo" "$NOW"
+  fi
   if ! base_ref="$(resolve_base_ref "$repo")"; then
     printf 'skip_repo repo=%s reason=no-resolvable-base\n' "$repo"
     return 0
@@ -560,7 +597,7 @@ process_repo() {
   base_full_ref="$(git -C "$repo" rev-parse --symbolic-full-name "$base_ref" 2>/dev/null || true)"
   default_branch="$(resolve_default_branch "$repo" || true)"
 
-  if ! git -C "$repo" for-each-ref \
+  if ! LC_ALL=C git -C "$repo" for-each-ref \
     --format='%(refname:lstrip=2)%09%(objectname)%09%(worktreepath)%09%(upstream:track)%09%(symref)' \
     refs/heads >"$refs_file" 2>/dev/null; then
     REPO_FAILED=$((REPO_FAILED + 1))
@@ -637,6 +674,15 @@ process_repo() {
     "$repo" "$base_ref" "$REPO_DELETED" "$REPO_WOULD" "$REPO_KEPT" "$REPO_FAILED" "$REPO_GH_CALLS"
 }
 
+for r in "${EXCLUDED_REPOS[@]}"; do
+  if ! register_repo "$r" exclude; then
+    excluded_common="$(canon_dir "$r/.git")" && SEEN_COMMON["$excluded_common"]=1
+    printf 'skip_repo repo=%s reason=excluded-unreadable\n' "$r"
+  fi
+done
+for r in "${REAPED_REPOS[@]}"; do
+  register_repo "$r" reaped || die "cannot identify reaped repository: $r" 1
+done
 for r in "${EXPLICIT_REPOS[@]}"; do
   if ! register_repo "$r"; then
     TOTAL_FAILED=$((TOTAL_FAILED + 1))

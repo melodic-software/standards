@@ -108,8 +108,24 @@ UNLANDED_TIP="$(git -C "$REPO_OFF" rev-parse HEAD)"
 git -C "$REPO_OFF" checkout -q main
 make_gone_branch "$REPO_OFF" "$ORIGIN_OFF" feat/unlanded
 
-DRY_OUT="$(bash "$PRUNE" --repo-dir "$REPO_OFF" --dry-run 2>&1)"
+GONE_PREFIX=refs/reaped/20231117T221320Z/gone
+EXPIRED=refs/reaped/20231115T221319Z/gone/old
+BOUNDARY=refs/reaped/20231115T221320Z/gone/boundary
+git -C "$REPO_OFF" update-ref "$EXPIRED" "$ANCESTOR_TIP"
+git -C "$REPO_OFF" update-ref "$BOUNDARY" "$CHERRY_TIP"
+BEFORE_DRY="$(git -C "$REPO_OFF" for-each-ref refs/reaped/)"
+WORKTREE_RECOVERY_REF_DAYS=invalid bash "$PRUNE" --repo-dir "$REPO_OFF" --dry-run >/dev/null 2>&1
+assert_exit "pruner rejects invalid retention" 2 "$?"
+WORKTREE_REAP_NOW=invalid bash "$PRUNE" --repo-dir "$REPO_OFF" --dry-run >/dev/null 2>&1
+assert_exit "pruner rejects invalid clock" 2 "$?"
+WORKTREE_REAP_NOW=253402300800 bash "$PRUNE" --repo-dir "$REPO_OFF" --dry-run >/dev/null 2>&1
+assert_exit "pruner refuses the first five-digit year" 2 "$?"
+prune_offline() {
+  WORKTREE_REAP_NOW="$NOW_TS" WORKTREE_RECOVERY_REF_DAYS=2 bash "$PRUNE" --repo-dir "$REPO_OFF" "$@" 2>&1
+}
+DRY_OUT="$(prune_offline --dry-run)"
 DRY_RC=$?
+assert_eq "dry-run neither creates nor expires recovery refs" "$BEFORE_DRY" "$(git -C "$REPO_OFF" for-each-ref refs/reaped/)"
 assert_exit "dry-run exits 0" 0 "$DRY_RC"
 assert_contains "dry-run reports ancestor would_delete" "$DRY_OUT" "would_delete repo=$REPO_OFF branch=feat/ancestor tip=$ANCESTOR_TIP method=ancestor"
 assert_contains "dry-run reports patch-id would_delete" "$DRY_OUT" "would_delete repo=$REPO_OFF branch=feat/cherry tip=$CHERRY_TIP method=patch-id"
@@ -121,8 +137,18 @@ assert_contains "dry-run totals zero deleted and zero gh calls" "$DRY_OUT" "tota
 assert_eq "dry-run does not mutate feat/ancestor" "$ANCESTOR_TIP" "$(branch_sha "$REPO_OFF" feat/ancestor)"
 assert_eq "dry-run does not mutate feat/cherry" "$CHERRY_TIP" "$(branch_sha "$REPO_OFF" feat/cherry)"
 
-LIVE_OUT="$(bash "$PRUNE" --repo-dir "$REPO_OFF" 2>&1)"
+git_stub "$TEST_TMPDIR/before-delete" <<EOF
+*" update-ref --no-deref -d refs/heads/feat/cherry "*)
+  "$(command -v git)" -C "$REPO_OFF" rev-parse --verify -q "$GONE_PREFIX/feat/cherry" >"$TEST_TMPDIR/before-tip"
+  exec "$(command -v git)" "\$@" ;;
+EOF
+LIVE_OUT="$(PATH="$TEST_TMPDIR/before-delete:$PATH" prune_offline)"
 LIVE_RC=$?
+assert_eq "patch-id tip is recoverable before branch deletion" "$CHERRY_TIP" "$(cat "$TEST_TMPDIR/before-tip")"
+assert_eq "recovery ref keeps the exact original commit" "$CHERRY_TIP" "$(git -C "$REPO_OFF" rev-parse -q --verify "$GONE_PREFIX/feat/cherry")"
+assert_contains "delete logs the recovery ref" "$LIVE_OUT" "method=patch-id recovery_ref=$GONE_PREFIX/feat/cherry"
+assert_eq "only gone refs strictly older than the configured retention expire" "$BOUNDARY" \
+  "$(git -C "$REPO_OFF" for-each-ref --format='%(refname)' "$EXPIRED" "$BOUNDARY")"
 assert_exit "offline live run exits 0" 0 "$LIVE_RC"
 assert_contains "offline live deletes ancestor" "$LIVE_OUT" "delete repo=$REPO_OFF branch=feat/ancestor tip=$ANCESTOR_TIP method=ancestor"
 assert_contains "offline live deletes patch-id" "$LIVE_OUT" "delete repo=$REPO_OFF branch=feat/cherry tip=$CHERRY_TIP method=patch-id"
@@ -137,6 +163,28 @@ assert_eq "feat/cherry branch config section removed" "" \
 assert_eq "feat/tree-eq deleted" "" "$(branch_sha "$REPO_OFF" feat/tree-eq)"
 assert_eq "feat/checked-out preserved" "$(git -C "$WT_CO" rev-parse HEAD)" "$(branch_sha "$REPO_OFF" feat/checked-out)"
 assert_eq "feat/unlanded preserved" "$UNLANDED_TIP" "$(branch_sha "$REPO_OFF" feat/unlanded)"
+
+IFS=$'\t' read -r REPO_FAIL ORIGIN_FAIL < <(mkrepo_with_origin) || exit 2
+FAIL_TIP="$(git -C "$REPO_FAIL" rev-parse HEAD)"
+for name in blocked lost; do
+  git -C "$REPO_FAIL" branch "$name"
+  make_gone_branch "$REPO_FAIL" "$ORIGIN_FAIL" "$name"
+done
+git -C "$REPO_FAIL" symbolic-ref "$GONE_PREFIX/blocked" refs/heads/main
+git_stub "$TEST_TMPDIR/lost-ref" <<EOF
+*" update-ref --no-deref $GONE_PREFIX/lost "*)
+  "$(command -v git)" "\$@" && exec "$(command -v git)" -C "$REPO_FAIL" update-ref -d "$GONE_PREFIX/lost" ;;
+EOF
+FAIL_OUT="$(PATH="$TEST_TMPDIR/lost-ref:$PATH" WORKTREE_REAP_NOW="$NOW_TS" bash "$PRUNE" --repo-dir "$REPO_FAIL" 2>&1)"
+assert_exit "recovery write and verification failures fail the run" 1 "$?"
+for name in blocked lost; do
+  assert_eq "$name recovery keeps the original branch" "$FAIL_TIP" "$(branch_sha "$REPO_FAIL" "$name")"
+  assert_contains "$name recovery reports its reason" "$FAIL_OUT" \
+    "failed repo=$REPO_FAIL branch=$name tip=$FAIL_TIP method=ancestor reason=recovery-ref-failed"
+done
+assert_eq "recovery refuses a symbolic destination" refs/heads/main "$(git -C "$REPO_FAIL" symbolic-ref -q "$GONE_PREFIX/blocked")"
+assert_contains "both failures count in the repo summary" "$FAIL_OUT" "repo_summary repo=$REPO_FAIL base=refs/remotes/origin/main deleted=0 would_delete=0 kept=0 failed=2"
+assert_contains "both failures count in totals" "$FAIL_OUT" "totals deleted=0 would_delete=0 kept=0 failed=2"
 
 IFS=$'\t' read -r REPO_DEF ORIGIN_DEF < <(mkrepo_with_origin) || exit 2
 git -C "$REPO_DEF" checkout -q -b trunk origin/main
@@ -361,6 +409,29 @@ assert_exit "atomic CAS mismatch exits 1" 1 "$CAS_RC"
 assert_contains "atomic CAS reports failed line" "$CAS_OUT" "failed repo=$REPO_CAS branch=feat/race tip=$OLD_RACE_TIP method=ancestor"
 assert_contains "atomic CAS totals failed=1 deleted=0" "$CAS_OUT" "totals deleted=0 would_delete=0 kept=0 failed=1 gh_calls=0"
 assert_eq "concurrently advanced branch preserved at new tip" "$NEW_RACE_TIP" "$(branch_sha "$REPO_CAS" feat/race)"
+assert_eq "failed CAS rolls back recovery" "" "$(git -C "$REPO_CAS" for-each-ref refs/reaped/)"
+
+git_stub "$TEST_TMPDIR/fail-delete" <<EOF
+*" update-ref --no-deref -d refs/heads/vanished "*) "$REAL_GIT" "\$@"; exit 1 ;;
+*" update-ref --no-deref -d refs/heads/rollback "* | *" update-ref --no-deref -d $GONE_PREFIX/rollback "*) exit 1 ;;
+EOF
+for name in vanished rollback; do
+  IFS=$'\t' read -r repo origin < <(mkrepo_with_origin) || exit 2
+  git -C "$repo" branch "$name"
+  make_gone_branch "$repo" "$origin" "$name"
+  tip="$(branch_sha "$repo" "$name")"
+  out="$(PATH="$TEST_TMPDIR/fail-delete:$PATH" WORKTREE_REAP_NOW="$NOW_TS" bash "$PRUNE" --repo-dir "$repo" 2>&1)"
+  assert_exit "failed delete of $name exits 1" 1 "$?"
+  if [[ "$name" == vanished ]]; then
+    assert_eq "the failed delete removed the branch" "" "$(branch_sha "$repo" "$name")"
+    reason="branch-missing-after-failure"
+  else
+    assert_eq "failed rollback leaves the branch intact" "$tip" "$(branch_sha "$repo" "$name")"
+    reason="recovery-rollback-failed"
+  fi
+  assert_contains "failed delete of $name reports the retained ref" "$out" "reason=$reason recovery_ref=$GONE_PREFIX/$name"
+  assert_eq "recovery preserves the original tip of $name" "$tip" "$(git -C "$repo" rev-parse -q --verify "$GONE_PREFIX/$name")"
+done
 
 DISCOVER_ROOT="$TEST_TMPDIR/discover-root"
 mkdir -p "$DISCOVER_ROOT/github.com/org" "$DISCOVER_ROOT/a/b/c/d"
@@ -383,8 +454,14 @@ git -C "$REPO_NOBASE" checkout -q main
 git -C "$REPO_NOBASE" config branch.feat/nobase-gone.remote origin
 git -C "$REPO_NOBASE" config branch.feat/nobase-gone.merge refs/heads/feat/nobase-gone
 
-ROOTS_OUT="$(bash "$PRUNE" --roots "$DISCOVER_ROOT" 2>&1)"
-assert_exit "roots discovery exits 0" 0 "$?"
+BROKEN="$(mkrepo)" || exit 2
+LINKED="$TEST_TMPDIR/excluded-linked"
+git -C "$BROKEN" worktree add -q --detach "$LINKED" || exit 2
+rm -- "${BROKEN:?}/.git/HEAD" || exit 2
+ROOTS_OUT="$(bash "$PRUNE" --exclude-repo-dir "$BROKEN" --repo-dir "$LINKED" --roots "$DISCOVER_ROOT" 2>&1)"
+assert_exit "roots discovery with an unreadable excluded repository exits 0" 0 "$?"
+assert_contains "an unreadable exclusion is logged" "$ROOTS_OUT" "skip_repo repo=$BROKEN reason=excluded-unreadable"
+assert_not_contains "the linked worktree remains excluded by common directory" "$ROOTS_OUT" "repo=$LINKED "
 assert_contains "depth-3 repo branch pruned" "$ROOTS_OUT" "delete repo=$REPO_D3 branch=feat/d3-gone"
 assert_contains "no-base repo fails closed" "$ROOTS_OUT" "skip_repo repo=$REPO_NOBASE reason=no-resolvable-base"
 assert_eq "depth-3 gone branch removed" "" "$(branch_sha "$REPO_D3" feat/d3-gone)"
@@ -598,6 +675,7 @@ cat >"$CORACE_BIN/git" <<EOF
 #!/usr/bin/env bash
 if [[ ! -f "$CORACE_FLAG" && " \$* " == *" for-each-ref --format=%(worktreepath) refs/heads/feat/checkout-race "* ]]; then
   if [[ -f "$TEST_TMPDIR/corace-first-seen" ]]; then
+    "$REAL_GIT" -C "$REPO_CORACE" for-each-ref --format='%(objectname)' refs/reaped/ >"$TEST_TMPDIR/corace-ref"
     : >"$CORACE_FLAG"
     "$REAL_GIT" -C "$REPO_CORACE" checkout -q feat/checkout-race
   else
@@ -613,6 +691,8 @@ assert_exit "concurrent checkout race exits 0 and keeps branch" 0 "$?"
 assert_contains "concurrent checkout race reports keep checked-out" "$CORACE_OUT" \
   "keep repo=$REPO_CORACE branch=feat/checkout-race tip=$CORACE_TIP reason=checked-out"
 assert_eq "concurrently checked-out branch ref preserved" "$CORACE_TIP" "$(branch_sha "$REPO_CORACE" feat/checkout-race)"
+assert_eq "checkout race happens after recovery" "$CORACE_TIP" "$(cat "$TEST_TMPDIR/corace-ref")"
+assert_eq "occupied branch rolls back recovery" "" "$(git -C "$REPO_CORACE" for-each-ref refs/reaped/)"
 assert_eq "concurrently checked-out HEAD remains valid" "$CORACE_TIP" \
   "$(git -C "$REPO_CORACE" rev-parse --verify HEAD 2>/dev/null || true)"
 

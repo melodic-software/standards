@@ -89,22 +89,23 @@ assert_eq "a write collision preserves the existing file" private "$(cat "$bad")
 
 git -C "$repo" update-ref "$prefix/race" "$head"
 touch -d "@$old" "$edited"
-gzip() {
-  command gzip "$@" || return 1
-  if [[ "$3" == "${edited##*/}" ]]; then
-    printf 'replacement\n' >swap
-    touch -d "@$old" swap
-    mv -- swap "$3"
-  fi
-}
-git() {
-  if [[ "$3" == update-ref && "$4" == --no-deref && "$5" == -d && "$6" == "$prefix/race" ]]; then
-    command git -C "$repo" update-ref "$prefix/race" "$blob"
-  fi
-  command git "$@"
-}
-recovery_expire "$repo" "$dir" "$late" 2>/dev/null
-unset -f git gzip
+race_bin="$TEST_TMPDIR/race-bin"
+git_stub "$race_bin" <<EOF
+*" update-ref --no-deref -d $prefix/race "*)
+  "$(command -v git)" -C "$repo" update-ref "$prefix/race" "$blob"
+  exec "$(command -v git)" "\$@" ;;
+EOF
+cat >"$race_bin/gzip" <<EOF
+#!/usr/bin/env bash
+"$(command -v gzip)" "\$@" || exit 1
+if [[ "\$3" == "${edited##*/}" ]]; then
+  printf 'replacement\n' >swap
+  touch -d "@$old" swap
+  mv -- swap "\$3"
+fi
+EOF
+chmod +x "$race_bin/gzip"
+PATH="$race_bin:$PATH" recovery_expire "$repo" "$dir" "$late" 2>/dev/null
 assert_eq "a ref moved after enumeration survives" "$blob" "$(oid "$prefix/race")"
 assert_eq "a file replaced while reading the manifest survives" replacement "$(cat "$edited")"
 
@@ -121,8 +122,10 @@ case "$OSTYPE" in
 esac
 write nested "$outside/store" || exit 1
 touch -d "@$old" "$RECOVERY_ARCHIVE"
+git -C "$repo" update-ref "$prefix/gone/redirect" "$head" || exit 1
 recovery_expire "$repo" "$redirect/store" "$late"
 assert_eq "an ancestor redirect prevents expiry" "yes $head" "$(exists "$RECOVERY_ARCHIVE") $(oid "$prefix/nested")"
+assert_eq "a redirected archive directory still permits gone ref expiry" "" "$(oid "$prefix/gone/redirect")"
 if write redirect "$redirect/new"; then _fail_with "redirect" "wrote through an ancestor link"; fi
 assert_eq "a redirected root cannot create directories" no "$(exists "$outside/new")"
 leaf="$dir/$(recovery_name "$repo" "$stamp" linked)"
@@ -183,5 +186,49 @@ mkdir "$TEST_TMPDIR/no-archives"
 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 recovery_count "$repo" "$TEST_TMPDIR/no-archives"
 assert_eq "recovery_count counts nothing in a folder without archives" "0 0" "$RECOVERY_ARCHIVES $RECOVERY_ARCHIVES_KIB"
+
+repo="$(mkrepo)" || exit 1
+head="$(git -C "$repo" rev-parse HEAD)"
+RECOVERY_REFS=0
+assert_eq "a worktree branch named gone/topic keeps its archive outside the ref-only namespace" \
+  "worktree/gone/topic" "$(recovery_branch_slug gone/topic "$head" "$repo")"
+for branch in 'topic+a' 'topic=a' 'topic-a' 'topic-a' 'topic@a/sub' 'fix/étrange!' "$(printf '%0240d' 1)/long-name"; do
+  recovery_write_ref "$repo" "gone/$branch" "$head" "$old"
+  assert_exit "write a unique recovery ref for $branch" 0 "$?"
+  assert_eq "new recovery is a direct commit for $branch" "$head" "$(oid "${RECOVERY_REF:-}")"
+  if [[ "$branch" == topic+a ]]; then
+    hash="$(printf '%s' 'gone/topic+a' | git -C "$repo" hash-object --stdin)" || exit 1
+    assert_eq "the sanitized slug uses the full hash of gone/topic+a" "$prefix/gone/topic-a-$hash" "$RECOVERY_REF"
+  fi
+done
+assert_eq "collisions never overwrite a ref and all writes count" "7 7" \
+  "$RECOVERY_REFS $(git -C "$repo" for-each-ref --format=x "$prefix/gone/" | grep -c x)"
+git -C "$repo" update-ref "$prefix/feat/worktree" "$head"
+git -C "$repo" symbolic-ref "$prefix/gone/alias" refs/heads/main
+git -C "$repo" update-ref refs/reaped/20200230T000000Z/gone/invalid "$head"
+recovery_expire_refs "$repo" "$late"
+assert_eq "ref-only expiry skips worktree refs, symbolic refs and malformed dates" \
+  "$prefix/feat/worktree $prefix/gone/alias refs/reaped/20200230T000000Z/gone/invalid" \
+  "$(git -C "$repo" for-each-ref --format='%(refname)' refs/reaped/ | paste -sd ' ')"
+write protected || exit 1
+WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$dir" 1578009600
+assert_eq "short ref retention leaves an archive and its ref together" "yes $head" "$(exists "$RECOVERY_ARCHIVE") $(oid "$prefix/protected")"
+git -C "$repo" update-ref "$prefix/gone/short" "$head" || exit 1
+WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$TEST_TMPDIR/no-archives" 1578009600
+assert_eq "a moved archive directory preserves a two-day-old worktree ref" "$head" "$(oid "$prefix/protected")"
+assert_eq "short ref retention expires gone refs independently of archives" "" "$(oid "$prefix/gone/short")"
+WORKTREE_RECOVERY_REF_DAYS=1 recovery_expire "$repo" "$TEST_TMPDIR/no-archives" "$((old + 30 * 86400))"
+assert_eq "the worktree ref survives exactly 30 days after a directory change" "$head" "$(oid "$prefix/protected")"
+git -C "$repo" update-ref "$prefix/gone/long" "$head"
+recovery_expire "$repo" "$dir" "$late"
+assert_eq "full recovery expiry removes old gone refs" "" "$(oid "$prefix/gone/long")"
+
+if ln -s "$outside" "$repo/.git/refs/reaped/20200102T000000Z" 2>/dev/null && [[ -L "$repo/.git/refs/reaped/20200102T000000Z" ]]; then
+  recovery_write_ref "$repo" gone/link "$head" 1577923200
+  assert_exit "a symlink in the recovery path blocks creation" 1 "$?"
+  assert_eq "recovery never writes through the link" no "$(exists "$outside/gone/link")"
+else
+  skip_case "cannot create a directory symlink on this host"
+fi
 
 [[ $FAILED -eq 0 ]]

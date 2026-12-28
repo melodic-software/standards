@@ -20,7 +20,10 @@ aged_wt "$REPO_D2OUT" "$OUTSIDE_D2/ext-a/wt-ext" feat/d2-ext
 ln -s "$OUTSIDE_D2/ext-a" "$ROOT_D2/link-dir"
 ln -s "$OUTSIDE_D2/ext-a/wt-ext" "$ROOT_D2/repo-sym/link-wt"
 
+old_ref=refs/reaped/20200101T000000Z/gone/expired
+git -C "$REPO_D2A" update-ref "$old_ref" HEAD
 RUN_D2_DRY="$(run_reap --root "$ROOT_D2" --dry-run)"
+assert_eq "worktree preview leaves old branch recovery intact" x "$(git -C "$REPO_D2A" for-each-ref --format=x "$old_ref")"
 assert_eq "depth-2: discovers nested worktree with relative .git pointer when no depth-1 worktree exists" \
   "remove landed would-remove" "$(row "$RUN_D2_DRY" /repo-a/wt-nested)"
 assert_eq "depth-2: discovers nested worktree under hidden container directory" \
@@ -31,6 +34,7 @@ assert_eq "depth-2: discovers nested sibling worktrees under second repo" \
 assert_eq "depth-2: does not traverse symlinked directories to discover outside repos" "4" "$(wt_lines "$RUN_D2_DRY")"
 
 RUN_D2_LIVE="$(run_reap --root "$ROOT_D2")"
+assert_eq "worktree expiry cleans gone refs with pruning off" "" "$(git -C "$REPO_D2A" for-each-ref --format=x "$old_ref")"
 assert_eq "depth-2: live reap removes nested worktree" "remove landed removed" "$(row "$RUN_D2_LIVE" /repo-a/wt-nested)"
 assert_dir_absent "depth-2: empty nested parent repo-a is swept after last worktree removal" "$ROOT_D2/repo-a"
 assert_dir_absent "depth-2: empty hidden parent is swept after last worktree removal" "$ROOT_D2/.hidden-repo"
@@ -79,5 +83,46 @@ assert_eq "squash-merged: unlanded [gone] worktree stays in review stranded" "re
   "$(row "$RUN_SQ" /wt-unlanded)"
 assert_eq "squash-merged: unlanded [gone] branch is preserved" "$UNLANDED_HEAD" \
   "$(git -C "$REPO_SQ" rev-parse -q --verify refs/heads/feat/unlanded-keep || true)"
+
+EMPTY_ROOT="$TEST_TMPDIR/empty"
+ESTATE="$TEST_TMPDIR/repo root"
+mkdir -p "$EMPTY_ROOT" "$ESTATE/org"
+IFS=$'\t' read -r standalone _ < <(mkrepo_with_origin) || exit 2
+mv "$standalone" "$ESTATE/org/standalone"
+standalone="$ESTATE/org/standalone"
+IFS=$'\t' read -r explicit _ < <(mkrepo_with_origin) || exit 2
+for repo in "$standalone" "$explicit"; do
+  git -C "$repo" branch feat/merged
+  git -C "$repo" config branch.feat/merged.remote origin
+  git -C "$repo" config branch.feat/merged.merge refs/heads/deleted
+  git -C "$repo" remote set-url origin "$TEST_TMPDIR/unavailable"
+done
+estate_reap() {
+  WORKTREE_PRUNE_GONE_REPO_ROOTS="$EMPTY_ROOT,$ESTATE" WORKTREE_PRUNE_GONE_REPOS="$explicit,$explicit/." reap_out "$@"
+}
+assert_not_contains "extra repositories require opt-in" "$(estate_reap --root "$EMPTY_ROOT")" "repo_summary"
+WORKTREE_PRUNE_GONE_BRANCHES=1 reap_out --root "$EMPTY_ROOT" --prune-repo-dir --dry-run >/dev/null
+assert_exit "a missing repo argument cannot consume --dry-run" 2 "$?"
+WORKTREE_RECOVERY_REF_DAYS=0 reap_out --root "$EMPTY_ROOT" >/dev/null
+assert_exit "reaper refuses zero-day retention" 2 "$?"
+preview="$(WORKTREE_PRUNE_GONE_BRANCHES=1 reap_out --root "$TEST_TMPDIR/missing" --dry-run \
+  --prune-repo-root "$ESTATE" --prune-repo-dir "$explicit")"
+assert_exit "pruning can run without a resolvable worktree root" 0 "$?"
+assert_contains "both CLI paths reach standalone repositories" "$preview" "totals deleted=0 would_delete=2"
+live="$(WORKTREE_PRUNE_GONE_BRANCHES=1 estate_reap --root "$EMPTY_ROOT")"
+assert_exit "empty worktree root permits live pruning from local tracking state" 0 "$?"
+assert_eq "overlapping repo lists are deduplicated" 2 "$(grep -c '^repo_summary ' <<<"$live")"
+for repo in "$standalone" "$explicit"; do
+  assert_eq "standalone merged branch pruned in $repo" "" "$(git -C "$repo" for-each-ref refs/heads/feat/merged)"
+  assert_eq "standalone tip saved in $repo" "$(git -C "$repo" rev-parse HEAD)" \
+    "$(git -C "$repo" for-each-ref --format='%(objectname)' refs/reaped/20231117T221320Z/gone/)"
+done
+
+git -C "$REPO_D2B" branch feat/skip
+git -C "$REPO_D2B" config branch.feat/skip.remote origin
+git -C "$REPO_D2B" config branch.feat/skip.merge refs/heads/deleted
+git -C "$REPO_D2B" remote set-url origin "$TEST_TMPDIR/unavailable"
+WORKTREE_PRUNE_GONE_BRANCHES=1 WORKTREE_PRUNE_GONE_REPO_ROOTS="$REPO_D2B" reap_out --root "$ROOT_D2" >/dev/null
+assert_eq "root discovery respects a failed worktree fetch" x "$(git -C "$REPO_D2B" for-each-ref --format=x refs/heads/feat/skip)"
 
 [[ $FAILED -eq 0 ]] || exit 1
