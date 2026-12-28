@@ -30,7 +30,10 @@
               "ty",
               "hadolint",
               "yamllint",
-              "tombi"
+              "tombi",
+              "gdscript",
+              "sqruff",
+              "jq"
             ]
           },
           "additionalProperties": {
@@ -74,7 +77,10 @@
         "ty",
         "hadolint",
         "yamllint",
-        "tombi"
+        "tombi",
+        "gdscript",
+        "sqruff",
+        "jq"
       ],
       "properties": {
         "commentLint": {
@@ -156,6 +162,15 @@
           "type": "boolean"
         },
         "tombi": {
+          "type": "boolean"
+        },
+        "gdscript": {
+          "type": "boolean"
+        },
+        "sqruff": {
+          "type": "boolean"
+        },
+        "jq": {
           "type": "boolean"
         }
       }

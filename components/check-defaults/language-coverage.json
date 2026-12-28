@@ -109,6 +109,26 @@
         "suppressionRatchet": "policy-ratchets"
       }
     },
+    "sql": {
+      "extensions": [".sql"],
+      "capabilities": {
+        "formatter": "none",
+        "linter": "sqruff",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "none"
+      }
+    },
+    "gdscript": {
+      "extensions": [".gd"],
+      "capabilities": {
+        "formatter": "gdformat",
+        "linter": "gdlint",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "none"
+      }
+    },
     "markdown": {
       "extensions": [".md", ".markdown"],
       "capabilities": {
@@ -151,13 +171,9 @@
     }
   },
   "advisoryLanguages": {
-    "sql": {
-      "extensions": [".sql"],
-      "reason": "Checked by ci-workflows check-estate-extras advisory sql lane."
-    },
-    "godot": {
-      "extensions": [".gd", ".gdshader"],
-      "reason": "Game engine scripts and shaders verified in game-studio/games engine checks."
+    "godot-shader": {
+      "extensions": [".gdshader"],
+      "reason": "Compiled by the engine checks of the repositories with Godot games."
     },
     "wgsl": {
       "extensions": [".wgsl"],

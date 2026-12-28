@@ -303,7 +303,7 @@ pre-commit:
                   glob:
                     - "*.sql"
                     - "**/*.sql"
-                  fail_text: "To run the check, install the missing tool, then commit again. A SQL finding does not stop the commit; the WARNING above says how to fix it."
+                  fail_text: "Run 'sqruff fix <file>' and correct by hand what it leaves, or install the missing tool. If the file is not in the ANSI dialect, first set it in a .sqruff file at the repository root: [sqruff], then dialect = <name>. Then stage the file and commit again. Not a fix: a noqa comment, switching a rule off, or excluding the file."
                 - name: standards-hadolint
                   tags:
                     - lint

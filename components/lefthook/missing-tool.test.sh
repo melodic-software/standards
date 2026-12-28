@@ -62,6 +62,10 @@ add_fake_tool "$with_tombi" tombi
 with_gdtoolkit="$work/with-only-gdtoolkit"
 add_fake_tool "$with_gdtoolkit" gdformat
 add_fake_tool "$with_gdtoolkit" gdlint
+with_sqruff="$work/with-only-sqruff"
+add_fake_tool "$with_sqruff" sqruff
+with_jq="$work/with-only-jq"
+add_fake_tool "$with_jq" jq
 with_lychee="$work/with-only-lychee"
 add_fake_tool "$with_lychee" lychee
 cp "$root/lychee.toml" "$remote/"
@@ -152,6 +156,7 @@ check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
 check_missing lint-sql sqruff app.sql
+check_missing lint-sql node app.sql "$plain" "$basics:$with_sqruff"
 check_missing lint-toml tombi app.toml
 check_missing lint-toml node app.toml "$plain" "$basics:$with_tombi"
 check_missing lua stylua app.lua
@@ -169,6 +174,7 @@ check_missing zizmor zizmor ci.yml "$plain" "$basics" 'the GitHub Actions securi
 check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile lint'
 check_missing hadolint node Dockerfile "$plain" "$basics:$with_hadolint"
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
+check_missing lint-jq node filter.jq "$plain" "$basics:$with_jq"
 check_missing lychee-offline lychee notes.md "$plain" "$basics" 'the offline link check'
 check_missing lychee-offline node notes.md "$enforced" "$basics:$with_lychee" 'the offline link check'
 check_missing literal-ban node ci.yml "$plain" "$basics" 'the literal-ban policy check'
@@ -193,9 +199,9 @@ check_stated_install hadolint hadolint Dockerfile "$basics:$with_node"
 check_stated_install format-gdscript gdformat app.gd "$basics:$with_node"
 check_stated_install format-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
-check_stated_install lint-sql sqruff app.sql
+check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
-check_stated_install lint-jq jq filter.jq
+check_stated_install lint-jq jq filter.jq "$basics:$with_node"
 check_stated_install lychee-offline lychee notes.md
 check_stated_install literal-ban node ci.yml
 
