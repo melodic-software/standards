@@ -206,6 +206,36 @@ describe("fetch", () => {
     assert.equal(it.read(BUTTON), "second");
   });
 
+  test("allows the cache that Python writes beside a fetched file", (t) => {
+    const repository = setUp(t);
+    assertSucceeds(repository.run());
+    write(repository.consumer, { [`${PARTS_FOLDER}/ui/__pycache__/button.cpython-314.pyc`]: "" });
+    assertSucceeds(repository.run());
+  });
+
+  test("lets several first runs start together", async (t) => {
+    const repository = setUp(t);
+    const runs = Array.from({ length: 4 }, () =>
+      spawn(process.execPath, ["shared-files.mjs", "--help"], {
+        cwd: repository.consumer,
+        env: repository.environmentWith(repository.online),
+      }),
+    );
+    const endings = await Promise.all(runs.map((run) => once(run, "exit")));
+    assert.deepEqual(
+      endings.map(([status]) => status),
+      [0, 0, 0, 0],
+    );
+  });
+
+  test("takes a new tool commit although an earlier fetch of it was stopped", (t) => {
+    const repository = setUp(t);
+    assertSucceeds(repository.run());
+    write(repository.consumer, { ".shared-files/.tool/unfinished/tool-stopped/shallow.lock": "" });
+    repository.recordTool({ commit: commit(repository.tools, { "note.txt": "new" }) });
+    assertSucceeds(repository.run());
+  });
+
   test("allows packages installed inside the folder", (t) => {
     const it = setUp(t);
     assertSucceeds(it.run());
@@ -271,6 +301,12 @@ describe("fetch", () => {
     write(it.consumer, { ".gitignore": "/.shared-files/\n/parts/.fetched.json\n" });
     assertFails(it.run(), wholeFolder);
     assert.equal(it.has("parts"), false);
+  });
+
+  test("refuses to guess when Git cannot say what it ignores", (t) => {
+    const repository = setUp(t);
+    fs.rmSync(path.join(repository.consumer, ".git"), { recursive: true });
+    assertFails(repository.run(), /could not say whether it ignores .*not a git repository/u);
   });
 
   test("refuses fetched files that Git no longer ignores", (t) => {

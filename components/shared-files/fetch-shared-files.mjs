@@ -12,7 +12,7 @@ const TOOL_FOLDER = ".shared-files/.tool";
 const TOOL_SOURCE = `${TOOL_FOLDER}/source`;
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
 const UNFINISHED_FOLDER = `${TOOL_FOLDER}/unfinished`;
-const PACKAGES_FOLDER = "node_modules";
+const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
 
 const MANIFEST_KEYS = ["tool", "homes"];
 const TOOL_KEYS = ["repository", "commit", "path"];
@@ -31,7 +31,7 @@ const FETCH_ATTEMPTS = 3;
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 const FIRST_RETRY_PAUSE_MS = 1000;
 const UNFINISHED_IS_ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
-const NOT_IGNORED_STATUS = 1;
+const IgnoreStatus = { IGNORED: 0, NOT_IGNORED: 1 };
 const ExitCode = { OK: 0, FAILED: 1, WRONG_ARGUMENTS: 2 };
 
 const GIT_ENVIRONMENT = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
@@ -41,7 +41,7 @@ const LOGIN_OF_GH = "credential.helper=!gh auth git-credential";
 const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
-  check-files    changes nothing and needs no network; fails when a file is missing, old or edited
+  check-files    fetches none of those files; fails when one is missing, old or edited
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
 
@@ -152,7 +152,7 @@ function readManifest(root) {
 function listFiles(folder, prefix = "") {
   return fs.readdirSync(path.join(folder, prefix), { withFileTypes: true }).flatMap((entry) => {
     const name = `${prefix}${entry.name}`;
-    if (entry.name === PACKAGES_FOLDER || name === RECORD) return [];
+    if (FOLDERS_THAT_TOOLS_ADD.includes(entry.name) || name === RECORD) return [];
     return entry.isDirectory() ? listFiles(folder, `${name}/`) : [name];
   });
 }
@@ -203,10 +203,18 @@ Review the files, then record the digest that was found in ${MANIFEST}.`);
 }
 
 function refuseTrackedFolder(root, folder) {
-  const { status } = spawnSync("git", ["-C", root, "check-ignore", "--quiet", `${folder}/`], {
-    env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK },
-  });
-  if (status !== NOT_IGNORED_STATUS) return;
+  const { status, stderr } = spawnSync(
+    "git",
+    ["-C", root, "check-ignore", "--quiet", `${folder}/`],
+    {
+      encoding: "utf8",
+      env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK },
+    },
+  );
+  if (status === IgnoreStatus.IGNORED) return;
+  if (status !== IgnoreStatus.NOT_IGNORED) {
+    throw new Error(`Git could not say whether it ignores ${folder}: ${stderr.trim()}`);
+  }
   throw new Error(`Git does not ignore ${folder}, so the files could be committed as a copy.
 Add this line to the .gitignore beside ${MANIFEST}: /${folder}/`);
 }
@@ -334,6 +342,7 @@ function fetchHome(root, home) {
 }
 
 function checkHome(root, home) {
+  refuseTrackedFolder(root, TOOL_FOLDER);
   refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const record = readRecord(folder);
@@ -365,7 +374,8 @@ Merge the change there, then record the commit that the merge made.`);
 
 function checkStarter(root, tool) {
   const original = `${tool.commit}:${path.posix.join(path.posix.dirname(tool.path), STARTER)}`;
-  const expected = git(path.join(root, TOOL_SOURCE), ["show", original], { encoding: "utf8" });
+  const store = path.join(root, TOOL_SOURCE, tool.commit);
+  const expected = git(store, ["show", original], { encoding: "utf8" });
   const found = fs.readFileSync(path.join(root, STARTER), "utf8").replaceAll("\r\n", "\n");
   if (found === expected) return `${STARTER}: same as the original`;
   throw new Error(`${STARTER} differs from the original. Copy it again from ${tool.repository}, at

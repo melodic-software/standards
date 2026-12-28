@@ -42,7 +42,7 @@ It needs Git and Node, and no packages.
 | Command | Use |
 | --- | --- |
 | `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there |
-| `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Changes nothing |
+| `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Fetches none of them, and needs a network only when the tool itself is not there yet |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
 
 To take a newer version, change `commit` and run the first command. In CI, a private home needs
@@ -51,8 +51,9 @@ To take a newer version, change `commit` and run the first command. In CI, a pri
 ## When something is wrong
 
 - **You edited a fetched file.** The tool stops and names the file. Make the change in the home,
-  then delete the folder and fetch again. `node_modules` in the folder does not count as an edit.
+  then delete the folder and fetch again. `node_modules` and `__pycache__` in it do not count as edits.
 - **A fetch fails or is stopped.** The old files stay. New ones replace them only when all are there.
+- **The tool itself does not start.** Delete `.shared-files/.tool`; the next run fetches it again.
 - **Search does not find the files.** Search tools skip what Git ignores: use `rg --no-ignore`.
 
 ## How a repository gets the tool
@@ -68,6 +69,9 @@ copied file:
 | npm dependency from Git | Installs all of this repository, and stops at its `prepare` script |
 | `git archive --remote` | GitHub refuses it with HTTP 422 |
 | `gh api` in a script line | Needs a login for public files and a network on every run |
+
+`check-commits` runs the tool at the recorded commit, so a tool commit that nobody merged could leave
+the check out. Review a change of `tool.commit` like a change of code.
 
 ## Ownership
 
