@@ -39,7 +39,7 @@ jobs:
       contents: read
       issues: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       run-when-disabled: false
 
@@ -53,7 +53,7 @@ jobs:
       actions: read
       pull-requests: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1
     with:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
       pr-number: ${{ inputs['pr-number'] }}
@@ -75,7 +75,7 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1
     with:
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}

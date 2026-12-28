@@ -11,4 +11,4 @@ Sync-managed thin caller workflow (`.github/workflows/pr-verify-stateful.yml`) r
 ## Contract
 
 - Triggers on `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`) and `workflow_dispatch` (optional `enforcement-mode`, defaulting to `advisory`) with per-PR cancel-in-progress concurrency.
-- Delegates directly to `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@main` (`actions.lock: []`) with `contents: read` and `pull-requests: write` (`attach-pr-artifact: true`) and zero model secrets.
+- Delegates directly to `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@v1` (`actions.lock: []`) with `contents: read` and `pull-requests: write` (`attach-pr-artifact: true`) and zero model secrets.

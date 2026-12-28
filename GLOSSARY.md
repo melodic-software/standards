@@ -1,6 +1,6 @@
 # Standards glossary
 
-Repository-level terms for `melodic-software/standards`, following [glossaries](standards/engineering/glossaries.md). Organization automation terms (`Capability`, `Checkpoint`, `Effect`, `Harness`, `Lane`, `Leg`, `Provider`, and `Stage`) live in [automation-glossary.md](standards/process/automation-glossary.md) and are not duplicated here.
+Repository-level terms for `melodic-software/standards`, following [glossaries](standards/engineering/glossaries.md). Organization automation terms live in [automation-glossary.md](standards/process/automation-glossary.md) and are not duplicated here.
 
 ## Terms
 

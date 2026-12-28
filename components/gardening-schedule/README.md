@@ -14,4 +14,4 @@
 - Monday `simplify-code` and Tuesday `tidy-code` run in `draft-pr` mode. Wednesday `perf-hill-climb`, Thursday `retro-audit`, Friday `doc-ablation` and unrecognized schedules stay `readonly`.
 - Manual runs use the operator's chosen mode, defaulting to `readonly`.
 - `max-open-prs: 1` skips a `draft-pr` run while the repository has an open pull request from the same capability.
-- Delegates directly to `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`) with least-privilege permissions (`actions: read`, `contents: read`, `id-token: write`, `issues: read`, `pull-requests: read`) and the `automations` role secrets.
+- Delegates directly to `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1` (`actions.lock: []`) with least-privilege permissions (`actions: read`, `contents: read`, `id-token: write`, `issues: read`, `pull-requests: read`) and the `automations` role secrets.

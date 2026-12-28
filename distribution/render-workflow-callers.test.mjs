@@ -68,7 +68,7 @@ test("no caller names a machine or passes a runner", () => {
   }
 });
 
-test("every caller job keeps the cache closed, starts from no permissions and runs ci-workflows main", () => {
+test("callers start with no permissions, close the cache and use workflows at @v1 and actions at @main", () => {
   for (const { source, text, workflow } of callers) {
     assert.deepEqual(workflow.permissions, {}, source);
     for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -78,7 +78,9 @@ test("every caller job keeps the cache closed, starts from no permissions and ru
     const uses = [...text.matchAll(/^\s+uses: (.*)$/gmu)].map(([, reference]) => reference);
     assert.ok(uses.length > 0, source);
     for (const reference of uses) {
-      assert.ok(reference.startsWith(`${CI_WORKFLOWS}/`) && reference.endsWith("@main"), reference);
+      const reusable = reference.startsWith(`${CI_WORKFLOWS}/workflows/`);
+      assert.ok(reusable || reference.startsWith(`${CI_WORKFLOWS}/actions/`), reference);
+      assert.ok(reference.endsWith(reusable ? "@v1" : "@main"), reference);
     }
   }
 });
@@ -152,7 +154,7 @@ test("the synced review callers resolve both triggers in one shared job", () => 
     assert.equal(resolver.if, REVIEW_RESOLVE_IF, source);
     assert.equal(
       resolver.uses,
-      `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
+      `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@v1`,
       source,
     );
     assert.deepEqual(resolver.permissions, { actions: "read", "pull-requests": "read" }, source);
@@ -248,11 +250,11 @@ test("each lane checks both switches locally or through a shared workflow", () =
   assert.ok(laneStarts.length > 0);
   for (const { source, id, job } of laneStarts) {
     if (id === "verify-trigger" && job.with?.["run-when-disabled"] === false) {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/verify-trigger.yml@main`, source);
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/verify-trigger.yml@v1`, source);
       continue;
     }
     if (id === "admit-work-items-reactive") {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@main`, source);
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
       continue;
     }
     for (const lane of ["AUTOMATION_LANES_ENABLED", "AUTOMATION_LANES_REPO_ENABLED"]) {
@@ -476,7 +478,7 @@ test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with d
   assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
   assert.equal(mode.default, "readonly");
   const job = gardening.jobs["run-gardening-schedule"];
-  assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@main"));
+  assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@v1"));
   assert.ok(
     job.if.includes(
       "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
