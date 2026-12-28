@@ -245,7 +245,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml": {
-      "allowedInputs": ["head-sha", "pr-number", "require-checks-for-ready", "verify-proceed"],
+      "allowedInputs": ["head-sha", "pr-number", "require-checks-for-ready"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "pull-requests": "read" }
     },

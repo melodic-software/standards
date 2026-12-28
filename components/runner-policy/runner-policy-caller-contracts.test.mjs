@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import {
+  BASE_POLICY,
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
   pathOf,
@@ -455,33 +456,32 @@ jobs:
   );
 });
 
-test("committed policy admits collapsed and legacy review resolvers but rejects writes and unknown inputs", async () => {
+test("committed policy limits the review resolver to its declared inputs and read permissions", async () => {
+  const resolver = "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml";
+  const inputs = { "head-sha": "", "pr-number": "42", "require-checks-for-ready": "true" };
   const minimal = { actions: "read", "pull-requests": "read" };
-  const auditCaller = async (permissions, extraInput = "") => {
+  const auditCaller = async (permissions, extraInputs = {}) => {
     const root = await consumer({
       "on-pull-request-review.yml": `permissions: {}
 jobs:
   resolve-review-trigger:
     permissions: ${JSON.stringify(permissions)}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
-    with:
-      pr-number: "42"
-      head-sha: ""
-      require-checks-for-ready: "true"
-      ${extraInput}
+    uses: ${resolver}@main
+    with: ${JSON.stringify({ ...inputs, ...extraInputs })}
 `,
     });
     return auditRepository({ root });
   };
 
+  const { allowedInputs } = BASE_POLICY.approvedReusableWorkflowContracts[resolver];
+  assert.deepEqual(new Set(allowedInputs), new Set(Object.keys(inputs)));
   assert.deepEqual(await auditCaller(minimal), []);
-  assert.deepEqual(await auditCaller(minimal, 'verify-proceed: "true"'), []);
-  for (const [permissions, extraInput, reason] of [
-    [{ ...minimal, "pull-requests": "write" }, "", /must not grant pull-requests: write/u],
-    [{ actions: "read" }, "", /permissions\.pull-requests must grant at least "read"/u],
-    [minimal, "extra-input: nope", /inputs absent from its reviewed contract: extra-input/u],
+  for (const [permissions, extraInputs, reason] of [
+    [{ ...minimal, "pull-requests": "write" }, {}, /must not grant pull-requests: write/u],
+    [{ actions: "read" }, {}, /permissions\.pull-requests must grant at least "read"/u],
+    [minimal, { "extra-input": "nope" }, /inputs absent from its reviewed contract: extra-input/u],
   ]) {
-    const findings = await auditCaller(permissions, extraInput);
+    const findings = await auditCaller(permissions, extraInputs);
     assert.equal(findings.length, 1);
     assert.equal(findings[0].rule, "runner-target-contract");
     assert.match(findings[0].message, reason);
