@@ -10,7 +10,6 @@ const DESCRIPTOR_PATH_RE = /^(?:\/dev|\/proc\/self)\/fd\/(?<source>\d+)$/u;
 const COPIED_DESCRIPTOR_RE = /^(?<source>\d*)(?<closes>-?)$/u;
 const TRACKED_DESCRIPTOR_RE = /^\d$/u;
 
-/** How a descriptor reaches a pipe: beside the next stage, in another form, or as it was written. */
 export const ROUTES = { beside: "beside", changed: "changed", forwarded: "forwarded" };
 export const PIPE_OUTPUTS = new Map([[STANDARD_OUTPUT, ROUTES.forwarded]]);
 export const findOutputRoute = (outputs) => outputs.get(STANDARD_OUTPUT);

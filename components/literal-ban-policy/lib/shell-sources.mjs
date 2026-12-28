@@ -44,19 +44,24 @@ function readRunnerShellKind(job) {
 }
 
 function readStepLists(root, rel) {
-  if (!isWorkflowFile(rel)) {
-    return [{ steps: childOf(childOf(root, "runs"), "steps"), defaultKind: "posix" }];
+  const workflow = isWorkflowFile(rel);
+  const section = childOf(root, workflow ? "jobs" : "runs");
+  if (section === undefined) {
+    const steps = childOf(root, "steps") ?? [root];
+    return [{ steps, defaultKind: readDefaultShellKind(root) ?? readRunnerShellKind(root) }];
   }
-  const jobs = childOf(root, "jobs");
-  if (!(jobs instanceof Map)) return [];
+  if (!workflow) return [{ steps: childOf(section, "steps"), defaultKind: "posix" }];
+  if (!(section instanceof Map)) return [];
   const workflowKind = readDefaultShellKind(root);
-  return [...jobs.values()].map((job) => ({
+  return [...section.values()].map((job) => ({
     steps: childOf(job, "steps"),
     defaultKind: readDefaultShellKind(job) ?? workflowKind ?? readRunnerShellKind(job),
   }));
 }
 
 function readRunScripts(root, rel) {
+  if (root instanceof SourceText)
+    return [{ source: root, isRunnerStep: true, isPowerShell: false }];
   const seen = { posix: new Set(), powershell: new Set(), foreign: new Set() };
   const isNew = (node, kind) => !seen[kind].has(node) && seen[kind].add(node);
   const scripts = [];

@@ -94,8 +94,7 @@
     {
       "id": "issue-title-bracket-prefix",
       "target": "content",
-      "pattern": "\\bgh(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+issue(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+create\\b[^\\n]*\\s(?:--title|-t)(?:\\s+|=)['\"]\\[[A-Za-z0-9_-]+\\]",
-      "flags": "",
+      "analyzer": "issue-title-bracket-prefix",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
@@ -112,8 +111,7 @@
     {
       "id": "adhoc-gh-label-create",
       "target": "content",
-      "pattern": "\\bgh(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+label(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+create\\b",
-      "flags": "",
+      "analyzer": "adhoc-gh-label-create",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
@@ -141,8 +139,7 @@
     {
       "id": "raw-git-push-force",
       "target": "content",
-      "pattern": "\\bgit(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+push\\b[^\\n;&|]*\\s(?:--force|-[a-zA-Z]*f[a-zA-Z]*)(?![\\w=-])",
-      "flags": "",
+      "analyzer": "raw-git-push-force",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
@@ -277,8 +274,7 @@
     {
       "id": "git-no-verify-in-automation",
       "target": "content",
-      "pattern": "(?:\\bgit\\b[^\\n;&|]*--no-verify\\b|\\bLEFTHOOK=0\\b)",
-      "flags": "",
+      "analyzer": "git-no-verify-in-automation",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
@@ -308,8 +304,7 @@
     {
       "id": "broad-process-kill",
       "target": "content",
-      "pattern": "(?:\\bkillall\\b|\\bpkill\\b(?![^\\n;&|]*\\s-P\\s))",
-      "flags": "",
+      "analyzer": "broad-process-kill",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",

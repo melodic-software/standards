@@ -131,51 +131,48 @@ function findStatementLines({ start, parts, text }, regex) {
   return own.length > 0 ? own : [start + 1];
 }
 
-function scanShellCommands(text, rel, compiledRules) {
-  const analyzerRules = compiledRules.filter(
-    ({ analyzer }) => analyzer !== undefined && SHELL_ANALYZERS[analyzer].mention.test(text),
-  );
-  if (analyzerRules.length === 0) return [];
-  const pipelines = readPipelines(text, rel);
-  const lines = text.split(/\r?\n/);
-  const markerLines = isWorkflowOrAction(rel) ? [] : lines;
-  return analyzerRules.flatMap((rule) => {
-    const markersBefore = countMarkersBefore(markerLines, rule.id);
-    const isAllowed = ({ startLine, endLine }) =>
-      markersBefore[endLine] > markersBefore[Math.max(startLine - 2, 0)];
-    const findingByLine = Array.from({ length: lines.length + 1 });
-    for (const pipeline of pipelines) {
-      for (const finding of SHELL_ANALYZERS[rule.analyzer].findInPipeline(pipeline)) {
-        findingByLine[finding.line] = finding;
-      }
+function scanShellCommands(pipelines, lines, rel, rule) {
+  const markersBefore = countMarkersBefore(isWorkflowOrAction(rel) ? [] : lines, rule.id);
+  const isAllowed = ({ startLine, endLine }) =>
+    markersBefore[endLine] > markersBefore[Math.max(startLine - 2, 0)];
+  const findingByLine = Array.from({ length: lines.length + 1 });
+  for (const pipeline of pipelines) {
+    for (const finding of SHELL_ANALYZERS[rule.analyzer].findInPipeline(pipeline)) {
+      findingByLine[finding.line] = finding;
     }
-    return findingByLine
-      .filter((finding) => finding !== undefined && !isAllowed(finding))
-      .map(({ line }) => toFinding(rule, rel, line));
-  });
+  }
+  return findingByLine
+    .filter((finding) => finding !== undefined && !isAllowed(finding))
+    .map(({ line }) => toFinding(rule, rel, line));
 }
 
 export function scanFileContent(text, rel, compiledRules) {
-  const contentRules = compiledRules.filter(({ target, regex }) => target === "content" && regex);
-  return [...scanPatterns(text, rel, contentRules), ...scanShellCommands(text, rel, compiledRules)];
+  let lines;
+  let statements;
+  let pipelines;
+  return compiledRules.flatMap((rule) => {
+    if (rule.target !== "content") return [];
+    if (rule.analyzer && !SHELL_ANALYZERS[rule.analyzer].mention.test(text)) return [];
+    lines ??= text.split(/\r?\n/);
+    if (rule.analyzer) {
+      pipelines ??= readPipelines(text, rel);
+      return scanShellCommands(pipelines, lines, rel, rule);
+    }
+    statements ??= readStatements(lines, !rel.endsWith(".md")).filter(
+      ({ isComment }) => !isComment,
+    );
+    return scanPattern(statements, rel, rule);
+  });
 }
 
-function scanPatterns(text, rel, contentRules) {
-  if (contentRules.length === 0) return [];
+function scanPattern(statements, rel, rule) {
   const mayHoldMarker = !isWorkflowOrAction(rel);
-  const statements = readStatements(text.split(/\r?\n/), !rel.endsWith(".md")).filter(
-    ({ isComment }) => !isComment,
-  );
-  const findLines = (statement, rule) => {
+  const findLines = (statement) => {
     const lines = findStatementLines(statement, rule.regex);
     const isAllowed = lines.length > 0 && mayHoldMarker && isRuleAllowed(statement, rule.id);
     return isAllowed ? [] : lines;
   };
-  return contentRules.flatMap((rule) =>
-    statements
-      .flatMap((statement) => findLines(statement, rule))
-      .map((line) => toFinding(rule, rel, line)),
-  );
+  return statements.flatMap(findLines).map((line) => toFinding(rule, rel, line));
 }
 
 export function selectRules(rel, compiledRules) {

@@ -18,6 +18,7 @@ const HEREDOC_PLAIN_RE = /[^\\`$]+/y;
 const SUBSTITUTION_RE = /\$\(|`|\$\{/u;
 const LEADING_ZEROS_RE = /^0+(?=\d+$)/u;
 const FUNCTION_PARENTHESES_RE = /[^\S\n]*\([^\S\n]*\)/y;
+const TIME_OPTION_RE = /-p(?=$|[\s();&|<>])/y;
 const NAMED_DESCRIPTOR_RE = /^\{\w+\}$/u;
 const STANDARD_INPUT = "0";
 const STANDARD_OUTPUT = "1";
@@ -42,7 +43,7 @@ const BLOCK_ENDS = {
   select: "done",
 };
 const SKIPPED_WORDS = new Set([
-  ...["then", "elif", "else", "do", "!", "time", "coproc"],
+  ...["then", "elif", "else", "do", "!", "coproc"],
   ...["}", "fi", "done", "esac"],
 ]);
 
@@ -218,15 +219,28 @@ class ShellParser {
       state.isFunctionNamed = true;
       return;
     }
-    if (this.startsWith("((") && !isCommand(state.stage)) {
+    if (!this.isPowerShell && this.startsWith("((") && !isCommand(state.stage)) {
       this.at += 2;
       const parts = this.readArithmetic();
       this.addCommand(state).words.push(this.toWord(parts, this.currentLine()));
       return;
     }
+    const at = this.at;
     this.at += 1;
     if (this.nesting >= MAX_NESTING) return;
-    this.addStage(state, { list: this.readParenthesizedList(), isSubshell: true });
+    const line = this.currentLine();
+    const list = this.readParenthesizedList();
+    if (this.isPowerShell) {
+      const previous = state.stage?.words?.at(-1)?.text;
+      const isArgument = previous && !previous.endsWith("=") && !/^return$/iu.test(previous);
+      if (state.stage?.list || isArgument) {
+        this.addWord(state.stage, this.toWord([{ text: "()", at, list }], line));
+        return;
+      }
+      this.addStage(state, { list, isSubshell: true, isPowerShell: true, words: [] });
+      return;
+    }
+    this.addStage(state, { list, isSubshell: true });
   }
 
   skipFunctionParentheses() {
@@ -331,7 +345,7 @@ class ShellParser {
 
   readCommandWord(state) {
     const word = this.readWord();
-    if (isCommand(state.stage)) {
+    if (state.stage?.words) {
       this.addWord(state.stage, word);
       return;
     }
@@ -353,6 +367,10 @@ class ShellParser {
       return true;
     }
     if (SKIPPED_WORDS.has(text)) return true;
+    if (text === "time") {
+      this.skipBlanks();
+      return !this.startsWith("-") || this.take(TIME_OPTION_RE) !== "";
+    }
     if (text === "function") {
       this.skipBlanks();
       this.readWord();
@@ -429,7 +447,15 @@ class ShellParser {
     const line = this.currentLine();
     const parts = [];
     const start = this.at;
-    while (!this.isAtEnd() && this.readWordPart(parts));
+    while (!this.isAtEnd()) {
+      const at = this.at;
+      const text = this.take(PLAIN_RE);
+      if (text !== "") {
+        const part = { text, isQuoted: false, at };
+        if (at === start && /\s/u.test(this.source[this.at])) return this.toWord([part], line);
+        parts.push(part);
+      } else if (!this.readWordPart(parts)) break;
+    }
     if (this.at === start && !this.isAtEnd() && !this.startsWith("\n")) {
       parts.push({ text: this.source[this.at], isQuoted: false, at: this.at });
       this.at += 1;
@@ -438,12 +464,6 @@ class ShellParser {
   }
 
   readWordPart(parts) {
-    const at = this.at;
-    const plain = this.take(PLAIN_RE);
-    if (plain !== "") {
-      parts.push({ text: plain, isQuoted: false, at });
-      return true;
-    }
     const character = this.source[this.at];
     if (character === "'") return this.readSingleQuoted(parts);
     if (character === '"') return this.readDoubleQuoted(parts);
@@ -540,25 +560,25 @@ class ShellParser {
     const { at } = this;
     const text = this.take(PLAIN_BRACED_RE);
     if (text !== "") {
-      parts.push({ text, name: text.slice(2, -1), isValue: false, at });
+      parts.push({ text, name: text.slice(2, -1), isValue: false, isInString, at });
       return true;
     }
     const isTooDeep = this.nesting >= MAX_NESTING;
     if (!isTooDeep && this.startsWith("$((")) {
       this.at += 3;
       const nested = this.nest(() => this.readArithmetic());
-      parts.push({ text: "$(())", isValue: true, at });
+      parts.push({ text: "$(())", isValue: true, isInString, at });
       append(parts, nested);
       return true;
     }
     if (!isTooDeep && this.startsWith("$(")) {
       this.at += 2;
-      parts.push({ text: "$()", list: this.readParenthesizedList(), at });
+      parts.push({ text: "$()", list: this.readParenthesizedList(), isInString, at });
       return true;
     }
     if (this.startsWith("${{") && this.lastExpressionEnd > this.at) {
       const end = this.source.indexOf("}}", this.at) + 2;
-      parts.push({ text: this.source.slice(at, end), isExpression: true, at });
+      parts.push({ text: this.source.slice(at, end), isExpression: true, isInString, at });
       this.at = end;
       return true;
     }
@@ -583,7 +603,8 @@ class ShellParser {
     const name = this.take(NAME_RE);
     const isTranslated = !isInString && this.startsWith('"');
     if (name !== "") {
-      parts.push({ text: `$${name}`, name, isValue: NEVER_EMPTY_NAME_RE.test(name), at });
+      const isValue = NEVER_EMPTY_NAME_RE.test(name);
+      parts.push({ text: `$${name}`, name, isValue, isInString, at });
     } else if (!isTranslated) {
       parts.push({ text: "$", isQuoted: true, at });
     }
@@ -605,7 +626,7 @@ class ShellParser {
       nesting: this.nesting + 1,
       heredocNesting: this.heredocNesting,
     }).readList(null);
-    parts.push({ text: "$()", list, at });
+    parts.push({ text: "$()", list, isInString, at });
     return true;
   }
 
@@ -634,7 +655,10 @@ class ShellParser {
     this.at += 1;
     const text = this.source.slice(start, this.at);
     const isValue = NEVER_EMPTY_NAME_RE.test(base) && (operator === "" || base.length > 1);
-    return [{ text, name, operator, argument, isValue, at: start }, ...hideLists(nested)];
+    return [
+      { text, name, operator, argument, isValue, isInString, at: start },
+      ...hideLists(nested),
+    ];
   }
 
   readSubscript(nested) {
