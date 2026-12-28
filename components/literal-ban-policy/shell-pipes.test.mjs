@@ -5,7 +5,70 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { assertJudged, linesOf, runBash } from "./shell-rule-judge.mjs";
+import { assertJudged, linesOf, runBash, WORKFLOW } from "./shell-rule-judge.mjs";
+
+test("hook settings reach the runner environment through groups, redirects and pipes", () => {
+  const rule = "git-no-verify-in-automation";
+  assertJudged(rule, {
+    banned: [
+      `printf 'LEFTHOOK=0\\n' >> "\${GITHUB_ENV:?}"`,
+      '{ echo "LEFTHOOK=0"; echo A=1; } >> "$GITHUB_ENV"',
+      '( echo "LEFTHOOK=0" ) >> "$GITHUB_ENV"',
+      'if true; then echo "LEFTHOOK=0"; fi >> "$GITHUB_ENV"',
+      'cat <<EOF | tee -a "$GITHUB_ENV"\nLEFTHOOK=0\nEOF',
+      'echo LEFTHOOK=0 | tee log | tee -a "$GITHUB_ENV"',
+      '{ echo LEFTHOOK=0; } | tee -a "$GITHUB_ENV"',
+      `printf 'LEFTHOOK=0\\n' | tee -a "\${GITHUB_ENV:?}"`,
+      'echo LEFTHOOK=0 | cat >> "$GITHUB_ENV"',
+    ],
+    allowed: [
+      "echo LEFTHOOK=0",
+      "echo LEFTHOOK=0 | tee log",
+      '{ echo LEFTHOOK=0 >log; echo A=1; } >> "$GITHUB_ENV"',
+      '{ echo LEFTHOOK=0; } >log | tee -a "$GITHUB_ENV"',
+      'echo LEFTHOOK=0 | tee log >other | tee -a "$GITHUB_ENV"',
+      'echo LEFTHOOK=0 | tee -a "$GITHUB_ENV" <other',
+      'echo LEFTHOOK=0 | echo A=1 | tee -a "$GITHUB_ENV"',
+      'echo LEFTHOOK=0 2>> "$GITHUB_ENV"',
+      'echo LEFTHOOK=0 >> "$GITHUB_ENV" >other',
+      `echo LEFTHOOK=0 >> '\${GITHUB_ENV:?}'`,
+    ],
+  });
+  assertJudged(
+    rule,
+    {
+      banned: [`echo LEFTHOOK=0 >> \${{ github.env }}`],
+      allowed: [`echo LEFTHOOK=0 >> \${{ github.output }}`],
+    },
+    WORKFLOW,
+  );
+  assert.deepEqual(linesOf(rule, '{\n  echo LEFTHOOK=0\n} >> "$GITHUB_ENV"'), [2]);
+});
+
+test("PowerShell environment writers accept a value or a pipeline of strings", () => {
+  assertJudged(
+    "git-no-verify-in-automation",
+    {
+      banned: [
+        "Add-Content $env:GITHUB_ENV 'LEFTHOOK=0'",
+        '"A=1","LEFTHOOK=0" | Add-Content $env:GITHUB_ENV',
+        '@("A=1","LEFTHOOK=0") | Add-Content $env:GITHUB_ENV',
+        '"LEFTHOOK=0" | Tee-Object -Append $env:GITHUB_ENV',
+        '"LEFTHOOK=0" | Tee-Object -FilePath $env:GITHUB_ENV',
+        '"LEFTHOOK=0" | ac $env:GITHUB_ENV',
+        "ac $env:GITHUB_ENV 'LEFTHOOK=0'",
+      ],
+      allowed: [
+        '"A=1","LEFTHOOK=01" | Add-Content $env:GITHUB_ENV',
+        '@("A=1","LEFTHOOK=01") | Add-Content $env:GITHUB_ENV',
+        '"LEFTHOOK=0" | Tee-Object -FilePath log',
+        '"LEFTHOOK=0" | ac log',
+        "ac '$env:GITHUB_ENV' 'LEFTHOOK=0'",
+      ],
+    },
+    "scripts/a.ps1",
+  );
+});
 
 const toHeredoc = (command) => `${command}\nrm -rf "$work/cache"\nEOF`;
 

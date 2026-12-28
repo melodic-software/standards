@@ -41,7 +41,12 @@
             "description": "Shell command analyzer of lib/shell-analyzers.mjs that finds the banned commands.",
             "type": "string",
             "enum": [
+              "adhoc-gh-label-create",
+              "broad-process-kill",
+              "git-no-verify-in-automation",
               "git-push-unpinned-force",
+              "issue-title-bracket-prefix",
+              "raw-git-push-force",
               "remote-script-pipe-shell",
               "rm-unguarded-variable-path"
             ]

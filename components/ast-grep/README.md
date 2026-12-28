@@ -2,8 +2,7 @@
 
 Organization structural lint configuration ([`sgconfig.yaml`](sgconfig.yaml)). `ast-grep` picks the language by file extension, so it does not read a shell script without one.
 
-The [staged hook](../lefthook/lib/ast-grep-staged.mjs) reads `metadata.gate` from each [rule](rules/).
-`report` prints a warning when the count rises in a file. `new-only` also fails the hook.
+The [staged hook](../lefthook/lib/ast-grep-staged.mjs) and CI `check-static-analysis` use `metadata.gate` from each [rule](rules/). When the count rises in a file, `report` warns and `new-only` blocks regardless of YAML `severity`. Running `ast-grep scan` directly uses `severity`. `severity: off` silences the rule everywhere.
 Use `--include-metadata` with JSON output to see the gate.
 
 ## Unnamed limits
@@ -15,7 +14,7 @@ The [good examples](fixtures/good/) show how to name them. [PowerShell](../psscr
 
 The rule and the name that each tool gives it are in [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style). These are reports because swapping branches can change behavior, for example when a shell branch reads `$?`.
 
-**Go, error case first.** `if err != nil { … } else { … }` has a rule of its own, `positive-condition-first-go-error-check`, so that one setting decides it: `severity` in [`rules/positive-condition-first-go.yaml`](rules/positive-condition-first-go.yaml). It defaults to `warning` (advisory); `off` silences it everywhere. One run can silence it with `ast-grep scan --off=positive-condition-first-go-error-check`. An error is a name that is `err` or ends in `Err`.
+**Go, error case first.** [`positive-condition-first-go-error-check`](rules/positive-condition-first-go.yaml) reports `if err != nil { … } else { … }` for names equal to `err` or ending in `Err`. Silence it once with `ast-grep scan --off=positive-condition-first-go-error-check`.
 
 ## Unbounded sleep wait
 
