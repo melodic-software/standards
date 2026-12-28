@@ -25,6 +25,7 @@ const LIVE_COMPLEXITY_CONFIG = path.resolve(
 const FORCE_IGNORES = ["!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"];
 const TEMP_CFG_RE = /^\.lh-biome-cfg-(\d+)-[0-9a-f]+\.json$/u;
 const STALE_CFG_AGE_MS = 5 * 60 * 1000;
+const SIGNAL_DELIVERY_MS = 200;
 const SIGNAL_NUMBERS = [
   ["SIGINT", 2],
   ["SIGTERM", 15],
@@ -274,8 +275,10 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
       process.exitCode = status;
     }, main());
   } catch (error) {
-    afterWaitingSignals(() => {
+    const report = () => {
       throw error;
-    });
+    };
+    if (error.signal) setTimeout(report, SIGNAL_DELIVERY_MS);
+    else afterWaitingSignals(report);
   }
 }
