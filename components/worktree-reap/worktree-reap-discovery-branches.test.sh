@@ -115,7 +115,7 @@ assert_eq "overlapping repo lists are deduplicated" 2 "$(grep -c '^repo_summary 
 for repo in "$standalone" "$explicit"; do
   assert_eq "standalone merged branch pruned in $repo" "" "$(git -C "$repo" for-each-ref refs/heads/feat/merged)"
   assert_eq "standalone tip saved in $repo" "$(git -C "$repo" rev-parse HEAD)" \
-    "$(git -C "$repo" for-each-ref --format='%(objectname)' refs/reaped/20231117T221320Z/gone/)"
+    "$(git -C "$repo" for-each-ref --format='%(objectname)' refs/reaped/gone/20231117T221320Z/)"
 done
 
 git -C "$REPO_D2B" branch feat/skip
