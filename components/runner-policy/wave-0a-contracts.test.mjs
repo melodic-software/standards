@@ -51,7 +51,7 @@ permissions: {}
 jobs:
   call-capability:
     name: Call Capability
-    uses: melodic-software/ci-workflows/.github/workflows/${name}@main
+    uses: melodic-software/ci-workflows/.github/workflows/${name}@v1
     permissions:
 ${permLines}
 ${inputLines ? `    with:\n${inputLines}\n` : ""}${secretLines ? `    secrets:\n${secretLines}\n` : ""}`;

@@ -8,11 +8,10 @@ Workflow YAML requires commit SHAs only for third-party actions. [Trusted step a
 - **Pin official vendors by SHA in YAML.** Adds pin churn for trusted publishers already locked by `actions.lock`.
 - **Exact patch tags for vendors.** `actions.lock` already pins runtime commits, so patch tags add YAML churn without added protection.
 - **Keep callers on `@main`.** A broken merge could reach every caller before the canary catches it.
-- **Reject `@main` immediately.** Existing callers would fail before their sync pull requests merge.
-- **Allow `@v1` for step actions too.** `actions.lock` already pins them, and a second ref would add a second lock entry.
+- **Allow `@v1` for step actions too.** `actions.lock` already pins them; another ref adds a duplicate lock entry.
 
 ## Consequences
 
-- Policy accepts both `@main` and `@v1` for reusable workflows during rollout.
+- `require-sha-pins` and `runner-policy` allow only `@v1` (or approved SHAs) for `ci-workflows` reusable workflows and `@main` for step actions.
 - Locked step actions move only via pull request (relock, standards sync or Dependabot). Outside onboarded workflows, trusted step actions can change between runs.
 - In `ci-workflows` itself, `github-iac` requires commit SHAs for every action, vendors included.

@@ -213,15 +213,23 @@ const WORKFLOW_CALLERS = Object.entries(manifest.components).flatMap(([component
 const CALLED_WORKFLOW_AT_V1 =
   /(uses: melodic-software\/ci-workflows\/\.github\/workflows\/\S+)@v1$/gmu;
 
-test("every synced workflow caller audits clean at @v1 and before sync at @main", async () => {
+test("every synced workflow caller audits clean at @v1 and rejects @main", async () => {
   assert.ok(WORKFLOW_CALLERS.length > 0, "expected at least one synced workflow caller");
   for (const { source, destination } of WORKFLOW_CALLERS) {
+    const fileName = destination.slice(destination.lastIndexOf("/") + 1);
     const text = await readStandards(source);
-    for (const caller of new Set([text, text.replace(CALLED_WORKFLOW_AT_V1, "$1@main")])) {
-      const root = await consumer({
-        [destination.slice(destination.lastIndexOf("/") + 1)]: caller,
-      });
-      assert.deepEqual(await auditRepository({ root }), [], source);
+    assert.deepEqual(
+      await auditRepository({ root: await consumer({ [fileName]: text }) }),
+      [],
+      source,
+    );
+    const atMain = text.replace(CALLED_WORKFLOW_AT_V1, "$1@main");
+    if (atMain !== text) {
+      const findings = await auditRepository({ root: await consumer({ [fileName]: atMain }) });
+      assert.ok(
+        findings.some((f) => f.rule === "runner-target-contract" && /@main/.test(f.message)),
+        `${source}: expected @main rejection, got ${JSON.stringify(findings)}`,
+      );
     }
   }
 });

@@ -128,7 +128,7 @@ test("live canonical workflow contracts admit callers that name no runner and re
             .map(([k, v]) => `      ${k}: ${v}`)
             .join("\n")}\n`
         : "";
-    return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n${withBlock}${secretsBlock}`;
+    return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@v1\n${withBlock}${secretsBlock}`;
   };
 
   const wrongSecretMap = (secrets) => {
