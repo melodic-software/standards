@@ -90,6 +90,7 @@
     "test:runner-policy": "node --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --test --test-concurrency=4 components/shared-files/*.test.mjs",
+    "test:source-syntax": "node --test --test-concurrency=4 components/source-syntax/check-source-syntax.test.mjs",
     "test:vendor-module-purity": "node --test --test-concurrency=4 components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --test --test-concurrency=4 distribution/render-workflow-callers.test.mjs distribution/caller-conditions.test.mjs"
   },
