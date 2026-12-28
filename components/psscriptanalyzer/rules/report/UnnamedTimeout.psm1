@@ -25,7 +25,7 @@ function Get-TimeoutValue {
         $Node.Member.Extent.Text -like 'From*' -and $Node.Arguments -and $Node.Arguments.Count -eq 1) {
         $assignment = $Node.Parent.Parent
         if ($assignment -is [AssignmentStatementAst] -and ($assignment.Left -is [VariableExpressionAst] -or
-            $assignment.Left -is [ConvertExpressionAst])) { return }
+                $assignment.Left -is [ConvertExpressionAst])) { return }
         return $Node.Arguments[0]
     }
 }
