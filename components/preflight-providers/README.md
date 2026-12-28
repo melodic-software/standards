@@ -32,7 +32,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## PR contract policy
 
-`prContractPolicy` in [`manifest.json`](manifest.json) applies the organization's PR headings to every repository that has no `PULL_REQUEST_TEMPLATE.md` of its own. Local preflight also accepts `## Changes` for `## Fix` (`sectionAliases`), but the `check-contract` gate in `ci-workflows` recognizes only `## Fix`.
+`prContractPolicy` in [`manifest.json`](manifest.json) supplies the organization's PR headings to repositories without a `PULL_REQUEST_TEMPLATE.md`. [`pr-preflight.mjs`](../pr-convention-policy/pr-preflight.mjs) and the `check-contract` gate in `ci-workflows` accept `## Changes` for `## Fix` via [`sectionAliases`](../pr-convention-policy/policy.json). `gh-preflight` checks only canonical headings.
 
 ## Policies for the built-in checks
 

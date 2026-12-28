@@ -18,13 +18,23 @@ import {
   SINGLE_LOOP_COMPOSITE_RUN,
 } from "./lockstep-fixtures.mjs";
 
-const checkConsumerPin = (runSh) =>
-  checkPinnedComposite(POLICY, "provisioning", "d".repeat(40), runSh, GOOD_COMPOSITE_ACTION);
+const LEGACY_FOUR_SECTION_POLICY = {
+  ...POLICY,
+  body: {
+    ...POLICY.body,
+    requiredSections: [...POLICY.body.requiredSections, "Related"],
+    optionalSections: POLICY.body.optionalSections.filter((name) => name !== "Related"),
+    sectionAliases: {},
+  },
+};
+
+const checkConsumerPin = (runSh, policy = POLICY) =>
+  checkPinnedComposite(policy, "provisioning", "d".repeat(40), runSh, GOOD_COMPOSITE_ACTION);
 
 function assertRunDrift(run, from, to, prefix, expected) {
   const gateRun = run.replace(from, to);
   assert.notEqual(gateRun, run, `mutation did not apply: ${from}`);
-  const errors = checkCopies(POLICY, { ...goodTexts(), gateRun });
+  const errors = checkCopies(LEGACY_FOUR_SECTION_POLICY, { ...goodTexts(), gateRun });
   assert.ok(
     errors.some((e) => e.startsWith(prefix) && expected.test(e)),
     `${from}: ${errors.join("; ")}`,
@@ -35,29 +45,69 @@ test("a composite at a consumer pin passes when it matches policy", () => {
   assert.deepEqual(checkConsumerPin(GOOD_COMPOSITE_RUN), []);
 });
 
-test("a composite pin that still inlines the #N reference passes", () => {
-  assert.deepEqual(checkConsumerPin(LITERAL_REF_COMPOSITE_RUN), []);
+test("legacy four-section composite pins fail live policy with zero transitional residue", () => {
+  for (const legacyRun of [
+    LITERAL_REF_COMPOSITE_RUN,
+    BOUNDED_SCAN_COMPOSITE_RUN,
+    SINGLE_LOOP_COMPOSITE_RUN,
+  ]) {
+    const errors = checkConsumerPin(legacyRun);
+    assert.ok(
+      errors.some((e) =>
+        /section list \[Summary, Fix, Verification, Related\] != policy \[Summary, Fix, Verification\]/.test(
+          e,
+        ),
+      ),
+      errors.join("; "),
+    );
+    assert.ok(
+      errors.some((e) => /## Changes \(alias for ## Fix\)/.test(e)),
+      errors.join("; "),
+    );
+  }
 });
 
-test("a composite pin with the bounded negation scan passes", () => {
-  assert.deepEqual(checkConsumerPin(BOUNDED_SCAN_COMPOSITE_RUN), []);
+test("a composite pin that still inlines the #N reference passes its matching policy", () => {
+  assert.deepEqual(checkConsumerPin(LITERAL_REF_COMPOSITE_RUN, LEGACY_FOUR_SECTION_POLICY), []);
+});
+
+test("a composite pin with the bounded negation scan passes its matching policy", () => {
+  assert.deepEqual(checkConsumerPin(BOUNDED_SCAN_COMPOSITE_RUN, LEGACY_FOUR_SECTION_POLICY), []);
   assert.deepEqual(
-    checkCopies(POLICY, { ...goodTexts(), gateRun: BOUNDED_SCAN_COMPOSITE_RUN }),
+    checkCopies(LEGACY_FOUR_SECTION_POLICY, {
+      ...goodTexts(),
+      gateRun: BOUNDED_SCAN_COMPOSITE_RUN,
+      orgTemplate: `${goodTexts().orgTemplate}\n## Related\n`,
+    }),
     [],
   );
 });
 
-test("a composite with one report loop and a case per kind passes", () => {
-  assert.deepEqual(checkCopies(POLICY, { ...goodTexts(), gateRun: SINGLE_LOOP_COMPOSITE_RUN }), []);
+test("a composite with one report loop and a case per kind passes its matching policy", () => {
+  assert.deepEqual(
+    checkCopies(LEGACY_FOUR_SECTION_POLICY, {
+      ...goodTexts(),
+      gateRun: SINGLE_LOOP_COMPOSITE_RUN,
+      orgTemplate: `${goodTexts().orgTemplate}\n## Related\n`,
+    }),
+    [],
+  );
 });
 
-test("a single-loop composite that adds guidance to the empty-section error passes", () => {
+test("a single-loop composite that adds guidance to the empty-section error passes its matching policy", () => {
   const guided = SINGLE_LOOP_COMPOSITE_RUN.replace(
     'section is empty.") ;;',
     'section is empty. $(section_guidance "$text")") ;;',
   );
   assert.notEqual(guided, SINGLE_LOOP_COMPOSITE_RUN);
-  assert.deepEqual(checkCopies(POLICY, { ...goodTexts(), gateRun: guided }), []);
+  assert.deepEqual(
+    checkCopies(LEGACY_FOUR_SECTION_POLICY, {
+      ...goodTexts(),
+      gateRun: guided,
+      orgTemplate: `${goodTexts().orgTemplate}\n## Related\n`,
+    }),
+    [],
+  );
 });
 
 test("a single-loop composite that stops acting on the report is drift", () => {

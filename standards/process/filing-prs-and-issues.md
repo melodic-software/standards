@@ -59,7 +59,7 @@ What changes and why, in a sentence or two of problem context.
 
 ### Fix
 
-The concrete change and how it addresses the problem.
+The concrete change and how it addresses the problem. Accepted heading alias: `## Changes`.
 
 ### Verification
 

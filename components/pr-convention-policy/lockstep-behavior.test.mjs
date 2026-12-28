@@ -144,3 +144,47 @@ test("breaking how the composite reaches its verdict is behavioral drift", () =>
 test("pr-preflight matches every behavioral linkage matrix vector in lockstep", () => {
   assert.doesNotThrow(() => checkPreflightBehavior(POLICY));
 });
+
+test("a composite that drops the SECTION_ALIASES fallback is behavioral drift", () => {
+  const errors = mutate("gateRun", '"Fix=Changes"', '""');
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /SECTION_ALIASES unset: ## Changes .*should be accepted, got section-missing/,
+  );
+});
+
+test("a composite that ignores explicit SECTION_ALIASES is behavioral drift", () => {
+  const errors = mutate("gateRun", '("SECTION_ALIASES" in ENVIRON)', "0");
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /SECTION_ALIASES override.*\(alias for ## Fix\).*should be accepted, got section-missing/,
+  );
+});
+
+test("a composite that accepts an empty aliased section is behavioral drift", () => {
+  const errors = mutate(
+    "gateRun",
+    '    if (trim(content) != "") return\n',
+    '    if (trim(content) != "" || candidate != name) return\n',
+  );
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /empty ## Changes \(alias for ## Fix\).*should be section-empty, got accepted/,
+  );
+});
+
+test("a composite that accepts a comment-only aliased section is behavioral drift", () => {
+  const errors = mutate(
+    "gateRun",
+    "  masked[++line_count] = rendered",
+    '  if (masked[line_count] == "## Changes" && line ~ /^<!--.*-->$/) rendered = line\n$&',
+  );
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /SECTION_ALIASES policy: comment-only ## Changes .*should be section-empty, got accepted/,
+  );
+});
