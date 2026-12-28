@@ -531,6 +531,7 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
     "claude-code-account-rotation",
     "claude-code-proxy",
     "control-hub",
+    "gh-preflight",
     "knowledge-corpus",
     "mcp-servers",
     "pr-pipeline-sandbox",
@@ -538,10 +539,6 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
   }
-  assert.ok(
-    !CONSUMER_REPOSITORIES.includes("gh-preflight"),
-    "gh-preflight self-bootstraps PR checks and does not consume pr-check-contract-caller",
-  );
   assert.deepEqual(
     CONSUMER_REPOSITORIES,
     [...CONSUMER_REPOSITORIES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
