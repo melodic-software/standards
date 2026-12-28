@@ -190,7 +190,7 @@ jobs:
         working-directory: .work/claude-code-plugins
         run: |
           bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-          bash .github/scripts/pr-require-checks/install-hook-linters.sh yamllint ast-grep
+          bash .github/scripts/pr-require-checks/install-hook-linters.sh yamllint ast-grep hadolint
       - name: Verify the shared git hooks that claude-code-plugins loads stay within their time budget
         if: ${{ !cancelled() && inputs.run-hook-budget }}
         run: bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"
