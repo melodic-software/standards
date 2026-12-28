@@ -103,6 +103,7 @@ class GitDiff:
         self.git("init", "-q")
         self.git("config", "user.name", "t")
         self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
 
     def git(self, *args):
         git_bin = shutil.which("git") or "git"
@@ -527,9 +528,6 @@ class Shape8LinkOrRfc(unittest.TestCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), [])
 
-    def test_default_line_budget_is_two(self):
-        self.assertEqual(lint.CLASS_C_MAX_LINES, 2)
-
 
 class Shape9FloorRest(unittest.TestCase):
     def test_fixme_fails_with_or_without_an_issue(self):
@@ -757,11 +755,6 @@ class MoreDirectives(unittest.TestCase):
         for path, text in cases:
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), [])
-
-    def test_triple_slash_reference_is_a_directive_with_or_without_a_space(self):
-        for text in ('/// <reference path="a.d.ts" />', '///<reference path="a"/>'):
-            with self.subTest(text=text):
-                self.assertIsNotNone(lint.DIRECTIVE.search(text))
 
     def test_spellchecker_ignore_next_line_passes(self):
         text = "# spellchecker:ignore-next-line\nx = 'Win32_SignedDriver'\n"

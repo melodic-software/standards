@@ -324,13 +324,13 @@ const findUnsharedReads = (record, start = SHARED_START) =>
 
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
-function findOrgProblems(file, text) {
+function findOrgProblems(file, text, findUnreadable = findSubsetProblems) {
   const { record, problems } = readRecord(text, ORG_SCHEMA);
   if (!record) {
     return locate(file, problems);
   }
   return locate(file, [
-    ...findSubsetProblems(text),
+    ...findUnreadable(text),
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
@@ -345,7 +345,7 @@ function findOrgProblems(file, text) {
 
 const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
 
-function findTeamProblems(file, text) {
+function findTeamProblems(file, text, findUnreadable = findSubsetProblems) {
   const { record, problems } = readRecord(text, TEAM_SCHEMA);
   if (!record) {
     return locate(file, problems);
@@ -356,7 +356,7 @@ function findTeamProblems(file, text) {
     return locate(sharedFile, shared.problems);
   }
   return locate(file, [
-    ...findSubsetProblems(text),
+    ...findUnreadable(text),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
     ...findUnsharedReads(record, OWN_START),
@@ -462,6 +462,8 @@ test("rejects a gate in an org record that no skill runs", () => {
   assert.equal(status, 1, output);
   assert.match(output, /yaml\.org\.yaml: gate planted never runs\..*Fix: .*Not a fix: /u);
 });
+
+const skipSubsetReader = () => [];
 
 const FAULTS = [
   {
@@ -636,6 +638,7 @@ const FAULTS = [
     name: "a value that code-metrics cannot read",
     record: "bash",
     change: ["test-cmd: null", "test-cmd: |\n  bats tests"],
+    findUnreadable: findSubsetProblems,
     problem: /code-metrics cannot read it and ignores the file \(.*block scalars.*\)\. Fix: /u,
   },
   {
@@ -659,10 +662,10 @@ function plant(file, [original, planted]) {
   return text.replaceAll(original, () => planted);
 }
 
-for (const { name, record, change, problem } of FAULTS) {
+for (const { name, record, change, problem, findUnreadable = skipSubsetReader } of FAULTS) {
   test(`rejects ${name}`, () => {
     const file = `${RECORDS}/${record}${ORG_SUFFIX}`;
-    const problems = findOrgProblems(file, plant(file, change));
+    const problems = findOrgProblems(file, plant(file, change), findUnreadable);
     assert.match(problems.join("\n"), problem);
   });
 }
@@ -715,7 +718,7 @@ const OWN_FAULTS = [
 for (const { name, record, change, problem } of OWN_FAULTS) {
   test(`rejects ${name} in this repository's own record`, () => {
     const file = `${RECORDS}/${record}.yaml`;
-    const problems = findTeamProblems(file, plant(file, change));
+    const problems = findTeamProblems(file, plant(file, change), skipSubsetReader);
     assert.match(problems.join("\n"), problem);
   });
 }

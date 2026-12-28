@@ -588,6 +588,7 @@ targets:
       - go-analysis
       - issue-triage-caller
       - lefthook-config
+      - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller

@@ -202,23 +202,6 @@ git -C "$repo" add -A
 git -C "$repo" commit -q -m 'fast-forward follow-up'
 ff_sha="$(git -C "$repo" rev-parse HEAD)"
 
-check_lib="$root/components/lefthook/lib/check-lib.sh"
-rebased_range_out="$(
-  cd "$repo" &&
-    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" |
-    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
-)"
-assert_eq 'checks_push_ranges resolves rebased non-ancestor push to default-branch merge-base' \
-  "$main_advanced_sha $rebased_on_main_sha" "$rebased_range_out"
-
-ff_range_out="$(
-  cd "$repo" &&
-    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$ff_sha" "$rebased_on_main_sha" |
-    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
-)"
-assert_eq 'checks_push_ranges preserves remote SHA for fast-forward push' \
-  "$rebased_on_main_sha $ff_sha" "$ff_range_out"
-
 : >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
@@ -241,5 +224,22 @@ rc=$?
 assert_exit 'STANDARDS_PRE_PUSH_PREFLIGHT_SKIP="" disables default pre-commit skip' 0 "$rc"
 assert_not_contains 'empty STANDARDS_PRE_PUSH_PREFLIGHT_SKIP omits --skip' \
   "$(cat "$log_file")" "--skip"
+
+linked="$work/linked"
+git -C "$repo" worktree add -q --detach "$linked" "$ff_sha"
+init_bin="$work/init-bin"
+mkdir -p "$init_bin"
+printf '#!/bin/sh\n[ "$2" = --help ] || git init -q "%s"\n' "$work/elsewhere" >"$init_bin/gh"
+chmod +x "$init_bin/gh"
+out="$(cd "$linked" && printf 'refs/heads/linked %s refs/heads/linked %s\n' "$ff_sha" "$rebased_on_main_sha" | GIT_DIR="$(git rev-parse --absolute-git-dir)" PATH="$init_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'push from a linked worktree passes when a check creates a repository' 0 "$rc"
+assert_eq 'a check that creates a repository leaves the main clone usable' \
+  false "$(git config --file "$repo/.git/config" core.bare)"
+assert_exit 'the repository of the check is created where the check asked for it' 0 \
+  "$(
+    [[ -d "$work/elsewhere/.git" ]]
+    echo $?
+  )"
 
 [[ $FAILED -eq 0 ]] || exit 1

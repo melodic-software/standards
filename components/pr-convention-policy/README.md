@@ -29,7 +29,7 @@ After editing `policy.json` or `contract.json`, run `node components/pr-conventi
 
 ### Behavioral lockstep
 
-[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (confined under `gawk --sandbox`, minimal env, 30s timeout, no GitHub token passed) and [`pr-preflight.mjs`](pr-preflight.mjs). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
+[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (run once over all bodies by [`lockstep-analyzer.mjs`](lockstep-analyzer.mjs), confined under `gawk --sandbox`, minimal env, 30s timeout, no GitHub token passed) and [`pr-preflight.mjs`](pr-preflight.mjs). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
 
 #### Rollout
 

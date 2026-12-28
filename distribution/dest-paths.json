@@ -253,6 +253,7 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
+      ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
       "lefthook.yml"
     ],

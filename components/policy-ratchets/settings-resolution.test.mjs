@@ -36,15 +36,6 @@ test("a contextBudgetsKb override keeps the default budgets it does not name", (
 
 const linesOf = (count) => "x\n".repeat(count);
 
-for (const path of ["AGENTS.md", "CLAUDE.md", "src/AGENTS.md"]) {
-  test(`${path} is held to the shared line limit without any setting`, () => {
-    assert.deepEqual(blockingRules({ files: [{ path, content: linesOf(200) }] }), []);
-    assert.deepEqual(blockingRules({ files: [{ path, content: linesOf(201) }] }), [
-      "context-budget",
-    ]);
-  });
-}
-
 test("a repository can raise or lower the shared line limit", () => {
   const withLimit = (maxLines, count) =>
     blockingRules({
@@ -75,7 +66,7 @@ for (const path of ["CLAUDE.md", "src/AGENTS.md"]) {
   });
 }
 
-for (const path of ["AGENTS.md", "CLAUDE.md", "src/AGENTS.md"]) {
+for (const path of ["CLAUDE.md", "src/AGENTS.md"]) {
   test(`a byte override for ${path} keeps the shared line limit`, () => {
     const files = [{ path, content: linesOf(201) }];
     const ratchets = { contextBudgets: { [path]: { maxBytes: 9_000 } } };

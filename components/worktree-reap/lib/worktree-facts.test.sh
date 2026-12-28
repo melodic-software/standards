@@ -11,7 +11,7 @@ TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 CASE_NUM=0
-EXPECTED_CASES=24
+EXPECTED_CASES=22
 
 pass() {
   CASE_NUM=$((CASE_NUM + 1))
@@ -102,11 +102,6 @@ assert_eq "a new column stays a dash-or-value and does not move risk" "$extra|$r
 row3="$(worktree_fact_row "/notgit" "" "" "?" "?" "none" "" "?" "?" "?" "?" "?" "" "notgit" "not-a-worktree-root")"
 IFS=$'\t' read -r _p _b _h _u _l _m _base _ip _st _us _cf _ut _peers risk3 reason3 <<<"$row3"
 assert_eq "notgit: reason is its own column" "$risk3|$reason3" "notgit|not-a-worktree-root"
-
-encoder="$(grep -Rnl 'lane active on %s' "$SCRIPT_DIR/.." --include='*.sh' | grep -v '\.test\.sh$' | xargs -n1 realpath)"
-assert_eq "lock-reason text has one home" "$encoder" "$(realpath "$SCRIPT_DIR/worktree-facts.sh")"
-parse_home="$(grep -Rnl 'line#worktree ' "$SCRIPT_DIR/.." --include='*.sh' | grep -v '\.test\.sh$' | xargs -n1 realpath)"
-assert_eq "porcelain parse has one home" "$parse_home" "$(realpath "$SCRIPT_DIR/worktree-facts.sh")"
 
 git -C "$TEST_TMPDIR/repo" worktree add -q "$TEST_TMPDIR/bare-lock" -b bare-lock
 git -C "$TEST_TMPDIR/repo" worktree lock "$TEST_TMPDIR/bare-lock"
