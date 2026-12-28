@@ -15,16 +15,9 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 new_hook_consumer "$work"
 
-add_stand_in() {
-  local tool="$1" body="$2"
-  command -v "$tool" >/dev/null 2>&1 && return
-  mkdir -p "$work/bin"
-  printf '#!/usr/bin/env bash\n%s\n' "$body" >"$work/bin/$tool"
-  chmod +x "$work/bin/$tool"
-  PATH="$work/bin:$PATH"
-}
 add_stand_in shfmt 'bash -n "${@: -1}"'
 add_stand_in gofmt '! grep -Hn "^func {" "${@: -1}"'
+add_language_stand_ins
 
 check_exec_bit() {
   local job=standards-exec-bit script="it's \$(touch ran) \"me\".sh" text command directive
@@ -199,6 +192,8 @@ check_formatter standards-format-go main.go 'package main\n\nfunc {\n' 'package 
   "$(stated_text standards-format-go)"
 check_formatter standards-format-js broken.js 'const = 1;\n' 'const one = 1;\n' \
   "$(stated_text standards-format-js)"
+check_formatter standards-format-toml settings.toml 'ports = [\n' 'ports = [1]\n' \
+  "$(stated_text standards-format-toml)"
 
 jobs_with_text="$(awk '$2 == "name:" { name = $3 } $1 == "fail_text:" { print name }' "$root"/components/lefthook/{pipeline,lua,native-extras}.yaml)"
 assert_contains 'the job list is read' "$jobs_with_text" 'standards-lint-shell'

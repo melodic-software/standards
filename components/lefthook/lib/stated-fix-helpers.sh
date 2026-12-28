@@ -14,12 +14,54 @@ new_hook_consumer() {
     cp -R "$root/components/$component" "$remote/components/"
   done
   write_check_defaults "$remote"
-  cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,lychee.toml,package.json,ruff.toml} "$remote/"
+  cp "$root"/{.editorconfig-checker.json,.hadolint.yaml,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,lychee.toml,package.json,ruff.toml} "$remote/"
   cp "$root/.github/actionlint.yaml" "$remote/.github/"
   make_repo "$consumer"
   cp "$root/.editorconfig" "$consumer/"
   printf '{ "checks": {} }\n' >"$consumer/automation.json"
   git -C "$consumer" add -A
+}
+
+add_stand_in() {
+  local tool="$1" body="$2"
+  : "${work:?set work to a scratch folder before calling add_stand_in}"
+  command -v "$tool" >/dev/null 2>&1 && return
+  mkdir -p "$work/bin"
+  printf '#!/usr/bin/env bash\n%s\n' "$body" >"$work/bin/$tool"
+  chmod +x "$work/bin/$tool"
+  PATH="$work/bin:$PATH"
+}
+
+add_language_stand_ins() {
+  add_stand_in hadolint '! grep -HnE "FROM ubuntu:latest|apt-get install -y curl" "${@: -1}"'
+  add_stand_in gdformat '! grep -Hn "( )" "${@: -1}"'
+  add_stand_in gdlint '! grep -HnE "class_name [a-z]" "${@: -1}"'
+  add_stand_in sqruff '! grep -Hn "  FROM" "${@: -1}"'
+  add_stand_in tombi '
+failed=0
+stdin_name=""
+while [[ $# -gt 0 && "$1" != -- ]]; do
+  [[ "$1" != --stdin-filename ]] || stdin_name="$2"
+  shift
+done
+if [[ -n "$stdin_name" ]]; then
+  set -- -- /dev/stdin
+elif grep -q "^exclude = " pyproject.toml 2>/dev/null; then
+  exit 0
+fi
+shift
+for file in "$@"; do
+  name="${stdin_name:-$file}"
+  content="$(<"$file")"
+  if [[ "$content" == *"= ["* && "$content" != *"]"* ]]; then
+    printf "::error file=%s,line=1,title=tombi (syntax)::%s:1:1: a missing bracket\n" "$name" "$name" >&2
+    failed=1
+  elif [[ "$content" == *"\"\" = "* ]]; then
+    printf "::warning file=%s,line=1,title=tombi (key-empty)::%s:1:1: an empty key\n" "$name" "$name" >&2
+  fi
+done
+exit "$failed"
+'
 }
 
 stated_text() {

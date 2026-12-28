@@ -33,7 +33,7 @@ add_tools() {
 }
 
 basics="$work/basics"
-add_tools "$basics" cat git grep head mktemp rm sed sh tr xargs
+add_tools "$basics" cat git grep head mktemp rm sed sh sort tr xargs
 add_fake_tool() {
   mkdir -p "$1"
   printf '#!/bin/sh\nexit 0\n' >"$1/$2"
@@ -55,6 +55,13 @@ with_stylua="$work/with-stylua"
 add_fake_tool "$with_stylua" stylua
 with_yamllint="$work/with-only-yamllint"
 add_fake_tool "$with_yamllint" yamllint
+with_hadolint="$work/with-only-hadolint"
+add_fake_tool "$with_hadolint" hadolint
+with_tombi="$work/with-only-tombi"
+add_fake_tool "$with_tombi" tombi
+with_gdtoolkit="$work/with-only-gdtoolkit"
+add_fake_tool "$with_gdtoolkit" gdformat
+add_fake_tool "$with_gdtoolkit" gdlint
 with_lychee="$work/with-only-lychee"
 add_fake_tool "$with_lychee" lychee
 cp "$root/lychee.toml" "$remote/"
@@ -66,7 +73,7 @@ make_repo "$enforced"
 printf '{}\n' >"$plain/biome.json"
 printf '{ "files": { "includes": ["**"] } }\n' >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua Dockerfile filter.jq; do
+for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua app.toml app.gd app.sql Dockerfile filter.jq; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 git -C "$plain" add run.ps1
@@ -133,11 +140,20 @@ check_missing format-js node app.js "$enforced"
 check_missing format-markdown markdownlint-cli2 notes.md
 check_missing format-python ruff app.py
 check_missing format-shell shfmt run.sh
+check_missing format-gdscript gdformat app.gd
+check_missing format-gdscript node app.gd "$plain" "$basics:$with_gdtoolkit"
+check_missing format-toml tombi app.toml
+check_missing format-toml node app.toml "$plain" "$basics:$with_tombi"
+check_missing lint-gdscript gdlint app.gd
+check_missing lint-gdscript node app.gd "$plain" "$basics:$with_gdtoolkit"
 check_missing lint-js biome app.js
 check_missing lint-js node app.js "$enforced"
 check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
+check_missing lint-sql sqruff app.sql
+check_missing lint-toml tombi app.toml
+check_missing lint-toml node app.toml "$plain" "$basics:$with_tombi"
 check_missing lua stylua app.lua
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
@@ -151,6 +167,7 @@ check_missing yamllint yamllint ci.yml
 check_missing yamllint node ci.yml "$plain" "$basics:$with_yamllint"
 check_missing zizmor zizmor ci.yml "$plain" "$basics" 'the GitHub Actions security scan'
 check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile lint'
+check_missing hadolint node Dockerfile "$plain" "$basics:$with_hadolint"
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
 check_missing lychee-offline lychee notes.md "$plain" "$basics" 'the offline link check'
 check_missing lychee-offline node notes.md "$enforced" "$basics:$with_lychee" 'the offline link check'
@@ -172,7 +189,12 @@ check_stated_install markdown-existence node notes.md
 check_stated_install typos typos notes.md
 check_stated_install yamllint node ci.yml "$basics:$with_yamllint"
 check_stated_install zizmor zizmor ci.yml
-check_stated_install hadolint hadolint Dockerfile
+check_stated_install hadolint hadolint Dockerfile "$basics:$with_node"
+check_stated_install format-gdscript gdformat app.gd "$basics:$with_node"
+check_stated_install format-toml tombi app.toml "$basics:$with_node"
+check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
+check_stated_install lint-sql sqruff app.sql
+check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq
 check_stated_install lychee-offline lychee notes.md
 check_stated_install literal-ban node ci.yml
