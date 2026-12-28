@@ -411,4 +411,4 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Test the shared files tool
-        run: node --test components/shared-files/fetch-shared-files.test.mjs
+        run: node --test components/shared-files/*.test.mjs

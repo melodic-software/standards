@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
+import { copiedFilesProblems } from "./copied-files.mjs";
 import {
   buildDestPathsIndex,
   formatDestPathsIndex,
@@ -24,6 +25,22 @@ test("committed dest-paths.json matches sync-manifest.yml byte for byte", async 
   const committed = readDestPathsIndex(ROOT);
   assert.deepEqual(committed, expected);
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
+});
+
+test("only named files are copied, and every named file still is", () => {
+  const index = readDestPathsIndex(ROOT);
+  assert.deepEqual(copiedFilesProblems(index), []);
+
+  const files = Object.values(index.targets).flat();
+  const withCode = { targets: { "owner/all": [...files, "scripts/lib/helper.sh"] } };
+  const [added, ...others] = copiedFilesProblems(withCode);
+  assert.match(added, /^owner\/all would get a copy of scripts\/lib\/helper\.sh\./u);
+  assert.deepEqual(others, []);
+
+  const withoutLint = { targets: { "owner/all": files.filter((file) => file !== "ruff.toml") } };
+  assert.deepEqual(copiedFilesProblems(withoutLint), [
+    "ruff.toml is no longer copied. Remove it from distribution/copied-files.mjs.",
+  ]);
 });
 
 test("azure-iac includes dotnet-analysis and node-runtime destinations", () => {

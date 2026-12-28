@@ -214,8 +214,11 @@ scan_proc_cwds() {
   PROC_CWD_SCAN=failed
   # shellcheck source=worktree-holders.sh
   source "$SCRIPT_DIR/lib/worktree-holders.sh" || return 1
-  mapfile -d '' -t PROC_CWDS < <(holders_live_targets_z /proc cwd) || return 1
-  wait "$!" && ((${#PROC_CWDS[@]} > 0)) && PROC_CWD_SCAN=ok
+  local list
+  list="$(mktemp)" || return 1
+  holders_live_targets_z /proc cwd >"$list" && mapfile -d '' -t PROC_CWDS <"$list" &&
+    ((${#PROC_CWDS[@]} > 0)) && PROC_CWD_SCAN=ok
+  rm -f "$list"
 }
 
 lock_past_idle_window() {
