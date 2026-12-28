@@ -5,7 +5,7 @@ Diff-time checks for local design, parameter and model shape, style, and authori
 ## Local design
 
 - **Magic literals**: bare numeric, string, or boolean *policy* values that recur or whose meaning is not self-evident, where a named constant belongs. A status string (`"active"`), a protocol keyword, or a boolean policy flag counts, not only numbers. Carve-outs: universal arithmetic idioms, values already named via a lookup, one-off literals obvious in context. Usually Suggestion; Important when the literal is a tunable threshold duplicated across sites. Bare 7+ digit GitHub IDs and consumer-specific repo literals in reusable modules are mechanically scanned by [`components/no-magic-ids/`](../../components/no-magic-ids/README.md).
-- **Constants placement**: prefer a module-local named constant; promote to a shared location only when two or more consumers share the value or it is cross-cutting protocol. Avoid premature shared constant god-files bundling unrelated values.
+- **Constants placement**: keep the named constant with the module that owns the fact; another consumer imports it from there and never repeats it ([sharing](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy)). Avoid premature shared constant god-files bundling unrelated values.
 - **Principle of least astonishment**: names, signatures, and behavior that would surprise a competent newcomer to the codebase.
 - **Fail-slow patterns**: errors deferred, swallowed, or hidden instead of failing fast at the entry point.
 - **Deep nesting**: prefer early returns and guard clauses over nested conditional ladders.

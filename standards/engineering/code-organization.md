@@ -21,7 +21,7 @@ A shared unit is named for what it does: `process-management`, not `webhook-help
 
 ## One-way dependency direction
 
-Consumers depend on shared units; shared units depend on other shared units; a shared unit never depends back on a consumer. Promotion into the shared tier is justified by the *ownership* test, not by consumer count: promote when "who changes this when it changes?" no longer names a single owner. A multi-consumer, single-owner unit is a healthy deep module and stays put. Demoting a wrong abstraction back into its one real owner is low-ceremony and preferred over preserving it.
+Consumers depend on shared units; shared units depend on other shared units; a shared unit never depends back on a consumer. Possible reuse decides that code is shared; the *ownership* test decides who owns it. When "who changes this when it changes?" names one existing unit, that unit offers the capability on its contract and stays a healthy deep module, however many consumers it has. Otherwise the capability becomes a shared unit of its own. Folding a wrong abstraction back into its one real owner is low-ceremony and preferred over preserving it.
 
 ## The contract is behavior, not files
 
@@ -31,7 +31,7 @@ Three classes of artifact follow from this:
 
 1. **Unit-private**: lives inside its owner, reachable only from within.
 2. **Unit-owned contract**: lives on the owner's declared entry surface.
-3. **Shared capability**: lives in the shared tier, and only when no single unit is its natural owner.
+3. **Shared capability**: a unit of its own in the shared tier, for a capability that no existing unit naturally owns.
 
 Co-located tests are never contract, wherever they sit. Publishing a unit's internal *data* file as contract (a catalog read by CI, say) is legal but rare and deliberate: the default for data is private behind a facade.
 
@@ -46,7 +46,7 @@ There is no versioning of internal surfaces: no parallel old-and-new entry point
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 
-Duplication chosen for independent evolution is legal but always documented, never accidental: the README or decision record that owns the choice names every copy and the reason. Undocumented duplication is a defect. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
+The same logic never has two copies, documented or not. Code that looks alike but follows different rules, or belongs to different bounded contexts (T1 and T2 in `reference-dont-duplicate.md`), stays separate, and a decision record says why when a reader would take it for a copy. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
 
 ## Related
 
