@@ -1,0 +1,82 @@
+until ready || ((SECONDS >= deadline)); do sleep 1; done
+until ((SECONDS >= deadline)) || ready; do sleep 1; done
+until ready || stopped || [[ "$(date +%s)" -ge "$deadline" ]]; do sleep 1; done
+until ready || ((deadline <= SECONDS)); do sleep 1; done
+until ready || ((attempts++ >= 10)); do sleep 1; done
+while ! ready && ((SECONDS < deadline)); do sleep 1; done
+while [[ $SECONDS -lt $deadline ]] && ! ready; do sleep 1; done
+while [[ ! -e "$file" && $EPOCHSECONDS -lt $deadline ]]; do sleep 1; done
+while [ "$(date +%s)" -lt "$deadline" ] && ! ready; do sleep 1; done
+while ! ready && ((deadline - SECONDS > 0)); do sleep 1; done
+while ((SECONDS - started < 60)) && ! ready; do sleep 1; done
+while ((tries-- > 0)); do sleep 1; done
+while ((tries--)); do sleep 1; done
+while ! ready; do
+  attempts=$((attempts + 1))
+  ((attempts < 10)) || exit 1
+  sleep 1
+done
+for _ in {1..50}; do
+  ready && break
+  sleep 0.1
+done
+while IFS= read -r line; do
+  echo "$line"
+  sleep 1
+done <"$file"
+while read -r line && [[ -n "$line" ]]; do sleep 1; done
+until ! read -r line; do sleep 1; done
+while next_item; do sleep 1; done
+while inotifywait -e close_write "$dir"; do sleep 1; done
+while ! { ready || late; }; do sleep 1; done
+until ready; do refresh; done
+wait "$pid"
+sleep 5
+echo 'until ready; do sleep 1; done'
+while [[ $# -gt 0 ]]; do sleep 1; shift; done
+while [[ $# -gt 0 ]] && shift; do sleep 1; done
+while (($# > 0)) && shift; do sleep 1; done
+while (( (SECONDS) < deadline )); do sleep 1; done
+while (( SECONDS < (deadline) )); do sleep 1; done
+while (( (SECONDS < deadline) )); do sleep 1; done
+until ready || (( (SECONDS >= (deadline)) )); do sleep 1; done
+while (( (SECONDS - started) < 60 )); do sleep 1; done
+while ((SECONDS < deadline)) 2>/dev/null; do sleep 1; done
+while ! ready && ((SECONDS < deadline)) 2>/dev/null; do sleep 1; done
+while [[ $SECONDS -lt $deadline ]] >/dev/null 2>&1; do sleep 1; done
+while [[ $# -gt 0 ]] && shift 2>/dev/null; do sleep 1; done
+while [[ $# -gt 0 ]] 2>/dev/null && shift; do sleep 1; done
+while [[ $# -gt 0 ]] && shift 1 2>/dev/null; do sleep 1; done
+while [[ $# -gt 0 ]] && shift 2; do sleep 1; done
+while [[ $# -gt 0 ]] && shift 10; do sleep 1; done
+while [[ $# -gt 0 ]] && shift "$count"; do sleep 1; done
+while [[ $# -gt 0 ]] && shift "${count}"; do sleep 1; done
+until ready || ((SECONDS >= deadline)) 2>/dev/null; do sleep 1; done
+while ((i++ < limit)); do sleep 1; done
+while ((++i < limit + 5)); do sleep 1; done
+while ((limit > i++)); do sleep 1; done
+while [ $((i++)) -lt "$limit" ]; do sleep 1; done
+while (((i += 1) < limit)); do sleep 1; done
+while ((i++ < ii)); do sleep 1; done
+until ready || ((i-- <= last)); do sleep 1; done
+while ! ready && test "$SECONDS" -lt "$deadline"; do sleep 1; done
+while test "$SECONDS" -lt "$deadline"; do sleep 1; done
+while test "$deadline" -gt "$(date +%s)"; do sleep 1; done
+while test "$((i++))" -lt "$limit"; do sleep 1; done
+while test "$SECONDS" -lt "$deadline" 2>/dev/null; do sleep 1; done
+while ! test "$SECONDS" -ge "$deadline"; do sleep 1; done
+until ready || test "$SECONDS" -ge "$deadline"; do sleep 1; done
+while test $# -gt 0 && shift; do sleep 1; done
+while true; ((SECONDS < deadline)); do sleep 1; done
+while true
+  ((SECONDS < deadline)) # one minute
+do sleep 1; done
+until ready; ((SECONDS >= deadline)); do sleep 1; done
+while { refresh; ((SECONDS < deadline)); }; do sleep 1; done
+while test -e lock; next_item; do sleep 1; done
+while ((i++, SECONDS < deadline)); do sleep 1; done
+while (((i += 01) < limit)); do sleep 1; done
+while (((i += step) < limit)); do sleep 1; done
+while (((i -= 2) > 0)); do sleep 1; done
+while [ "$((i += 1))" -lt "$limit" ]; do sleep 1; done
+until ready || (((i += 1) >= limit)); do sleep 1; done

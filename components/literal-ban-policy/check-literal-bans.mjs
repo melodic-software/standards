@@ -11,60 +11,90 @@ import { parseArgs } from "node:util";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 import { ALLOW_MARKER_RE, DEFAULT_POLICY_PATH, findExceptionProblems } from "./lib/exceptions.mjs";
 import { CONFIG_PROBE_ORDER, isWorkflowOrAction } from "./lib/repository-paths.mjs";
+import { SHELL_ANALYZERS } from "./lib/shell-analyzers.mjs";
+import { readPipelines } from "./lib/shell-commands.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*(?:[\s/]|$))/;
 
+const isText = (value) => typeof value === "string" && /\S/u.test(value);
+const isOptional = (isValid) => (value) => value === undefined || isValid(value);
+const isGlobList = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  new Set(value).size === value.length &&
+  value.every((glob) => typeof glob === "string" && glob.length > 0);
+
+const RULE_FIELDS = {
+  id: (value) => typeof value === "string" && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value),
+  target: (value) => ["content", "path"].includes(value),
+  pattern: isOptional((value) => typeof value === "string" && value.length > 0),
+  flags: isOptional((value) => typeof value === "string" && /^[dgimsuvy]*$/.test(value)),
+  analyzer: isOptional(
+    (value) => typeof value === "string" && Object.hasOwn(SHELL_ANALYZERS, value),
+  ),
+  pathGlobs: isGlobList,
+  excludeGlobs: isOptional(isGlobList),
+  message: isText,
+  fixGuidance: isText,
+  notAFix: isText,
+  sourceStandard: isText,
+};
+
+function isMatcherValid({ target, pattern, flags, analyzer }) {
+  if (analyzer === undefined) return pattern !== undefined;
+  return target === "content" && pattern === undefined && flags === undefined;
+}
+
+const POLICY_FIELDS = {
+  $schema: isOptional((value) => typeof value === "string" && value.length > 0),
+  schemaVersion: (value) => value === 1,
+  rules: (value) => Array.isArray(value) && value.length > 0,
+};
+
+const holdsValidFields = (value, fields) =>
+  value !== null &&
+  typeof value === "object" &&
+  Object.keys(value).every((field) => Object.hasOwn(fields, field)) &&
+  Object.entries(fields).every(([field, isValid]) => isValid(value[field]));
+
+const isRuleValid = (rule) => holdsValidFields(rule, RULE_FIELDS) && isMatcherValid(rule);
+
 export function validatePolicy(policy, location = "policy") {
-  if (
-    policy === null ||
-    typeof policy !== "object" ||
-    policy.schemaVersion !== 1 ||
-    !Array.isArray(policy.rules) ||
-    policy.rules.length === 0
-  ) {
-    throw new Error(`${location} must be an object with schemaVersion 1 and non-empty rules`);
+  if (!holdsValidFields(policy, POLICY_FIELDS)) {
+    throw new Error(
+      `${location} must be an object with schemaVersion 1, non-empty rules and no other field than ${Object.keys(POLICY_FIELDS).join(", ")}`,
+    );
   }
   const seen = new Set();
   for (const rule of policy.rules) {
-    if (
-      typeof rule.id !== "string" ||
-      !/^[a-z0-9-]+$/.test(rule.id) ||
-      seen.has(rule.id) ||
-      !["content", "path"].includes(rule.target) ||
-      typeof rule.pattern !== "string" ||
-      !Array.isArray(rule.pathGlobs) ||
-      rule.pathGlobs.length === 0 ||
-      (rule.excludeGlobs !== undefined &&
-        (!Array.isArray(rule.excludeGlobs) ||
-          !rule.excludeGlobs.every((glob) => typeof glob === "string" && glob.length > 0))) ||
-      typeof rule.message !== "string" ||
-      typeof rule.fixGuidance !== "string" ||
-      typeof rule.notAFix !== "string" ||
-      typeof rule.sourceStandard !== "string"
-    ) {
+    if (!isRuleValid(rule) || seen.has(rule.id)) {
       throw new Error(`${location} contains an invalid rule entry: ${JSON.stringify(rule?.id)}`);
     }
     seen.add(rule.id);
-    new RegExp(rule.pattern, rule.flags ?? "");
+    if (rule.pattern !== undefined) new RegExp(rule.pattern, rule.flags ?? "");
   }
   return policy;
 }
 
+const readAllowedRule = (text = "") => ALLOW_MARKER_RE.exec(text)?.groups.rules.toLowerCase();
+
 function isRuleAllowed({ text, lineAbove }, ruleId) {
-  for (const candidate of [text, lineAbove]) {
-    const match = ALLOW_MARKER_RE.exec(candidate ?? "");
-    if (match?.groups.rules.toLowerCase() === ruleId.toLowerCase()) {
-      return true;
-    }
+  return [text, lineAbove].some((candidate) => readAllowedRule(candidate) === ruleId.toLowerCase());
+}
+
+function countMarkersBefore(lines, ruleId) {
+  const counts = [0];
+  for (const line of lines) {
+    counts.push(counts.at(-1) + (readAllowedRule(line) === ruleId.toLowerCase() ? 1 : 0));
   }
-  return false;
+  return counts;
 }
 
 export function compileRules(policy) {
   return policy.rules.map((rule) => ({
     ...rule,
-    regex: new RegExp(rule.pattern, rule.flags ?? ""),
+    regex: rule.pattern === undefined ? null : new RegExp(rule.pattern, rule.flags ?? ""),
     pathMatchers: rule.pathGlobs.map(globToRegExp),
     excludeMatchers: (rule.excludeGlobs ?? []).map(globToRegExp),
   }));
@@ -101,24 +131,51 @@ function findStatementLines({ start, parts, text }, regex) {
   return own.length > 0 ? own : [start + 1];
 }
 
-export function scanFileContent(text, rel, compiledRules) {
-  const contentRules = compiledRules.filter((rule) => rule.target === "content");
-  if (contentRules.length === 0) return [];
-  const findings = [];
-  const statements = readStatements(text.split(/\r?\n/), !rel.endsWith(".md"));
-  const mayHoldMarker = !isWorkflowOrAction(rel);
-
-  for (const rule of contentRules) {
-    for (const statement of statements) {
-      if (statement.isComment) continue;
-      const foundLines = findStatementLines(statement, rule.regex);
-      if (foundLines.length === 0) continue;
-      if (mayHoldMarker && isRuleAllowed(statement, rule.id)) continue;
-      findings.push(...foundLines.map((line) => toFinding(rule, rel, line)));
+function scanShellCommands(text, rel, compiledRules) {
+  const analyzerRules = compiledRules.filter(
+    ({ analyzer }) => analyzer !== undefined && SHELL_ANALYZERS[analyzer].mention.test(text),
+  );
+  if (analyzerRules.length === 0) return [];
+  const pipelines = readPipelines(text, rel);
+  const lines = text.split(/\r?\n/);
+  const markerLines = isWorkflowOrAction(rel) ? [] : lines;
+  return analyzerRules.flatMap((rule) => {
+    const markersBefore = countMarkersBefore(markerLines, rule.id);
+    const isAllowed = ({ startLine, endLine }) =>
+      markersBefore[endLine] > markersBefore[Math.max(startLine - 2, 0)];
+    const findingByLine = Array.from({ length: lines.length + 1 });
+    for (const pipeline of pipelines) {
+      for (const finding of SHELL_ANALYZERS[rule.analyzer].findInPipeline(pipeline)) {
+        findingByLine[finding.line] = finding;
+      }
     }
-  }
+    return findingByLine
+      .filter((finding) => finding !== undefined && !isAllowed(finding))
+      .map(({ line }) => toFinding(rule, rel, line));
+  });
+}
 
-  return findings;
+export function scanFileContent(text, rel, compiledRules) {
+  const contentRules = compiledRules.filter(({ target, regex }) => target === "content" && regex);
+  return [...scanPatterns(text, rel, contentRules), ...scanShellCommands(text, rel, compiledRules)];
+}
+
+function scanPatterns(text, rel, contentRules) {
+  if (contentRules.length === 0) return [];
+  const mayHoldMarker = !isWorkflowOrAction(rel);
+  const statements = readStatements(text.split(/\r?\n/), !rel.endsWith(".md")).filter(
+    ({ isComment }) => !isComment,
+  );
+  const findLines = (statement, rule) => {
+    const lines = findStatementLines(statement, rule.regex);
+    const isAllowed = lines.length > 0 && mayHoldMarker && isRuleAllowed(statement, rule.id);
+    return isAllowed ? [] : lines;
+  };
+  return contentRules.flatMap((rule) =>
+    statements
+      .flatMap((statement) => findLines(statement, rule))
+      .map((line) => toFinding(rule, rel, line)),
+  );
 }
 
 export function selectRules(rel, compiledRules) {
@@ -269,12 +326,13 @@ function selectExceptions(root, bases) {
 }
 
 function excluding(items, known, keyOf = (item) => item) {
-  const unmatched = [...known];
+  const unmatched = new Map();
+  for (const key of known) unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
   return items.filter((item) => {
-    const index = unmatched.indexOf(keyOf(item));
-    if (index === -1) return true;
-    unmatched.splice(index, 1);
-    return false;
+    const key = keyOf(item);
+    const count = unmatched.get(key) ?? 0;
+    if (count > 0) unmatched.set(key, count - 1);
+    return count === 0;
   });
 }
 
@@ -285,10 +343,10 @@ function withoutBaseFindings(findings, matching, { rel, text, baseTexts }) {
     return ({ rule, line }) => `${rule}\t${lines[line - 1].trim()}`;
   };
   const contentRules = matching.filter((rule) => rule.target === "content");
-  const known = [];
+  let known = [];
   for (const baseText of baseTexts) {
     const baseKeys = scanFileContent(baseText, rel, contentRules).map(keyIn(baseText));
-    known.push(...excluding(baseKeys, known));
+    known = [...known, ...excluding(baseKeys, known)];
   }
   const contentRuleIds = new Set(contentRules.map(({ id }) => id));
   const contentFindings = findings.filter(({ rule }) => contentRuleIds.has(rule));
@@ -318,14 +376,15 @@ export async function scanRepository({
     if (fileFindings === null) continue;
     filesScanned += 1;
     if (bases.length === 0 || fileFindings.length === 0) {
-      findings.push(...fileFindings);
+      for (const finding of fileFindings) findings.push(finding);
       continue;
     }
     const text = await readFile(path.join(root, rel), "utf8");
     const baseTexts = bases
       .map((base) => readFileAt(root, base, rel))
       .filter((baseText) => baseText !== null);
-    findings.push(...withoutBaseFindings(fileFindings, matching, { rel, text, baseTexts }));
+    const added = withoutBaseFindings(fileFindings, matching, { rel, text, baseTexts });
+    for (const finding of added) findings.push(finding);
   }
 
   return { filesScanned, findings };

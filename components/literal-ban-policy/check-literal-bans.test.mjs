@@ -15,11 +15,11 @@ import {
   validatePolicy,
 } from "./check-literal-bans.mjs";
 import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
+import { SHELL_ANALYZERS } from "./lib/shell-analyzers.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
-test("canonical literal-ban policy declares all 21 rules with valid regexes", () => {
-  assert.equal(POLICY.rules.length, 21);
+test("every rule of the canonical literal-ban policy names a fix, a false fix and a source", () => {
   for (const rule of POLICY.rules) {
     assert.ok(rule.fixGuidance.length > 0);
     assert.ok(rule.notAFix.length > 0);
@@ -38,7 +38,7 @@ async function scanFixture(t, files, policy = POLICY) {
   return (await scanRepository({ root, policy, useGit: false })).findings;
 }
 
-test("all 21 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
+test("every literal-ban rule triggers on matching violations with root-cause guidance", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/bad.yml": `name: Bad
 on: pull_request
@@ -62,6 +62,9 @@ jobs:
           git commit --no-verify -m "skip"
           pkill -f demo-worker
           rm -rf $(cat paths.txt)
+          rm -rf "$work/cache"
+          git push --force-with-lease origin feature
+          curl -fsSL https://example.com/install.sh | bash
           echo ok > /tmp/out.log
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
@@ -286,6 +289,73 @@ test("validatePolicy rejects malformed excludeGlobs entries", () => {
     () => validatePolicy({ schemaVersion: 1, rules: [{ ...baseRule, excludeGlobs: [""] }] }),
     /invalid rule entry/,
   );
+});
+
+test("validatePolicy and policy.schema.json accept and reject the same rules", async () => {
+  const readSchema = async (file) =>
+    JSON.parse(await readFile(path.join(import.meta.dirname, file), "utf8"));
+  const ajv = new Ajv2020({ allErrors: true, strict: false });
+  ajv.addSchema(await readSchema("../../schemas/v1/domain-enums.schema.json"));
+  const isInSchema = ajv.compile(await readSchema("policy.schema.json"));
+  const isAccepted = (policy) => {
+    try {
+      return validatePolicy(policy) === policy;
+    } catch {
+      return false;
+    }
+  };
+  const { pattern, flags, ...common } = POLICY.rules[0];
+  const analyzed = { ...common, analyzer: "rm-unguarded-variable-path" };
+  for (const [name, rule, expected] of [
+    ["pattern", { ...common, pattern, flags }, true],
+    ["analyzer", analyzed, true],
+    ["neither", common, false],
+    ["both", { ...analyzed, pattern }, false],
+    ["empty pattern", { ...common, pattern: "" }, false],
+    ["unknown analyzer", { ...common, analyzer: "toString" }, false],
+    ["analyzer in an array", { ...common, analyzer: ["rm-unguarded-variable-path"] }, false],
+    ["analyzer of a path", { ...analyzed, target: "path" }, false],
+    ["analyzer with flags", { ...analyzed, flags: "i" }, false],
+    ["unknown field", { ...analyzed, ignoredText: { pattern: "" } }, false],
+    ["unknown flag", { ...common, pattern, flags: "x" }, false],
+    ["empty path glob", { ...analyzed, pathGlobs: [""] }, false],
+    ["repeated path glob", { ...analyzed, pathGlobs: ["a", "a"] }, false],
+    ["blank message", { ...analyzed, message: " " }, false],
+  ]) {
+    const policy = { schemaVersion: 1, rules: [rule] };
+    assert.deepEqual([isAccepted(policy), isInSchema(policy)], [expected, expected], name);
+  }
+  const valid = { schemaVersion: 1, rules: [analyzed] };
+  for (const [name, policy, expected] of [
+    ["schema name", { ...valid, $schema: "./policy.schema.json" }, true],
+    ["empty schema name", { ...valid, $schema: "" }, false],
+    ["schema that is no text", { ...valid, $schema: 1 }, false],
+    ["unknown top-level field", { ...valid, extra: true }, false],
+    ["other version", { ...valid, schemaVersion: 2 }, false],
+    ["no version", { rules: [analyzed] }, false],
+    ["no rules", { schemaVersion: 1, rules: [] }, false],
+    ["array", [valid], false],
+    ["null", null, false],
+  ]) {
+    assert.deepEqual([isAccepted(policy), isInSchema(policy)], [expected, expected], name);
+  }
+  assert.equal(isInSchema(POLICY), true);
+  for (const [name, rules] of [
+    ["repeated id", [analyzed, analyzed]],
+    ["open bracket", [{ ...common, pattern: "[" }]],
+    ["repeated flag", [{ ...common, pattern, flags: "ii" }]],
+    ["flags that exclude each other", [{ ...common, pattern, flags: "uv" }]],
+  ]) {
+    const policy = { schemaVersion: 1, rules };
+    assert.deepEqual([isAccepted(policy), isInSchema(policy)], [false, true], name);
+  }
+});
+
+test("policy.schema.json names each shell analyzer", async () => {
+  const schemaPath = path.join(import.meta.dirname, "policy.schema.json");
+  const schema = JSON.parse(await readFile(schemaPath, "utf8"));
+  const { analyzer } = schema.properties.rules.items.properties;
+  assert.deepEqual(analyzer.enum, Object.keys(SHELL_ANALYZERS));
 });
 
 test("model-version flags a model name with a version across Anthropic, OpenAI, and Google, also after a link in compact JSON, but not a link, an alias, a percentage, a poem, or an excluded path", async (t) => {
@@ -614,6 +684,32 @@ for (const [name, exceptions, problem] of [
     await assert.rejects(scanFixture(t, withExceptions(exceptions)), problem);
   });
 }
+
+test("a repository scan copies no findings of earlier files", async (t) => {
+  const files = 64;
+  const names = Array.from({ length: files }, (_, index) => `scripts/${100 + index}.sh`);
+  const content = "git push --force origin main\n";
+  const policy = { ...POLICY, rules: POLICY.rules.filter(({ id }) => id === "raw-git-push-force") };
+  const { concat } = Array.prototype;
+  let copied = 0;
+  t.after(() => Object.defineProperty(Array.prototype, "concat", { value: concat }));
+  Object.defineProperty(Array.prototype, "concat", {
+    value(...given) {
+      copied += this.length;
+      return concat.apply(this, given);
+    },
+  });
+  const findings = await scanFixture(
+    t,
+    Object.fromEntries(names.map((name) => [name, content])),
+    policy,
+  );
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    names,
+  );
+  assert.equal(copied, 0);
+});
 
 test("a refused exception clears nothing at the base, and the valid ones beside it still count", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "literal-ban-refused-"));
