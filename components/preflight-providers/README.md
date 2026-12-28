@@ -16,6 +16,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `merge-risk` | [`merge-risk.mjs`](merge-risk.mjs) (delegates to `ci-workflows` `preview-merge-risk.ts` + `policy-matrix.ts`) |
 | `glossary-policy` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
+| `adr-policy` | [`check-adrs.mjs`](../adr-policy/check-adrs.mjs) |
 | `exec-bit` | [`exec-bit.mjs`](exec-bit.mjs) |
 | `pre-commit-content` | [`pre-commit-content.mjs`](pre-commit-content.mjs) (delegates to [`pre-commit-content.sh`](../lefthook/guardrails/pre-commit-content.sh) + [`pre-push-content.sh`](../lefthook/guardrails/pre-push-content.sh)) |
 | `comment-lint` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh), [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh), and [`comment-hygiene.mjs`](comment-hygiene.mjs)) |

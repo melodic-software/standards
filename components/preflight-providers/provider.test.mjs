@@ -110,6 +110,11 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const glossaryPolicy = manifest.providers.find((p) => p.id === "glossary-policy");
   assert.equal(glossaryPolicy.profile, "fast");
   assert.deepEqual(glossaryPolicy.surfaces, ["docs", "glossaries"]);
+  const adrPolicy = manifest.providers.find((p) => p.id === "adr-policy");
+  assert.equal(adrPolicy.profile, "fast");
+  assert.deepEqual(adrPolicy.surfaces, ["docs", "adrs"]);
+  assert.deepEqual(adrPolicy.matchGlobs, ["**/*"]);
+  assert.equal(adrPolicy.timeoutSeconds, 15);
 });
 
 test("manifest.checkPolicies maps each built-in check to its shared policy file", async () => {

@@ -149,6 +149,8 @@ async function runPolicySuites(): Promise<void> {
     "lint:model-routing",
     "test:glossary-policy",
     "lint:glossary-policy",
+    "test:adr-policy",
+    "lint:adr-policy",
     "test:catalogs",
     "lint:catalogs",
   ];
