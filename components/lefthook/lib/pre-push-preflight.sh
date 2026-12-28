@@ -17,7 +17,7 @@ checks_init pre-push "$@" || exit 0
 repo_root="$PWD"
 
 DEFAULT_PREFLIGHT_BUDGET_MS=3000
-DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,max-file-lines,policy-ratchets,pre-commit-content,ruff,shellcheck,typos'
+DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
 if [[ "${STANDARDS_PRE_PUSH_PREFLIGHT_SKIP+set}" == set ]]; then
