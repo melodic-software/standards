@@ -642,9 +642,13 @@ function* changedSources(folder, sources, deadline) {
     for (const [destination, source] of entries) {
       if (commit === source.commit) continue;
       const latest = { ...source, commit };
-      if (writeTreeOf(store, source) !== writeTreeOf(store, latest)) {
-        yield { destination, source, latest, store };
+      try {
+        if (writeTreeOf(store, source) === writeTreeOf(store, latest)) continue;
+      } catch ({ message }) {
+        yield { destination, problem: message };
+        continue;
       }
+      yield { destination, source, latest, store };
     }
   }
 }
@@ -658,33 +662,47 @@ export function update(
   } = {},
 ) {
   const { contents, ...manifest } = list;
-  const sources = [...sourcesByFolder(manifest)].filter(
-    ([, source], index) =>
-      source.digest === undefined &&
-      mayFetch(source.repository, index === 0 ? "tool" : `homes[${index - 1}]`),
+  const everySource = [...sourcesByFolder(manifest)];
+  const entries = new Map(
+    everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
+  );
+  const sources = everySource.filter(
+    ([folder, source]) =>
+      source.digest === undefined && mayFetch(source.repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
     const commits = new Map();
     const summary = [];
+    const problems = [];
     let starter;
-    for (const { destination, source, latest, store } of changedSources(
-      folder,
-      sources,
-      deadline,
-    )) {
+    for (const change of changedSources(folder, sources, deadline)) {
+      const { destination, source, latest, store, problem } = change;
+      if (problem) {
+        problems.push({ entry: entries.get(destination), message: `${destination}: ${problem}` });
+        continue;
+      }
       commits.set(destination, latest.commit);
       summary.push(sourceHeading(source, latest));
       if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
     }
-    if (!commits.size) return { files: [], summary: NO_CHANGES };
+    if (!commits.size) return { files: [], summary: NO_CHANGES, problems };
     replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
-    return { files: starter ? [MANIFEST, STARTER] : [MANIFEST], summary: summary.join("\n") };
+    const files = starter ? [MANIFEST, STARTER] : [MANIFEST];
+    return { files, summary: summary.join("\n"), problems };
   });
+}
+
+function reportUpdate(root, list) {
+  const { summary, problems } = update(root, { list });
+  if (problems.length > 0) {
+    throw new Error([summary, ...problems.map(({ message }) => message)].join("\n"));
+  }
+  return summary;
 }
 
 const COMMANDS = {
   changes,
-  update: (root, list) => [() => update(root, { list }).summary],
+  update: (root, list) => [() => reportUpdate(root, list)],
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
   "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
   "check-commits": (root, manifest, earlier) => {
