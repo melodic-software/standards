@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -28,7 +28,24 @@ const ISSUE_TEMPLATE_CONFIG = ".github/ISSUE_TEMPLATE/config.yml";
 const STANDARDS_LINK_KEY_RE = /^["']?standards_repository["']?\s*:/gmu;
 const STANDARDS_LINK_EXACT_RE =
   /^standards_repository: melodic-software\/standards(?:\s+#.*|\s*)$/mu;
-const MAX_GIT_DIFF_BUFFER_BYTES = 16 * 1024 * 1024;
+const MAX_GIT_PATHS_BUFFER_BYTES = 16 * 1024 * 1024;
+const DIFF_PATHS = [
+  "diff",
+  "--name-only",
+  "--no-renames",
+  "-z",
+  "--diff-filter=ACDMRTUXB",
+  "--end-of-options",
+];
+const STATUS_PATHS = [
+  "status",
+  "--porcelain=v1",
+  "--no-renames",
+  "--ignored",
+  "--untracked-files=all",
+  "-z",
+];
+const PORCELAIN_PREFIX_LENGTH = "XY ".length;
 
 let cachedDefaultIndex = null;
 
@@ -84,6 +101,34 @@ function resolveTargetRepository(repoRoot, env) {
   return raw.trim().toLowerCase();
 }
 
+function mergeBaseWithHead(repoRoot, baseRef) {
+  const result = spawnSync("git", ["-C", repoRoot, "merge-base", "--", baseRef, "HEAD"], {
+    encoding: "utf8",
+  });
+  if (result.error) {
+    throw new Error(
+      `managed-files-guard failed to resolve merge-base against '${baseRef}': ${result.error.message}`,
+    );
+  }
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function gitPaths(repoRoot, args, files) {
+  const output = execFileSync(
+    "git",
+    ["-C", repoRoot, "--literal-pathspecs", "--no-optional-locks", ...args, "--", ...files],
+    { encoding: "utf8", maxBuffer: MAX_GIT_PATHS_BUFFER_BYTES, stdio: "pipe" },
+  );
+  return output
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => entry.replaceAll("\\", "/"));
+}
+
+function diffPaths(repoRoot, compareRef, files = []) {
+  return gitPaths(repoRoot, [...DIFF_PATHS, compareRef], files);
+}
+
 function resolveGitChangedFiles(repoRoot, baseRef) {
   if (!existsSync(path.join(repoRoot, ".git"))) {
     throw new Error(
@@ -100,55 +145,45 @@ function resolveGitChangedFiles(repoRoot, baseRef) {
   if (effectiveBase.startsWith("-")) {
     throw new Error(`Invalid --base ref '${effectiveBase}': must not start with '-'.`);
   }
-  const mergeBaseResult = spawnSync(
-    "git",
-    ["-C", repoRoot, "merge-base", "--", effectiveBase, "HEAD"],
-    { encoding: "utf8" },
-  );
-  if (mergeBaseResult.error) {
+  const compareRef = mergeBaseWithHead(repoRoot, effectiveBase) || effectiveBase;
+  try {
+    return [...new Set(diffPaths(repoRoot, compareRef))].sort((a, b) => a.localeCompare(b));
+  } catch (error) {
     throw new Error(
-      `managed-files-guard failed to resolve merge-base against '${effectiveBase}': ${mergeBaseResult.error.message}`,
+      `managed-files-guard git diff against '${effectiveBase}' failed: ${error.message}`,
     );
   }
-  const compareRef =
-    mergeBaseResult.status === 0 && mergeBaseResult.stdout.trim().length > 0
-      ? mergeBaseResult.stdout.trim()
-      : effectiveBase;
-  const diffResult = spawnSync(
-    "git",
-    [
-      "-C",
-      repoRoot,
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "-z",
-      "--diff-filter=ACDMRTUXB",
-      "--end-of-options",
-      compareRef,
-    ],
-    { encoding: "utf8", maxBuffer: MAX_GIT_DIFF_BUFFER_BYTES },
-  );
-  if (diffResult.error) {
-    throw new Error(
-      `managed-files-guard failed to diff against '${effectiveBase}': ${diffResult.error.message}`,
-    );
+}
+
+function excludeInheritedFiles(repoRoot, candidates) {
+  if (candidates.length === 0 || !existsSync(path.join(repoRoot, ".git"))) {
+    return candidates;
   }
-  if (diffResult.status !== 0) {
-    const detail = (diffResult.stderr ?? "").trim() || `exit status ${String(diffResult.status)}`;
-    throw new Error(`managed-files-guard git diff against '${effectiveBase}' failed: ${detail}`);
+  try {
+    const defaultBase = resolveDefaultBaseRef(repoRoot);
+    if (!defaultBase.startsWith("origin/")) {
+      return candidates;
+    }
+    const mergeBase = mergeBaseWithHead(repoRoot, `refs/remotes/${defaultBase}`);
+    if (!mergeBase) {
+      return candidates;
+    }
+    const files = candidates.map(({ file }) => file);
+    const changed = new Set([
+      ...diffPaths(repoRoot, mergeBase, files),
+      ...gitPaths(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"], files),
+    ]);
+    const unchanged = files.filter((file) => !changed.has(file));
+    if (unchanged.length === 0) {
+      return candidates;
+    }
+    for (const entry of gitPaths(repoRoot, STATUS_PATHS, unchanged)) {
+      changed.add(entry.slice(PORCELAIN_PREFIX_LENGTH));
+    }
+    return candidates.filter(({ file }) => changed.has(file));
+  } catch {
+    return candidates;
   }
-  if (!diffResult.stdout) {
-    return [];
-  }
-  return [
-    ...new Set(
-      diffResult.stdout
-        .split("\0")
-        .filter((entry) => entry.length > 0)
-        .map((entry) => entry.replaceAll("\\", "/")),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
 }
 
 function isStandardsLinkTouch(file) {
@@ -586,6 +621,8 @@ export async function runManagedFilesGuard({
     }
   }
 
-  diagnostics.push(...checkStandardsLink(repoRoot, changedFiles));
-  return diagnostics;
+  return [
+    ...excludeInheritedFiles(repoRoot, diagnostics),
+    ...checkStandardsLink(repoRoot, changedFiles),
+  ];
 }
