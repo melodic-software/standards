@@ -18,6 +18,7 @@ export const contentsUrl = (repo, ref, filePath) =>
 
 export const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-contract";
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
+export const PR_CONTRACT_DIRECTORY = ".github/actions/pr-require-checks/check-pr-contract";
 
 export const COPY_SOURCES = {
   orgTemplate: contentsUrl(".github", "main", ".github/PULL_REQUEST_TEMPLATE.md"),
@@ -51,7 +52,12 @@ export function deriveConsumerRepositories(manifestPath = DEFAULT_SYNC_MANIFEST_
 
 export const CONSUMER_REPOSITORIES = deriveConsumerRepositories();
 
-export const WORKFLOW_SCAN_PRIORITY = ["pr-require-checks.yml", "ci.yml", "ci-status.yml"];
+export const WORKFLOW_SCAN_PRIORITY = [
+  "pr-require-checks.yml",
+  "pr-check-contract.yml",
+  "ci.yml",
+  "ci-status.yml",
+];
 
 export const MODES = ["copies", "pins"];
 
