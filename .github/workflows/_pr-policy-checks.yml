@@ -200,20 +200,6 @@ jobs:
             with:
               paths: .github/workflows/pr-automerge-dependabot.yml
               options-json: '{"config":".github/zizmor.yaml"}'
-          - name: Check out the Python files and the type check of claude-code-plugins
-            if: ${{ !cancelled() }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/claude-code-plugins
-              ref: main
-              path: .work/claude-code-plugins
-              sparse-checkout: |
-                *.py
-                *.pyi
-                /pyrightconfig.json
-                /.github/requirements-pyright.txt
-              sparse-checkout-cone-mode: false
-              persist-credentials: false
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}
             uses: actions/checkout@v7
@@ -237,17 +223,12 @@ jobs:
             run: |
               node .github/capabilities/ci-tools/run-policies.ts cloud
               node --test components/cloud-environment/ci-workflows-files.test.mjs
-          - name: Check the types of the Python files that go to claude-code-plugins
-            if: ${{ !cancelled() }}
-            env:
-              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.work/claude-code-plugins
-            run: node .github/capabilities/ci-tools/check-synced-python.ts
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
 
   check-callers:
     name: Check Callers

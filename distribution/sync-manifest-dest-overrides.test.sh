@@ -170,10 +170,6 @@ assert_contains 'ci-workflows resolves comment-hygiene override' "$prod_ci" \
 assert_contains 'ci-workflows resolves path-detection override' "$prod_ci" \
   '.github/actions/check-machine-paths/machine-path-patterns.sh'
 
-prod_plugins="$("$engine" dest-paths --source-root "$root" --target melodic-software/claude-code-plugins 2>&1)"
-assert_contains 'claude-code-plugins resolves path-detection override' "$prod_plugins" \
-  'plugins/guardrails/lib/path-detection/machine-path-patterns.sh'
-
 prod_github_iac="$("$engine" dest-paths --source-root "$root" --target melodic-software/github-iac 2>&1)"
 assert_contains 'github-iac resolves trusted-actors governance-verify override' "$prod_github_iac" \
   '.github/governance-verify/trusted-actors.json'

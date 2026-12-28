@@ -28,7 +28,9 @@ assignments are the authoritative consumer record).
 Before this component existed, each of those drivers carried its own
 hand-synced copy of the bodies; the 8.3 short-name widening (`ALICE~1`) had to
 be propagated by hand to every copy. The bodies now land here once and reach
-every driver through the sync pipeline. One in-repo driver holds a copy:
+the drivers through the sync, except in `claude-code-plugins`, whose
+[copies are frozen](../lefthook/README.md#copies-in-claude-code-plugins).
+One in-repo driver holds a copy:
 `cloud-environment/pages-publish` is installed as a single file, so it carries
 the five definitions verbatim, and its test fails when they differ from this
 file. A body change here updates that copy in the same change.
