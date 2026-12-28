@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -15,16 +13,13 @@ import {
   REPO_CONFIG_RELATIVE_PATH,
 } from "./lib/config.mjs";
 import { createGitTreeSource } from "./lib/git-tree-source.mjs";
-import { resolveRelativeTarget } from "./lib/links.mjs";
-import { extractRelativeLinks } from "./lib/markdown.mjs";
-import { README_PATH, validateGlossaries } from "./lib/validate.mjs";
+import { listRepoFiles, loadReferencedFiles, readTextIfExists } from "./lib/markdown-files.mjs";
+import { filterFindingsForChangedFiles, README_PATH, validateGlossaries } from "./lib/validate.mjs";
 
 export const CHECK_ID = "glossary-policy";
 export const PREFLIGHT_SCHEMA_VERSION = "preflight.provider.v1";
 
-const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const VALID_FORMATS = new Set(["text", "json", "preflight"]);
-const MARKDOWN_EXT_RE = /\.md$/iu;
 
 const EMPTY_STATS = Object.freeze({
   glossaryCount: 0,
@@ -35,43 +30,6 @@ const EMPTY_STATS = Object.freeze({
   sharedTermCount: 0,
   findingCount: 0,
 });
-
-async function readTextIfExists(absPath) {
-  return existsSync(absPath) ? readFile(absPath, "utf8") : null;
-}
-
-async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
-  const absDir = currentRel ? path.join(rootDir, currentRel) : rootDir;
-  for (const entry of await readdir(absDir, { withFileTypes: true })) {
-    const rel = currentRel ? `${currentRel}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      if (!ignoreSet.has(entry.name)) {
-        await walkDirectoryFiles(rootDir, rel, ignoreSet, out);
-      }
-    } else if (entry.isFile()) {
-      out.push(rel);
-    }
-  }
-}
-
-async function listRepoFiles(repoRoot, ignoreDirectories = []) {
-  if (existsSync(path.join(repoRoot, ".git"))) {
-    const raw = execFileSync(
-      "git",
-      ["-C", repoRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      { encoding: "utf8", maxBuffer: GIT_MAX_BUFFER },
-    );
-    const files = raw
-      .split("\0")
-      .filter(Boolean)
-      .map((entry) => entry.replaceAll("\\", "/"))
-      .filter((rel) => existsSync(path.join(repoRoot, rel)));
-    return [...new Set(files)].sort((a, b) => a.localeCompare(b));
-  }
-  const out = [];
-  await walkDirectoryFiles(repoRoot, "", new Set(ignoreDirectories), out);
-  return out.sort((a, b) => a.localeCompare(b));
-}
 
 function collectSeedPaths(trackedPaths, config) {
   const ignoreSet = new Set(config.ignoreDirectories);
@@ -96,63 +54,6 @@ function collectSeedPaths(trackedPaths, config) {
     seeds.push(README_PATH);
   }
   return seeds;
-}
-
-async function loadReferencedFiles({ repoRoot, trackedPaths, config, readFilePort }) {
-  const trackedSet = new Set(trackedPaths);
-  const files = new Map();
-  const loadPaths = async (paths) => {
-    await Promise.all(
-      paths.map(async (relPath) => {
-        const text = await readFilePort(path.join(repoRoot, relPath));
-        if (text !== null) {
-          files.set(relPath, text);
-        }
-      }),
-    );
-  };
-
-  await loadPaths(collectSeedPaths(trackedPaths, config));
-  const extraTargets = new Set();
-  for (const [sourceFile, content] of files.entries()) {
-    for (const link of extractRelativeLinks(content)) {
-      if (link.anchor === "" || link.filePart === "") {
-        continue;
-      }
-      const resolved = resolveRelativeTarget(sourceFile, link.filePart);
-      if (
-        resolved &&
-        trackedSet.has(resolved) &&
-        MARKDOWN_EXT_RE.test(resolved) &&
-        !files.has(resolved)
-      ) {
-        extraTargets.add(resolved);
-      }
-    }
-  }
-  await loadPaths([...extraTargets]);
-  return files;
-}
-
-function filterFindingsForChangedFiles(findings, changedFiles, config) {
-  if (!Array.isArray(changedFiles)) {
-    return findings;
-  }
-  if (changedFiles.length === 0) {
-    return [];
-  }
-  const changedSet = new Set(changedFiles);
-  const mapPath = config.glossaryMapPath ?? config.glossaryMapFileName;
-  const repoWideTriggers = [REPO_CONFIG_RELATIVE_PATH, DDD_CONVENTION_RELATIVE_PATH, mapPath];
-  if (repoWideTriggers.some((trigger) => changedSet.has(trigger))) {
-    return findings;
-  }
-  return findings.filter(
-    (finding) =>
-      changedSet.has(finding.file) ||
-      (Array.isArray(finding.relatedFiles) &&
-        finding.relatedFiles.some((related) => changedSet.has(related))),
-  );
 }
 
 function toPublicFinding({ rule, file, line, message, remediation }) {
@@ -189,11 +90,18 @@ async function checkWithPorts({ repoRoot, configPath, changedFiles, readFilePort
     return { findings: [], stats: { ...EMPTY_STATS }, config };
   }
   const trackedPaths = await listFilesPort(repoRoot, config.ignoreDirectories);
-  const files = await loadReferencedFiles({ repoRoot, trackedPaths, config, readFilePort });
+  const files = await loadReferencedFiles({
+    repoRoot,
+    trackedPaths,
+    seedPaths: collectSeedPaths(trackedPaths, config),
+    readFilePort,
+  });
   const result = validateGlossaries({ files, trackedPaths, config });
-  const scoped = filterFindingsForChangedFiles(result.findings, changedFiles, config).map(
-    toPublicFinding,
-  );
+  const scoped = filterFindingsForChangedFiles(result.findings, changedFiles, [
+    REPO_CONFIG_RELATIVE_PATH,
+    DDD_CONVENTION_RELATIVE_PATH,
+    config.glossaryMapPath ?? config.glossaryMapFileName,
+  ]).map(toPublicFinding);
   return { findings: scoped, stats: { ...result.stats, findingCount: scoped.length }, config };
 }
 

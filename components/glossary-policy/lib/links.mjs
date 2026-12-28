@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { extractHeadings } from "./markdown.mjs";
 
-const MARKDOWN_EXT_RE = /\.md$/iu;
+export const MARKDOWN_EXT_RE = /\.md$/iu;
 
 function safeDecodeUriComponent(raw) {
   try {

@@ -12,6 +12,7 @@ node components/configuration-switches/check-vars-registry.mjs --root .
 node components/issue-fields/fields.mjs
 node components/pr-convention-policy/contract-docs.mjs check
 node components/glossary-policy/check-glossaries.mjs --repo .
+node components/adr-policy/check-adrs.mjs --repo .
 node components/literal-ban-policy/check-literal-bans.mjs --root .
 node components/literal-ban-policy/check-literal-bans.mjs --root . --policy components/literal-ban-policy/model-version.json
 node components/markdown-existence/check-markdown-existence.mjs --root . --base-ref origin/main

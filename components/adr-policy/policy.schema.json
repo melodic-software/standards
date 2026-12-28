@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/adr-policy/policy.schema.json",
+  "title": "ADR policy configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "#/$defs/nonWhitespaceString" },
+    "schemaVersion": { "const": 1 },
+    "adrDirectory": { "$ref": "#/$defs/repoRelativePath" },
+    "fileNamePattern": { "$ref": "#/$defs/nonWhitespaceString" },
+    "forbidNonAdrFilesInDirectory": { "type": "boolean" },
+    "forbidNumberedH1": { "type": "boolean" },
+    "forbidDuplicateNumbers": { "type": "boolean" },
+    "forbidReusedRetiredNumbers": { "type": "boolean" },
+    "forbiddenMetadataPrefixes": { "$ref": "#/$defs/stringList" },
+    "forbidRawDates": { "type": "boolean" },
+    "allowedDatePatterns": { "$ref": "#/$defs/stringList" },
+    "allowedSubheadings": { "$ref": "#/$defs/stringList" },
+    "extraSubheadingsSeverity": { "enum": ["warning", "error", "off"] },
+    "softWordLimit": { "type": "integer", "minimum": 1 },
+    "hardWordLimit": { "type": "integer", "minimum": 1 },
+    "checkRelativeLinks": { "type": "boolean" },
+    "requireStaleBaselineCleanup": { "type": "boolean" },
+    "allowOverCeilingFiles": { "$ref": "#/$defs/pathList" },
+    "allowExtraSubheadingsFiles": { "$ref": "#/$defs/pathList" },
+    "allowDuplicateBaselines": { "$ref": "#/$defs/pathList" }
+  },
+  "$defs": {
+    "nonWhitespaceString": { "type": "string", "pattern": "\\S" },
+    "repoRelativePath": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?=.*\\S)[^/\\\\\\x00\\r\\n]+(?:/[^/\\\\\\x00\\r\\n]+)*$"
+    },
+    "stringList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/nonWhitespaceString" }
+    },
+    "pathList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/repoRelativePath" }
+    }
+  }
+}

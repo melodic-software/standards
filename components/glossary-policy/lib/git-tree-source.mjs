@@ -114,10 +114,6 @@ function createBlobReader(repoRoot) {
   };
 }
 
-/**
- * List and read ports over the tree of a git ref. Paths are relative to the repository
- * root. No working-tree file is read and no smudge, clean or textconv filter runs.
- */
 export function createGitTreeSource({ repoRoot, ref }) {
   const blobs = listBlobs(repoRoot, resolveTree(repoRoot, ref));
   const reader = createBlobReader(repoRoot);

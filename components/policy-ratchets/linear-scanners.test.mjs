@@ -148,6 +148,13 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     (n) => `git${" -c x=1".repeat(n)}\n`,
     10_000,
   ],
+  ["repeated git -c git without commit", inShellTest, (n) => `git${" -c git".repeat(n)}\n`, 10_000],
+  [
+    "import followed by many spaces in a JS test",
+    inFile("a.test.mjs", evaluateHermeticTestCommits, "error"),
+    (n) => `import${" ".repeat(n)}!\ngit(dir, ${JSON.stringify("com" + "mit")}, "-m", "x");\n`,
+    20_000,
+  ],
 ]) {
   test(`${reader.scanner.name} reads text with ${name} in linear time`, () => {
     assertLinearGrowth(name, { ...reader, contentOfSize, size });

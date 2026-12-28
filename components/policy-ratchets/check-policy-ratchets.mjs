@@ -25,7 +25,7 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
-import { isTestCommitScanPath } from "./lib/test-commits.mjs";
+import { needsHermeticHelperResolution } from "./lib/test-commits.mjs";
 
 export {
   DEFAULT_RATCHETS,
@@ -648,9 +648,13 @@ function selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers) {
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
-  const scanHasTestCommitTarget =
-    needsTestCommitHelpers && trackedFiles.some((filePath) => isTestCommitScanPath(filePath));
-  const { helperFiles, baseHelperFiles } = scanHasTestCommitTarget
+  const scanHasUnresolvedTestCommit =
+    needsTestCommitHelpers &&
+    trackedFiles.some((filePath) => {
+      const entry = sources[0].entryByPath.get(filePath);
+      return entry && needsHermeticHelperResolution(entry);
+    });
+  const { helperFiles, baseHelperFiles } = scanHasUnresolvedTestCommit
     ? collectStagedHelperFiles(rootDir, comparisonCommit, sources[0].entryByPath)
     : {};
   return {

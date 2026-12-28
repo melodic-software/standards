@@ -22,7 +22,7 @@ const SIGNING_OFF_OR_ISOLATED_CONFIG_RES = Object.freeze([
   /\bGIT_CONFIG_GLOBAL\b/u,
 ]);
 const JS_RELATIVE_SPECIFIER_RE =
-  /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]+)\1/gu;
+  /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]+)\1/gu;
 const SHELLCHECK_SOURCE_RE = /#\s*shellcheck\s+source=(\S+)/gu;
 const JS_TO_TS_EXTENSION_RE = /\.([cm]?)js$/u;
 
@@ -89,6 +89,7 @@ function hasShellGitCommit(line) {
       if (!token.startsWith("-")) break;
       j += SHELL_GLOBAL_VALUE_FLAGS.has(token) ? 2 : 1;
     }
+    i = j - 1;
   }
   return false;
 }
@@ -97,6 +98,14 @@ function isCommitLine(line, isShell) {
   return isShell
     ? hasShellGitCommit(line)
     : CODE_GIT_LINE_RE.test(line) && CODE_COMMIT_ARGUMENT_RE.test(line);
+}
+
+export function needsHermeticHelperResolution(file) {
+  const normalized = normalizePath(file.path);
+  if (!isTestCommitScanPath(normalized)) return false;
+  if (SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(file.content))) return false;
+  const isShell = SHELL_FILE_RE.test(normalized);
+  return file.content.split(/\r?\n/u).some((line) => isCommitLine(line, isShell));
 }
 
 function referencedPaths(filePath, content, contentByPath) {
@@ -148,11 +157,6 @@ function createHermeticReader(repositoryFiles) {
   };
 }
 
-/**
- * Flags each `git commit` in a test file or probe scaffold whose file, and the helpers it
- * imports or sources, neither turn commit signing off nor isolate the global git config:
- * such a test fails on every machine whose user signs commits.
- */
 export function evaluateHermeticTestCommits(
   files,
   mode = DEFAULT_RATCHETS.hermeticTestCommits,

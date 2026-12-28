@@ -305,6 +305,16 @@ async function runGlossaryPolicy({ repoRoot, files }) {
   );
 }
 
+async function runAdrPolicy({ repoRoot, files, onNote }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const { CHECK_ID, checkRepository } = await import("../adr-policy/check-adrs.mjs");
+  const { findings, notes } = await checkRepository({ repoRoot, changedFiles: files });
+  for (const note of notes) onNote?.(note);
+  return findings.map((item) => makeDiagnostic({ checkId: CHECK_ID, ...item }));
+}
+
 const CHECK_HANDLERS = new Map([
   ["runner-roles", runRunnerRoles],
   ["vars-registry", runVarsRegistry],
@@ -314,6 +324,7 @@ const CHECK_HANDLERS = new Map([
   ["managed-files-guard", runManagedFilesGuard],
   ["merge-risk", runMergeRisk],
   ["glossary-policy", runGlossaryPolicy],
+  ["adr-policy", runAdrPolicy],
   ["exec-bit", runExecBit],
   ["pre-commit-content", runPreCommitContent],
   ["comment-lint", runCommentLint],
@@ -366,6 +377,7 @@ export async function runCheck({
   baseRef = "",
   visibility = "auto",
   env = process.env,
+  onNote,
 }) {
   const handler = CHECK_HANDLERS.get(checkId);
   if (!handler) {
@@ -377,7 +389,7 @@ export async function runCheck({
     );
   }
   const resolvedRoot = resolveRepoRoot(repoRoot);
-  return handler({ repoRoot: resolvedRoot, files, baseRef, visibility, env });
+  return handler({ repoRoot: resolvedRoot, files, baseRef, visibility, env, onNote });
 }
 
 async function readStreamText(stream) {
@@ -411,7 +423,7 @@ async function runDescribeCommand(rest, stdout) {
   return 0;
 }
 
-async function runCheckCommand(rest, stdin, stdout, env) {
+async function runCheckCommand(rest, stdin, stdout, stderr, env) {
   const { values } = parseArgs({
     args: rest,
     allowPositionals: false,
@@ -444,6 +456,7 @@ async function runCheckCommand(rest, stdin, stdout, env) {
     baseRef: values.base,
     visibility: values.visibility,
     env,
+    onNote: (note) => stderr.write(`${values.check}: ${note}\n`),
   });
 
   stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
@@ -462,7 +475,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
       return await runDescribeCommand(rest, stdout);
     }
     if (subcommand === "check") {
-      return await runCheckCommand(rest, stdin, stdout, env);
+      return await runCheckCommand(rest, stdin, stdout, stderr, env);
     }
     throw new Error(
       "Usage: provider.mjs <describe|check> --repo <dir> [--check <id>] [--files-stdin]",
