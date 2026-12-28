@@ -90,6 +90,7 @@
     "test:runner-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/shared-files/*.test.mjs",
+    "test:source-syntax": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/source-syntax/check-source-syntax.test.mjs",
     "test:vendor-module-purity": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/render-workflow-callers.test.mjs distribution/caller-conditions.test.mjs"
   },
