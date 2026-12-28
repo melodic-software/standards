@@ -335,69 +335,6 @@
         "reviewed": "2026-12-23",
         "basis": "servers/sql-server/src/adapters/driver/tedious.mjs loads tedious into the MCP server process, and tediousConfig() hands it the SQL login, so a hijacked release receives that login.",
         "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "npm",
-        "directory": "/src/lanes-token-broker",
-        "dependency": "@azure/data-tables",
-        "reviewed": "2026-12-28",
-        "basis": "src/lanes-token-broker loads it into the function that signs GitHub App tokens for the automation, so a hijacked release runs with that identity. A merge there can deploy.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "npm",
-        "directory": "/src/lanes-token-broker",
-        "dependency": "@azure/functions",
-        "reviewed": "2026-12-28",
-        "basis": "src/lanes-token-broker loads it into the function that signs GitHub App tokens for the automation, so a hijacked release runs with that identity. A merge there can deploy.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "npm",
-        "directory": "/src/lanes-token-broker",
-        "dependency": "@azure/identity",
-        "reviewed": "2026-12-28",
-        "basis": "src/lanes-token-broker loads it into the function that signs GitHub App tokens for the automation, so a hijacked release runs with that identity. A merge there can deploy.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "npm",
-        "directory": "/src/lanes-token-broker",
-        "dependency": "@azure/keyvault-keys",
-        "reviewed": "2026-12-28",
-        "basis": "src/lanes-token-broker loads it into the function that signs GitHub App tokens for the automation, so a hijacked release runs with that identity. A merge there can deploy.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "npm",
-        "directory": "/src/lanes-token-broker",
-        "dependency": "jose",
-        "reviewed": "2026-12-28",
-        "basis": "src/lanes-token-broker loads it into the function that signs GitHub App tokens for the automation, so a hijacked release runs with that identity. A merge there can deploy.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "nuget",
-        "directory": "/",
-        "dependency": "Pulumi",
-        "reviewed": "2026-12-28",
-        "basis": "It runs in the deployment of the Azure resources with the credentials of that deployment, so a hijacked release receives them.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
-        "repository": "melodic-software/azure-iac",
-        "ecosystem": "nuget",
-        "directory": "/",
-        "dependency": "Pulumi.AzureNative",
-        "reviewed": "2026-12-28",
-        "basis": "It runs in the deployment of the Azure resources with the credentials of that deployment, so a hijacked release receives them.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
       }
     ],
     "excludeSemverMajor": true,

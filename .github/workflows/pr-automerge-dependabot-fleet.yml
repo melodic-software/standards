@@ -47,7 +47,8 @@ jobs:
         env:
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
           LOCAL_MERGE_AUTHORITIES: >-
-            {"melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
+            {"melodic-software/azure-iac":"A merge there can deploy the token broker, so its pr-automerge-dependabot.yml leaves package updates to a person.",
+            "melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
         run: bash distribution/select-dependabot-fleet.sh
 

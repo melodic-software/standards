@@ -124,18 +124,16 @@ test("every sync target receives review and unblock or owns a caller with a reas
   assert.deepEqual(missing, []);
 });
 
-test("every active repository has exactly one merge authority", async () => {
+test("the fleet merges in every active repository except those that name a reason", async () => {
   const active = activeRepositories();
   const { merge, report } = await selectRepositories();
-  assert.ok(active.includes(localMerge));
+  const exceptions = Object.keys(JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES));
+  assert.deepEqual(exceptions, ["melodic-software/azure-iac", localMerge]);
   assert.deepEqual(
     merge,
-    active.filter((slug) => slug !== localMerge),
+    active.filter((slug) => !exceptions.includes(slug)),
   );
   assert.deepEqual(report, []);
-  const exceptions = JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES);
-  assert.deepEqual(Object.keys(exceptions), [localMerge]);
-  assert.match(exceptions[localMerge], /\S/u);
 });
 
 test("a new sync target joins both lists without changing the workflow", async (t) => {
@@ -167,10 +165,9 @@ test("manual selection can narrow the merge list but cannot extend it", async ()
 });
 
 test("invalid inputs cannot broaden the App token or inject workflow outputs", async () => {
-  await assert.rejects(
-    selectRepositories({ input: `${source}\nwaiting=other` }),
-    /invalid repository/u,
-  );
+  for (const input of [`${source}\nwaiting=other`, `merge=other\n${source}`]) {
+    await assert.rejects(selectRepositories({ input }), /invalid repository/u);
+  }
   await assert.rejects(
     selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }) } }),
     /reason/u,
