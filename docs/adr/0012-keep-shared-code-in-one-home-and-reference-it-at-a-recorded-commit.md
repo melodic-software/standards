@@ -13,6 +13,8 @@ The commit must be on the home repository's default branch, because [a commit ID
 
 GitHub or a tool reads these only from inside each repository: workflow callers (the small files that start a shared workflow), `.editorconfig`, `.gitattributes`, `lefthook.yml`, `.node-version`, `.npmrc`, `dependabot.yml`, `global.json` and `nuget.config`.
 
+One more file is copied because nothing can be fetched without it: `shared-files.mjs`, the starter that fetches the shared files a repository names. It holds no shared logic, and CI fails when a copy differs from the original.
+
 These stay only until a reference is proven for them:
 
 - The [.NET analysis files](../../components/dotnet-analysis/README.md).
