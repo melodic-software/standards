@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -19,6 +19,10 @@ export function runGit(repoRoot, args) {
 
 export async function readTextIfExists(absPath) {
   return existsSync(absPath) ? readFile(absPath, "utf8") : null;
+}
+
+export async function readRegularTextIfExists(absPath) {
+  return lstatSync(absPath, { throwIfNoEntry: false })?.isFile() ? readFile(absPath, "utf8") : null;
 }
 
 async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {

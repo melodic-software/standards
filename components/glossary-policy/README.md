@@ -19,7 +19,7 @@ Options:
 
 ## Checking a ref
 
-With `--ref`, the file list, glossaries, linked files and repository config come from the ref through [`git-tree-source.mjs`](lib/git-tree-source.mjs). The component defaults and an explicit `--config` file are still read from disk.
+With `--ref`, the file list, glossaries, term uses, linked files and repository config come from the ref through [`git-tree-source.mjs`](lib/git-tree-source.mjs). To check the staged tree, pass `--ref "$(git write-tree)"`. The component defaults and an explicit `--config` file are still read from disk.
 
 - The whole tree of the ref is checked, also when `--repo` is a subdirectory.
 - Symlinks and submodules are skipped, so a link to one is reported as broken.
@@ -27,9 +27,10 @@ With `--ref`, the file list, glossaries, linked files and repository config come
 
 ## Default-on rules
 
-Both are on by default. A repository can turn one off in `.github/glossary-policy.json`.
+These rules are on by default. A repository can turn one off in `.github/glossary-policy.json`.
 
 - `forbidAlsoCalledMarkers`: flags `Also called:` lines (rule `also-called-marker`).
+- `forbidUnreferencedTerms`: flags terms with no use outside the glossaries and map (rule `unreferenced-term`).
 - `requireReadmePointer`: with a root glossary or a glossary map, `README.md` must link one of them (rule `missing-readme-glossary-pointer`). A link in another file, such as `AGENTS.md`, does not count.
 
 ## Staging glossaries for review
@@ -53,8 +54,9 @@ See the [schema](policy.schema.json) for each budget's scope and the [boundary t
 
 ## Checked rules
 
-- [File discovery, map size and staged total](lib/validate.mjs)
+- [File discovery](lib/discovery.mjs), [map size and staged total](lib/validate.mjs)
 - [Term format and individual glossary size](lib/parse-glossary.mjs)
+- [Unreferenced terms](lib/term-usage.mjs) (`unreferenced-term`, enabled by default through `forbidUnreferencedTerms`). Each entry needs a use in a text file outside the glossaries and map. The check skips ignored directories and matches whole words case-insensitively, splitting `camelCase`, `PascalCase` and `snake_case`. A multiword term matches consecutive words in one file. For example, `nextBillingCycle` counts for “Billing cycle”. With `--files-stdin`, the checker searches the full tree for terms from in-scope glossaries.
 - [Map coverage and shared terms](lib/validate-map.mjs)
 - [Local links and anchors](lib/links.mjs)
 
@@ -64,7 +66,7 @@ See the [schema](policy.schema.json) for each budget's scope and the [boundary t
 - **Owner and outcome:** Owned by `melodic-software/standards`. Enforces every deterministic rule of [`standards/engineering/glossaries.md`](../../standards/engineering/glossaries.md) with actionable location and root-cause remediation messages while keeping semantic term selection out of static tooling. Rollback removes `components/glossary-policy/`, `.github/glossary-policy.json`, the `package.json` and `run-policies.ts` entries, and the `glossary-policy` entry in `components/preflight-providers/`.
 - **Delivery boundary:** Zero-dependency Node ESM policy engine and JSON Schema owned in `melodic-software/standards`, exposed to local preflight through `components/preflight-providers/` so one implementation governs both CI and local developer/agent checks.
 - **Alternatives and overlap:** Generic Markdown linters (`markdownlint-cli2`, `lychee`) check Markdown syntax and generic link reachability but do not enforce glossary naming, heading-only term definitions, duplicate terms, byte budgets, `GLOSSARY-MAP.md` coverage, or cross-context shared-term documentation under `## Relationships`.
-- **Operational fit:** Exercised directly against `melodic-software/standards` (`standards/process/automation-glossary.md`, 8 terms, 0 findings, <50 ms runtime). Read-only, zero network calls, zero elevated privileges, zero credentials, and cross-platform on Node 24. Fails closed with exit code `1` on policy violations and exit code `2` on invalid configuration or CLI arguments.
+- **Operational fit.** The [live repository test](check-glossaries.test.mjs) checks both glossaries for zero findings. The checker reads files in batches and stops looking for uses once it finds every term. It runs read-only on Node 24 without network access, elevated privileges or credentials. Policy violations exit `1` and invalid configuration or CLI arguments exit `2`.
 - **Upstream health and legal/security fit:** First-party Node standard-library implementation (`node:child_process`, `node:fs`, `node:fs/promises`, `node:path`, `node:process`, `node:url`, `node:util`) under the repository license with zero third-party runtime dependencies and no network boundary.
 - **Update path:** Maintained in-repo alongside `standards/engineering/glossaries.md`; no independent dependency root or lockfile.
 - **Verification:** `check-glossaries.test.mjs` verifies valid fixtures (`fixtures/good/`), live `standards/process/automation-glossary.md`, every failure rule (`fixtures/bad/` and synthetic in-memory cases), config overrides and path-traversal rejection, `docs/conventions/domain-driven-design.yaml` cascade, `--files-stdin` scoping, and `preflight.provider.v1` JSON output.

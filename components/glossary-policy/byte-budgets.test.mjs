@@ -33,6 +33,7 @@ function studioFixture({
 } = {}) {
   const links = STUDIO_PATHS.map((file, index) => `- [Area ${index}](${file})`).join("\n");
   const files = {
+    "index.txt": STUDIO_PATHS.map((_, index) => `Term ${index}`).join("\n"),
     "README.md": "[Glossary](GLOSSARY-MAP.md)\n",
     "GLOSSARY-MAP.md": sizedMarkdown(`# Café\n\n## Contexts\n\n${links}\n\n`, mapBytes),
   };

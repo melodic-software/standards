@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -19,6 +18,7 @@ import {
   maskIgnoredMarkdown,
 } from "./lib/markdown.mjs";
 import { validateGlossaries as validateFiles } from "./lib/validate.mjs";
+import { makeBrokenLinkFixture, makeTempWorkspace } from "./test-workspace.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
 const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
@@ -49,16 +49,6 @@ function captureIo(stdinText = "") {
     },
     read: () => ({ stdout, stderr }),
   };
-}
-
-function makeTempWorkspace(files) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "glossary-policy-test-"));
-  for (const [relPath, content] of Object.entries(files)) {
-    const abs = path.join(dir, relPath);
-    mkdirSync(path.dirname(abs), { recursive: true });
-    writeFileSync(abs, content, "utf8");
-  }
-  return dir;
 }
 
 test("valid fixtures and live standards automation-glossary pass with zero findings", async () => {
@@ -227,7 +217,7 @@ test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP
   );
 });
 
-test("bad fixtures detect empty, format, lowercase, missing-map, and map violations", async () => {
+test("bad fixtures detect empty, format, lowercase, missing-map, and map violations", async (t) => {
   const empty = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/empty") });
   assert.deepEqual(
     empty.findings.map((f) => f.rule),
@@ -235,7 +225,11 @@ test("bad fixtures detect empty, format, lowercase, missing-map, and map violati
   );
 
   const format = await checkRepository({
-    repoRoot: path.join(FIXTURES_DIR, "bad/format-violations"),
+    repoRoot: makeBrokenLinkFixture(
+      t,
+      path.join(FIXTURES_DIR, "bad/format-violations"),
+      "GLOSSARY.md",
+    ),
   });
   const formatRules = new Set(format.findings.map((f) => f.rule));
   for (const expected of [
@@ -258,10 +252,16 @@ test("bad fixtures detect empty, format, lowercase, missing-map, and map violati
   const noMap = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/multi-no-map") });
   assert.deepEqual(
     noMap.findings.map((f) => f.rule),
-    ["missing-glossary-map"],
+    ["missing-glossary-map", "unreferenced-term", "unreferenced-term"],
   );
 
-  const mapBad = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/map-violations") });
+  const mapBad = await checkRepository({
+    repoRoot: makeBrokenLinkFixture(
+      t,
+      path.join(FIXTURES_DIR, "bad/map-violations"),
+      "GLOSSARY-MAP.md",
+    ),
+  });
   const mapRules = new Set(mapBad.findings.map((f) => f.rule));
   for (const expected of [
     "broken-relative-link",
@@ -375,6 +375,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
   assert.deepEqual(loaded.additionalGlossaryPaths, ["docs/terms.md", "extra/glossary.md"]);
 
   const overrideMapDir = makeTempWorkspace({
+    "orders.txt": "Link each listing to a consignment.\n",
     "docs/conventions/domain-driven-design.yaml": "glossary_map_file: docs/OLD-MAP.md\n",
     ".github/glossary-policy.json": JSON.stringify({ glossaryMapFileName: "NEW-MAP.md" }),
     "README.md": "[Glossary](NEW-MAP.md)\n",
@@ -405,7 +406,7 @@ test("CLI supports --json, --format preflight, --files-stdin scoping, remediatio
     "README.md": "[Glossary](GLOSSARY.md)\n",
     "GLOSSARY.md":
       "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#old-heading).\n\n_Avoid_: cart.\n",
-    "docs/spec.md": "# Spec\n\n## Current Heading\n\nDetails.\n",
+    "docs/spec.md": "# Spec\n\n## Current Heading\n\nOrder details.\n",
     "src/app.mjs": "export const value = 1;\n",
   });
   try {

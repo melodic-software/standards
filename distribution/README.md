@@ -5,7 +5,7 @@ Owns standards files that must physically exist in downstream repositories rathe
 - [`sync-manifest.yml`](sync-manifest.yml): desired-state manifest ([schema](sync-manifest.schema.json), validated independently by `yq` + `validate-sync-manifest.mjs` and the Node `yaml` engine in [`sync-manifest.mjs`](sync-manifest.mjs) via [`sync-manifest.sh`](sync-manifest.sh)).
 - [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
 - [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md): why no credential is needed while `standards` is public and republication limits.
-- [`governance-process.md`](governance-process.md): copy-adoption back-links, drift checks, and normative-doc reconciliation.
+- [Governance process](governance-process.md) covers cross-doc reconciliation and retirement of review criteria.
 - [`ESCAPE-HATCHES.md`](ESCAPE-HATCHES.md): consumer-facing index of opt-outs and target filters.
 
 ## Ownership model

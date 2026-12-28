@@ -35,6 +35,7 @@
   "requireMapWhenMultipleGlossaries": true,
   "forbidEmptyGlossary": true,
   "forbidDuplicateTermsInFile": true,
+  "forbidUnreferencedTerms": true,
   "forbidLowercaseGlossaryFile": true,
   "forbidBoldTermDefinitions": true,
   "forbidEmphasisAvoidMarkers": true,

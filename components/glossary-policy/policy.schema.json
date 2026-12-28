@@ -95,6 +95,10 @@
     "forbidDuplicateTermsInFile": {
       "type": "boolean"
     },
+    "forbidUnreferencedTerms": {
+      "type": "boolean",
+      "description": "Flag terms with no use outside glossaries and the glossary map."
+    },
     "forbidLowercaseGlossaryFile": {
       "type": "boolean"
     },

@@ -14,9 +14,8 @@ Three concerns live here:
 
 ## How this is consumed
 
-Prose is read, not executed. A reviewer or an authoring agent reads these files; no tool walks the directory tree to find them, apart from the standards index below. That makes the distribution model deliberately simple and decoupled:
+Adopt prose standards by pointer only. Link your contributor and review guides to the relevant pages or headings here. Do not copy these files into a consuming repository ([ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)). Authors and reviewers read them without adding a build dependency.
 
-- **Adopt by copy or by pointer.** `engineering/` and `process/` are copy-or-pointer only: a consuming repo either copies the files it adopts into its own tree, or points its contributor and review guides at this directory, and either way there is **no runtime coupling** to this repo: nothing there is fetched or imported at build time. The one read at review or authoring time is the org layer below. A copy carries the back-link and drift-check requirement in [`../distribution/governance-process.md`](../distribution/governance-process.md).
 - **The indexed files are read from `main`.** The files the [standards index](#standards-index) lists are the org layer of the standards contract that planning, review and filing skills read; a repository keeps only its own additions in its `docs/standards/`. Those files use absolute URLs for every link, since a consumer reads them outside this tree.
 - **`review/` additionally supports native reference.** A consuming repo's `REVIEW.md` can cite a heading in this tree, and a local review agent follows that citation into a pinned `standards` checkout mounted via `--add-dir`, depth that genuinely is fetched at review time. The CI review does not follow citations. While `standards` is public that mount is an anonymous checkout open to any consumer, public or private; what stays forbidden is mounting *private* content into a repo whose review output is more widely readable than that content ([`../distribution/REVIEW-CREDENTIAL.md`](../distribution/REVIEW-CREDENTIAL.md)). `REVIEW.md` itself (`../REVIEW.md`) states the mechanism and its severity crosswalk in full; this is a pointer, not a restatement of it.
 - **Curate on adoption.** These are agent-agnostic standards. A consumer wires them into whatever harness it uses (a contributor guide, a review checklist, an agent's instructions) without this catalog dictating that harness. Adopt the files that fit; the standards do not assume a particular toolchain, repository layout, or agent.
@@ -76,7 +75,7 @@ resolves relative to this directory.
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Factory handoff contract (`<!-- factory-handoff:v1 -->`):** [`../components/factory-handoff-contract/schema.json`](../components/factory-handoff-contract/schema.json) (validator and trust-boundary notes in [`../components/factory-handoff-contract/README.md`](../components/factory-handoff-contract/README.md)).
+- **Handoff contract (`<!-- factory-handoff:v1 -->`):** [`../components/factory-handoff-contract/schema.json`](../components/factory-handoff-contract/schema.json) (validator and trust-boundary notes in [`../components/factory-handoff-contract/README.md`](../components/factory-handoff-contract/README.md)).
 - **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`.
 
 ## Changing a normative file
