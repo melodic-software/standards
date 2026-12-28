@@ -365,6 +365,43 @@ describe("fetch", () => {
     assertFails(repository.run(), /cannot be fetched:\n {2}ui\/node_modules\/part\/index\.js/u);
   });
 
+  test("refuses a Git folder that the home smuggles into its files", (t) => {
+    const repository = setUp(t);
+    const tree = (entry) =>
+      execFileSync("git", ["-C", repository.parts, "mktree"], {
+        encoding: "utf8",
+        env: ENVIRONMENT,
+        input: `${entry}\n`,
+      }).trim();
+    const id = git(repository.parts, "hash-object", "-w", "ui/button.js");
+    const gitFolder = tree(`100644 blob ${id}\tconfig`);
+    const top = tree(`040000 tree ${tree(`040000 tree ${gitFolder}\t.GIT`)}\tui`);
+    const changed = git(repository.parts, "commit-tree", top, "-m", "hide a Git folder");
+    git(repository.parts, "update-ref", "refs/heads/trunk", changed);
+    repository.record({ commit: changed });
+    assertFails(repository.run(), /cannot be fetched:\n {2}ui\/\.GIT\/config/u);
+  });
+
+  test("refuses an unusable tool before it asks Git for it", (t) => {
+    const repository = setUp(t);
+    const manifest = JSON.parse(repository.read("shared-files.json"));
+    const login = new URL(TOOL_REPOSITORY);
+    login.username = "hidden-login";
+    const unusable = [
+      { repository: "--upload-pack=x" },
+      { repository: login.href },
+      { commit: "../x" },
+    ];
+    for (const change of unusable) {
+      const changed = { ...manifest, tool: { ...manifest.tool, ...change } };
+      write(repository.consumer, { "shared-files.json": JSON.stringify(changed) });
+      const result = repository.run();
+      assertFails(result, /tool needs a full commit ID/u);
+      assert.doesNotMatch(result.stderr, /hidden-login/u);
+      assert.equal(repository.has(".shared-files"), false);
+    }
+  });
+
   test("works from a Git hook, also in a subfolder", (t) => {
     const it = setUp(t);
     const hook = { ...it.online, GIT_DIR: ".git", GIT_INDEX_FILE: ".git/index" };

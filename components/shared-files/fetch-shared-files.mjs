@@ -13,6 +13,7 @@ const TOOL_SOURCE = `${TOOL_FOLDER}/source`;
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
 const UNFINISHED_FOLDER = `${TOOL_FOLDER}/unfinished`;
 const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
+const GIT_FOLDER = /^(?:\.git|git~1)$/iu;
 
 const MANIFEST_KEYS = ["tool", "homes"];
 const TOOL_KEYS = ["repository", "commit", "path"];
@@ -246,12 +247,14 @@ function listWantedFiles(store, { repository, commit, paths }) {
     ({ mode, name }) =>
       !Object.hasOwn(FILE_PERMISSIONS, mode) ||
       !staysInside(name) ||
-      name.split("/").some((part) => FOLDERS_THAT_TOOLS_ADD.includes(part)),
+      name
+        .split("/")
+        .some((part) => FOLDERS_THAT_TOOLS_ADD.includes(part) || GIT_FOLDER.test(part)),
   );
   if (unusable.length > 0) {
     throw new Error(`${repository} at ${commit} has files that cannot be fetched:
 ${unusable.map(({ name }) => `  ${name}`).join("\n")}
-Links, submodules and files in ${FOLDERS_THAT_TOOLS_ADD.join(" or ")} are refused. Name other paths in ${MANIFEST}.`);
+Links, submodules and files in .git, ${FOLDERS_THAT_TOOLS_ADD.join(" or ")} are refused. Name other paths in ${MANIFEST}.`);
   }
   return wantedFiles;
 }

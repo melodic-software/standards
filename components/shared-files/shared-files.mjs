@@ -10,6 +10,17 @@ process.once("uncaughtException", ({ message }) => {
 });
 const root = import.meta.dirname;
 const { tool } = JSON.parse(readFileSync(path.join(root, "shared-files.json"), "utf8"));
+const COMMIT = /^[0-9a-f]{40}$/u;
+const address = URL.parse(tool.repository);
+const isUsable =
+  COMMIT.test(tool.commit) &&
+  ["https:", "file:"].includes(address?.protocol) &&
+  !address.username &&
+  !address.password;
+if (!isUsable) {
+  throw new Error(`shared-files.json: tool needs a full commit ID and a repository address with
+https and without a login.`);
+}
 const TOOL_FOLDER = ".shared-files/.tool";
 const sources = path.join(root, TOOL_FOLDER, "source");
 const unfinished = path.join(root, TOOL_FOLDER, "unfinished");

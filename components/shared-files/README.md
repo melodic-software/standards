@@ -72,6 +72,8 @@ copied file:
 
 `check-commits` runs the tool at the recorded commit, so it cannot prove that commit honest. Review a
 change of `tool.commit` like a change of code, and do not run it with a token on code from outsiders.
+GitHub also serves commits that exist only in a fork under the address of the original repository, so
+open the commit on GitHub and confirm that it is on the default branch.
 
 ## Ownership
 
