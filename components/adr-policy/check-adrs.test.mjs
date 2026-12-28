@@ -113,6 +113,8 @@ test("metadata checks cover every prefix, including bold keys and front matter",
     key,
     `**${key}** value`,
     `**${key.slice(0, -1)}**: value`,
+    `- ${key} value`,
+    `> **${key}** value`,
   ]);
   const files = { [A]: [...lines, "A Status: example", "~~~", "Date: today", "~~~"].join("\n") };
   assert.deepEqual(
