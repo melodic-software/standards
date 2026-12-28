@@ -29,8 +29,8 @@ Each figure carries its source and date; these decay, so re-verify against curre
 
 ## Security-specific
 
-- **Prompt-injection exposure**: two facets. First, *poisoned tooling config*: an instruction or rules file can hide directives in invisible or bidirectional Unicode that the agent reads but a diff does not show, steering it to emit a backdoor or leak a secret. Scan AI-config changes for non-printable and bidirectional characters. Second, *AI-scaffolded model-calling code*: code an agent wrote that itself calls a model is a top LLM risk. Review it for untrusted input concatenated into prompts, missing output validation, and tools the model can invoke without least-privilege scoping.
-- **Test theater and over-mocking**: agent-generated tests skew toward mocks, and the incentive is language-agnostic for AI-authored tests; the criterion and severity are the test-theater bar in [testing.md](testing.md).
+- **Prompt-injection exposure**: two facets. First, *poisoned tooling config*: an instruction or rules file can hide directives in invisible or bidirectional Unicode that the agent reads but a diff does not show, steering it to emit a backdoor or leak a secret. Scan AI-config changes for them ([mechanical check](../../components/bidi-unicode/README.md)). Second, *AI-scaffolded model-calling code*: code an agent wrote that itself calls a model is a top LLM risk. Review it for untrusted input concatenated into prompts, missing output validation, and tools the model can invoke without least-privilege scoping.
+- **Test theater and over-mocking**: agent-generated tests skew toward mocks in any language; apply the [test-theater bar](testing.md#quality-over-volume).
 - **License and provenance**: a model trained on unsanitized code can reproduce training code near-verbatim without attribution. Flag any sizeable block that reads like lifted code, especially where a copyleft license's terms would attach. The tells: distinctive comments, unusual identifiers, an algorithm the author cannot explain.
 
 ## Hygiene

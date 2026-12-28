@@ -4,6 +4,8 @@ permissions: {}
 jobs:
   reusable:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+  canary:
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
   composite:
     runs-on: ubuntu-24.04
     steps:

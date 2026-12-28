@@ -1,3 +1,5 @@
+import { CI_WORKFLOWS_REPOSITORY } from "../../github-actions-conventions/first-party-refs.mjs";
+
 export const YAML_PARSE_OPTIONS = {
   maxAliasCount: 0,
   merge: false,
@@ -8,8 +10,7 @@ export const YAML_PARSE_OPTIONS = {
 
 export const FULL_SHA = /^[0-9a-f]{40}$/i;
 export const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";
-export const MAIN_FLOAT_PREFIX = "melodic-software/ci-workflows/";
-export const FIRST_PARTY_FLOAT_REF = "main";
+export const MAIN_FLOAT_PREFIX = `${CI_WORKFLOWS_REPOSITORY}/`;
 export const LOCAL_REUSABLE_WORKFLOW = /^(?:\.|\$)\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)$/;
 export const EXACT_NAMED_SECRET_EXPRESSION = /^\$\{\{ secrets\.([A-Za-z_][A-Za-z0-9_]*) \}\}$/;
 

@@ -132,6 +132,10 @@
       { "name": "sweep-closed-pr-branches" },
       { "name": "sync-config-resolver" },
       { "name": "sync-standards" },
+      {
+        "name": "sync-upstream-prompts",
+        "purpose": "Refresh vendored upstream prompt snapshots and open a pull request when prompt text changes."
+      },
       { "name": "verify-governance" },
       {
         "name": "verify-runner-canary",

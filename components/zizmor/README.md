@@ -168,7 +168,7 @@ instead.
 ## Verification
 
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
-and `fixtures/`. A first-party reusable and composite action on `@main`, a
+and `fixtures/`. A first-party reusable on `@main` and `@v1`, a first-party composite action on `@main`, a
 GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
 each other vendor owner, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the five
