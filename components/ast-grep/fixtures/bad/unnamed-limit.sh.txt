@@ -4,3 +4,5 @@ curl -fsS --connect-timeout 2.5 "$url" # finding
 curl --connect-timeout 5 --max-time 30 "$url" # both
 timeout "10" task # finding
 curl --max-time '30' "$url" # finding
+timeout 30s task # finding
+timeout -k 5 20 task # both

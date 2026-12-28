@@ -16,10 +16,14 @@ rule:
   all:
     - has: { field: left, kind: int_literal, matches: nonzero-number }
     - has: { field: operator, regex: '^\*$' }
-    - has: { field: right, regex: '^time\.Second$' }
+    - has: { field: right, regex: '^time\.(Second|Millisecond|Microsecond|Minute)$' }
   not:
     any:
       - inside:
           stopBy: end
           any: [{ kind: const_declaration }, { kind: var_declaration }]
+      - inside:
+          stopBy: { kind: func_literal }
+          kind: call_expression
+          has: { field: function, regex: '^time\.Sleep$' }
       - matches: generated-source
