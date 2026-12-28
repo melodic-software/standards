@@ -329,6 +329,7 @@
     ".baseline",
     ".c4",
     ".cfg",
+    ".code-workspace",
     ".conf",
     ".config",
     ".cpuprofile",
