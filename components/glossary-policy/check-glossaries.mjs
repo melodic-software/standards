@@ -171,8 +171,7 @@ function toPreflightDiagnostics(findings) {
   }));
 }
 
-// Reads repository content from the ref. The component default policy and an explicit
-// --config file belong to the caller, so they stay disk reads.
+// Why: the default policy and explicit --config belong to the caller, so they stay disk reads.
 function createRefReadPort({ repoRoot, configPath, source }) {
   const diskPaths = new Set([DEFAULT_POLICY_PATH]);
   if (configPath) {

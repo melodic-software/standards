@@ -1,5 +1,3 @@
-// Glossary staging for review tools: picks what fits a byte budget. All reads go through
-// the injected readFilePort, which takes repo-relative paths and returns null for none.
 import path from "node:path";
 
 import { discoverGlossaryTargets } from "./discovery.mjs";

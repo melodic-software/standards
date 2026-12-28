@@ -1,6 +1,6 @@
 import path from "node:path";
 
-export function isIgnoredPath(relPath, ignoreDirSet) {
+function isIgnoredPath(relPath, ignoreDirSet) {
   const segments = relPath.split("/");
   return segments.slice(0, -1).some((segment) => ignoreDirSet.has(segment));
 }

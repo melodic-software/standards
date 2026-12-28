@@ -599,6 +599,46 @@ function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
   return { ...evaluation, ok: blockingFindings.length === 0, blockingFindings };
 }
 
+function readStagedHelperEntries(rootDir, entriesByPath) {
+  const regular = [...entriesByPath]
+    .filter(
+      ([filePath, { mode }]) =>
+        REGULAR_FILE_MODES.has(mode) && !isBinaryPath(filePath) && !SKIPPED_PATH_RE.test(filePath),
+    )
+    .map(([filePath, { oid }]) => [filePath, oid]);
+  const blobs = readBlobs(
+    rootDir,
+    regular.map(([, oid]) => oid),
+  );
+  return regular
+    .map(([filePath], at) => ({ filePath, raw: blobs[at] }))
+    .filter(({ raw }) => raw.byteLength <= MAX_FILE_BYTES)
+    .map(({ filePath, raw }) => toScanEntry(filePath, raw));
+}
+
+function collectStagedHelperFiles(rootDir, comparisonCommit, stagedEntries) {
+  const indexMap = new Map();
+  for (const record of readGit(rootDir, ["ls-files", "--stage", "-z"])
+    .split("\0")
+    .filter(Boolean)) {
+    const tab = record.indexOf("\t");
+    if (tab < 0) continue;
+    const [mode, oid] = record.slice(0, tab).split(" ");
+    const filePath = record.slice(tab + 1).replaceAll("\\", "/");
+    if (!stagedEntries.has(filePath)) indexMap.set(filePath, { mode, oid });
+  }
+  const staged = [...stagedEntries.values()].filter(
+    ({ path: filePath }) => !SKIPPED_PATH_RE.test(filePath),
+  );
+  const helperFiles = [...staged, ...readStagedHelperEntries(rootDir, indexMap)];
+  if (!comparisonCommit) return { helperFiles };
+  const baseHelperFiles = readStagedHelperEntries(
+    rootDir,
+    listTree(rootDir, ["-r", comparisonCommit]),
+  );
+  return { helperFiles, baseHelperFiles };
+}
+
 function selectStagedFiles(rootDir, comparisonCommit) {
   const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
   const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
@@ -607,7 +647,20 @@ function selectStagedFiles(rootDir, comparisonCommit) {
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
-  return { trackedFiles, sources, wholeTree: { repositoryFiles: [] } };
+  const { helperFiles, baseHelperFiles } = collectStagedHelperFiles(
+    rootDir,
+    comparisonCommit,
+    sources[0].entryByPath,
+  );
+  return {
+    trackedFiles,
+    sources,
+    wholeTree: {
+      repositoryFiles: [],
+      helperFiles,
+      ...(baseHelperFiles ? { baseHelperFiles } : {}),
+    },
+  };
 }
 
 function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {

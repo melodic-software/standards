@@ -3,8 +3,9 @@ import { existsSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { git, writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { checkRepository, main } from "./check-glossaries.mjs";
-import { git, makeCommittedRepo, writeFiles } from "./test-workspace.mjs";
+import { makeCommittedRepo } from "./test-workspace.mjs";
 
 const CLEAN_GLOSSARY = "# Glossary\n\n## Term\n\nA definition.\n";
 const BROKEN_GLOSSARY = "# Glossary\n\n**Bold**: not a heading.\n";

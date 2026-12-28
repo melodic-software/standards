@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import { DEFAULT_RATCHETS, evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 import {
   evaluateHermeticTestCommits,
   HERMETIC_TEST_COMMIT_RULE,
   isTestCommitScanPath,
 } from "./lib/test-commits.mjs";
+import { automation, commitFiles, git, useRepository, writeFiles } from "./test-repository.mjs";
 
 const UNSIGNED_SHELL = 'git init -q "$r"\ngit -C "$r" commit -qm seed\n';
 const lines = (findings) => findings.map(({ file, line }) => `${file}:${String(line)}`);
@@ -125,4 +127,27 @@ test("evaluatePolicyRatchets blocks an unsigned test commit only when the rule i
     ratchets: { hermeticTestCommits: "error" },
   });
   assert.deepEqual(rules(blocking.blockingFindings), [HERMETIC_TEST_COMMIT_RULE]);
+});
+
+test("staged scans resolve imported hermetic helpers from both staged and committed index entries", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, {
+    "automation.json": automation({ hermeticTestCommits: "error" }),
+    "src/committed-helper.mjs": 'export const env = { GIT_CONFIG_GLOBAL: "/dev/null" };\n',
+  });
+  writeFiles(rootDir, {
+    "src/staged-helper.mjs": 'export const env = { GIT_CONFIG_GLOBAL: "/dev/null" };\n',
+    "src/uses-staged.test.mjs":
+      'import { env } from "./staged-helper.mjs";\ngit(dir, "commit", "-m", "x", env);\n',
+    "src/uses-committed.test.mjs":
+      'import { env } from "./committed-helper.mjs";\ngit(dir, "commit", "-m", "x", env);\n',
+    "src/unhermetic.test.mjs": 'git(dir, "commit", "-m", "x");\n',
+  });
+  git(rootDir, "add", "-A");
+
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.deepEqual(
+    blockingFindings.map(({ rule, file }) => [rule, file]),
+    [[HERMETIC_TEST_COMMIT_RULE, "src/unhermetic.test.mjs"]],
+  );
 });
