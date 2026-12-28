@@ -493,12 +493,7 @@ test("a fleet on several composite pins passes", () => {
 });
 
 test("a repository without the composite fails the fleet, whichever repository it is", () => {
-  for (const repo of [
-    "dotfiles",
-    "claude-code-account-rotation",
-    "claude-code-proxy",
-    "songwriting",
-  ]) {
+  for (const repo of ["dotfiles", "claude-code-account-rotation", "songwriting"]) {
     const errors = checkFleet(POLICY, fleetResolutions({ [repo]: { kind: "none" } }));
     assert.equal(errors.length, 1, `${repo} produces exactly one finding`);
     assert.match(errors[0], new RegExp(`caller ${repo}: no check-contract composite step`));
@@ -550,12 +545,13 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
     "azure-iac",
     "ci-workflows",
     "claude-code-account-rotation",
-    "claude-code-proxy",
     "control-hub",
     "gh-preflight",
+    "github-iac",
     "knowledge-corpus",
     "mcp-servers",
     "pr-pipeline-sandbox",
+    "provisioning",
     "songwriting",
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
@@ -581,11 +577,18 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
         "        reason: Hosts composite itself.",
         "  melodic-software/gamma:",
         "    managed: [editorconfig]",
+        "  melodic-software/omega:",
+        "    managed: [pr-check-contract-hosted-caller]",
         "  other-org/delta:",
         "    managed: [pr-check-contract-caller]",
       ].join("\n"),
     );
-    assert.deepEqual(deriveConsumerRepositories(manifestPath), ["alpha", "beta", "standards"]);
+    assert.deepEqual(deriveConsumerRepositories(manifestPath), [
+      "alpha",
+      "beta",
+      "omega",
+      "standards",
+    ]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

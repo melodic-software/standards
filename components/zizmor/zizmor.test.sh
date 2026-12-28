@@ -105,7 +105,7 @@ rm "$project/.github/workflows/on-other-event.yml"
 rm "$project/.github/zizmor.yaml"
 out="$(audit .)"
 rc=$?
-assert_nonzero 'first-party @main refs fail without the config (removal tripwire)' "$rc"
+assert_nonzero 'first-party refs fail without the config (removal tripwire)' "$rc"
 assert_contains 'control run flags first-party refs' "$out" 'first-party-float.yml:'
 assert_contains 'control run flags vendor tags' "$out" 'vendor-float.yml:'
 triggers="$(flagged_triggers "$out")"

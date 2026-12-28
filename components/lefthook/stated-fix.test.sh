@@ -57,16 +57,16 @@ check_markdown_existence() {
   assert_contains "$job says where the content goes" "$(stated_text standards-markdown-existence)" \
     'Put each decision in an ADR'
   printf 'x\n' >"$consumer/design.md"
-  assert_file_absent "$job starts without the component" "$consumer/components"
+  assert_file_absent "$job starts without its settings" "$consumer/.github/markdown-existence.json"
   run_job "$job" design.md
-  assert_eq "$job does nothing in a repository without the component" 0 "$rc"
-  mkdir -p "$consumer/components/markdown-existence"
-  printf '{}\n' >"$consumer/components/markdown-existence/policy.json"
+  assert_eq "$job does nothing in a repository without its settings" 0 "$rc"
+  mkdir -p "$consumer/.github"
+  printf '{ "schemaVersion": 1, "allow": [] }\n' >"$consumer/.github/markdown-existence.json"
   expect_job_fails 'a new page' 'design.md: markdown-existence' "$job" design.md
   mkdir -p "$consumer/docs/adr"
   mv "$consumer/design.md" "$consumer/docs/adr/0001-design.md"
   expect_stated_fix_passes 'the decision in an ADR' "$job" docs/adr/0001-design.md
-  rm -r "$consumer/components" "$consumer/docs"
+  rm -r "$consumer/.github/markdown-existence.json" "$consumer/docs"
 }
 check_markdown_existence
 

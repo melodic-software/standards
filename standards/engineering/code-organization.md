@@ -42,7 +42,7 @@ Co-located tests are never contract, wherever they sit. Publishing a unit's inte
 
 There is no versioning of internal surfaces: no parallel old-and-new entry points, no `v2` alongside `v1`. Version control holds the history; the change replaces the surface rather than duplicating it. (Externally published contracts, such as packages and HTTP APIs, are the exception and follow expand-and-contract; see `../review/architecture.md`.)
 
-## Orphans and deliberate duplication
+## Orphans and look-alike code
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 

@@ -110,7 +110,7 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37
 
 ## pr-check-contract caller component
 
-`pr-check-contract-caller` materializes `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
+`pr-check-contract-caller` materializes `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. `pr-check-contract-hosted-caller` is the same file on the `HOSTED_LIGHT` runner role for the trust roots, mapped to the same path via `dest-overrides`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
 
 ## pr-review caller components
 
@@ -137,7 +137,6 @@ Before enrolling private repositories into autonomous cloud factory callers (`is
 | `github-iac` | `1` | `docs/history/**`, `enterprise/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
 | `dotfiles` | `1` | `private_dot_ssh/**`, `dot_claude/**`, `dot_gemini/**`, `dot_config/**`, `dot_docker/**`, `dot_nuget/**`, `dot_playwright/**`, `.chezmoidata/**`, `AppData/**`, `Documents/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); full pipeline enabled (`work-admission`, `work-implement`, bounded `pr-unblock`) |
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
-| `claude-code-proxy` | `2` | `skills/**`, `docs/**`, `uv.lock` | Full cloud factory eligible |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
 | `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |
