@@ -232,7 +232,8 @@ function listWantedFiles(store, { repository, commit, paths }) {
     .split("\0")
     .filter(Boolean)
     .map((line) => {
-      const [facts, name] = line.split("\t");
+      const [facts] = line.split("\t", 1);
+      const name = line.slice(facts.length + 1);
       const [mode, , id] = facts.split(" ");
       return { mode, id, name };
     });
@@ -309,12 +310,19 @@ function replaceFolder(folder, previous, complete) {
   }
 }
 
+function refuseLostFiles({ repository, commit }, wantedFiles, files) {
+  const lost = wantedFiles.filter(({ name }) => !Object.hasOwn(files, name));
+  if (lost.length === 0) return;
+  throw new Error(`${repository} at ${commit} has files that cannot be kept here, because their
+names differ only in case or are used by this tool:
+${lost.map(({ name }) => `  ${name}`).join("\n")}`);
+}
+
 function describe({ to, commit }, files) {
   return `${to}: ${Object.keys(files).length} files at ${commit}, ${digestOf(files)}`;
 }
 
 function fetchHome(root, home) {
-  refuseTrackedFolder(root, TOOL_FOLDER);
   refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const previous = path.join(root, PREVIOUS_FOLDER, home.to);
@@ -334,8 +342,10 @@ function fetchHome(root, home) {
     const complete = path.join(unfinished, "complete");
     const { repository, commit, paths } = home;
     fetchFromHome(store, repository, "--depth=1", repository, commit);
-    writeFiles(store, listWantedFiles(store, home), complete);
+    const wantedFiles = listWantedFiles(store, home);
+    writeFiles(store, wantedFiles, complete);
     const files = hashFiles(complete);
+    refuseLostFiles(home, wantedFiles, files);
     refuseWrongDigest(home, files);
     const newRecord = { repository, commit, paths, files };
     fs.writeFileSync(path.join(complete, RECORD), `${JSON.stringify(newRecord, null, 2)}\n`);
@@ -345,7 +355,6 @@ function fetchHome(root, home) {
 }
 
 function checkHome(root, home) {
-  refuseTrackedFolder(root, TOOL_FOLDER);
   refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const record = readRecord(folder);

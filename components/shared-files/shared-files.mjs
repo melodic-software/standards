@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -10,8 +10,9 @@ process.once("uncaughtException", ({ message }) => {
 });
 const root = import.meta.dirname;
 const { tool } = JSON.parse(readFileSync(path.join(root, "shared-files.json"), "utf8"));
-const sources = path.join(root, ".shared-files", ".tool", "source");
-const unfinished = path.join(root, ".shared-files", ".tool", "unfinished");
+const TOOL_FOLDER = ".shared-files/.tool";
+const sources = path.join(root, TOOL_FOLDER, "source");
+const unfinished = path.join(root, TOOL_FOLDER, "unfinished");
 const store = path.join(sources, tool.commit);
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
@@ -22,6 +23,18 @@ const git = (folder, ...args) =>
     stdio: "pipe",
     timeout: FETCH_TIMEOUT_MS,
   });
+
+const { status, stderr } = spawnSync(
+  "git",
+  ["-C", root, "check-ignore", "--quiet", `${TOOL_FOLDER}/`],
+  { encoding: "utf8", env: { ...env, GIT_DIR: undefined, GIT_WORK_TREE: undefined } },
+);
+const isIgnoredAndUntracked = status === 0;
+if (!isIgnoredAndUntracked) {
+  throw new Error(`Git must ignore ${TOOL_FOLDER} and track no file in it. Add this line to the
+.gitignore beside shared-files.json, and remove tracked files: /.shared-files/
+${stderr}`);
+}
 
 if (!existsSync(store)) {
   for (const folder of [sources, unfinished]) mkdirSync(folder, { recursive: true });

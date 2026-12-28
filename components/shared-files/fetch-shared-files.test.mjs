@@ -306,15 +306,34 @@ describe("fetch", () => {
   test("refuses to guess when Git cannot say what it ignores", (t) => {
     const repository = setUp(t);
     fs.rmSync(path.join(repository.consumer, ".git"), { recursive: true });
-    assertFails(repository.run(), /could not say whether it ignores .*not a git repository/u);
+    assertFails(
+      repository.run(),
+      /Git must ignore \.shared-files\/\.tool .*not a git repository/su,
+    );
   });
 
   test("refuses fetched files that Git no longer ignores", (t) => {
     const it = setUp(t);
     assertSucceeds(it.run());
-    write(it.consumer, { ".gitignore": "" });
+    write(it.consumer, { ".gitignore": "/.shared-files/.tool/\n" });
     assertFails(it.run(), /Git does not ignore/u);
     assertFails(it.run(["check-files"]), /Git does not ignore/u);
+    write(it.consumer, { ".gitignore": "" });
+    assertFails(it.run(), /Git must ignore \.shared-files\/\.tool/u);
+  });
+
+  test("does not run a tool that was committed to the repository", (t) => {
+    const repository = setUp(t);
+    assertSucceeds(repository.run());
+    git(repository.consumer, "add", "--force", ".shared-files/.tool");
+    assertFails(repository.run(), /track no file in it/u);
+  });
+
+  test("refuses a home file that has the name of the tool's own record", (t) => {
+    const repository = setUp(t);
+    const changed = commit(repository.parts, { ".fetched.json": "{}" });
+    repository.record({ commit: changed, paths: [".fetched.json", "ui"] });
+    assertFails(repository.run(), /cannot be kept here.*\n.*\n {2}\.fetched\.json/u);
   });
 
   test("refuses a folder with files that it did not fetch", (t) => {
@@ -352,7 +371,7 @@ describe("fetch", () => {
     for (const name of ["shared-files.mjs", "shared-files.json"]) {
       write(it.consumer, { [`app/${name}`]: it.read(name) });
     }
-    assertFails(it.run([], hook, "app"), /Git does not ignore \.shared-files/u);
+    assertFails(it.run([], hook, "app"), /Git must ignore \.shared-files/u);
     write(it.consumer, { "app/.gitignore": "/.shared-files/\n" });
     assertSucceeds(it.run([], hook, "app"));
     assert.equal(it.read(`app/${BUTTON}`), "first\r\n");
