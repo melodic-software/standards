@@ -29,13 +29,23 @@ export function selectNightlyTargets({ manifest, privateTargets, selectedPublicT
     .filter((target) => [...privateTargets, ...selectedPublicTargets].includes(target));
 }
 
-export function hasFailingWorkflow(runs) {
+function readNewestConclusions(runs) {
   const newest = new Map();
   for (const run of runs) {
     const known = newest.get(run.workflow_id);
     if (known === undefined || run.run_number > known.run_number) newest.set(run.workflow_id, run);
   }
-  return [...newest.values()].some(({ conclusion }) => !NOT_FAILING.has(conclusion));
+  return [...newest.values()].map(({ conclusion }) => conclusion);
+}
+
+export function hasFailingWorkflow(runs) {
+  return readNewestConclusions(runs).some((conclusion) => !NOT_FAILING.has(conclusion));
+}
+
+export function hasPassed(runs) {
+  const conclusions = readNewestConclusions(runs);
+  const isFinished = conclusions.length > 0 && !conclusions.includes(null);
+  return isFinished && !hasFailingWorkflow(runs);
 }
 
 function readPrivateTargets(cwd) {
@@ -59,17 +69,21 @@ function readGitHub(endpoint) {
   );
 }
 
+function readWorkflowRuns(target, sha) {
+  return readGitHub(`repos/${target}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs;
+}
+
 function readSyncPullRequests(targets) {
   return targets.flatMap((target) =>
     readGitHub(`repos/${target}/pulls?state=open&head=${OWNER}:${SYNC_BRANCH}`).map(
-      ({ html_url: url, head }) => ({ target, url, sha: head.sha }),
+      ({ html_url: url, head }) => ({
+        target,
+        url,
+        sha: head.sha,
+        runs: readWorkflowRuns(target, head.sha),
+      }),
     ),
   );
-}
-
-function isFailing({ target, sha }) {
-  const runs = readGitHub(`repos/${target}/actions/runs?head_sha=${sha}&per_page=100`);
-  return hasFailingWorkflow(runs.workflow_runs);
 }
 
 function readSourceObjects(cwd) {
@@ -145,7 +159,7 @@ function writeOutput(key, value) {
 }
 
 function describeSkippedTarget({ target, url }) {
-  return `The nightly run skips ${target}, because its sync pull request has the current files and the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow. This issue closes once the pull request passes. Not a fix: closing that pull request, or editing the synced files in it.`;
+  return `The nightly run skips ${target}, because its sync pull request has the current files and the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the fix is in an action that actions.lock pins, the Monday run brings it; to send it sooner, start the same way with advance-own on too. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow. This issue closes once the pull request passes. Not a fix: closing that pull request, or editing the synced files in it.`;
 }
 
 function readOpenIssueBodies() {
@@ -154,11 +168,7 @@ function readOpenIssueBodies() {
   ).map(({ body }) => body ?? "");
 }
 
-function hasPullRequestOf(target, pullRequests) {
-  return pullRequests.some((pullRequest) => pullRequest.target === target);
-}
-
-function listIssueUpdates({ targets, failing, skipped, openIssueBodies }) {
+function listIssueUpdates({ targets, pullRequests, skipped, openIssueBodies }) {
   return targets.flatMap((target) => {
     const marker = `skipped-sync ${target}`;
     const pullRequest = skipped.find((candidate) => candidate.target === target);
@@ -167,7 +177,9 @@ function listIssueUpdates({ targets, failing, skipped, openIssueBodies }) {
       body.includes(`<!-- report-failure-issue: ${marker} -->`),
     );
     const needsIssue = failed && !isOpen;
-    const isResolved = isOpen && !hasPullRequestOf(target, failing);
+    const isResolved =
+      isOpen &&
+      pullRequests.filter((open) => open.target === target).every(({ runs }) => hasPassed(runs));
     if (!needsIssue && !isResolved) return [];
     return [
       {
@@ -201,21 +213,20 @@ function readNightlyInputs(cwd) {
     (target) => !privateTargets.includes(target),
   );
   const pullRequests = readSyncPullRequests(publicTargets);
-  const failing = pullRequests.filter(isFailing);
+  const failing = pullRequests.filter(({ runs }) => hasFailingWorkflow(runs));
   const isLockAdvance = process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE;
-  const compared = isLockAdvance ? failing.map(({ target }) => target) : publicTargets;
-  const outdatedTargets = readOutdatedTargets(cwd, compared, pullRequests);
-  const skipped = failing.filter(({ target }) => !outdatedTargets.includes(target));
+  const selectedPublicTargets = isLockAdvance
+    ? publicTargets
+    : readOutdatedTargets(cwd, publicTargets, pullRequests);
+  const skipped = failing.filter(({ target }) => !selectedPublicTargets.includes(target));
   for (const pullRequest of skipped) {
     process.stdout.write(`::warning::${describeSkippedTarget(pullRequest)}\n`);
   }
   return {
     manifest,
     privateTargets,
-    selectedPublicTargets: isLockAdvance
-      ? publicTargets.filter((target) => !hasPullRequestOf(target, skipped))
-      : outdatedTargets,
-    issueUpdates: listIssueUpdatesOrWarn({ targets: publicTargets, failing, skipped }),
+    selectedPublicTargets,
+    issueUpdates: listIssueUpdatesOrWarn({ targets: publicTargets, pullRequests, skipped }),
   };
 }
 

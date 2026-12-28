@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
-import { hasFailingWorkflow, selectNightlyTargets } from "./compute-sync-targets.mjs";
+import { hasFailingWorkflow, hasPassed, selectNightlyTargets } from "./compute-sync-targets.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SCRIPT_PATH = path.join(import.meta.dirname, "compute-sync-targets.mjs");
@@ -182,6 +182,11 @@ test("a pull request fails only on the newest run of a workflow", () => {
   assert.equal(hasFailingWorkflow([run(1, 5, "cancelled"), run(1, 6, "success")]), false);
   assert.equal(hasFailingWorkflow([run(1, 6, "failure"), run(1, 5, "success")]), true);
   assert.equal(hasFailingWorkflow([run(1, 5, "success"), run(2, 1, "startup_failure")]), true);
+
+  assert.equal(hasPassed([]), false);
+  assert.equal(hasPassed([run(1, 5, "failure"), run(1, 6, null)]), false);
+  assert.equal(hasPassed([run(1, 5, "success"), run(2, 1, "failure")]), false);
+  assert.equal(hasPassed([run(1, 5, "failure"), run(1, 6, "success")]), true);
 });
 
 test("the nightly run leaves an up-to-date public target alone", (t) => {
@@ -252,18 +257,27 @@ test("the nightly run skips only the public target whose sync pull request fails
     "repos/melodic-software/beta/pulls?state=open&head=melodic-software:chore/standards-sync": [],
     "repos/melodic-software/beta/git/trees/HEAD?recursive=1": OUTDATED_TREE,
   };
-  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
-    const nightly = runNightly(t, responses, { schedule, targets: ["alpha", "beta", "vault"] });
-    assert.equal(nightly.status, 0, nightly.stderr);
-    assert.match(
-      nightly.output,
-      /^run=true\ntargets=melodic-software\/beta,melodic-software\/vault\n/u,
-    );
-    assert.match(
-      nightly.stdout,
-      /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
-    );
-  }
+  const nightly = runNightly(t, responses, { targets: ["alpha", "beta", "vault"] });
+  assert.equal(nightly.status, 0, nightly.stderr);
+  assert.match(
+    nightly.output,
+    /^run=true\ntargets=melodic-software\/beta,melodic-software\/vault\n/u,
+  );
+  assert.match(
+    nightly.stdout,
+    /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
+  );
+});
+
+test("the Monday run skips no target, because a newer action in its lock may be the fix", (t) => {
+  const monday = runNightly(
+    t,
+    { ...ALPHA_FAILS, [alphaTree("abc123")]: CURRENT_TREE },
+    { schedule: MONDAY_SCHEDULE },
+  );
+  assert.equal(monday.status, 0, monday.stderr);
+  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+  assert.doesNotMatch(monday.stdout, /::warning::/u);
 });
 
 test("a failing sync pull request with older files is synced again, because the newer files may fix it", (t) => {
@@ -312,9 +326,15 @@ test("a skipped target gets one issue, which closes once its sync pull request p
   const issue = { body: `## Summary\n\n<!-- report-failure-issue: ${opened.marker} -->` };
   assert.deepEqual(readUpdates({ ...ALPHA_FAILS, [SYNC_ISSUES]: [issue] }), []);
   assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [{ body: null }] }), []);
-  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [issue] }), [
-    { ...opened, failed: false, body: "" },
-  ]);
+  const closed = [{ ...opened, failed: false, body: "" }];
+  const isRerunning = {
+    ...passes,
+    [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 2, conclusion: null }] },
+  };
+  const isMerged = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE };
+  assert.deepEqual(readUpdates({ ...isRerunning, [SYNC_ISSUES]: [issue] }), []);
+  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [issue] }), closed);
+  assert.deepEqual(readUpdates({ ...isMerged, [SYNC_ISSUES]: [issue] }), closed);
 });
 
 test("only the job that reports skipped targets may write issues, and the sync does not wait for it", () => {
