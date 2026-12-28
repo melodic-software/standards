@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -56,6 +56,22 @@ test("--ref skips symlinks", async (t) => {
 
   const { stats } = await checkRepository({ repoRoot: repo, ref: "HEAD" });
   assert.equal(stats.glossaryCount, 0);
+});
+
+test("--ref runs no repo-local smudge, clean or textconv filter", async (t) => {
+  const repo = makeCommittedRepo(t, {
+    "GLOSSARY.md": CLEAN_GLOSSARY,
+    ".gitattributes": "GLOSSARY.md filter=probe diff=probe\n",
+  });
+  const marker = path.join(repo, "filter-ran");
+  const probe = `touch "${marker}"; cat`;
+  for (const key of ["filter.probe.smudge", "filter.probe.clean", "diff.probe.textconv"]) {
+    git(repo, "config", key, probe);
+  }
+
+  const { stats } = await checkRepository({ repoRoot: repo, ref: "HEAD" });
+  assert.equal(stats.glossaryCount, 1);
+  assert.equal(existsSync(marker), false);
 });
 
 test("--ref with an unknown ref fails with an explicit error", async (t) => {

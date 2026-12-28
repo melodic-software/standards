@@ -30,7 +30,14 @@ const BUDGET_REASONS = new Set([
   OMISSION_REASONS.OVER_TOTAL_BUDGET,
 ]);
 
-function isAncestorOfAny(filePath, changedFiles) {
+// Why: a canonical glossary covers its directory; an additional page covers only itself.
+function isInScope(filePath, changedFiles, coversDirectory) {
+  if (changedFiles.includes(filePath)) {
+    return true;
+  }
+  if (!coversDirectory) {
+    return false;
+  }
   const dir = path.posix.dirname(filePath);
   return changedFiles.some((changed) => dir === "." || changed.startsWith(`${dir}/`));
 }
@@ -45,8 +52,9 @@ function overBudgetReason(content, fileBudget, remaining) {
 
 /**
  * Stages, in order: the root glossary; the glossary map, whole or else only its Contexts
- * and Relationships sections; then each bounded-context or additional glossary whose
- * directory contains a changed file. With no changedFiles, only the first two are staged.
+ * and Relationships sections; then each canonical glossary whose directory contains a
+ * changed file and each additional glossary that changed itself. With no changedFiles, only
+ * the first two are staged.
  */
 export async function stageGlossaries({
   trackedPaths,
@@ -98,8 +106,9 @@ export async function stageGlossaries({
       extractMapSections({ content, config }),
     );
   }
+  const canonicalSet = new Set(canonicalGlossaries);
   for (const filePath of contextPaths) {
-    if (isAncestorOfAny(filePath, changedFiles ?? [])) {
+    if (isInScope(filePath, changedFiles ?? [], canonicalSet.has(filePath))) {
       await stageFile(filePath, config.maxBytes);
     } else {
       omitted.push({ path: filePath, reason: OMISSION_REASONS.OUT_OF_SCOPE });

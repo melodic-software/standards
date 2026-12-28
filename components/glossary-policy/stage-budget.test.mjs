@@ -77,6 +77,45 @@ test("a repository without glossaries stages nothing", async () => {
   assert.equal(result.telemetry.reason, STAGE_REASONS.NO_GLOSSARIES);
 });
 
+test("a game-studio-shaped repository stages the compact map and only the changed context page", async () => {
+  const MAP_PAGE_BUDGET = 8 * 1024;
+  const contexts =
+    "## Contexts\n\n| Context |\n| --- |\n| [Simulation](docs/glossary/simulation.md) |\n";
+  const prose = `${"Words for one context. ".repeat(400)}\n`;
+  const map = `# Our words\n\n${prose}\n${contexts}\n## Where they meet\n\n${prose}`;
+  assert.ok(Buffer.byteLength(map, "utf8") > MAP_PAGE_BUDGET);
+  const files = {
+    "GLOSSARY-MAP.md": map,
+    "docs/glossary/simulation.md": "# Simulation\n",
+    "docs/glossary/multiplayer.md": "# Multiplayer\n",
+  };
+  const config = {
+    ...BASE_CONFIG,
+    mapMaxBytes: MAP_PAGE_BUDGET,
+    additionalGlossaryPaths: ["docs/glossary/multiplayer.md", "docs/glossary/simulation.md"],
+  };
+
+  const result = await stageGlossaries({
+    trackedPaths: Object.keys(files),
+    changedFiles: ["docs/glossary/simulation.md", "src/simulation/step.ts"],
+    config,
+    readFilePort: async (relPath) => files[relPath] ?? null,
+  });
+
+  assert.deepEqual(
+    result.staged.map(({ path, mode }) => [path, mode]),
+    [
+      ["GLOSSARY-MAP.md", "compact"],
+      ["docs/glossary/simulation.md", "full"],
+    ],
+  );
+  assert.equal(result.staged[0].content, contexts);
+  assert.deepEqual(result.telemetry.omitted, [
+    { path: "docs/glossary/multiplayer.md", reason: OMISSION_REASONS.OUT_OF_SCOPE },
+  ]);
+  assert.equal(result.telemetry.reason, STAGE_REASONS.COMPLETE);
+});
+
 test("the staging module imports no filesystem or process module", () => {
   const source = readFileSync(new URL("./lib/stage-budget.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /node:(?:fs|child_process)/u);

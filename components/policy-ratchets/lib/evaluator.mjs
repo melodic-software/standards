@@ -13,6 +13,7 @@ import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
+import { evaluateHermeticTestCommits } from "./test-commits.mjs";
 import { evaluateUnwiredTests } from "./unwired-tests.mjs";
 import {
   evaluateEnvScripts,
@@ -204,6 +205,15 @@ function collectMonotonicPairs(sources, ratchets) {
         ),
     ],
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
+    [
+      evaluateHermeticTestCommits(files, ratchets.hermeticTestCommits, repositoryFiles),
+      baseFiles &&
+        evaluateHermeticTestCommits(
+          baseFiles,
+          ratchets.hermeticTestCommits,
+          restoreBaseTree(baseRepositoryFiles, changes),
+        ),
+    ],
     runOnGrowth(ifFindings("max-if-operators")),
     run(ifFindings("ban-if-fromjson")),
     runOnGrowth((f) => evaluateNegatedCompoundIf(f, ratchets.banNegatedCompoundIf)),

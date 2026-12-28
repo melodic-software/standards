@@ -156,6 +156,15 @@ const REMEDIES = [
     fixed: { path: "src/a.js", content: 'import x from "#config";\n' },
   },
   {
+    rule: "hermetic-test-commit",
+    advisory: true,
+    violation: { path: "evals/probes/demo/scaffold.sh", content: 'git -C "$r" commit -qm seed\n' },
+    fixed: {
+      path: "evals/probes/demo/scaffold.sh",
+      content: 'git -C "$r" -c commit.gpgsign=false commit -qm seed\n',
+    },
+  },
+  {
     rule: "context-budget",
     advisory: true,
     violation: { path: "AGENTS.md", content: `${"rule ".repeat(2_000)}\n` },

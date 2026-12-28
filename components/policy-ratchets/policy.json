@@ -10,6 +10,7 @@
   "bidiUnicodeExclude": [],
   "noDeepParentTraversal": "error",
   "cantFailTests": "error",
+  "hermeticTestCommits": "warn",
   "banEnvScripts": "error",
   "maxIfOperators": 6,
   "banNegatedCompoundIf": "error",

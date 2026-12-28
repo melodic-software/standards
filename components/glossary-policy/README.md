@@ -34,7 +34,7 @@ Both are off by default. Turn them on in `.github/glossary-policy.json`.
 
 ## Staging glossaries for review
 
-[`stageGlossaries`](lib/stage-budget.mjs) picks the glossaries that fit the byte budgets for a set of changed files, and reports what it left out and why. It reads only through the port it is given.
+[`stageGlossaries`](lib/stage-budget.mjs) picks the glossaries that fit the byte budgets for a set of changed files, and reports what it left out and why. It reads only through the port it is given. A canonical `GLOSSARY.md` is staged when a changed file sits in its directory; an `additionalGlossaryPaths` page only when it changed itself.
 
 ## Configuration cascade
 
