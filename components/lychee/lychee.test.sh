@@ -49,6 +49,32 @@ assert_not_contains '.claude/worktrees/ is excluded' "$glob_dump" 'dot=.claude/w
 unhidden_dump="$(dump_dot --config "$root/$config" --hidden=false)"
 assert_not_contains 'without hidden the glob skips .github/' "$unhidden_dump" 'dot=.github'
 
+layer_root="$path_fixture_root/layers"
+mkdir -p "$layer_root"
+printf "exclude = ['dot=\\\\.workshop']\n" >"$layer_root/extend.toml"
+printf 'hidden = false\n' >"$layer_root/partial.toml"
+printf 'hidden = true\n' >"$layer_root/complete.toml"
+printf '<https://bsky.app/profile/layer-probe>\n' >"$dot_root/Bsky.md"
+extend_dump="$(dump_dot --config "$root/$config" --config "$layer_root/extend.toml" --exclude 'dot=\.claude/rules')"
+assert_not_contains 'extension: the layered exclude applies' "$extend_dump" 'dot=.workshop'
+assert_not_contains 'extension: the standards exclude list still applies' "$extend_dump" 'layer-probe'
+assert_not_contains 'extension: a command-line --exclude adds to both lists' "$extend_dump" 'dot=.claude/rules'
+assert_row_count 'extension: the standards exclude_path still applies' "$extend_dump" 0 'dot=\.work$'
+assert_contains 'extension: the standards hidden still applies' "$extend_dump" 'dot=.github'
+partial_dump="$(dump_dot --config "$root/$config" --config "$layer_root/partial.toml" --hidden=true)"
+assert_contains 'control: a flag after both configs wins over them' "$partial_dump" 'dot=.github'
+partial_dump="$(dump_dot --config "$root/$config" --config "$layer_root/partial.toml")"
+assert_not_contains 'partial override: the layered scalar wins' "$partial_dump" 'dot=.github'
+complete_dump="$(dump_dot --config "$layer_root/complete.toml")"
+assert_row_count 'complete override: the standards exclude_path is gone' "$complete_dump" 1 'dot=\.work$'
+assert_contains 'complete override: the standards exclude list is gone' "$complete_dump" 'layer-probe'
+rm -f -- "$dot_root/Bsky.md"
+printf 'dot=\\.claude/rules\n' >"$dot_root/.lycheeignore"
+ignore_dump="$(dump_dot --config "$root/$config" --config "$layer_root/extend.toml")"
+rm -f -- "$dot_root/.lycheeignore"
+assert_not_contains '.lycheeignore adds to layered configs' "$ignore_dump" 'dot=.claude/rules'
+assert_contains '.lycheeignore leaves other links checked' "$ignore_dump" 'dot=.github'
+
 inventory_script="$root/components/lychee/private-repo-inventory.sh"
 inventory_list="$(bash "$inventory_script" list --config "$config")"
 assert_nonzero 'private-repo inventory is non-empty' "${#inventory_list}"

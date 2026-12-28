@@ -542,6 +542,84 @@ test("a gardening run without a known schedule or a chosen mode stays readonly",
   }
 });
 
+const adHocInputsOf = (inputs) => {
+  const contexts = {
+    inputs,
+    vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
+  };
+  const values = Object.fromEntries(
+    Object.entries(jobsOf(AD_HOC_CALLER)["run-ad-hoc-agent"].with).map(([key, value]) => [
+      key,
+      evaluateWorkflowValue(value, contexts),
+    ]),
+  );
+  return { ...values, "options-json": JSON.parse(values["options-json"]) };
+};
+
+test("an ad hoc run forwards each dispatch input to its own agent input", () => {
+  const inputs = {
+    capability: "tidy-code",
+    mode: "verify",
+    hold: true,
+    task_instructions: "instructions",
+    issue_artifact_ref: "#12",
+    exclude_paths: "docs/**",
+    context_repos: '["owner/one","owner/two"]',
+    context_repo_ids: "101,102",
+    prefetch_urls: "https://docs.example/a\nhttps://docs.example/b",
+    base_branch: "release",
+  };
+  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.deepEqual(Object.keys(inputs), Object.keys(declared));
+  assert.deepEqual(adHocInputsOf(inputs), {
+    capability: "tidy-code",
+    mode: "verify",
+    "task-instructions": "instructions",
+    "issue-artifact-ref": "#12",
+    "exclude-paths": "docs/**",
+    "base-branch": "release",
+    "options-json": {
+      role: "automations",
+      "config-path": "automation.json",
+      "broker-url": "https://broker.example",
+      "broker-audience": "broker",
+      "context-repos": '["owner/one","owner/two"]',
+      "context-repo-ids": "101,102",
+      "prefetch-urls": "https://docs.example/a\nhttps://docs.example/b",
+      hold: true,
+    },
+  });
+});
+
+test("an ad hoc run with the declared defaults stays readonly and does not hold", () => {
+  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.equal(declared.hold.type, "boolean");
+  assert.equal(declared.hold.default, false);
+  const defaults = Object.fromEntries(
+    Object.entries(declared).map(([key, input]) => [key, input.default]),
+  );
+  for (const inputs of [defaults, {}]) {
+    assert.deepEqual(adHocInputsOf(inputs), {
+      capability: "custom",
+      mode: "readonly",
+      "task-instructions": "",
+      "issue-artifact-ref": "",
+      "exclude-paths": "",
+      "base-branch": "main",
+      "options-json": {
+        role: "automations",
+        "config-path": "automation.json",
+        "broker-url": "https://broker.example",
+        "broker-audience": "broker",
+        "context-repos": "",
+        "context-repo-ids": "",
+        "prefetch-urls": "",
+        hold: false,
+      },
+    });
+  }
+});
+
 const previewJob = jobsOf("components/preview-deploy/on-preview-deploy.yml")["deploy-preview"];
 
 function previewInputsOf(github, inputs = {}) {

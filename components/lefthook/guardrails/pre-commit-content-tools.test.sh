@@ -41,6 +41,20 @@ rc=$?
 expect "a secret that cannot be labeled still blocks and names its file" \
   "1|notes.md: secret or credential pattern: a secret pattern (line unknown)" "$rc|$(head -1 <<<"$err")"
 
+if ((HAS_GL)); then
+  REINDENT_AWK="$WORK/reindent-awk"
+  mkdir "$REINDENT_AWK"
+  printf '#!%s\ncase "$*" in *non-reindent-ranges.awk*) exit 2 ;; esac\nexec %q "$@"\n' \
+    "$BASH" "$(command -v awk)" >"$REINDENT_AWK/awk"
+  chmod +x "$REINDENT_AWK/awk"
+  new_repo
+  printf 'line one\nline two\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
+  git -C "$REPO" add notes.md
+  got="$(PATH="$REINDENT_AWK:$PATH" check "$REPO")"
+  expect "a failing reindent line filter blocks the gitleaks scan and names the file" "1|yes" \
+    "${got%%|*}|$(says "$got" 'awk exited 2 while checking reindented lines in notes.md')"
+fi
+
 new_repo
 printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
 git -C "$REPO" config diff.hide.textconv true
