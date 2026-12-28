@@ -13,6 +13,9 @@ Read the matching standard on demand before acting in its domain:
 - **Upstream contributions:** [upstream-contributions.md](https://github.com/melodic-software/standards/blob/main/standards/process/upstream-contributions.md) (external contribution policies and AI-ban rules).
 - **Code & security review:** [REVIEW.md](https://github.com/melodic-software/standards/blob/main/REVIEW.md) and [standards/README.md](https://github.com/melodic-software/standards/blob/main/standards/README.md).
 - **Switches & workflows:** [configuration-switch-naming.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md) and [github-actions-workflows.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md).
+- **Architecture & change:** [architecture-and-design.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-and-design.md) (dependency direction, slices, failures, transactions) and [design-for-change.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/design-for-change.md) (boundaries, extension points, costly reversals).
+- **Naming & vocabulary:** [glossaries.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/glossaries.md) (`GLOSSARY.md` upkeep, which term to use) and [identifiers-and-metadata.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md) (permanent IDs, titles, where metadata lives).
+- **Markdown files:** [documentation-existence.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/documentation-existence.md) (whether a file should exist, where non-code content belongs).
 
 ## Operational invariants
 
