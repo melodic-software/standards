@@ -1,0 +1,64 @@
+{
+  "$schema": "./org-kernel.schema.json",
+  "schemaVersion": 1,
+  "id": "melodic-software-org-kernel",
+  "scope": "org",
+  "org": "melodic-software",
+  "budget": {
+    "maxBytes": 500,
+    "maxLines": 10,
+    "reanchorMaxBytes": 160
+  },
+  "pointers": {
+    "overrides": "standards/process/agent-prompt-overrides.md",
+    "standardsIndex": "standards/README.md"
+  },
+  "rules": [
+    {
+      "id": "peer-preflight",
+      "label": "Peers",
+      "text": "run `gh preflight peers -R <owner>/<repo>` first",
+      "reanchor": true,
+      "reanchorText": "`gh preflight peers` first"
+    },
+    {
+      "id": "pr-preflight",
+      "label": "Pre-PR",
+      "text": "`gh preflight check --changed`",
+      "reanchor": true,
+      "reanchorText": "`check --changed` pre-PR"
+    },
+    {
+      "id": "live-conventions",
+      "label": "Conventions",
+      "text": "read live via standards `standards/README.md`",
+      "reanchor": false
+    },
+    {
+      "id": "iac",
+      "label": "Settings",
+      "text": "`github-iac`, zero click-ops",
+      "reanchor": false
+    },
+    {
+      "id": "included-compute",
+      "label": "Spend",
+      "text": "included GitHub Enterprise compute; no ad-hoc paid",
+      "reanchor": false
+    },
+    {
+      "id": "public-by-default",
+      "label": "Public",
+      "text": "treat every repo as public; no provenance notes",
+      "reanchor": true,
+      "reanchorText": "repos are public"
+    },
+    {
+      "id": "merge-gate",
+      "label": "Merge",
+      "text": "only when all required checks and AI reviews pass on current head",
+      "reanchor": true,
+      "reanchorText": "merge only if checks+AI reviews pass on head"
+    }
+  ]
+}
