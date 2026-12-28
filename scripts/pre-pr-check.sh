@@ -14,6 +14,7 @@ node components/pr-convention-policy/contract-docs.mjs check
 node components/glossary-policy/check-glossaries.mjs --repo .
 node components/literal-ban-policy/check-literal-bans.mjs --root .
 node components/literal-ban-policy/check-literal-bans.mjs --root . --policy components/literal-ban-policy/model-version.json
+node components/markdown-existence/check-markdown-existence.mjs --root . --base-ref origin/main
 node components/max-file-lines/check-max-file-lines.mjs --root .
 node components/policy-ratchets/check-policy-ratchets.mjs --root .
 node --test --test-concurrency=4 \

@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
-import { validateConfig } from "./check-markdown-existence.mjs";
+import { CONFIG_REL, validateConfig } from "./check-markdown-existence.mjs";
 
 const SCRIPT = path.join(import.meta.dirname, "check-markdown-existence.mjs");
 const BODY = "# Page\n\nOne line.\nTwo lines.\nThree lines.\n";
@@ -80,7 +80,6 @@ test("passes the names, folders and fixtures allowed without configuration", (t)
     "a/GLOSSARY.md",
     ".github/pull_request_template.md",
     "docs/adr/0001-a.md",
-    "docs/glossary/a.md",
     "LICENSE.md",
     "a/fixtures/page.md",
   ];
@@ -107,13 +106,25 @@ test("passes a glob the repository allows, read from the index for staged files"
   assert.equal(staged(root, "prompts/a.md").status, 0);
 });
 
-test("gives this repository its delivered Markdown, and no other repository", (t) => {
+test("allows delivered Markdown only through the repository's own configuration", (t) => {
   const root = repository(t);
-  for (const file of ["standards/a/b.md", "guidance/a.md", "components/x/README.md"]) {
+  const files = ["standards/a/b.md", "guidance/a.md", "components/x/README.md"];
+  for (const file of files) {
     write(root, file);
   }
-  assert.equal(againstHead(root, "--repo", "melodic-software/standards").status, 0);
-  assert.equal(againstHead(root, "--repo", "someone/else").status, 1);
+  assert.equal(againstHead(root).status, 1);
+  const own = path.join(import.meta.dirname, "../..", CONFIG_REL);
+  write(root, CONFIG_REL, readFileSync(own, "utf8"));
+  assert.equal(againstHead(root).status, 0);
+});
+
+test("refuses a glossary folder, because each module keeps its own GLOSSARY.md", (t) => {
+  const root = repository(t);
+  write(root, "docs/glossary/words.md");
+  assert.equal(againstHead(root).status, 1);
+  write(root, "src/orders/GLOSSARY.md");
+  rmSync(path.join(root, "docs/glossary/words.md"));
+  assert.equal(againstHead(root).status, 0);
 });
 
 test("passes a page that the merged branch added", (t) => {

@@ -10,7 +10,6 @@ import {
   listChanges,
   listWorktreeChanges,
   readFileAt,
-  readRepositoryName,
   resolveBase,
   resolveCommit,
 } from "../max-file-lines/git-changes.mjs";
@@ -73,16 +72,9 @@ function readWorktreeConfig(root) {
   }
 }
 
-function compileAllowed(config, repo) {
+function compileAllowed(config) {
   const policy = JSON.parse(readFileSync(POLICY_PATH, "utf8"));
-  const own = policy.repositoryAllowances.filter(
-    (entry) => entry.repo.toLowerCase() === repo?.toLowerCase(),
-  );
-  return [
-    ...policy.allowedGlobs.map(({ glob }) => glob),
-    ...own.flatMap(({ globs }) => globs),
-    ...config.allow.map(({ glob }) => glob),
-  ].map(globToRegExp);
+  return [...policy.allowedGlobs, ...config.allow].map(({ glob }) => globToRegExp(glob));
 }
 
 function newMarkdown(changes) {
@@ -92,7 +84,7 @@ function newMarkdown(changes) {
     .filter((file) => MARKDOWN.test(file));
 }
 
-// During a merge a file is new only if neither parent has it.
+// Invariant: during a merge a file is new only if neither parent has it.
 function listNewStaged(root, stagedFiles) {
   const wanted = new Set(
     stagedFiles.map((file) =>
@@ -115,7 +107,6 @@ function main(argv) {
     allowPositionals: true,
     options: {
       root: { default: ".", type: "string" },
-      repo: { type: "string" },
       "base-ref": { type: "string" },
       files: { default: false, type: "boolean" },
     },
@@ -132,7 +123,7 @@ function main(argv) {
   const config = readConfig(
     values.files ? readFileAt(root, GIT_INDEX, CONFIG_REL) : readWorktreeConfig(root),
   );
-  const allowed = compileAllowed(config, values.repo ?? readRepositoryName(root));
+  const allowed = compileAllowed(config);
   const added = values.files
     ? listNewStaged(root, positionals)
     : newMarkdown(listWorktreeChanges(root, resolveBase(root, baseRef).ref));

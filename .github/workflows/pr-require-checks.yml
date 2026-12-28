@@ -147,6 +147,7 @@ jobs:
               components/gitleaks/**
               components/lefthook/**
               components/literal-ban-policy/**
+              components/markdown-existence/**
               components/max-file-lines/**
               components/path-detection/**
               components/policy-ratchets/**
@@ -215,6 +216,7 @@ jobs:
               components/comment-policy/**
               components/gitleaks/**
               components/literal-ban-policy/**
+              components/markdown-existence/**
               components/max-file-lines/**
               components/path-detection/**
               components/policy-ratchets/**

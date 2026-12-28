@@ -9,4 +9,4 @@ node components/markdown-existence/check-markdown-existence.mjs --base-ref origi
 node components/markdown-existence/check-markdown-existence.mjs --files -- path/to/staged.md
 ```
 
-The `standards-markdown-existence` [hook job](../lefthook/README.md) runs it, in this repository only: the job does nothing in a repository without this component. CI does not run it yet.
+The `standards-markdown-existence` [hook job](../lefthook/README.md) runs it, in this repository only: the job does nothing in a repository without this component. The policy checks of a pull request run it against the base branch.
