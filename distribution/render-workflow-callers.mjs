@@ -5,6 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
@@ -41,14 +42,14 @@ const VERIFY_TRIGGER_JOB = `  verify-trigger:
     if: >-
       github.event_name == 'workflow_dispatch'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     permissions:
       actions: read
       contents: read
       issues: read
     cache-mode: none
-    uses: ${ciUses(".github/workflows/verify-trigger.yml")}`;
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+    with:
+      run-when-disabled: false`;
 
 function renderCodeqlScan() {
   return `name: Maintenance Scan CodeQL
@@ -181,8 +182,6 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
       && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
     concurrency:
@@ -210,8 +209,8 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
     if: >-
-      \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
+      \${{ !cancelled()
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || ${changedLabelIsOneOf(HOLD_LABELS)}) }}
     permissions:
       actions: read
       pull-requests: read

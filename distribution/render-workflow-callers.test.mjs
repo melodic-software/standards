@@ -3,12 +3,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { runInNewContext } from "node:vm";
 
 import { parse, stringify } from "yaml";
 
 import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
 import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
+import { evaluateExpression, formatExpression } from "./workflow-expression.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
 const RUNNER_ROLES = JSON.parse(
@@ -162,11 +162,11 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
   }
 });
 
-const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
-const PR_UNBLOCK_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
+const REVIEW_RESOLVE_IF = `\${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const PR_UNBLOCK_IF = `\${{ !cancelled() && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
-test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
+test("the synced review callers resolve both triggers in one shared job", () => {
   for (const source of SYNCED_REVIEW_CALLERS) {
     const jobs = jobsOf(source);
     assert.equal(jobs["resolve-dependabot-review"], undefined, source);
@@ -488,7 +488,7 @@ test("telemetry schedule runs weekly on Mondays", () => {
   assert.deepEqual(on.schedule, [{ cron: "13 5 * * 1" }]);
 });
 
-test("the agent jobs test both lane switches within the operator limit and leave the trigger to the called workflow", () => {
+test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
   for (const [source, id, expectedIf] of [
     ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request", PR_UNBLOCK_IF],
     ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main", RED_MAIN_IF],
@@ -516,14 +516,6 @@ test("every concurrency group fits the operator limit of the repositories that r
     }
   }
 });
-
-const evaluateExpression = (expression, contexts) => {
-  const script = expression.replace(
-    /('[^']*')|\[|\.([A-Za-z_][\w-]*)/gu,
-    (_token, literal, key) => literal ?? (key ? `?.[${JSON.stringify(key)}]` : "?.["),
-  );
-  return runInNewContext(script, contexts) ?? "";
-};
 
 const evaluateGroup = (group, contexts) =>
   group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => evaluateExpression(expression, contexts));
@@ -663,11 +655,6 @@ test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with d
     [],
   );
 });
-
-const formatExpression = (template, ...values) =>
-  template.replace(/\{\{|\}\}|\{(\d+)\}/gu, (token, index) =>
-    index === undefined ? token[0] : values[index],
-  );
 
 const evaluateWorkflowValue = (value, contexts) =>
   evaluateExpression(value.slice("${{".length, -"}}".length), {
