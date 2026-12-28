@@ -21,6 +21,7 @@ const HOSTED_LIGHT = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
 const CONTRACT_CALLER = "components/pr-check-contract/pr-check-contract.yml";
 const HOSTED_CONTRACT_CALLER = "components/pr-check-contract/pr-check-contract-hosted.yml";
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
+// Rendered once and shared by the tests in this file.
 const outputs = renderAllCallers();
 const callers = Object.entries(outputs).map(([source, text]) => ({
   source,
