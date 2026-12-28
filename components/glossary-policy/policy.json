@@ -39,5 +39,7 @@
   "forbidBoldTermDefinitions": true,
   "forbidEmphasisAvoidMarkers": true,
   "forbidTableTermDefinitions": true,
-  "requireRelationshipsForSharedTerms": true
+  "requireRelationshipsForSharedTerms": true,
+  "forbidAlsoCalledMarkers": false,
+  "requireReadmePointer": false
 }

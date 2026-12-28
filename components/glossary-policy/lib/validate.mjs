@@ -1,8 +1,12 @@
 import path from "node:path";
 
-import { validateRelativeLinks } from "./links.mjs";
+import { discoverGlossaryTargets } from "./discovery.mjs";
+import { resolveRelativeTarget, validateRelativeLinks } from "./links.mjs";
+import { extractRelativeLinks } from "./markdown.mjs";
 import { parseGlossary } from "./parse-glossary.mjs";
 import { validateGlossaryMapFile } from "./validate-map.mjs";
+
+export const README_PATH = "README.md";
 
 function normalizeFilesInput(files, trackedPaths) {
   const fileMap = new Map();
@@ -27,71 +31,6 @@ function normalizeFilesInput(files, trackedPaths) {
     allPaths.add(key);
   }
   return { fileMap, allPaths };
-}
-
-function isIgnoredPath(relPath, ignoreDirSet) {
-  const segments = relPath.split("/");
-  return segments.slice(0, -1).some((segment) => ignoreDirSet.has(segment));
-}
-
-function classifyTrackedPath({
-  relPath,
-  glossaryLower,
-  mapLower,
-  config,
-  canonicalGlossaries,
-  misnamedFiles,
-}) {
-  const base = path.posix.basename(relPath);
-  if (base === config.glossaryFileName) {
-    canonicalGlossaries.push(relPath);
-    return;
-  }
-  if (!config.forbidLowercaseGlossaryFile) {
-    return;
-  }
-  const baseLower = base.toLowerCase();
-  if (baseLower === glossaryLower) {
-    misnamedFiles.push({ relPath, expectedName: config.glossaryFileName });
-  } else if (baseLower === mapLower) {
-    misnamedFiles.push({ relPath, expectedName: config.glossaryMapFileName });
-  }
-}
-
-function discoverGlossaryTargets(allPaths, config) {
-  const ignoreDirSet = new Set(config.ignoreDirectories);
-  const additionalSet = new Set(config.additionalGlossaryPaths);
-  const mapPath = config.glossaryMapPath ?? config.glossaryMapFileName;
-  const hasMap = allPaths.has(mapPath);
-  if (hasMap) {
-    additionalSet.delete(mapPath);
-  }
-  const glossaryLower = config.glossaryFileName.toLowerCase();
-  const mapLower = config.glossaryMapFileName.toLowerCase();
-  const canonicalGlossaries = [];
-  const misnamedFiles = [];
-
-  for (const relPath of [...allPaths].sort((a, b) => a.localeCompare(b))) {
-    if (relPath === mapPath || additionalSet.has(relPath) || isIgnoredPath(relPath, ignoreDirSet)) {
-      continue;
-    }
-    classifyTrackedPath({
-      relPath,
-      glossaryLower,
-      mapLower,
-      config,
-      canonicalGlossaries,
-      misnamedFiles,
-    });
-  }
-
-  return {
-    canonicalGlossaries,
-    additionalGlossaries: [...additionalSet].sort((a, b) => a.localeCompare(b)),
-    mapPath,
-    hasMap,
-    misnamedFiles,
-  };
 }
 
 function validateStagedBytes({ discovery, mapContent, parsedByPath, config }) {
@@ -124,6 +63,32 @@ function validateStagedBytes({ discovery, mapContent, parsedByPath, config }) {
     });
   }
   return findings;
+}
+
+function validateReadmePointer({ discovery, fileMap, allPaths, config }) {
+  if (!config.requireReadmePointer) {
+    return [];
+  }
+  const targets = [discovery.mapPath, config.glossaryFileName].filter((target) =>
+    allPaths.has(target),
+  );
+  const links = extractRelativeLinks(fileMap.get(README_PATH) ?? "");
+  const hasPointer = links.some((link) =>
+    targets.includes(resolveRelativeTarget(README_PATH, link.filePart)),
+  );
+  if (targets.length === 0 || hasPointer) {
+    return [];
+  }
+  return [
+    {
+      rule: "missing-readme-glossary-pointer",
+      file: README_PATH,
+      line: 1,
+      message: `${README_PATH} has no relative link to ${targets.join(" or ")}.`,
+      remediation: `Add a relative link such as "[Glossary](${targets[0]})" to ${README_PATH}.`,
+      relatedFiles: targets,
+    },
+  ];
 }
 
 function compareFindings(a, b) {
@@ -228,6 +193,8 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
     findings.push(...mapResult.findings);
     sharedTermCount = mapResult.sharedTermCount;
   }
+
+  findings.push(...validateReadmePointer({ discovery, fileMap, allPaths, config }));
 
   findings.sort(compareFindings);
 

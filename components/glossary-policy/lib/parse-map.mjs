@@ -34,6 +34,23 @@ function sliceSectionText(maskedLines, range) {
   return maskedLines.slice(range.startLine - 1, range.endLine).join("\n");
 }
 
+export function extractMapSections({ content, config }) {
+  const rawLines = content.split(/\r?\n/u);
+  const atxHeadings = extractHeadings(content).filter(
+    (heading) => heading.style === HEADING_STYLE.ATX,
+  );
+  const sections = [config.mapSections.contexts, config.mapSections.relationships]
+    .map((title) => findSectionRange(atxHeadings, rawLines.length, title))
+    .filter(Boolean)
+    .map((range) =>
+      rawLines
+        .slice(range.heading.line - 1, range.endLine)
+        .join("\n")
+        .trimEnd(),
+    );
+  return sections.length === 0 ? null : `${sections.join("\n\n")}\n`;
+}
+
 export function parseGlossaryMap({ filePath, content, config }) {
   const maskedLines = maskIgnoredMarkdown(content);
   const headings = extractHeadings(content);

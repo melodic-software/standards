@@ -12,6 +12,8 @@ const BOOLEAN_KEYS = Object.freeze([
   "forbidEmphasisAvoidMarkers",
   "forbidTableTermDefinitions",
   "requireRelationshipsForSharedTerms",
+  "forbidAlsoCalledMarkers",
+  "requireReadmePointer",
 ]);
 
 const STRING_ARRAY_KEYS = Object.freeze(["allowedMetadataPrefixes", "nonTermHeadings"]);

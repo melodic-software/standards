@@ -109,6 +109,14 @@
     },
     "requireRelationshipsForSharedTerms": {
       "type": "boolean"
+    },
+    "forbidAlsoCalledMarkers": {
+      "type": "boolean",
+      "description": "Flag every alsoCalledPrefix line in a glossary."
+    },
+    "requireReadmePointer": {
+      "type": "boolean",
+      "description": "Require README.md to link the root glossary or the glossary map."
     }
   },
   "$defs": {

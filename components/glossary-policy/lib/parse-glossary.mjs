@@ -92,6 +92,18 @@ function findDuplicateTerms(filePath, entries, config) {
   return issues;
 }
 
+function findAlsoCalledIssues(filePath, metadataLines, config) {
+  return metadataLines
+    .filter((item) => item.isAlsoCalled)
+    .map((item) => ({
+      rule: "also-called-marker",
+      file: filePath,
+      line: item.line,
+      message: `"${config.alsoCalledPrefix}" synonym line is not allowed.`,
+      remediation: `Merge the synonym into the term or move it to a plain "${config.avoidPrefix}" line (glossaries.md Rule 7).`,
+    }));
+}
+
 function findEmphasisAvoidIssues(filePath, maskedLines, config) {
   const regex = buildEmphasisAvoidRegex(config.avoidPrefix);
   const issues = [];
@@ -222,6 +234,10 @@ export function parseGlossary({ filePath, content, config }) {
 
   if (config.forbidDuplicateTermsInFile) {
     issues.push(...findDuplicateTerms(filePath, entries, config));
+  }
+
+  if (config.forbidAlsoCalledMarkers) {
+    issues.push(...findAlsoCalledIssues(filePath, metadataLines, config));
   }
 
   if (config.forbidEmphasisAvoidMarkers) {
