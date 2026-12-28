@@ -13,7 +13,7 @@ export const STARTER_PATH = "components/shared-files/shared-files.mjs";
 export const PARTS_FOLDER = ".shared-files/parts";
 export const BUTTON = `${PARTS_FOLDER}/ui/button.js`;
 const EMPTY_FILE = path.join(import.meta.dirname, "no-such-git-config");
-export const read = (name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8");
+const read = (name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8");
 
 export const ENVIRONMENT = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
