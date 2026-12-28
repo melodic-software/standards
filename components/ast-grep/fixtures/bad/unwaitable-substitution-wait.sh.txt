@@ -1,0 +1,22 @@
+mapfile -d '' -t PROC_CWDS < <(holders_live_targets_z /proc cwd) || return 1
+wait "$!" && ((${#PROC_CWDS[@]} > 0)) && PROC_CWD_SCAN=ok # finding
+
+snapshot() {
+  mapfile -d '' -t HOLDER_TARGETS < <(holders_proc_targets_z "$1" "$2") || return 2
+  wait "$!" && ((${#HOLDER_TARGETS[@]} > 0)) || return 2 # finding
+}
+
+mapfile -t rows < <(list_rows)
+wait $! # finding
+mapfile -t rows < <(list_rows); wait "${!}" # finding
+mapfile -t rows < <(list_rows)
+# The comment does not separate the two statements.
+wait "$!" || exit 1 # finding
+while read -r row; do use "$row"; done < <(list_rows)
+if ! wait "$!"; then exit 1; fi # finding
+{
+  read -r first < <(list_rows) || return 1
+  wait "$!" # finding
+}
+< <(list_rows) mapfile -t rows
+! wait "$!" # finding

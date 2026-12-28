@@ -1,0 +1,30 @@
+set -o pipefail
+shopt -s lastpipe
+list_rows | mapfile -d '' -t rows || exit 1
+
+command & wait "$!"
+sleep infinity & wait "$!"
+
+mapfile -t rows < <(list_rows)
+serve &
+wait "$!"
+
+mapfile -t rows < <(list_rows) & wait "$!"
+
+mapfile -t rows < <(list_rows)
+serve & pid=$!
+wait "$pid"
+
+read -r first < <(list_rows)
+serve >log 2>&1 &
+wait $!
+
+mapfile -t rows < <(list_rows)
+wait
+
+diff <(list_rows) <(list_rows)
+wait "$!"
+
+mapfile -t rows < <(list_rows)
+use "${rows[@]}"
+wait "$!"

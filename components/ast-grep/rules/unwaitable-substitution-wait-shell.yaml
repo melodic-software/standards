@@ -1,0 +1,42 @@
+id: unwaitable-substitution-wait-shell
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  `wait "$!"` after `< <(command)` sometimes fails with "not a child of this shell" (status 127)
+  because the command already ended, so a success reads as a failure.
+  Fix: set `set -o pipefail; shopt -s lastpipe` at the top of the script and run
+  `command | mapfile -d '' -t array || handle_failure`; in a sourced library, where those options
+  would change the caller, write the output to a temporary file, check the status of `command`,
+  then read the file.
+  Not a fix: `wait "$!" || true`, a retry, or an `ast-grep-ignore` comment.
+utils:
+  wait-for-last:
+    kind: command
+    all:
+      - has: { field: name, regex: '^wait$' }
+      - has:
+          field: argument
+          nthChild: { position: 1, reverse: true }
+          regex: '^"?\$(!|\{!\})"?$'
+      - not: { has: { nthChild: 3 } }
+  begins-with-wait:
+    any:
+      - matches: wait-for-last
+      - any: [{ kind: list }, { kind: negated_command }, { kind: redirected_statement }]
+        has: { nthChild: 1, matches: begins-with-wait }
+      - kind: if_statement
+        has: { field: condition, nthChild: 1, matches: begins-with-wait }
+  reads-substitution:
+    any:
+      - has:
+          field: redirect
+          kind: file_redirect
+          has: { field: destination, kind: process_substitution, regex: '^<\(' }
+      - any: [{ kind: list }, { kind: negated_command }]
+        has: { matches: reads-substitution }
+rule:
+  matches: begins-with-wait
+  follows:
+    matches: reads-substitution
+    stopBy: { not: { any: [{ kind: comment }, { regex: '^;$' }] } }
