@@ -12,11 +12,14 @@ import {
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
+import { findPinFile, installCommand, withPinnedPackages } from "./python-packages.mjs";
 
 const CHECK_ID = "ty";
 const STANDARDS_COMPONENTS_DIR = path.join(getStandardsRoot(), "components");
 const PYTHON_EXT_RE = /\.pyi?$/iu;
 const TY_CONCISE_RE = /^(.+?):(\d+):(\d+):\s*(error|warning)\[([^\]]+)\]\s*(.+)$/u;
+const UNRESOLVED_IMPORT_RULE = "import-not-found";
+const RELATIVE_IMPORT = /`\./u;
 const REMEDIATION = "Fix the Python type error reported by ty (see https://docs.astral.sh/ty/).";
 
 function hasLocalTyConfig(repoRoot) {
@@ -91,19 +94,21 @@ export function parseTyConciseOutput(outputText, repoRoot) {
   return diagnostics;
 }
 
-export async function runTyCheck({ repoRoot, files, env }) {
-  const automation = loadRepoAutomation(repoRoot);
-  if (!shouldRunTy(repoRoot, automation)) {
-    return [];
-  }
+const isPackageImport = ({ rule, message }) =>
+  rule === UNRESOLVED_IMPORT_RULE && !RELATIVE_IMPORT.test(message);
 
-  const excludeGlobs = getToolExcludeGlobs(automation, "ty");
-  const targets = filterExistingPythonFiles(repoRoot, files, excludeGlobs);
-  if (Array.isArray(targets) && targets.length === 0) {
-    return [];
-  }
+const asNotChecked = (finding, pinFile, problem) => ({
+  ...finding,
+  severity: "warning",
+  message: `Not checked: ${finding.message}, because the packages in ${pinFile} are not installed: ${problem}`,
+  remediation: `CI installs these packages and checks this import. To check it here, install uv (https://docs.astral.sh/uv/) and run: ${installCommand(pinFile)}`,
+});
 
+function runTy({ repoRoot, targets, env, packagesFolder }) {
   const args = ["check", "--output-format", "concise", "--no-progress"];
+  if (packagesFolder) {
+    args.push("--python", packagesFolder);
+  }
   if (Array.isArray(targets)) {
     args.push("--", ...targets);
   }
@@ -151,4 +156,37 @@ export async function runTyCheck({ repoRoot, files, env }) {
       remediation: REMEDIATION,
     }),
   ];
+}
+
+async function checkWithPins({ repoRoot, targets, env, pinFile }) {
+  if (pinFile === undefined) {
+    return runTy({ repoRoot, targets, env });
+  }
+  return withPinnedPackages({ repoRoot, pinFile, env }, ({ folder, problem }) => {
+    const findings = runTy({ repoRoot, targets, env, packagesFolder: folder });
+    return problem === undefined
+      ? findings
+      : findings.map((finding) =>
+          isPackageImport(finding) ? asNotChecked(finding, pinFile, problem) : finding,
+        );
+  });
+}
+
+export async function runTyCheck({ repoRoot, files, env }) {
+  const automation = loadRepoAutomation(repoRoot);
+  if (!shouldRunTy(repoRoot, automation)) {
+    return [];
+  }
+
+  const excludeGlobs = getToolExcludeGlobs(automation, "ty");
+  const targets = filterExistingPythonFiles(repoRoot, files, excludeGlobs);
+  if (targets === null) {
+    return runTy({ repoRoot, targets, env });
+  }
+  const targetsByPins = Map.groupBy(targets, (file) => findPinFile(repoRoot, file));
+  const findings = [];
+  for (const [pinFile, group] of targetsByPins) {
+    findings.push(...(await checkWithPins({ repoRoot, targets: group, env, pinFile })));
+  }
+  return findings;
 }

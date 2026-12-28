@@ -62,9 +62,11 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `merge-risk`, `automation-schema` and `filter-coverage` read their rules from it. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, they skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
+- **`ci-workflows` checkout:** `merge-risk`, `automation-schema` and `filter-coverage` read their rules from it. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first three skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
 
 A check whose tool is not on `PATH` reports a `warning` and skips the work that needs it, so read the warnings before you call a run clean. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
+
+`ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them, and still fails on every other type error.
 
 ## Validation
 
