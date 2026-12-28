@@ -335,6 +335,33 @@
         "reviewed": "2026-12-23",
         "basis": "servers/sql-server/src/adapters/driver/tedious.mjs loads tedious into the MCP server process, and tediousConfig() hands it the SQL login, so a hijacked release receives that login.",
         "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
+      },
+      {
+        "repository": "melodic-software/azure-iac",
+        "ecosystem": "npm",
+        "directory": "/src/lanes-token-broker",
+        "dependency": "*",
+        "reviewed": "2026-12-28",
+        "basis": "The token broker signs GitHub App tokens. Its next deploy, which a person or session starts by hand, bundles the production packages, and the build and test packages run in the job that makes the bundle.",
+        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
+      },
+      {
+        "repository": "melodic-software/azure-iac",
+        "ecosystem": "nuget",
+        "directory": "/",
+        "dependency": "*",
+        "reviewed": "2026-12-28",
+        "basis": "These packages run in the jobs that preview and apply the infrastructure with cloud credentials.",
+        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
+      },
+      {
+        "repository": "melodic-software/azure-iac",
+        "ecosystem": "dotnet-sdk",
+        "directory": "/",
+        "dependency": "*",
+        "reviewed": "2026-12-28",
+        "basis": "This SDK builds and runs the program that previews and applies the infrastructure with cloud credentials.",
+        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
       }
     ],
     "excludeSemverMajor": true,

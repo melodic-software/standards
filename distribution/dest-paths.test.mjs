@@ -145,7 +145,7 @@ test("the fleet merges in every active repository except those that name a reaso
   const active = activeRepositories();
   const { merge, report } = await selectRepositories();
   const exceptions = Object.keys(JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES));
-  assert.deepEqual(exceptions, ["melodic-software/azure-iac", localMerge]);
+  assert.deepEqual(exceptions, [localMerge]);
   assert.deepEqual(
     merge,
     active.filter((slug) => !exceptions.includes(slug)),
