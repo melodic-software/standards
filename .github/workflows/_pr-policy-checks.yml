@@ -58,40 +58,39 @@ jobs:
             package-lock.json
             components/*/package-lock.json
             distribution/package-lock.json
-      - parallel:
-          - name: Install policy and distribution dependencies
-            if: ${{ !cancelled() }}
-            run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Check out the engineering-guidance plugin and what checks the ecosystem records
-            if: ${{ !cancelled() }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/claude-code-plugins
-              ref: main
-              path: .engineering-guidance
-              sparse-checkout: |
-                lib
-                plugins/code-metrics/scripts
-                plugins/engineering-guidance
-                plugins/toolchain/scripts
-                plugins/toolchain/skills/check/scripts
-                schemas/ecosystem-commands
-              persist-credentials: false
-          - name: Check out the ci-workflows actions
-            if: ${{ !cancelled() }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/ci-workflows
-              ref: main
-              path: .work/ci-workflows
-              sparse-checkout: |
-                /.github
-                /package.json
-                /packages
-                /schemas
-                /vendor
-              sparse-checkout-cone-mode: false
-              persist-credentials: false
+      - name: Check out the engineering-guidance plugin and what checks the ecosystem records
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/claude-code-plugins
+          ref: main
+          path: .engineering-guidance
+          sparse-checkout: |
+            lib
+            plugins/code-metrics/scripts
+            plugins/engineering-guidance
+            plugins/toolchain/scripts
+            plugins/toolchain/skills/check/scripts
+            schemas/ecosystem-commands
+          persist-credentials: false
+      - name: Check out the ci-workflows actions
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: |
+            /.github
+            /package.json
+            /packages
+            /schemas
+            /vendor
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install policy and distribution dependencies
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts install-deps
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -194,6 +193,21 @@ jobs:
             package-lock.json
             components/*/package-lock.json
             distribution/package-lock.json
+      - name: Check out the ci-workflows actions
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: |
+            /.github
+            /package.json
+            /packages
+            /schemas
+            /vendor
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - parallel:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
@@ -209,21 +223,6 @@ jobs:
             with:
               paths: .github/workflows/pr-automerge-dependabot-fleet.yml
               options-json: '{"config":".github/zizmor.yaml"}'
-          - name: Check out the ci-workflows actions
-            if: ${{ !cancelled() }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/ci-workflows
-              ref: main
-              path: .work/ci-workflows
-              sparse-checkout: |
-                /.github
-                /package.json
-                /packages
-                /schemas
-                /vendor
-              sparse-checkout-cone-mode: false
-              persist-credentials: false
       - parallel:
           - name: Test cloud environment and MCP launcher
             if: ${{ !cancelled() }}
@@ -262,25 +261,24 @@ jobs:
             package-lock.json
             components/*/package-lock.json
             distribution/package-lock.json
-      - parallel:
-          - name: Install policy and distribution dependencies
-            if: ${{ !cancelled() }}
-            run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Check out the ci-workflows actions
-            if: ${{ !cancelled() }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/ci-workflows
-              ref: main
-              path: .work/ci-workflows
-              sparse-checkout: |
-                /.github
-                /package.json
-                /packages
-                /schemas
-                /vendor
-              sparse-checkout-cone-mode: false
-              persist-credentials: false
+      - name: Check out the ci-workflows actions
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: |
+            /.github
+            /package.json
+            /packages
+            /schemas
+            /vendor
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install policy and distribution dependencies
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts install-deps
       - name: Detect tools needed to compare public callers
         id: caller-tools
         if: ${{ !cancelled() }}
