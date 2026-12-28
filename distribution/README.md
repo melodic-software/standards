@@ -100,7 +100,7 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## Dependabot merges
 
-[Which repositories the fleet covers](select-dependabot-fleet.sh) · [Schedule and local merge exceptions](../.github/workflows/pr-automerge-dependabot-fleet.yml) · [Dependabot policy](../components/dependabot-policy/README.md) · [What the central job may merge](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#what-the-central-merge-job-may-merge)
+[Which repositories the fleet covers](select-dependabot-fleet.sh) · [Schedule and local merge exceptions](../.github/workflows/pr-automerge-dependabot-fleet.yml) · [Dependabot policy](../components/dependabot-policy/README.md) · [What the central job may merge](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0013-require-verified-review-proof-and-scoped-paths-for-fleet-automerge.md)
 
 The fleet merges in this repository and in every repository that receives shared files, by decision of the owner. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
 

@@ -15,7 +15,7 @@ const runsWithSharedScope = (tool) => !TOOLS_WITH_THEIR_OWN_ACTION.has(tool);
 
 const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
-  "https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md";
+  "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
   "gdscript",
   "hadolint",
@@ -47,7 +47,7 @@ function requireExclusions(tool, { staged: checks, stagedFile }) {
     : setting;
   const shape = `{ "glob": "...", "reason": "..." }, with "rule": "..." to leave out one rule only, and no other key`;
   throw new Error(
-    `${stagedFile}: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form under "One rule off" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${TOOLS_THAT_IGNORE_RULE_ENTRIES.has(tool) ? RULE_LIMIT : ""}`,
+    `${stagedFile}: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form of "checkOffReason" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${TOOLS_THAT_IGNORE_RULE_ENTRIES.has(tool) ? RULE_LIMIT : ""}`,
   );
 }
 
