@@ -431,6 +431,7 @@ targets:
       - editorconfig
       - lychee-online-game-studio
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - preview-deploy-caller
