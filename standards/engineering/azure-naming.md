@@ -193,11 +193,11 @@ Sources and judgment calls:
 
 A repository that creates Azure resources links here from the code that declares them, and states
 any deviation beside the declared name with its reason and revisit trigger. It does
-not restate these rules ([reference-dont-duplicate.md](reference-dont-duplicate.md)). A change here
+not restate these rules ([reference-dont-duplicate.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md)). A change here
 applies to resources created after it and never obliges renaming an existing resource, since most
 of these types cannot be renamed.
 
 ## Related
 
-- [naming.md](naming.md): the general naming discipline; this file specializes it for Azure
+- [naming.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/naming.md): the general naming discipline; this file specializes it for Azure
   resource names, where length limits and Microsoft's published abbreviations shape the tokens.

@@ -2,9 +2,9 @@
 
 How a credential is rotated, expired, revoked, and placed after it exists: API keys, tokens, and
 other machine secrets a person or service issues and a store holds. Where a secret may live at all
-(never in source) is owned by the [security review criteria](../review/security.md#secrets-and-credentials);
+(never in source) is owned by the [security review criteria](https://github.com/melodic-software/standards/blob/main/standards/review/security.md#secrets-and-credentials);
 expiry as a diff-time availability hazard is owned by the
-[timebombs Expiry cluster](../review/timebombs.md#expiry). This file owns the operational policy
+[timebombs Expiry cluster](https://github.com/melodic-software/standards/blob/main/standards/review/timebombs.md#expiry). This file owns the operational policy
 between them. Vendor-specific procedures belong in the consuming repository, not here.
 
 ## Rotate on a cadence, and at once on exposure
@@ -35,7 +35,7 @@ between them. Vendor-specific procedures belong in the consuming repository, not
 - **Never rely on one renewal reminder.** An enforced expiry turns a missed renewal into an outage,
   so every expiring secret needs at least two independent renewal triggers, for example a calendar
   entry plus a store-side expiry or tag that surfaces in a routine listing. The
-  [timebombs manual-renewal bar](../review/timebombs.md#expiry) explains the failure this prevents.
+  [timebombs manual-renewal bar](https://github.com/melodic-software/standards/blob/main/standards/review/timebombs.md#expiry) explains the failure this prevents.
 - **Where the issuer has no expiry**, the cadence runs on those same triggers alone.
 
 ## Rotate first, then purge stale copies

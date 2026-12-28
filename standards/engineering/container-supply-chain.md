@@ -11,7 +11,7 @@ stable patch, and CI invokes native [Docker Build checks](https://docs.docker.co
 for every declared pair. Until a shared component has live-consumer admission
 evidence, each repository owns this integration locally rather than depending on
 an unadmitted catalog component. The shared-component admission and retirement
-rules are defined in the [component lifecycle contract](../../docs/component-lifecycle.md).
+rules are defined in the [component lifecycle contract](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md).
 
 The frontend pin makes the enforced check set a reviewed change. A scheduled dependency update may propose a newer stable frontend, but CI does not silently acquire new blocking checks through a floating parser directive. Named skips are precise, justified inventory entries; skipping all checks is never an exception mechanism.
 
@@ -39,7 +39,7 @@ NIST calls for container-specific vulnerability management across build, registr
 
 ## Runtime is a separate review boundary
 
-An image scan finds known vulnerable packages; it does not decide whether a deployment grants host control, unnecessary capabilities, broad network access, unsafe mounts, or secrets. Apply the [container review overlay](../review/overlays/containers.md) to Dockerfiles and every runtime/deployment definition that consumes them.
+An image scan finds known vulnerable packages; it does not decide whether a deployment grants host control, unnecessary capabilities, broad network access, unsafe mounts, or secrets. Apply the [container review overlay](https://github.com/melodic-software/standards/blob/main/standards/review/overlays/containers.md) to Dockerfiles and every runtime/deployment definition that consumes them.
 
 Runtime exceptions are deployment decisions, not Dockerfile-check suppressions. Record the required capability, affected workload, threat boundary, compensating controls, owner, and recheck trigger beside the deployment authority. Credential-bearing agent images receive the production-security review bar because compromise exposes external identities even when the workload itself is short-lived.
 

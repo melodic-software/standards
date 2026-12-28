@@ -9,7 +9,7 @@ separates schema adherence from generation quality and recommends evals for
 the latter; a scaffold owns the former, not the latter.
 
 Choosing whether a shape is stable and reusable remains a reasoning-only
-decision. [`enforceability-tiers.md`](enforceability-tiers.md)
+decision. [`enforceability-tiers.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/enforceability-tiers.md)
 owns that classification. A repeated heading or field can be deterministic
 while the explanation, evidence, or decision placed beneath it still needs
 human or agent judgment.
@@ -19,7 +19,7 @@ human or agent judgment.
 A scaffold needs a live producer and consumer, a repeated shape whose meaning
 is stable, an accountable owner, and a measurable acceptance condition. Apply
 the evidence and rollback requirements in
-[`../../docs/component-lifecycle.md`](../../docs/component-lifecycle.md)
+[`../../docs/component-lifecycle.md`](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md)
 before promoting a producer-local experiment into shared policy. Scaffold each
 admitted shape on its own: no generic engine for anticipated artifact kinds,
 and no one placeholder language over unrelated shapes.
@@ -48,7 +48,7 @@ The deterministic boundary must:
 | Organization pull-request and issue-template bytes | This repository's `components/pr-convention-policy/` and `components/issue-body-contract/`, synced to `melodic-software/.github` and delivered from there through GitHub's native organization defaults. GitHub uses a public `.github` repository for defaults and gives repository-local templates precedence. For issue templates, any file in the local `.github/ISSUE_TEMPLATE` directory, including `config.yml`, prevents use of every file from the default repository's `ISSUE_TEMPLATE` directory ([GitHub default community-health files](https://docs.github.com/en/enterprise-cloud@latest/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)). |
 | Repository settings, label definitions, and other provider-expressible governance | The relevant `github-iac` repository. It does not own the template file contents. |
 | Repository-specific GitHub-template overrides | The consuming repository. The override is local behavior, not a partial merge with organization defaults. |
-| Architecture-decision scaffold | The `/architecture:adr` skill in `claude-code-plugins`, to the shape in [architecture-decision-records.md](architecture-decision-records.md). No template file is synced. |
+| Architecture-decision scaffold | The `/architecture:adr` skill in `claude-code-plugins`, to the shape in [architecture-decision-records.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md). No template file is synced. |
 | Report, configuration, and skill scaffolds | The producer that understands the artifact. Admit each shared shape independently; do not create a catalog entry without a live consumer. Anthropic's current [Agent Skills specification](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) defines the required `SKILL.md` surface, but a repository-specific skill generator remains product behavior. |
 
 This repository owns the organization pull-request template and issue forms as
@@ -62,13 +62,13 @@ that component; repository-specific adapters remain local.
 
 A scaffold fixes structure; it does not copy editorial rules that another
 convention owns. Link judgment-bearing slots to their authority, such as
-[`concise-prose.md`](concise-prose.md), under the
-[`reference-dont-duplicate.md`](reference-dont-duplicate.md) rule.
+[`concise-prose.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/concise-prose.md), under the
+[`reference-dont-duplicate.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md) rule.
 
 ## Where the fields are decided
 
 This convention does not choose pull-request body headings or issue fields.
-[`filing-prs-and-issues.md`](../process/filing-prs-and-issues.md) states them,
+[`filing-prs-and-issues.md`](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) states them,
 generated from `components/pr-convention-policy/policy.json` and
 `components/issue-body-contract/contract.json`; change them there. A
 skill-skeleton generator belongs to the producer that owns the skills.

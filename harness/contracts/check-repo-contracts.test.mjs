@@ -223,6 +223,29 @@ test("standards index contract requires existing files and absolute links only",
   });
 });
 
+test("standards index contract requires a row for each engineering and process page", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      "standards/README.md": "| listed | testing | engineering/listed.md |\n",
+      "standards/engineering/README.md": "# Engineering\n",
+      "standards/engineering/listed.md": "# Listed\n",
+      "standards/engineering/absent.md": "# Absent\n",
+      "standards/engineering/nested/deeper.md": "# Deeper\n",
+      "standards/process/unlisted.md": "# Unlisted\n",
+      "standards/review/criteria.md": "# Criteria\n",
+    });
+    const findings = await checkStandardsIndexContract(dir);
+    assert.deepEqual(
+      findings.map(({ rule, file }) => [rule, file]),
+      [
+        ["standards-index-unindexed-file", "standards/engineering/absent.md"],
+        ["standards-index-unindexed-file", "standards/process/unlisted.md"],
+      ],
+    );
+    assert.match(findings[0].message, /Fix: add a row for "engineering\/absent\.md"/);
+  });
+});
+
 test("guidance index contract enforces bidirectional completeness and unique entries", async () => {
   await withTempRepo(async (dir) => {
     await writeFixtureFiles(dir, {
