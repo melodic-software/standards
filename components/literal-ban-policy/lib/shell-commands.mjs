@@ -80,7 +80,7 @@ function writeOutput(source, outputs) {
 export const runsStandardInput = ({ inputUse = INPUT_USES.data }) => inputUse !== INPUT_USES.data;
 export const canWriteDownload = ({ outputSource }) => outputSource !== OUTPUT_SOURCES.none;
 
-function collectFindActions(args, context, collected) {
+function collectFindActions({ args, environment, trusted }, context, collected) {
   let start;
   for (const [at, { text }] of args.entries()) {
     if (start === undefined) {
@@ -91,7 +91,7 @@ function collectFindActions(args, context, collected) {
     if (at > start) {
       const words = args.slice(start, at);
       const action = { words, line: words[0].line, endLine: words.at(-1).line };
-      collectCommand(action, { ...context, isPowerShell: false }, collected);
+      collectCommand(action, { ...context, environment, isPowerShell: false }, collected, trusted);
       collected.push([action]);
     }
     start = undefined;
@@ -126,14 +126,11 @@ function collectNested({ words = [], heredocs = [] }, context, collected) {
   for (const { expansions } of heredocs) collectFromParts(expansions, context, collected);
 }
 
-function collectCommand(command, context, collected) {
+function collectCommand(command, context, collected, trusted = context.environment.trusted) {
   const { isPowerShell, environment } = context;
-  Object.assign(command, resolveCommand(command.words, context), {
-    isPowerShell,
-    trusted: environment.trusted,
-  });
+  Object.assign(command, resolveCommand(command.words, context), { isPowerShell, trusted });
   if (!command.isRemote) context.environment = afterCommand(environment, command);
-  if (command.name === "find") collectFindActions(command.args, context, collected);
+  if (command.name === "find") collectFindActions(command, context, collected);
   const scripts = readScriptArguments(command, context);
   if (scripts.length > 0) {
     const flow = collectScripts(scripts, context, collected);

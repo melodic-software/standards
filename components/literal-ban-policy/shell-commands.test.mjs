@@ -344,6 +344,18 @@ test("rm-unguarded-variable-path trusts no runner folder that a command clears f
   assertJudged("rm-unguarded-variable-path", { banned: mixed, allowed: kept }, WORKFLOW);
 });
 
+for (const launcher of ["sudo", "docker exec c"]) {
+  test(`find -exec sh inherits the environment left by ${launcher}`, () => {
+    const banned = [`${launcher} find . -exec sh -c 'rm -rf "$RUNNER_TEMP/x"' \\;`];
+    assertJudged("rm-unguarded-variable-path", { banned, allowed: [] }, WORKFLOW);
+  });
+}
+
+test("the workflow step expands runner folders in direct find -exec arguments", () => {
+  const allowed = ['sudo find . -exec rm -rf "$RUNNER_TEMP/x" \\;'];
+  assertJudged("rm-unguarded-variable-path", { banned: [], allowed }, WORKFLOW);
+});
+
 const CLEAN_IN_CHILD = `bash -c 'rm -rf "$RUNNER_TEMP/cache"'`;
 const SHOW = `printf 'ran:%s' "$RUNNER_TEMP/x"`;
 
