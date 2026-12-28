@@ -120,9 +120,10 @@ function compareFindings(a, b) {
   );
 }
 
-export function validateGlossaries({ files, trackedPaths = null, config }) {
+export function validateGlossaries({ files, trackedPaths = null, config, targets }) {
   const { fileMap, allPaths } = normalizeFilesInput(files, trackedPaths);
-  const discovery = discoverGlossaryTargets(allPaths, config);
+  const discovery = targets ?? discoverGlossaryTargets(allPaths, config);
+  const { activeGlossaries } = discovery;
   const findings = [];
   const parsedByPath = new Map();
   const slugCache = new Map();
@@ -139,7 +140,6 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
     });
   }
 
-  const activeGlossaries = [...discovery.canonicalGlossaries];
   for (const relPath of discovery.additionalGlossaries) {
     if (!allPaths.has(relPath)) {
       findings.push({
@@ -149,14 +149,10 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
         message: `Configured additionalGlossaryPaths entry "${relPath}" does not exist.`,
         remediation: `Create "${relPath}" or remove the stale entry from additionalGlossaryPaths.`,
       });
-      continue;
-    }
-    if (!activeGlossaries.includes(relPath)) {
-      activeGlossaries.push(relPath);
     }
   }
 
-  let totalTerms = 0;
+  const terms = [];
   for (const glossaryPath of activeGlossaries) {
     const parsed = parseGlossary({
       filePath: glossaryPath,
@@ -168,7 +164,9 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
       glossaryPath,
       new Set(parsed.headings.map((heading) => heading.slug.toLowerCase())),
     );
-    totalTerms += parsed.entries.length;
+    for (const { text, line } of parsed.entries) {
+      terms.push({ file: glossaryPath, line, text });
+    }
     findings.push(...parsed.issues);
     findings.push(
       ...validateRelativeLinks({
@@ -220,11 +218,12 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
 
   return {
     findings,
+    terms,
     stats: {
       glossaryCount: activeGlossaries.length,
       canonicalGlossaryCount: discovery.canonicalGlossaries.length,
-      additionalGlossaryCount: discovery.additionalGlossaries.filter((p) => allPaths.has(p)).length,
-      termCount: totalTerms,
+      additionalGlossaryCount: activeGlossaries.length - discovery.canonicalGlossaries.length,
+      termCount: terms.length,
       hasMap: discovery.hasMap,
       sharedTermCount,
       findingCount: findings.length,

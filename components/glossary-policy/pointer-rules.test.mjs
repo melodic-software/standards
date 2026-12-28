@@ -52,7 +52,7 @@ test("README without a glossary link fails requireReadmePointer and a link passe
 test("checkRepository loads README.md for the pointer rule", async (t) => {
   const repo = makeCommittedRepo(t, {
     "GLOSSARY.md": GLOSSARY,
-    "README.md": "See the [glossary](GLOSSARY.md).\n",
+    "README.md": "See the [glossary](GLOSSARY.md#term).\n",
     ".github/glossary-policy.json": '{ "requireReadmePointer": true }',
   });
   assert.deepEqual((await checkRepository({ repoRoot: repo })).findings, []);

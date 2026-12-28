@@ -12,9 +12,16 @@ import {
   loadConfig,
   REPO_CONFIG_RELATIVE_PATH,
 } from "./lib/config.mjs";
+import { discoverGlossaryTargets } from "./lib/discovery.mjs";
 import { createGitTreeSource } from "./lib/git-tree-source.mjs";
 import { listRepoFiles, loadReferencedFiles, readTextIfExists } from "./lib/markdown-files.mjs";
-import { filterFindingsForChangedFiles, README_PATH, validateGlossaries } from "./lib/validate.mjs";
+import { findUnreferencedTerms } from "./lib/term-usage.mjs";
+import {
+  compareFindings,
+  filterFindingsForChangedFiles,
+  README_PATH,
+  validateGlossaries,
+} from "./lib/validate.mjs";
 
 export const CHECK_ID = "glossary-policy";
 export const PREFLIGHT_SCHEMA_VERSION = "preflight.provider.v1";
@@ -30,31 +37,6 @@ const EMPTY_STATS = Object.freeze({
   sharedTermCount: 0,
   findingCount: 0,
 });
-
-function collectSeedPaths(trackedPaths, config) {
-  const ignoreSet = new Set(config.ignoreDirectories);
-  const additionalSet = new Set(config.additionalGlossaryPaths);
-  const mapPath = config.glossaryMapPath ?? config.glossaryMapFileName;
-  const seeds = [];
-
-  for (const relPath of trackedPaths) {
-    if (relPath === mapPath || additionalSet.has(relPath)) {
-      seeds.push(relPath);
-      continue;
-    }
-    const segments = relPath.split("/");
-    if (segments.slice(0, -1).some((segment) => ignoreSet.has(segment))) {
-      continue;
-    }
-    if (path.posix.basename(relPath) === config.glossaryFileName) {
-      seeds.push(relPath);
-    }
-  }
-  if (config.requireReadmePointer && trackedPaths.includes(README_PATH)) {
-    seeds.push(README_PATH);
-  }
-  return seeds;
-}
 
 function toPublicFinding({ rule, file, line, message, remediation }) {
   return { rule, file, line, message, remediation };
@@ -73,36 +55,60 @@ function toPreflightDiagnostics(findings) {
 }
 
 // Why: the default policy and explicit --config belong to the caller, so they stay disk reads.
-function createRefReadPort({ repoRoot, configPath, source }) {
+function createRefConfigPort(configPath, readFilePort) {
   const diskPaths = new Set([DEFAULT_POLICY_PATH]);
   if (configPath) {
     diskPaths.add(path.resolve(configPath));
   }
-  return async (absPath) =>
-    diskPaths.has(absPath)
-      ? readTextIfExists(absPath)
-      : source.readFilePort(path.relative(repoRoot, absPath).replaceAll("\\", "/"));
+  return (absPath) => (diskPaths.has(absPath) ? readTextIfExists(absPath) : readFilePort(absPath));
 }
 
-async function checkWithPorts({ repoRoot, configPath, changedFiles, readFilePort, listFilesPort }) {
-  const config = await loadConfig({ repoRoot, configPath, readFile: readFilePort });
+async function checkWithPorts({
+  repoRoot,
+  configPath,
+  changedFiles,
+  readFilePort,
+  listFilesPort,
+  readConfigPort = readFilePort,
+}) {
+  const config = await loadConfig({ repoRoot, configPath, readFile: readConfigPort });
   if (Array.isArray(changedFiles) && changedFiles.length === 0) {
     return { findings: [], stats: { ...EMPTY_STATS }, config };
   }
   const trackedPaths = await listFilesPort(repoRoot, config.ignoreDirectories);
+  const tracked = new Set(trackedPaths);
+  const targets = discoverGlossaryTargets(tracked, config);
+  const seedPaths = [...targets.activeGlossaries];
+  if (targets.hasMap) seedPaths.push(targets.mapPath);
+  if (config.requireReadmePointer && tracked.has(README_PATH)) seedPaths.push(README_PATH);
   const files = await loadReferencedFiles({
     repoRoot,
     trackedPaths,
-    seedPaths: collectSeedPaths(trackedPaths, config),
+    seedPaths,
     readFilePort,
   });
-  const result = validateGlossaries({ files, trackedPaths, config });
-  const scoped = filterFindingsForChangedFiles(result.findings, changedFiles, [
-    REPO_CONFIG_RELATIVE_PATH,
-    DDD_CONVENTION_RELATIVE_PATH,
-    config.glossaryMapPath ?? config.glossaryMapFileName,
-  ]).map(toPublicFinding);
-  return { findings: scoped, stats: { ...result.stats, findingCount: scoped.length }, config };
+  const { findings, stats, terms } = validateGlossaries({ files, trackedPaths, config, targets });
+  const inScope = (items) =>
+    filterFindingsForChangedFiles(items, changedFiles, [
+      REPO_CONFIG_RELATIVE_PATH,
+      DDD_CONVENTION_RELATIVE_PATH,
+      targets.mapPath,
+    ]);
+  const scoped = inScope(findings);
+  if (config.forbidUnreferencedTerms) {
+    const unused = await findUnreferencedTerms({
+      terms: inScope(terms),
+      referencePaths: targets.referencePaths,
+      readFilePort: (file) => files.get(file) ?? readFilePort(path.join(repoRoot, file)),
+    });
+    scoped.push(...unused);
+    scoped.sort(compareFindings);
+  }
+  return {
+    findings: scoped.map(toPublicFinding),
+    stats: { ...stats, findingCount: scoped.length },
+    config,
+  };
 }
 
 export async function checkRepository({
@@ -123,9 +129,12 @@ export async function checkRepository({
   }
   const source = createGitTreeSource({ repoRoot: resolvedRoot, ref });
   try {
+    const readTreeFile = (absPath) =>
+      source.readFilePort(path.relative(resolvedRoot, absPath).replaceAll("\\", "/"));
     return await checkWithPorts({
       ...options,
-      readFilePort: createRefReadPort({ repoRoot: resolvedRoot, configPath, source }),
+      readFilePort: readTreeFile,
+      readConfigPort: createRefConfigPort(configPath, readTreeFile),
       listFilesPort: source.listFilesPort,
     });
   } finally {

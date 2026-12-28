@@ -1,43 +1,8 @@
 # Governance process
 
-Two standing process requirements this repository enforces outside the
-automated `sync-manifest.yml` reconciliation loop: keeping a manually copied
-file honest after it leaves this repository, and keeping the prose catalog
-internally consistent as it changes.
-
-## Copy-adoption integrity
-
-[`standards/README.md`](../standards/README.md) documents two adoption
-paths for reasoning-only prose: a consumer either copies the files it adopts
-into its own tree, or points its contributor and review guides at this
-repository. The copy path stays available: prose has no runtime coupling to
-enforce reconciliation the way `sync-manifest.yml` does for exact
-materializations. But a copy with no way back to its source and no way to
-notice drift is indistinguishable from an orphaned, silently stale file. Two
-requirements close that gap:
-
-- **Back-link.** Every copied file carries a visible citation of its exact
-  canonical source: repository and path, and, where the destination format
-  honors comments, an inline header. That lets a reader find the original
-  and confirm currency. This follows the stable-anchor citation discipline in
-  [`../standards/engineering/reference-dont-duplicate.md`](../standards/engineering/reference-dont-duplicate.md);
-  a copy is the "Expose" role that file describes, and exposure still requires
-  adjacent prose pointing back to the source.
-- **Drift-check.** The adopting repository owns a periodic check that diffs
-  its copy against the current canonical source and surfaces the result: a
-  scheduled workflow, a recurring task, or an equivalent recurring review. The
-  check's cadence is the adopting repository's choice, but its owner and
-  trigger must be named at the copy site: a copy with no recheck trigger is
-  drift waiting to happen.
-
-This is deliberately distinct from a `managed` component under
-[`sync-manifest.yml`](sync-manifest.yml): a managed component already
-reconciles automatically through a reviewed pull request and, per the
-ownership model in [`README.md`](README.md), carries no downstream receipt or
-header bookkeeping because the manifest itself is the single source of truth.
-The back-link and drift-check requirement applies only to the manual copy
-path, where nothing else keeps the copy current. Replace a copy that outgrows
-manual upkeep with a link to the canonical page.
+Follow [How this is consumed](../standards/README.md#how-this-is-consumed)
+to link to prose standards. [ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)
+governs which files qualify for [managed distribution](README.md#ownership-model).
 
 ## Cross-doc reconciliation before a normative-doc change merges
 
@@ -127,15 +92,3 @@ treatment than one earning its keep. Closing this loop is itself gated on
 the same per-criterion tag/ID scheme above (the signal has to attach to a
 specific criterion to be actionable), so it stays recorded here as a
 precondition, not built.
-
-## Related
-
-- [`README.md`](README.md): the managed/locally-owned ownership model and
-  lifecycle this copy path deliberately sits outside of.
-- [`../standards/README.md`](../standards/README.md): the copy-or-pointer
-  adoption model this document adds requirements to.
-- [`../docs/component-lifecycle.md`](../docs/component-lifecycle.md): the
-  admission evidence a copy needs before it can graduate to a managed
-  component.
-- [`../standards/engineering/enforceability-tiers.md`](../standards/engineering/enforceability-tiers.md):
-  the climb this section's retirement half completes.

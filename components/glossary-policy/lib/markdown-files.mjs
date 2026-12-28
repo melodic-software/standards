@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -42,7 +42,7 @@ export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
       .split("\0")
       .filter(Boolean)
       .map((entry) => entry.replaceAll("\\", "/"))
-      .filter((rel) => existsSync(path.join(repoRoot, rel)));
+      .filter((rel) => lstatSync(path.join(repoRoot, rel), { throwIfNoEntry: false })?.isFile());
     return [...new Set(files)].sort((a, b) => a.localeCompare(b));
   }
   const out = [];

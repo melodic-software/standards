@@ -21,7 +21,7 @@ async function run(args) {
 }
 
 test("--ref reads glossaries and repo config from the ref, not the working tree", async (t) => {
-  const repo = makeCommittedRepo(t, { "GLOSSARY.md": CLEAN_GLOSSARY });
+  const repo = makeCommittedRepo(t, { "GLOSSARY.md": CLEAN_GLOSSARY, "notes.txt": "Term" });
   writeFiles(repo, {
     "GLOSSARY.md": BROKEN_GLOSSARY,
     ".github/glossary-policy.json": "not json",
@@ -37,7 +37,7 @@ test("--ref reads glossaries and repo config from the ref, not the working tree"
 test("--ref applies the config committed at the ref", async (t) => {
   const repo = makeCommittedRepo(t, {
     "GLOSSARY.md": CLEAN_GLOSSARY,
-    ".github/glossary-policy.json": '{ "maxBytes": 1 }',
+    ".github/glossary-policy.json": '{ "maxBytes": 1, "forbidUnreferencedTerms": false }',
   });
   rmSync(path.join(repo, ".github"), { recursive: true });
   rmSync(path.join(repo, "GLOSSARY.md"));
@@ -47,6 +47,58 @@ test("--ref applies the config committed at the ref", async (t) => {
     findings.map((item) => item.rule),
     ["glossary-max-bytes"],
   );
+});
+
+test("--ref counts uses only in the selected tree, including a staged tree", async (t) => {
+  const repoRoot = makeCommittedRepo(t, {
+    "GLOSSARY.md": "# Glossary\n\n## Billing cycle\n\nA recurring period.\n",
+    "app.js": "const nextBillingCycle = 1;",
+    "vendor/old.js": "billing_cycle",
+    "override.json": "{}",
+  });
+  writeFiles(repoRoot, { "app.js": "const cycle = 1; // billing" });
+  git(repoRoot, "add", "app.js");
+  const staged = git(repoRoot, "write-tree");
+  const override = path.join(repoRoot, "override.json");
+  writeFiles(repoRoot, { "override.json": '{ "allowedMetadataPrefixes": ["Billing cycle"] }' });
+  assert.deepEqual((await checkRepository({ repoRoot, ref: "HEAD" })).findings, []);
+  const result = await run(["--repo", repoRoot, "--ref", staged, "--config", override, "--json"]);
+  assert.equal(result.code, 1, result.stderr);
+  assert.deepEqual(
+    JSON.parse(result.stdout).findings.map((f) => f.rule),
+    ["unreferenced-term"],
+  );
+  writeFiles(repoRoot, { "app.js": "const billing_cycle = 2;", "override.json": "{}" });
+  assert.deepEqual((await checkRepository({ repoRoot })).findings, []);
+});
+
+test("glossaries, the map, binaries and symlinks cannot supply a term's only use", async (t) => {
+  const repoRoot = makeCommittedRepo(t, {
+    ".github/glossary-policy.json": JSON.stringify({
+      glossaryFileName: "WORDS.md",
+      glossaryMapFileName: "INDEX.md",
+      additionalGlossaryPaths: ["docs/shared.md"],
+    }),
+    "WORDS.md": "# Words\n\n## Parcel\n\nPart of a shipment.",
+    "docs/shared.md": "# Shared\n\n## Shipment\n\nIncludes a parcel.",
+    "INDEX.md": "# Index\n\n## Contexts\n\n- [Parcel](WORDS.md)\n- [Shipment](docs/shared.md)",
+    "binary.dat": "parcel\0shipment",
+    "alias.txt": { symlink: "WORDS.md" },
+  });
+  for (const ref of ["", "HEAD"]) {
+    const { findings } = await checkRepository({ repoRoot, ref });
+    assert.deepEqual(
+      findings.map(({ rule, file }) => [rule, file]),
+      [
+        ["unreferenced-term", "docs/shared.md"],
+        ["unreferenced-term", "WORDS.md"],
+      ],
+    );
+    const scoped = await checkRepository({ repoRoot, ref, changedFiles: ["docs/shared.md"] });
+    assert.deepEqual(scoped.findings, [findings[0]]);
+  }
+  writeFiles(repoRoot, { "app.js": "const HTTPParcelId = shipment_id;" });
+  assert.deepEqual((await checkRepository({ repoRoot })).findings, []);
 });
 
 test("--ref skips symlinks", async (t) => {

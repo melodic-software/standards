@@ -200,7 +200,8 @@ lychee --offline --config "$config" \
 rc=$?
 assert_exit 'good fixture exits 0' 0 "$rc"
 
-out="$(lychee --offline --config "$config" components/lychee/fixtures/bad/Violations.md 2>&1)"
+cp components/lychee/fixtures/bad/Violations.md.txt "$path_fixture_root/Violations.md"
+out="$(lychee --offline --config "$config" "$path_fixture_root/Violations.md" 2>&1)"
 rc=$?
 assert_exit 'bad fixture exits 2' 2 "$rc"
 assert_contains 'bad fixture flags the missing fragment' "$out" 'Cannot find fragment'

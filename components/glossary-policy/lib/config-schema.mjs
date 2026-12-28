@@ -7,6 +7,7 @@ const BOOLEAN_KEYS = Object.freeze([
   "requireMapWhenMultipleGlossaries",
   "forbidEmptyGlossary",
   "forbidDuplicateTermsInFile",
+  "forbidUnreferencedTerms",
   "forbidLowercaseGlossaryFile",
   "forbidBoldTermDefinitions",
   "forbidEmphasisAvoidMarkers",

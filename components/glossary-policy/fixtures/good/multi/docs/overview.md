@@ -2,4 +2,5 @@
 
 ## Domain boundaries
 
-Shipping and catalog maintain separate models for packaged units and product listings.
+Each workspace has a catalog. A bundle groups item listings for sale.
+Shipping assigns each packaged item to a consignment.
