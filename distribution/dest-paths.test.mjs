@@ -254,3 +254,31 @@ test("loadValidatedManifest is pure across calls and throws SyncManifestError on
     (error) => error instanceof SyncManifestError && /unsafe manifest path/u.test(error.message),
   );
 });
+
+test("ci-workflows declares ad-hoc-agent-caller as locally-owned and excludes it from managed dest-paths", () => {
+  const validated = loadValidatedManifest({ sourceRoot: ROOT });
+  const slug = "melodic-software/ci-workflows";
+  assert.ok(validated.localByTarget.get(slug).includes("ad-hoc-agent-caller"));
+  assert.ok(!validated.managedByTarget.get(slug).includes("ad-hoc-agent-caller"));
+  assert.ok(
+    !lookupDestPaths(readDestPathsIndex(ROOT), slug).includes(
+      ".github/workflows/on-ad-hoc-agent.yml",
+    ),
+  );
+});
+
+test("cloud-orchestration.md documents verify mode and separates transient capacity refusals from permanent policy refusals", () => {
+  const doc = readFileSync(path.join(ROOT, "standards/process/cloud-orchestration.md"), "utf8");
+  for (const required of [
+    "runTests: true",
+    "mode: verify",
+    "RUN_LIMIT_REACHED",
+    "activeRunIds",
+    "await_cloud_event",
+    "API_RESERVE_REACHED",
+    "retryAt",
+    "CHANGES_NOT_ALLOWED",
+  ]) {
+    assert.ok(doc.includes(required), `cloud-orchestration.md must document ${required}`);
+  }
+});

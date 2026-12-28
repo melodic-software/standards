@@ -1,5 +1,11 @@
 import { NEEDS_HUMAN_LABEL, PREVIEW_LABEL } from "./caller-labels.mjs";
 
+const READONLY_MODE = "readonly";
+const VERIFY_MODE = "verify";
+const DRAFT_PR_MODE = "draft-pr";
+const PR_MODE = "pr";
+const AD_HOC_MODES = [READONLY_MODE, VERIFY_MODE, DRAFT_PR_MODE, PR_MODE];
+
 export function renderAdHocAgent(ciUses) {
   return `name: On Ad Hoc Agent
 
@@ -19,11 +25,11 @@ on:
           - perf-hill-climb
           - custom
       mode:
-        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR; pr opens a ready PR on verified diff).
+        description: Execution mode (${READONLY_MODE} emits artifacts only; ${VERIFY_MODE} runs sandboxed tests and emits artifacts only; ${DRAFT_PR_MODE} opens a draft PR; ${PR_MODE} opens a ready PR on verified diff).
         required: false
         type: choice
-        options: [readonly, draft-pr, pr]
-        default: readonly
+        options: [${AD_HOC_MODES.join(", ")}]
+        default: ${READONLY_MODE}
       hold:
         description: Apply ${NEEDS_HUMAN_LABEL} hold label on ready PR so CI and AI review run while auto-merge stays blocked.
         required: false
@@ -84,7 +90,7 @@ jobs:
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
       capability: \${{ inputs.capability || 'custom' }}
-      mode: \${{ inputs.mode || 'readonly' }}
+      mode: \${{ inputs.mode || '${READONLY_MODE}' }}
       task-instructions: \${{ inputs.task_instructions || '' }}
       issue-artifact-ref: \${{ inputs.issue_artifact_ref || '' }}
       exclude-paths: \${{ inputs.exclude_paths || '' }}
@@ -99,8 +105,6 @@ jobs:
 `;
 }
 
-const READONLY_MODE = "readonly";
-const DRAFT_PR_MODE = "draft-pr";
 const DEFAULT_GARDENING_CAPABILITY = "simplify-code";
 const GARDENING_MAX_OPEN_PRS = 1;
 const GARDENING_LANES = [
