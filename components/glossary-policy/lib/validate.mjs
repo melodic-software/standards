@@ -4,7 +4,28 @@ import { validateRelativeLinks } from "./links.mjs";
 import { parseGlossary } from "./parse-glossary.mjs";
 import { validateGlossaryMapFile } from "./validate-map.mjs";
 
-function normalizeFilesInput(files, trackedPaths) {
+export { compareFindings };
+
+export function filterFindingsForChangedFiles(findings, changedFiles, repoWideTriggers) {
+  if (!Array.isArray(changedFiles)) {
+    return findings;
+  }
+  if (changedFiles.length === 0) {
+    return [];
+  }
+  const changedSet = new Set(changedFiles);
+  if (repoWideTriggers.some((trigger) => changedSet.has(trigger))) {
+    return findings;
+  }
+  return findings.filter(
+    (finding) =>
+      changedSet.has(finding.file) ||
+      (Array.isArray(finding.relatedFiles) &&
+        finding.relatedFiles.some((related) => changedSet.has(related))),
+  );
+}
+
+export function normalizeFilesInput(files, trackedPaths) {
   const fileMap = new Map();
   if (files instanceof Map) {
     for (const [key, value] of files.entries()) {

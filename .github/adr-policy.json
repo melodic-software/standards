@@ -1,0 +1,6 @@
+{
+  "$schema": "../components/adr-policy/policy.schema.json",
+  "allowOverCeilingFiles": [
+    "docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md"
+  ]
+}

@@ -16,6 +16,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `merge-risk` | [`merge-risk.mjs`](merge-risk.mjs) (delegates to `ci-workflows` `preview-merge-risk.ts` + `policy-matrix.ts`) |
 | `glossary-policy` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
+| `adr-policy` | [`check-adrs.mjs`](../adr-policy/check-adrs.mjs) |
 | `exec-bit` | [`exec-bit.mjs`](exec-bit.mjs) |
 | `pre-commit-content` | [`pre-commit-content.mjs`](pre-commit-content.mjs) (delegates to [`pre-commit-content.sh`](../lefthook/guardrails/pre-commit-content.sh) + [`pre-push-content.sh`](../lefthook/guardrails/pre-push-content.sh)) |
 | `comment-lint` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh), [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh), and [`comment-hygiene.mjs`](comment-hygiene.mjs)) |
@@ -37,7 +38,10 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 `checkPolicies` in [`manifest.json`](manifest.json) gives a check that `gh-preflight` brings along the policy file that the commit hook uses too:
 
+- `actionlint`: a repository's own config replaces the entire shared [`.github/actionlint.yaml`](../../.github/actionlint.yaml). Needs a `gh-preflight` newer than `v0.9.0`.
+- `editorconfig`: a repository's own checker config replaces the entire shared [`.editorconfig-checker.json`](../../.editorconfig-checker.json). The repository still needs `.editorconfig`. Needs a `gh-preflight` newer than `v0.9.0`.
 - `markdownlint`: see [`../markdownlint/README.md`](../markdownlint/README.md) for layering and overrides. Needs a `gh-preflight` newer than `v0.7.0`.
+- `shellcheck`: a repository's own config replaces the entire shared [`.shellcheckrc`](../../.shellcheckrc). Requires ShellCheck `0.10.0` or later. Needs a `gh-preflight` newer than `v0.9.0`.
 - `typos`: it is laid over a repository's own config. Needs a `gh-preflight` newer than `v0.7.0`.
 - `zizmor`: a repository's own `.github/zizmor.yaml` is laid over it. Needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
 

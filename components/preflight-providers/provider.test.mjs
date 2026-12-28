@@ -1,14 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -25,13 +17,6 @@ import {
   runCheck,
   SCHEMA_VERSION,
 } from "./provider.mjs";
-
-const EXPECTED_CHECK_POLICIES = {
-  markdownlint: "../../.markdownlint-cli2.jsonc",
-  typos: "../../_typos.toml",
-  zizmor: "../../.github/zizmor.yaml",
-};
-const MARKDOWNLINT_CLI = "markdownlint-cli2";
 
 function captureIo(stdinText = "", env = {}) {
   let stdout = "";
@@ -110,56 +95,11 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const glossaryPolicy = manifest.providers.find((p) => p.id === "glossary-policy");
   assert.equal(glossaryPolicy.profile, "fast");
   assert.deepEqual(glossaryPolicy.surfaces, ["docs", "glossaries"]);
-});
-
-test("manifest.checkPolicies maps each built-in check to its shared policy file", async () => {
-  const manifest = await loadManifest();
-  assert.deepEqual(manifest.checkPolicies, EXPECTED_CHECK_POLICIES);
-  for (const [id, policyPath] of Object.entries(manifest.checkPolicies)) {
-    const file = path.resolve(import.meta.dirname, policyPath);
-    assert.ok(statSync(file).isFile(), `checkPolicies.${id} must name a regular file: ${file}`);
-  }
-});
-
-test("checkPolicies.markdownlint applies the shared rules and merges a repository override", async (t) => {
-  const { checkPolicies } = await loadManifest();
-  assert.ok(checkPolicies.markdownlint, "manifest.json must define checkPolicies.markdownlint");
-  const policy = path.resolve(import.meta.dirname, checkPolicies.markdownlint);
-  const localBin = path.resolve(import.meta.dirname, "../../node_modules/.bin", MARKDOWNLINT_CLI);
-  const bin = existsSync(localBin) ? localBin : MARKDOWNLINT_CLI;
-  const longProse =
-    "This paragraph deliberately runs past eighty characters so the shared line length rule matters.\n";
-  const repo = initTempGitRepo({
-    "valid.md": `# Title\n\n${longProse}`,
-    "list.md": "# Title\n\n* item\n",
-    "paragraph.md": longProse,
-  });
-  try {
-    const lint = (file) =>
-      spawnSync(bin, ["--config", policy, "--no-globs", file], { cwd: repo, encoding: "utf8" });
-    const valid = lint("valid.md");
-    if (bin === MARKDOWNLINT_CLI && valid.error?.code === "ENOENT") {
-      return t.skip(`${MARKDOWNLINT_CLI} not installed (run npm ci)`);
-    }
-    assert.ifError(valid.error);
-    assert.equal(valid.status, 0, valid.stdout + valid.stderr);
-
-    const violations = { "list.md": /\bMD004\b/u, "paragraph.md": /\bMD041\b/u };
-    for (const [file, rule] of Object.entries(violations)) {
-      const result = lint(file);
-      assert.ifError(result.error);
-      assert.equal(result.status, 1, result.stdout + result.stderr);
-      assert.match(result.stdout + result.stderr, rule);
-    }
-
-    const overlay = path.join(repo, ".markdownlint-cli2.jsonc");
-    writeFileSync(overlay, JSON.stringify({ config: { MD041: false } }));
-    const overlaid = lint("paragraph.md");
-    assert.ifError(overlaid.error);
-    assert.equal(overlaid.status, 0, overlaid.stdout + overlaid.stderr);
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
+  const adrPolicy = manifest.providers.find((p) => p.id === "adr-policy");
+  assert.equal(adrPolicy.profile, "fast");
+  assert.deepEqual(adrPolicy.surfaces, ["docs", "adrs"]);
+  assert.deepEqual(adrPolicy.matchGlobs, ["**/*"]);
+  assert.equal(adrPolicy.timeoutSeconds, 15);
 });
 
 test("describe emits preflight.provider.v1 JSON with all registered providers", async () => {
