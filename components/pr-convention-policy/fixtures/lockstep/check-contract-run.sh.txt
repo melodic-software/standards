@@ -346,42 +346,43 @@ function scan_line(line,   indent, rest, lower, offset, chunk, start, len, befor
   }
 }
 
-function section_report(name,   candidates, count, c, candidate, i, trimmed, start, matched_name, hashes, next_char, tail, content) {
+function section_report(name,   candidates, count, c, candidate, i, trimmed, start, hashes, next_char, tail, content, found_empty) {
   count = split(section_aliases[tolower(name)], candidates, ",")
   candidates[0] = name
-  start = 0
-  matched_name = ""
+  found_empty = ""
   for (c = 0; c <= count; c++) {
     candidate = trim(candidates[c])
     if (candidate == "") continue
+    start = 0
     for (i = 1; i <= line_count; i++) {
       trimmed = tolower(trim(masked[i]))
       if (trimmed ~ ("^##[ \t]+" tolower(candidate) "$")) {
         start = i
-        matched_name = candidate
         break
       }
     }
-    if (start != 0) break
-  }
-  if (start == 0) {
-    print "section-missing\t" name
-    return
-  }
-  content = ""
-  for (i = start + 1; i <= line_count; i++) {
-    trimmed = trim(masked[i])
-    hashes = run_length(trimmed, "#")
-    if (hashes >= 1 && hashes <= 6) {
-      next_char = substr(trimmed, hashes + 1, 1)
-      tail = trim(substr(trimmed, hashes + 1))
-      # Only a heading at the same or higher level ends the section, so a
-      # nested subsection counts as this section content.
-      if ((next_char == " " || next_char == "\t") && tail != "" && hashes <= 2) break
+    if (start == 0) continue
+    content = ""
+    for (i = start + 1; i <= line_count; i++) {
+      trimmed = trim(masked[i])
+      hashes = run_length(trimmed, "#")
+      if (hashes >= 1 && hashes <= 6) {
+        next_char = substr(trimmed, hashes + 1, 1)
+        tail = trim(substr(trimmed, hashes + 1))
+        # Only a heading at the same or higher level ends the section, so a
+        # nested subsection counts as this section content.
+        if ((next_char == " " || next_char == "\t") && tail != "" && hashes <= 2) break
+      }
+      content = content masked[i] "\n"
     }
-    content = content masked[i] "\n"
+    if (trim(content) != "") return
+    if (found_empty == "") found_empty = candidate
   }
-  if (trim(content) == "") print "section-empty\t" name
+  if (found_empty != "") {
+    print "section-empty\t" name
+  } else {
+    print "section-missing\t" name
+  }
 }
 
 BEGIN {

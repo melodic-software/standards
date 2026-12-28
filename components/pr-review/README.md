@@ -23,7 +23,7 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 - A single read-only job, `resolve-review-trigger`, calls [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) with `require-checks-for-ready: "true"`. For `pull_request`, only `ready_for_review` and removal of `needs-human` or `do-not-merge` start the resolver.
 - The caller requires the four-job resolver, which checks both lane switches. Each job handles a different trigger.
   - `pull_request` events and legacy `workflow_dispatch` calls that already passed verification (`verify-proceed: "true"`).
-  - `workflow_dispatch` calls that the resolver verifies itself using read access to actions and pull requests.
+  - `workflow_dispatch` calls on the default branch (`github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`) that the resolver verifies itself using read access to actions and pull requests; non-default-branch dispatches skip without running review.
   - Non-Dependabot `workflow_run` completions where `event == 'pull_request'` and `conclusion == 'success'`.
   - Dependabot `workflow_run` completions subject to the [Dependabot review rules](#dependabot-updates).
 - Both `workflow_run` jobs and the `ready_for_review` gate read workflow runs to require passing `PR Require Checks` and skip already-reviewed head SHAs.

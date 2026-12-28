@@ -157,8 +157,8 @@ test("a composite that rejects a policy sectionAlias is behavioral drift", () =>
 test("a composite that accepts an empty aliased section is behavioral drift", () => {
   const errors = mutate(
     "gateRun",
-    '  if (trim(content) == "") print "section-empty\\t" name\n',
-    '  if (trim(content) == "" && matched_name == name) print "section-empty\\t" name\n',
+    '    if (trim(content) != "") return\n',
+    '    if (trim(content) != "" || candidate != name) return\n',
   );
   assertOnlyBehavior(
     errors,

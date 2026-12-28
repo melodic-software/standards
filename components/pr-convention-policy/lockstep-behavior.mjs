@@ -360,6 +360,11 @@ function sectionAliasSamples(policy) {
           expected: "accepted section alias",
         },
         {
+          line: `empty ## ${canonical} + ## ${alias} (alias for ## ${canonical})`,
+          body: sectionBody(policy, [...policy.body.requiredSections, alias], canonical),
+          expected: "accepted section alias",
+        },
+        {
           line: `empty ## ${alias} (alias for ## ${canonical})`,
           body: sectionBody(policy, aliasedSections, alias),
           expected: "section-empty",
