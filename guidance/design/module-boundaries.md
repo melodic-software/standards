@@ -9,7 +9,7 @@
 ## Design and review
 
 - Apply coupling, cohesion and "what changes together lives together" to processes, documents and file layout as well as code. Review designs through fixed lenses: coupling and cohesion, assumptions and ambiguities, configurability and extensibility.
-- In a vertical-slice layout, a shared folder holds only what two or more slices actually use, stays minimal and gets extra scrutiny on every change. Where no clean mechanism exists to share something, keep the parts separate rather than join them with a hack.
+- In a vertical-slice layout, a shared folder holds only capabilities that could serve another slice or product, each [shared from its first use](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy) and free of its first consumer. It stays minimal and gets extra scrutiny on every change. Where no clean mechanism exists to share something, keep the parts separate rather than join them with a hack.
 - A shipped package must not couple to files a consumer repository may or may not generate. When one feature ships on several surfaces, the variants read the same settings while neither depends on the other. Components move within or across repositories without renames or cascading breakage.
 
 ## Design and build
