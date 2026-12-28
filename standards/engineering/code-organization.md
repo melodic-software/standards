@@ -2,14 +2,18 @@
 
 How code is grouped, shared, and exposed determines how cheaply it can change. The aim is units that own one concern, expose a deliberate contract surface, and keep everything else private, so a change behind the surface never breaks a consumer. These are reasoning-only structural judgments.
 
-## Share at the second consumer; never copy
+## Share from the first use; never copy
 
-- **One consumer**: co-locate the code with its consumer. No shared location.
-- **Two or more consumers of the same logic**: extract it to the nearest shared location and have every consumer import from there. Never copy a script or function into a second place; import it. When the consumers are in different repositories, follow [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
+Write once, reuse everywhere, where "everywhere" is the whole organization ([ADR 0013](https://github.com/melodic-software/standards/blob/main/docs/adr/0013-build-reusable-code-in-its-shared-home-from-the-first-use.md)).
 
-Promote a co-located helper to a shared location *in the same change* that adds its second consumer. Until two real consumers exist, inline duplication is cheaper than a premature abstraction.
+- **Before writing**: search the organization. If the capability exists, use it or extend it.
+- **It could serve another product, tool or pipeline**: build it in its shared home at once, with a clear contract. It neither names nor imports its first consumer; what differs between consumers arrives as an input.
+- **It can only ever serve its one feature**: co-locate it with that feature.
+- **The same logic is already in two places**: that is a defect. Extract it and have every consumer import it, in the same change. When the consumers are in different repositories, follow [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
 
-This governs verbatim reuse of identical logic; whether and when to extract a new abstraction follows the consolidation doctrine in `reference-dont-duplicate.md` (T3–T5). The second-consumer rule above is the default for verbatim sharing; T3 can demand consolidation sooner when one fact forces co-edits.
+General-purpose is about the interface, not the feature list: "Design an interface that is generic enough to be used for other purposes besides today's needs", but "Don't create a lot of specific features that aren't needed now" ([Ousterhout](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). A test that uses the unit with inputs its first consumer does not have proves the independence.
+
+Code that looks alike but follows different rules is not the same logic and stays separate; the consolidation tests in `reference-dont-duplicate.md` decide.
 
 ## Name a shared unit for its capability, not its callers
 
@@ -17,7 +21,7 @@ A shared unit is named for what it does: `process-management`, not `webhook-help
 
 ## One-way dependency direction
 
-Consumers depend on shared units; shared units depend on other shared units; a shared unit never depends back on a consumer. Promotion into the shared tier is justified by the *ownership* test, not by consumer count: promote when "who changes this when it changes?" no longer names a single owner. A multi-consumer, single-owner unit is a healthy deep module and stays put. Demoting a wrong abstraction back into its one real owner is low-ceremony and preferred over preserving it.
+Consumers depend on shared units; shared units depend on other shared units; a shared unit never depends back on a consumer. Possible reuse decides that code is shared; the *ownership* test decides who owns it. When "who changes this when it changes?" names one existing unit, that unit offers the capability on its contract and stays a healthy deep module, however many consumers it has. Otherwise the capability becomes a shared unit of its own. Folding a wrong abstraction back into its one real owner is low-ceremony and preferred over preserving it.
 
 ## The contract is behavior, not files
 
@@ -27,7 +31,7 @@ Three classes of artifact follow from this:
 
 1. **Unit-private**: lives inside its owner, reachable only from within.
 2. **Unit-owned contract**: lives on the owner's declared entry surface.
-3. **Shared capability**: lives in the shared tier, and only when no single unit is its natural owner.
+3. **Shared capability**: a unit of its own in the shared tier, for a capability that no existing unit naturally owns.
 
 Co-located tests are never contract, wherever they sit. Publishing a unit's internal *data* file as contract (a catalog read by CI, say) is legal but rare and deliberate: the default for data is private behind a facade.
 
@@ -42,9 +46,9 @@ There is no versioning of internal surfaces: no parallel old-and-new entry point
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 
-Duplication chosen for independent evolution is legal but always documented, never accidental: the README or decision record that owns the choice names every copy and the reason. Undocumented duplication is a defect. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
+The same logic never has two copies, documented or not. Code that looks alike but follows different rules, or belongs to different bounded contexts (T1 and T2 in `reference-dont-duplicate.md`), stays separate, and a decision record says why when a reader would take it for a copy. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
 
 ## Related
 
-- When inline duplication beats a premature abstraction: see `simpler-code.md`.
+- When an abstraction is speculative or wrong: see `simpler-code.md`.
 - Naming shared units and their entry points: see `naming.md`.

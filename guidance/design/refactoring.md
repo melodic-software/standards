@@ -6,7 +6,7 @@
 
 ## Plan and build
 
-- Generalize before the third copy when product context, upstream docs or meeting notes show the repetition is coming, following the consolidation tests in [reference, don't duplicate](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md). Remove duplication across repositories first, then within them, incrementally.
+- [Share reusable code from its first use](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy), and settle doubtful cases with the consolidation tests in [reference, don't duplicate](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md). Remove duplication across repositories first, then within them, incrementally.
 
 ## Plan and review
 

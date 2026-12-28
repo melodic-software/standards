@@ -2,7 +2,7 @@
 
 An artifact built to be shared is a product with consumers, not a private convenience with an audience: a plugin, a reusable configuration component, a template, a dotfiles module, a workflow, a script. Design it for a consumer who is not its author: a different machine, user, organization, and repository. The author's environment is one deployment among many, never the assumed one. This is a reasoning-only discipline: whether a value is genuinely universal or consumer-varying is a judgment no tool decides.
 
-It composes with `code-organization.md` (when sharing begins, at the second consumer, and which surface is contract versus private), `reference-dont-duplicate.md` (a shared artifact is a single source of truth its consumers cite, not copy), and `engineering-philosophy.md` (the explicit, fail-fast, idempotent posture every artifact carries). Those decide *when* to share and *how* to speak about what is shared; this decides how a shared artifact treats the consumers it then has.
+It composes with `code-organization.md` (when sharing begins and which surface is contract versus private), `reference-dont-duplicate.md` (a shared artifact is a single source of truth its consumers cite, not copy), and `engineering-philosophy.md` (the explicit, fail-fast, idempotent posture every artifact carries). Those decide *when* to share and *how* to speak about what is shared; this decides how a shared artifact treats the consumers it then has.
 
 ## Consumer-agnostic by default
 

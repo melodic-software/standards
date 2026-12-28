@@ -44,7 +44,7 @@ resolves relative to this directory.
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | check-placement | adding or moving a formatter, linter, type check, test, scanner or guard; choosing between a session hook, a git hook and CI; making a check block | engineering/check-placement.md |
 | cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
-| code-organization | sharing code between two or more callers, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
+| code-organization | writing code that another product, tool or pipeline could use, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |
 | container-supply-chain | writing or changing a Dockerfile or its build context; building, scanning or publishing a container image | engineering/container-supply-chain.md |
@@ -59,6 +59,7 @@ resolves relative to this directory.
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
+| identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
 | legacy-and-migration-debt | renaming, replacing or removing code, APIs or docs; adding or reviewing a shim, fallback or deprecation | engineering/legacy-and-migration-debt.md |
 | naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
