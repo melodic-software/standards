@@ -1,7 +1,5 @@
 import { isMap, isScalar, isSeq } from "yaml";
 
-import { CI_WORKFLOWS_REPOSITORY } from "./first-party-refs.mjs";
-
 const CACHE_RESTORE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const PURE_PASSTHROUGH_KEY =
   /^\$\{\{\s*(?:inputs\.[A-Za-z_][A-Za-z0-9_-]*|steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.[A-Za-z_][A-Za-z0-9_-]*|env\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/u;
@@ -31,13 +29,13 @@ function findTriggerNode(onPair, triggerName) {
   return onPair.key;
 }
 
-function actionRefWithoutVersion(usesText) {
+function actionRefWithoutVersion(usesText, repository) {
   if (typeof usesText !== "string") {
     return undefined;
   }
   const trimmed = usesText.trim();
   if (/^[.$]\/\.github\/actions\//u.test(trimmed)) {
-    return CI_WORKFLOWS_REPOSITORY + trimmed.slice(1);
+    return repository + trimmed.slice(1);
   }
   const atIndex = trimmed.indexOf("@");
   return atIndex > 0 ? trimmed.slice(0, atIndex) : undefined;
@@ -183,10 +181,10 @@ function checkCacheKeyMissingArch(step, { file, lineCounter }) {
   ];
 }
 
-function checkParallelEventReader(step, { file, lineCounter, parallelEventReaders }) {
+function checkParallelEventReader(step, { file, lineCounter, repository, vocabulary }) {
   const usesNode = step.get("uses", true);
   const uses = scalarText(usesNode);
-  if (!parallelEventReaders.includes(actionRefWithoutVersion(uses))) {
+  if (!vocabulary.parallelEventReaders.includes(actionRefWithoutVersion(uses, repository))) {
     return [];
   }
   return [
@@ -200,8 +198,7 @@ function checkParallelEventReader(step, { file, lineCounter, parallelEventReader
   ];
 }
 
-export function checkStepGuardrails(file, steps, lineCounter, { parallelEventReaders }) {
-  const context = { file, lineCounter, parallelEventReaders };
+export function checkStepGuardrails(steps, context) {
   const findings = [];
   for (const { step, inParallel } of walkSteps(steps)) {
     findings.push(...checkCacheKeyMissingArch(step, context));
