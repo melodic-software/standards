@@ -16,7 +16,7 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$root/components/markdown-existence" "$remote/components/"
 write_check_defaults "$remote"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
@@ -70,6 +70,8 @@ for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua Dockerf
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 git -C "$plain" add run.ps1
+mkdir -p "$plain/components/markdown-existence"
+printf '{}\n' >"$plain/components/markdown-existence/policy.json"
 
 run_hook() {
   local event="$1" script="$2" repo="$3" path="$4"
@@ -139,6 +141,7 @@ check_missing lint-shell shellcheck run.sh
 check_missing lua stylua app.lua
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
+check_missing markdown-existence node notes.md
 check_missing policy-ratchets node notes.md "$enforced"
 check_missing psscriptanalyzer node run.ps1
 check_missing psscriptanalyzer pwsh run.ps1 "$plain" "$basics:$with_node"
@@ -165,6 +168,7 @@ check_stated_install lint-js node app.js "$basics:$with_biome"
 check_stated_install lint-python ruff app.py
 check_stated_install lint-shell shellcheck run.sh
 check_stated_install max-file-lines node notes.md
+check_stated_install markdown-existence node notes.md
 check_stated_install typos typos notes.md
 check_stated_install yamllint node ci.yml "$basics:$with_yamllint"
 check_stated_install zizmor zizmor ci.yml

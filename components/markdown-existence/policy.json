@@ -1,0 +1,39 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "allowedGlobs": [
+    { "glob": "README.md", "reason": "The one README at the repository root." },
+    { "glob": "**/AGENTS.md", "reason": "Loaded by name." },
+    { "glob": "**/CLAUDE.md", "reason": "Loaded by name." },
+    { "glob": "**/REVIEW.md", "reason": "Loaded by name." },
+    { "glob": "**/SKILL.md", "reason": "Loaded by name." },
+    { "glob": "**/CONTRIBUTING.md", "reason": "Loaded by name." },
+    { "glob": "**/SECURITY.md", "reason": "Loaded by name." },
+    { "glob": "**/CHANGELOG.md", "reason": "Loaded by name." },
+    { "glob": ".github/**", "reason": "Loaded by path." },
+    { "glob": "**/GLOSSARY.md", "reason": "Glossary." },
+    { "glob": "**/GLOSSARY-MAP.md", "reason": "Glossary." },
+    { "glob": "docs/glossary/**", "reason": "Glossary." },
+    { "glob": "docs/adr/**", "reason": "Decision records." },
+    { "glob": "**/LICENSE.md", "reason": "License text." },
+    { "glob": "**/LICENSE-*.md", "reason": "License text." },
+    { "glob": "**/LICENCE.md", "reason": "License text." },
+    { "glob": "**/COPYING.md", "reason": "License text." },
+    { "glob": "**/NOTICE.md", "reason": "License text." },
+    { "glob": "**/LICENSES/**", "reason": "License text." },
+    { "glob": "**/fixtures/**", "reason": "Test fixtures." },
+    { "glob": "**/testdata/**", "reason": "Test fixtures." }
+  ],
+  "repositoryAllowances": [
+    {
+      "repo": "melodic-software/standards",
+      "globs": ["standards/**", "guidance/**"],
+      "reason": "Standards and guidance are the Markdown this repository exists to deliver."
+    },
+    {
+      "repo": "melodic-software/standards",
+      "globs": ["components/*/README.md", "components/*/THREAT-MODEL.md"],
+      "reason": "harness/contracts/check-repo-contracts.mjs and docs/component-lifecycle.md require these by name."
+    }
+  ]
+}
