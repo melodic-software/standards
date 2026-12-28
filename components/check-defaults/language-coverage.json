@@ -96,7 +96,12 @@
     "scss-vue-svelte": {
       "extensions": [".scss", ".vue", ".svelte"],
       "noCommitHook": {
-        "biome": "The Biome hook globs leave these extensions out."
+        "formatter": {
+          "biome": "The Biome hook globs leave these extensions out."
+        },
+        "linter": {
+          "biome": "The Biome hook globs leave these extensions out."
+        }
       },
       "capabilities": {
         "formatter": "biome",
@@ -119,7 +124,9 @@
     "go": {
       "extensions": [".go"],
       "noCommitHook": {
-        "golangci-lint": "No pre-commit job runs it."
+        "linter": {
+          "golangci-lint": "No pre-commit job runs it."
+        }
       },
       "capabilities": {
         "formatter": "gofmt",
@@ -132,8 +139,12 @@
     "dotnet": {
       "extensions": [".cs"],
       "noCommitHook": {
-        "dotnet-format": "Too slow for a commit hook.",
-        "roslyn": "Needs a .NET build, too slow for a commit hook."
+        "formatter": {
+          "dotnet-format": "Too slow for a commit hook."
+        },
+        "linter": {
+          "roslyn": "Needs a .NET build, too slow for a commit hook."
+        }
       },
       "capabilities": {
         "formatter": "dotnet-format",
@@ -146,8 +157,12 @@
     "razor": {
       "extensions": [".razor"],
       "noCommitHook": {
-        "dotnet-format": "No pre-commit job runs it.",
-        "roslyn": "Needs a .NET build, too slow for a commit hook."
+        "formatter": {
+          "dotnet-format": "No pre-commit job runs it."
+        },
+        "linter": {
+          "roslyn": "Needs a .NET build, too slow for a commit hook."
+        }
       },
       "capabilities": {
         "formatter": "dotnet-format",
@@ -160,7 +175,9 @@
     "powershell": {
       "extensions": [".ps1", ".psm1", ".psd1"],
       "noCommitHook": {
-        "psscriptanalyzer": "The commit hook runs only the custom lint rules and formats nothing."
+        "formatter": {
+          "psscriptanalyzer": "The commit hook lints and formats nothing. CI checks the format."
+        }
       },
       "capabilities": {
         "formatter": "psscriptanalyzer",
@@ -173,8 +190,12 @@
     "lua": {
       "extensions": [".lua"],
       "noCommitHook": {
-        "stylua": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it.",
-        "selene": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
+        "formatter": {
+          "stylua": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
+        },
+        "linter": {
+          "selene": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
+        }
       },
       "capabilities": {
         "formatter": "stylua",
@@ -228,7 +249,9 @@
     "markdown": {
       "extensions": [".md", ".markdown"],
       "noCommitHook": {
-        "lychee": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+        "linter": {
+          "lychee": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+        }
       },
       "capabilities": {
         "formatter": "markdownlint-cli2",
@@ -241,7 +264,9 @@
     "yaml": {
       "extensions": [".yml", ".yaml"],
       "noCommitHook": {
-        "zizmor": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+        "linter": {
+          "zizmor": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
+        }
       },
       "capabilities": {
         "formatter": "none",

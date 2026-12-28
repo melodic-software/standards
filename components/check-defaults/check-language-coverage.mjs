@@ -183,19 +183,25 @@ function evaluateLanguageHooks(language, entry, hooks) {
     const jobs = hooks.filter((hook) => hook.tools[role]?.includes(tool)).map((hook) => hook.job);
     const missed = samples.filter((sample) => !jobs.some((job) => jobCovers(job, sample)));
     if (missed.length === samples.length) {
-      unhooked.add(tool);
+      unhooked.add(`${role} ${tool}`);
     }
-    if (missed.length > 0 && !(missed.length === samples.length && entry.noCommitHook?.[tool])) {
+    if (
+      missed.length > 0 &&
+      !(missed.length === samples.length && entry.noCommitHook?.[role]?.[tool])
+    ) {
       findings.push({
         rule: "language-hook-missing",
         message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,
       });
     }
   }
-  for (const tool of Object.keys(entry.noCommitHook ?? {}).filter((name) => !unhooked.has(name))) {
+  const reasons = Object.entries(entry.noCommitHook ?? {}).flatMap(([role, tools]) =>
+    Object.keys(tools).map((tool) => `${role} ${tool}`),
+  );
+  for (const reason of reasons.filter((name) => !unhooked.has(name))) {
     findings.push({
       rule: "language-hook-reason-stale",
-      message: `${language}: noCommitHook names '${tool}', which a hook runs or which is not a formatter or linter of the language. Fix: delete the entry.`,
+      message: `${language}: noCommitHook names '${reason}', which a hook runs or the language does not claim. Fix: delete the entry.`,
     });
   }
   return findings;
