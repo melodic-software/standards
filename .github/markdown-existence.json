@@ -1,0 +1,22 @@
+{
+  "$schema": "../components/markdown-existence/repository-config.schema.json",
+  "schemaVersion": 1,
+  "allow": [
+    {
+      "glob": "standards/**",
+      "reason": "Standards are the Markdown this repository exists to deliver."
+    },
+    {
+      "glob": "guidance/**",
+      "reason": "Guidance is the Markdown this repository exists to deliver."
+    },
+    {
+      "glob": "components/*/README.md",
+      "reason": "harness/contracts/check-repo-contracts.mjs requires it by name."
+    },
+    {
+      "glob": "components/*/THREAT-MODEL.md",
+      "reason": "docs/component-lifecycle.md requires it by name."
+    }
+  ]
+}

@@ -171,6 +171,11 @@ function runMaxFileLines(): void {
   run("npm", ["run", "lint:max-file-lines", ...baseRefArguments(process.env.BASE_REF ?? "")]);
 }
 
+function runMarkdownExistence(): void {
+  run("npm", ["run", "test:markdown-existence"]);
+  run("npm", ["run", "lint:markdown-existence", ...baseRefArguments(process.env.BASE_REF ?? "")]);
+}
+
 function runPolicyRatchets(): void {
   run("npm", ["run", "test:policy-ratchets"]);
   run("npm", ["run", "lint:policy-ratchets", ...baseRefArguments(process.env.BASE_REF ?? "")]);
@@ -465,6 +470,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     await runPolicySuites();
   } else if (subcommand === "max-file-lines") {
     runMaxFileLines();
+  } else if (subcommand === "markdown-existence") {
+    runMarkdownExistence();
   } else if (subcommand === "policy-ratchets") {
     runPolicyRatchets();
   } else if (subcommand === "naming-lint") {

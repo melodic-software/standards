@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/markdown-existence/repository-config.schema.json",
+  "title": "Markdown existence repository configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "allow"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "allow": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["glob", "reason"],
+        "properties": {
+          "glob": {
+            "description": "Must name at least one folder or file; a glob of wildcards alone is refused.",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "reason": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  }
+}

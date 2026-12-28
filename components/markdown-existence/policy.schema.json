@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/markdown-existence/policy.schema.json",
+  "title": "Markdown existence organization policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "allowedGlobs"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "allowedGlobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["glob", "reason"],
+        "properties": {
+          "glob": { "$ref": "#/$defs/nonWhitespaceString" },
+          "reason": { "$ref": "#/$defs/nonWhitespaceString" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonWhitespaceString": { "type": "string", "pattern": "\\S" }
+  }
+}

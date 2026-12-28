@@ -52,6 +52,24 @@ check_max_file_lines() {
 }
 check_max_file_lines
 
+check_markdown_existence() {
+  local job=standards-markdown-existence
+  assert_contains "$job says where the content goes" "$(stated_text standards-markdown-existence)" \
+    'Put each decision in an ADR'
+  printf 'x\n' >"$consumer/design.md"
+  assert_file_absent "$job starts without the component" "$consumer/components"
+  run_job "$job" design.md
+  assert_eq "$job does nothing in a repository without the component" 0 "$rc"
+  mkdir -p "$consumer/components/markdown-existence"
+  printf '{}\n' >"$consumer/components/markdown-existence/policy.json"
+  expect_job_fails 'a new page' 'design.md: markdown-existence' "$job" design.md
+  mkdir -p "$consumer/docs/adr"
+  mv "$consumer/design.md" "$consumer/docs/adr/0001-design.md"
+  expect_stated_fix_passes 'the decision in an ADR' "$job" docs/adr/0001-design.md
+  rm -r "$consumer/components" "$consumer/docs"
+}
+check_markdown_existence
+
 check_lint_shell() {
   local job=standards-lint-shell text bash_shebang directive first_command sh_directive
   text="$(stated_text standards-lint-shell)"

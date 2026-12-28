@@ -1,0 +1,31 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "allowedGlobs": [
+    { "glob": "README.md", "reason": "The one README at the repository root." },
+    { "glob": "**/AGENTS.md", "reason": "Loaded by name." },
+    { "glob": "**/CLAUDE.md", "reason": "Loaded by name." },
+    { "glob": "**/REVIEW.md", "reason": "Loaded by name." },
+    { "glob": "**/SKILL.md", "reason": "Loaded by name." },
+    { "glob": "**/CONTRIBUTING.md", "reason": "Loaded by name." },
+    { "glob": "**/SECURITY.md", "reason": "Loaded by name." },
+    { "glob": "**/CHANGELOG.md", "reason": "Loaded by name." },
+    { "glob": "**/REVIEW-POLICY.md", "reason": "Loaded by name." },
+    { "glob": "docs/review/policy.md", "reason": "Loaded by path." },
+    { "glob": "docs/review/owner-threat-model.md", "reason": "Loaded by path." },
+    { "glob": ".github/*.md", "reason": "Loaded by path." },
+    { "glob": ".github/ISSUE_TEMPLATE/**", "reason": "Loaded by path." },
+    { "glob": ".github/PULL_REQUEST_TEMPLATE/**", "reason": "Loaded by path." },
+    { "glob": ".github/instructions/**", "reason": "Loaded by path." },
+    { "glob": "**/GLOSSARY.md", "reason": "Glossary." },
+    { "glob": "**/GLOSSARY-MAP.md", "reason": "Glossary." },
+    { "glob": "docs/adr/**", "reason": "Decision records." },
+    { "glob": "**/LICENSE.md", "reason": "License text." },
+    { "glob": "**/LICENSE-*.md", "reason": "License text." },
+    { "glob": "**/COPYING.md", "reason": "License text." },
+    { "glob": "**/NOTICE.md", "reason": "License text." },
+    { "glob": "**/LICENSES/**", "reason": "License text." },
+    { "glob": "**/fixtures/**", "reason": "Test fixtures." },
+    { "glob": "**/testdata/**", "reason": "Test fixtures." }
+  ]
+}
