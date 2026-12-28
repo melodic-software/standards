@@ -4,13 +4,19 @@ The language of one context: organization automation. A word is here only when t
 
 ## Terms
 
+### Automation
+
+The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern and identifiers such as `factory-handoff:v1` keep their names.
+
+Avoid: factory, software factory.
+
 ### Capability
 
 One kind of work that automation can do for a repository, such as reviewing a pull request or triaging a work item. What an agent's tools may do is a permission, not a capability.
 
 ### Checkpoint
 
-A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from the factory handoff envelope that transfers work between a local session and a remote **Lane**.
+A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from the `factory-handoff:v1` envelope that transfers work between a local session and a remote **Lane**.
 
 ### Effect
 

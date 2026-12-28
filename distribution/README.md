@@ -127,9 +127,9 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37
 - `preview-deploy-caller` (opt-in) materializes `.github/workflows/on-preview-deploy.yml` calling `melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@main` (`actions.lock: []`, `cloudflare-workers-assets`), triggered only on `workflow_dispatch` (`lifecycle` `ephemeral` | `persistent`, `project_name`, `build_dir`, `target_number` for Issue or PR, `preview_alias`) or same-repo pull requests carrying the `preview` label, with optional `PREVIEW_DEPLOY_TOKEN` and `PREVIEW_DEPLOY_ACCOUNT_ID` secrets that fail soft as `skipped-unconfigured` when absent. Details live in [`components/preview-deploy/README.md`](../components/preview-deploy/README.md).
 - `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@main` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
 
-## Wave 1 private repository cloud factory rollout contract
+## Wave 1 private repository cloud automation rollout contract
 
-Before enrolling private repositories into autonomous cloud factory callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
+Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
 
 | Private repository | CONWIP `highWater` | Required `excludePaths` | Branch-write note |
 | --- | --- | --- | --- |
@@ -137,7 +137,7 @@ Before enrolling private repositories into autonomous cloud factory callers (`is
 | `github-iac` | `1` | `docs/history/**`, `enterprise/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
 | `dotfiles` | `1` | `private_dot_ssh/**`, `dot_claude/**`, `dot_gemini/**`, `dot_config/**`, `dot_docker/**`, `dot_nuget/**`, `dot_playwright/**`, `.chezmoidata/**`, `AppData/**`, `Documents/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); full pipeline enabled (`work-admission`, `work-implement`, bounded `pr-unblock`) |
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
-| `claude-code-proxy` | `2` | `skills/**`, `docs/**`, `uv.lock` | Full cloud factory eligible |
+| `claude-code-proxy` | `2` | `skills/**`, `docs/**`, `uv.lock` | Full cloud automation eligible |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
 | `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |

@@ -18,7 +18,7 @@ When two passages look duplicated, copy-count thresholds are not the decision. T
 3. **T3: Change-together acid test.** One fact forcing edits in multiple places or formats (including code+docs pairs) is true knowledge duplication: consolidate now, even at two copies; count is irrelevant ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)).
 4. **T4: Abstraction namable and stable?** Namable **and** stable → consolidate. Cannot name it, or the shape is still changing → share only the smaller part that can be named, and leave the rest with its owners ([wrong-abstraction avoidance](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)).
 5. **T5: Reversibility.** Cheap to inline back → early consolidation is low-risk; load-bearing/hard-to-unwind abstraction → settle its contract against two different consumers first, one of them possibly a test.
-6. **T6: Churn/friction.** High co-change frequency multiplies drift cost → consolidate earlier; static content you own tolerates copies longer ([DITA single-sourcing](https://docs.oasis-open.org/dita/dita/v1.3/errata02/os/complete/part1-base/archSpec/base/single-sourcing.html); [Write the Docs reuse caveats](https://www.writethedocs.org/conf/portland/2022/speakers/#speaker-anna-gasparyan-don-t-shoot-yourself-in-the-foot-with-content-reuse-anna-gasparyan)).
+6. **T6: Churn/friction.** High co-change frequency multiplies drift cost → consolidate earlier; static prose you own tolerates copies longer, but code never does ([code-organization.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy)) ([DITA single-sourcing](https://docs.oasis-open.org/dita/dita/v1.3/errata02/os/complete/part1-base/archSpec/base/single-sourcing.html); [Write the Docs reuse caveats](https://www.writethedocs.org/conf/portland/2022/speakers/#speaker-anna-gasparyan-don-t-shoot-yourself-in-the-foot-with-content-reuse-anna-gasparyan)).
 
 **Prose overlay:** knowledge-bearing docs content (values, procedures, policy) consolidates when T3–T6 say so. DITA single-sourcing is the mechanism for many deliverables from one source, not a first-reuse timing rule; audience-, context-, or SEO-sensitive prose is legitimately duplicated (Write the Docs reuse caveats); reuse-eligibility alone never justifies consolidation.
 
@@ -29,6 +29,10 @@ The Rule of Three is not a cost calculus: the claim that three copies makes main
 1. One change edits the same fact in multiple places or formats (including a code+docs pair): run T3.
 2. A search finds near-matches saying almost-but-not-quite the same thing: run T1 before consolidating.
 3. Two files assert the same rule with contradicting nuance: never leave both authoritative; run T1–T3.
+
+## Look up the organization's convention before acting
+
+Before adding or changing something an organization convention governs (a name, a layout, a check, a workflow, a setting), read the convention at its canonical source at that moment, not from memory, a local copy or a neighboring repository. When local practice has drifted from the source, reconcile at the source: bring the local copy back to it, or, where the local practice is right, change the source first and let consumers follow. Never leave the two disagreeing, and never settle it by writing a second rule beside the first.
 
 ## Classify a file's role before flagging
 
