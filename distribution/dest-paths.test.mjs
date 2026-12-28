@@ -140,7 +140,10 @@ test("a new sync target joins both lists without changing the workflow", async (
   const directory = await mkdtemp(path.join(tmpdir(), "fleet-index-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const index = path.join(directory, "dest-paths.json");
-  const env = { DEST_PATHS_FILE: index };
+  const env = {
+    DEST_PATHS_FILE: index,
+    LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: "Merges by itself." }),
+  };
   const added = "melodic-software/new-target";
   const targets = { [added]: ["README.md"], [localMerge]: ["README.md"] };
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets }));
@@ -171,6 +174,11 @@ test("invalid inputs cannot broaden the App token or inject workflow outputs", a
   await assert.rejects(
     selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }) } }),
     /reason/u,
+  );
+  const misspelled = JSON.stringify({ [`${localMerge}s`]: "Merges by itself." });
+  await assert.rejects(
+    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: misspelled } }),
+    /unknown repository/u,
   );
 });
 

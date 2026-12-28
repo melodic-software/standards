@@ -10,6 +10,8 @@ jq -er --argjson local "${LOCAL_MERGE_AUTHORITIES:?}" \
   | if any($active[]; valid_repository | not) then error("invalid repository in destination index") end
   | if ($local | type != "object" or any(.[]; type != "string" or (test("\\S") | not)))
     then error("each local merge authority needs a reason") end
+  | if ($local | keys) - $active | length > 0
+    then error("a local merge authority names an unknown repository") end
   | ($active - ($local | keys)) as $MERGE_REPOSITORIES
   | (if $input == "" then $MERGE_REPOSITORIES else
        $input | split(",") | map(gsub("^ +| +$"; "")) | unique
