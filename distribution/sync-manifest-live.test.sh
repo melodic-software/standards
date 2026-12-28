@@ -45,9 +45,9 @@ assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
 assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provisioning' \
   '["melodic-software/dotfiles","melodic-software/github-iac","melodic-software/provisioning"]' \
   "$(managing_targets pr-review-version-bump-caller)"
-for component in comment-lint-engine hook-library lefthook-lib worktree-reap; do
-  assert_eq "$component goes only to the repository whose plugins ship it" \
-    '["melodic-software/claude-code-plugins"]' "$(managing_targets "$component")"
+for component in comment-lint-engine hook-library lefthook-lib path-detection worktree-reap; do
+  assert_eq "$component is no longer synced to the frozen plugin repository" 'false' \
+    "$(COMPONENT="$component" yq -r '.targets."melodic-software/claude-code-plugins".managed | contains([strenv(COMPONENT)])' "$actual_manifest")"
 done
 
 unsynced_files() {
