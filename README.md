@@ -39,8 +39,9 @@ How other repositories use what an owner holds, and which files may be copied:
   each component README names its readers.
 - `standards/`: reasoning-only engineering, review, and process standards
   that cannot be reduced honestly to deterministic tooling.
-- `distribution/`: explicit mappings for exact-file synchronization when no
-  native reference mechanism fits.
+- `distribution/`: the sync of the files that
+  [ADR 0012](docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md)
+  lets us copy, and of older copies that still have to move.
 - `harness/`: shared infrastructure for component contract tests.
 - `docs/adr/`: durable, repository-specific architecture decisions.
 

@@ -31,7 +31,7 @@ Not counted as copies: code that only [looks alike by coincidence](../../standar
 
 ## Consequences
 
-- No new synced copies are added; synced code not named above moves to references step by step.
+- No new synced copies are added. Synced code not named above moves step by step: to a reference, or, when one repository alone uses it, to a home there. The issue forms and the pull request template move to `.github`, because GitHub reads them only there.
 - A remaining copy is byte for byte or wholly locally owned. A hand edit to a managed copy fails the pull request; local extensions go in separate files where the tool layers them.
 - Rules and checks that CI reads from `main` of this repository still do, like [our reusable workflows](0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md). A merge reaches every reader at once, and so does a broken one.
 - A fresh clone needs one fetch before it can run referenced code.

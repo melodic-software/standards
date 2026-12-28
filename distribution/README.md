@@ -49,7 +49,7 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 
 | Change | Required order |
 | --- | --- |
-| Adopt | Add to `managed`, merge upstream, review generated sync PR. |
+| Adopt | Only a file that [ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) lets us copy: add it to `managed`, merge upstream, review generated sync PR. |
 | Update | Edit canonical source; sync proposes the delta. |
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
@@ -72,7 +72,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Adopting a new repository
 
-1. Separate shared policy from repo-specific policy; add only exact materializations to `sync-manifest.yml` (`locally-owned` only for deliberate exceptions).
+1. Separate shared policy from repo-specific policy; add to `sync-manifest.yml` only [files that may be copied](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) (`locally-owned` only for deliberate exceptions).
 2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo. Set `"conventions": { "standardsRepository": "melodic-software/standards" }` in its `automation.json` as the canonical config home, and keep legacy `standards_repository: melodic-software/standards` in `docs/conventions/source-control.yaml` during migration until [`managed-files-guard`](../components/managed-files-guard/README.md) retires the YAML link check.
 3. Check that the organization sync GitHub App can reach the target. It has access to all repositories of the organization. Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—a target that the App cannot reach fails its own job, and an active repository that is no target gives a warning. An archived one gives none. A trust root (`azure-iac`) that is no target, or a repository set that changes during the check, fails the whole run. Never hand-copy managed bytes around a failed access check.
 4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.
