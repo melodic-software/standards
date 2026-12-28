@@ -18,12 +18,17 @@ import {
   githubHeadingSlug,
   maskIgnoredMarkdown,
 } from "./lib/markdown.mjs";
-import { validateGlossaries } from "./lib/validate.mjs";
+import { validateGlossaries as validateFiles } from "./lib/validate.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
 const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
 const FIXTURES_DIR = path.join(COMPONENT_DIR, "fixtures");
 const BASE_CONFIG = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
+
+function validateGlossaries({ files, config }) {
+  const target = "GLOSSARY-MAP.md" in files ? "GLOSSARY-MAP.md" : "GLOSSARY.md";
+  return validateFiles({ config, files: { "README.md": `[Glossary](${target})\n`, ...files } });
+}
 
 function captureIo(stdinText = "") {
   let stdout = "";
@@ -372,6 +377,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
   const overrideMapDir = makeTempWorkspace({
     "docs/conventions/domain-driven-design.yaml": "glossary_map_file: docs/OLD-MAP.md\n",
     ".github/glossary-policy.json": JSON.stringify({ glossaryMapFileName: "NEW-MAP.md" }),
+    "README.md": "[Glossary](NEW-MAP.md)\n",
     "NEW-MAP.md": [
       "# Glossary map",
       "",
@@ -396,6 +402,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
 
 test("CLI supports --json, --format preflight, --files-stdin scoping, remediation verification, and fails closed", async () => {
   const dir = makeTempWorkspace({
+    "README.md": "[Glossary](GLOSSARY.md)\n",
     "GLOSSARY.md":
       "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#old-heading).\n\n_Avoid_: cart.\n",
     "docs/spec.md": "# Spec\n\n## Current Heading\n\nDetails.\n",

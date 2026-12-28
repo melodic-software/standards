@@ -806,6 +806,7 @@ test("merge-risk check exits 0 with advisory diagnostics and never blocks", asyn
 
 test("glossary-policy reports blocking diagnostics on invalid glossaries and passes when clean", async () => {
   const repo = initTempGitRepo({
+    "README.md": "# Demo\n\nSee [Glossary](GLOSSARY.md).\n",
     "GLOSSARY.md": "# Glossary\n\n## Order\n\nConfirmed purchase.\n\n_Avoid_: cart.\n",
   });
   try {

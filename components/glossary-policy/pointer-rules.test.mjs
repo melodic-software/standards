@@ -16,10 +16,11 @@ function validate(files, overrides) {
 }
 
 test("Also called: lines are flagged only when forbidAlsoCalledMarkers is on", () => {
-  assert.equal(BASE_CONFIG.forbidAlsoCalledMarkers, false);
-  assert.deepEqual(validate({ "GLOSSARY.md": GLOSSARY }, {}), []);
+  assert.equal(BASE_CONFIG.forbidAlsoCalledMarkers, true);
+  const files = { "GLOSSARY.md": GLOSSARY, "README.md": "[Glossary](GLOSSARY.md)\n" };
+  assert.deepEqual(validate(files, { forbidAlsoCalledMarkers: false }), []);
 
-  const findings = validate({ "GLOSSARY.md": GLOSSARY }, { forbidAlsoCalledMarkers: true });
+  const findings = validate(files, {});
   assert.deepEqual(
     findings.map(({ rule, line }) => ({ rule, line })),
     [{ rule: "also-called-marker", line: ALSO_CALLED_LINE }],
@@ -28,9 +29,10 @@ test("Also called: lines are flagged only when forbidAlsoCalledMarkers is on", (
 });
 
 test("README without a glossary link fails requireReadmePointer and a link passes", () => {
-  assert.equal(BASE_CONFIG.requireReadmePointer, false);
-  const on = { requireReadmePointer: true };
-  assert.deepEqual(validate({ "GLOSSARY.md": GLOSSARY, "README.md": "# Repo\n" }, {}), []);
+  assert.equal(BASE_CONFIG.requireReadmePointer, true);
+  const on = { forbidAlsoCalledMarkers: false };
+  const off = { ...on, requireReadmePointer: false };
+  assert.deepEqual(validate({ "GLOSSARY.md": GLOSSARY, "README.md": "# Repo\n" }, off), []);
 
   for (const files of [
     { "GLOSSARY.md": GLOSSARY, "README.md": "# Repo\n\n`[x](GLOSSARY.md)`\n" },
@@ -53,7 +55,7 @@ test("checkRepository loads README.md for the pointer rule", async (t) => {
   const repo = makeCommittedRepo(t, {
     "GLOSSARY.md": GLOSSARY,
     "README.md": "See the [glossary](GLOSSARY.md).\n",
-    ".github/glossary-policy.json": '{ "requireReadmePointer": true }',
+    ".github/glossary-policy.json": '{ "forbidAlsoCalledMarkers": false }',
   });
   assert.deepEqual((await checkRepository({ repoRoot: repo })).findings, []);
   assert.deepEqual((await checkRepository({ repoRoot: repo, ref: "HEAD" })).findings, []);

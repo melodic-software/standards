@@ -8,9 +8,7 @@ Repository-wide domain language.
 
 Final transfer of funds from the clearing house to a merchant ledger.
 
-Avoid: payout, cashout.
-
-Also called: clearing settlement.
+Avoid: payout, cashout, clearing settlement.
 
 ### Ledger
 

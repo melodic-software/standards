@@ -40,6 +40,6 @@
   "forbidEmphasisAvoidMarkers": true,
   "forbidTableTermDefinitions": true,
   "requireRelationshipsForSharedTerms": true,
-  "forbidAlsoCalledMarkers": false,
-  "requireReadmePointer": false
+  "forbidAlsoCalledMarkers": true,
+  "requireReadmePointer": true
 }
