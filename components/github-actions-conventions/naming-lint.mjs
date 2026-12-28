@@ -215,8 +215,9 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
             vocabulary,
           }),
         );
-        findings.push(...stepFindings(file, job?.get("steps", true), lineCounter, vocabulary));
-        findings.push(...checkStepGuardrails(file, job?.get("steps", true), lineCounter));
+        const steps = job?.get("steps", true);
+        findings.push(...stepFindings(file, steps, lineCounter, vocabulary));
+        findings.push(...checkStepGuardrails(file, steps, lineCounter, vocabulary));
       }
     }
     findings.push(
@@ -321,7 +322,7 @@ async function actionMetadataFindings(root, file, directory, vocabulary) {
   const runs = document.contents.get("runs", true);
   const runsSteps = isMap(runs) ? runs.get("steps", true) : undefined;
   findings.push(...stepFindings(file, runsSteps, lineCounter, vocabulary));
-  findings.push(...checkStepGuardrails(file, runsSteps, lineCounter));
+  findings.push(...checkStepGuardrails(file, runsSteps, lineCounter, vocabulary));
   return findings;
 }
 
