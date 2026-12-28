@@ -1,8 +1,0 @@
-{
-  "include": ["."],
-  "exclude": ["**/node_modules", "**/fixtures", "**/.venv"],
-  "typeCheckingMode": "standard",
-  "reportMissingImports": "none",
-  "reportMissingModuleSource": "none",
-  "pythonVersion": "3.10"
-}

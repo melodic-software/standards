@@ -324,10 +324,10 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
 class LargeNewFile(unittest.TestCase):
     def test_trailing_comments_are_paired_in_linear_reads(self):
         class Reads(list):
-            seen = 0
+            count = 0
 
             def __getitem__(self, at):
-                Reads.seen += 1
+                Reads.count += 1
                 return super().__getitem__(at)
 
         count = 2000
@@ -337,7 +337,7 @@ class LargeNewFile(unittest.TestCase):
         layout = lint._file_layout("a.sh", text, lexer, options)
         diff = lint._base_diff(layout, text, lexer, options)
         self.assertEqual(lint._same_trailing(Reads(layout.lines), diff), set())
-        self.assertLess(Reads.seen, 10 * count)
+        self.assertLess(Reads.count, 10 * count)
 
 
 if __name__ == "__main__":

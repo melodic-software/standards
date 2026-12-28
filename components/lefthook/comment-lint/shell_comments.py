@@ -63,8 +63,7 @@ class ShellComments:
         while True:
             self.i, self.pending, self.lost = at, [], None
             self._command(None, at)
-            lost: tuple[int, int] | None = self.lost
-            if lost is None:
+            if self.lost is None:
                 if self.i != self.n:
                     if self.STRICT:
                         raise RuntimeError(
@@ -72,7 +71,7 @@ class ShellComments:
                         )
                     self._line_comments(at)
                 break
-            start, resume = lost
+            start, resume = self.lost
             self.spans = [span for span in self.spans if span[1] < start]
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
         return sorted(self.spans, key=lambda span: span[1])
@@ -337,7 +336,7 @@ class ShellComments:
             self.pending.append(("".join(word), strip))
 
     def _ansi(self, body: str) -> str:
-        def one(match: re.Match[str]) -> str:
+        def one(match: re.Match) -> str:
             code = match.group(1)
             if code[0] == "x" and len(code) > 1:
                 return chr(int(code[1:], 16))
