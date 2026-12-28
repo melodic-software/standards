@@ -13,15 +13,15 @@ message: >-
 utils:
   sleep-command:
     kind: command
-    has: { field: name, regex: '^sleep$' }
+    has: { field: name, regex: "^sleep$" }
   waiting-command:
     any:
       - kind: command
-        has: { field: name, regex: '^(sleep|echo|printf|:)$' }
+        has: { field: name, regex: "^(sleep|echo|printf|:)$" }
       - kind: redirected_statement
-        has: { field: body, kind: command, has: { field: name, regex: '^(echo|printf)$' } }
+        has: { field: body, kind: command, has: { field: name, regex: "^(echo|printf)$" } }
       - kind: comment
-      - regex: '^(do|done|;)$'
+      - regex: "^(do|done|;)$"
   only-sleeps:
     has:
       field: body
@@ -31,7 +31,7 @@ utils:
 
   test-builtin:
     kind: command
-    has: { field: name, regex: '^test$' }
+    has: { field: name, regex: "^test$" }
   falling:
     regex: '(^|[^-])-\s*\$?[({]*\s*(SECONDS|EPOCHSECONDS|EPOCHREALTIME|date)\b|(^|[(\[,=<>&|?:!~+*/%-])\s*--\s*\$?\{?[A-Za-z_]|[\w\]}]--(\W|$)|\w\s+--\s*(\)|$)|-=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
   rising:
@@ -48,7 +48,7 @@ utils:
           - has: { kind: variable_name, pattern: $COUNTER }
       - kind: binary_expression
         all:
-          - has: { field: operator, regex: '^[-+]=$' }
+          - has: { field: operator, regex: "^[-+]=$" }
           - has: { field: left, kind: variable_name, pattern: $COUNTER }
   changes-counter:
     any: [{ matches: counter }, { has: { matches: counter, stopBy: end } }]
@@ -110,20 +110,20 @@ utils:
       - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: holds-counter } }] }
   less:
     any:
-      - { kind: binary_expression, has: { field: operator, regex: '^(<=?|-l[te])$' } }
-      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(<=?|-l[te])$' } }] }
+      - { kind: binary_expression, has: { field: operator, regex: "^(<=?|-l[te])$" } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: "^(<=?|-l[te])$" } }] }
   greater:
     any:
-      - { kind: binary_expression, has: { field: operator, regex: '^(>=?|-g[te])$' } }
-      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(>=?|-g[te])$' } }] }
+      - { kind: binary_expression, has: { field: operator, regex: "^(>=?|-g[te])$" } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: "^(>=?|-g[te])$" } }] }
   equal:
     any:
-      - { kind: binary_expression, has: { field: operator, regex: '^(==?|-eq)$' } }
-      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(==?|-eq)$' } }] }
+      - { kind: binary_expression, has: { field: operator, regex: "^(==?|-eq)$" } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: "^(==?|-eq)$" } }] }
   unequal:
     any:
-      - { kind: binary_expression, has: { field: operator, regex: '^(!=|-ne)$' } }
-      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(!=|-ne)$' } }] }
+      - { kind: binary_expression, has: { field: operator, regex: "^(!=|-ne)$" } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: "^(!=|-ne)$" } }] }
   left-steps-counter:
     any:
       - { kind: binary_expression, has: { field: left, matches: steps-counter } }
@@ -169,9 +169,9 @@ utils:
   consuming-shift:
     kind: command
     all:
-      - has: { field: name, regex: '^shift$' }
+      - has: { field: name, regex: "^shift$" }
       - any:
-          - not: { has: { field: argument, regex: '.' } }
+          - not: { has: { field: argument, regex: "." } }
           - has: { field: argument, regex: '^["'']?(\+?0*[1-9]\d*|\$\w+|\$\{\w+\})["'']?$' }
   bounded-while:
     any:
@@ -186,7 +186,7 @@ utils:
         has: { matches: bounded-while }
       - all:
           - any: [{ kind: list }, { kind: binary_expression }]
-          - has: { regex: '^&&$' }
+          - has: { regex: "^&&$" }
           - has: { matches: bounded-while }
       - kind: negated_command
         has: { matches: bounded-until }
@@ -212,7 +212,7 @@ utils:
       - kind: test_command
       - kind: compound_statement
       - kind: command
-        has: { field: name, regex: '^(true|:|kill|pgrep|test)$' }
+        has: { field: name, regex: "^(true|:|kill|pgrep|test)$" }
   blocking-or-grouped:
     any:
       - kind: subshell
@@ -225,13 +225,17 @@ rule:
     - not:
         has:
           field: condition
-          any: [{ matches: blocking-or-grouped }, { has: { matches: blocking-or-grouped, stopBy: end } }]
+          any:
+            [
+              { matches: blocking-or-grouped },
+              { has: { matches: blocking-or-grouped, stopBy: end } },
+            ]
     - any:
         - all:
-            - has: { regex: '^until$' }
+            - has: { regex: "^until$" }
             - not: { has: { all: [{ matches: deciding-command }, { matches: bounded-until }] } }
         - all:
-            - has: { regex: '^while$' }
+            - has: { regex: "^while$" }
             - has:
                 all:
                   - matches: deciding-command

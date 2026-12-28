@@ -2,4 +2,4 @@ id: nonzero-number
 language: JavaScript
 rule:
   regex: '^(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9_]+)(?:[eE][+-]?[0-9_]+)?$'
-  not: { regex: '^[0_.]+([eE].*)?$' }
+  not: { regex: "^[0_.]+([eE].*)?$" }

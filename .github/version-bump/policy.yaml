@@ -17,16 +17,16 @@ tools:
     line: major
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
-    version: {regex: '^GH_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
-    source: {type: github-release, repo: cli/cli, tagPrefix: v}
+    version: { regex: '^GH_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$' }
+    source: { type: github-release, repo: cli/cli, tagPrefix: v }
     verify:
-      checksums: {asset: 'gh_{version}_checksums.txt', algo: sha256}
+      checksums: { asset: "gh_{version}_checksums.txt", algo: sha256 }
     fields:
-      - path: {regex: '^GH_SHA256=''([0-9a-f]{64})''$'}
-        digest: {asset: 'gh_{version}_linux_amd64.tar.gz'}
+      - path: { regex: "^GH_SHA256='([0-9a-f]{64})'$" }
+        digest: { asset: "gh_{version}_linux_amd64.tar.gz" }
       - file: components/cloud-environment/README.md
-        path: {regex: '^  - `gh` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
-        template: '{version}'
+        path: { regex: '^  - `gh` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
+        template: "{version}"
 
   gh-stack:
     class: third-party
@@ -35,19 +35,21 @@ tools:
     line: major
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
-    version: {regex: '^  ''github/gh-stack\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
-    source: {type: github-release, repo: github/gh-stack, tagPrefix: v}
+    version:
+      regex: '^  ''github/gh-stack\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+    source: { type: github-release, repo: github/gh-stack, tagPrefix: v }
     verify:
       attestation:
         repo: github/gh-stack
         signerWorkflow: github/gh-stack/.github/workflows/release.yml
         assets: [linux-amd64]
     fields:
-      - path: {regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
-        digest: {assetFile: linux-amd64}
+      - path:
+          regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-amd64 }
       - file: components/cloud-environment/README.md
-        path: {regex: '^  - `github/gh-stack` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
-        template: '{version}'
+        path: { regex: '^  - `github/gh-stack` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
+        template: "{version}"
 
   gh-actions-lock:
     class: third-party
@@ -56,19 +58,21 @@ tools:
     line: major
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
-    version: {regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
-    source: {type: github-release, repo: github/gh-actions-lock, tagPrefix: v}
+    version:
+      regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+    source: { type: github-release, repo: github/gh-actions-lock, tagPrefix: v }
     verify:
       attestation:
         repo: github/gh-actions-lock
         signerWorkflow: github/gh-actions-lock/.github/workflows/release.yml
         assets: [linux-amd64]
     fields:
-      - path: {regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
-        digest: {assetFile: linux-amd64}
+      - path:
+          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-amd64 }
       - file: components/cloud-environment/README.md
-        path: {regex: '^  - `github/gh-actions-lock` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
-        template: '{version}'
+        path: { regex: '^  - `github/gh-actions-lock` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
+        template: "{version}"
 
   gh-pr-artifact:
     class: third-party
@@ -77,16 +81,18 @@ tools:
     line: minor
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
-    version: {regex: '^  ''github/gh-pr-artifact\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
-    source: {type: github-release, repo: github/gh-pr-artifact, tagPrefix: v}
+    version:
+      regex: '^  ''github/gh-pr-artifact\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+    source: { type: github-release, repo: github/gh-pr-artifact, tagPrefix: v }
     verify:
       unverified: Upstream release workflow uses cli/gh-extension-precompile with contents:write only and publishes no attestations or checksums.
     fields:
-      - path: {regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
-        digest: {assetFile: linux-amd64}
+      - path:
+          regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-amd64 }
       - file: components/cloud-environment/README.md
-        path: {regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
-        template: '{version}'
+        path: { regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
+        template: "{version}"
 
   golangci-lint:
     class: third-party
@@ -94,81 +100,88 @@ tools:
     group: go-toolchain
     line: major
     file: .github/capabilities/ci-tools/install-tool.ts
-    version: {regex: '^const GOLANGCI_LINT_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-    source: {type: github-release, repo: golangci/golangci-lint, tagPrefix: v}
+    version: { regex: '^const GOLANGCI_LINT_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: golangci/golangci-lint, tagPrefix: v }
     verify:
-      checksums: {asset: 'golangci-lint-{version}-checksums.txt', algo: sha256}
+      checksums: { asset: "golangci-lint-{version}-checksums.txt", algo: sha256 }
     fields:
       - file: components/ecosystem-radar/tools.json
         path: '.tools[] | select(.id == "golangci-lint") | .pinnedVersion'
-        template: '{version}'
-      - path: {regex: '^const GOLANGCI_LINT_SHA256 = "([0-9a-f]{64})";$'}
-        digest: {asset: 'golangci-lint-{version}-linux-amd64.tar.gz'}
-      - path: {regex: '^  "golangci-lint": "([0-9a-f]{64})",$'}
-        digest: {asset: 'golangci-lint-{version}-linux-arm64.tar.gz'}
+        template: "{version}"
+      - path: { regex: '^const GOLANGCI_LINT_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { asset: "golangci-lint-{version}-linux-amd64.tar.gz" }
+      - path: { regex: '^  "golangci-lint": "([0-9a-f]{64})",$' }
+        digest: { asset: "golangci-lint-{version}-linux-arm64.tar.gz" }
       - file: .github/workflows/_pr-language-checks.yml
         path: .jobs["check-toolchains"].env.GOLANGCI_LINT_VERSION
-        template: '{version}'
+        template: "{version}"
 
   shellcheck:
     class: third-party
     trustTier: ecosystem
     line: major
     file: .github/capabilities/ci-tools/install-tool.ts
-    version: {regex: '^const SHELLCHECK_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-    source: {type: github-release, repo: koalaman/shellcheck, tagPrefix: v}
+    version: { regex: '^const SHELLCHECK_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: koalaman/shellcheck, tagPrefix: v }
     verify:
       unverified: koalaman/shellcheck publishes no checksum or signature; the digest is of the archive GitHub serves after the cooldown.
     fields:
       - file: components/ecosystem-radar/tools.json
         path: '.tools[] | select(.id == "shellcheck") | .pinnedVersion'
-        template: '{version}'
-      - path: {regex: '^const SHELLCHECK_SHA256 = "([0-9a-f]{64})";$'}
-        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
-      - path: {regex: '^  shellcheck: "([0-9a-f]{64})",$'}
-        digest: {assetFile: 'shellcheck-v{version}.linux.aarch64.tar.gz'}
+        template: "{version}"
+      - path: { regex: '^const SHELLCHECK_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { assetFile: "shellcheck-v{version}.linux.x86_64.tar.gz" }
+      - path: { regex: '^  shellcheck: "([0-9a-f]{64})",$' }
+        digest: { assetFile: "shellcheck-v{version}.linux.aarch64.tar.gz" }
 
   lychee:
     class: third-party
     trustTier: ecosystem
     line: major
     file: .github/capabilities/ci-tools/install-tool.ts
-    version: {regex: '^const LYCHEE_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-    source: {type: github-release, repo: lycheeverse/lychee, tagPrefix: lychee-v}
+    version: { regex: '^const LYCHEE_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: lycheeverse/lychee, tagPrefix: lychee-v }
     verify:
       note: sha256 from the .sha256 file the release publishes beside the archive
     fields:
-      - path: {regex: '^const LYCHEE_SHA256 = "([0-9a-f]{64})";$'}
-        digest: {url: 'https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-unknown-linux-gnu.tar.gz.sha256'}
-      - path: {regex: '^  lychee: "([0-9a-f]{64})",$'}
-        digest: {url: 'https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-aarch64-unknown-linux-gnu.tar.gz.sha256'}
+      - path: { regex: '^const LYCHEE_SHA256 = "([0-9a-f]{64})";$' }
+        digest:
+          {
+            url: "https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-unknown-linux-gnu.tar.gz.sha256",
+          }
+      - path: { regex: '^  lychee: "([0-9a-f]{64})",$' }
+        digest:
+          {
+            url: "https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-aarch64-unknown-linux-gnu.tar.gz.sha256",
+          }
 
   yq:
     class: third-party
     trustTier: ecosystem
     line: major
     file: .github/capabilities/ci-tools/install-tool.ts
-    version: {regex: '^const YQ_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-    source: {type: github-release, repo: mikefarah/yq, tagPrefix: v}
+    version: { regex: '^const YQ_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: mikefarah/yq, tagPrefix: v }
     verify:
       unverified: mikefarah/yq's checksums file lists every algorithm in columns the engine does not parse; the digest is of the binary GitHub serves after the cooldown.
     fields:
-      - path: {regex: '^const YQ_SHA256 = "([0-9a-f]{64})";$'}
-        digest: {assetFile: yq_linux_amd64}
-      - path: {regex: '^  yq: "([0-9a-f]{64})",$'}
-        digest: {assetFile: yq_linux_arm64}
+      - path: { regex: '^const YQ_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { assetFile: yq_linux_amd64 }
+      - path: { regex: '^  yq: "([0-9a-f]{64})",$' }
+        digest: { assetFile: yq_linux_arm64 }
 
   typescript:
     class: third-party
     trustTier: platform
     line: major
     file: .github/capabilities/ci-tools/run-typescript-matrix.ts
-    version: {regex: '^const TS_VERSIONS = \[.*, "([0-9]+\.[0-9]+\.[0-9]+)"\] as const;$'}
-    source: {type: npm, package: typescript}
+    version: { regex: '^const TS_VERSIONS = \[.*, "([0-9]+\.[0-9]+\.[0-9]+)"\] as const;$' }
+    source: { type: npm, package: typescript }
     fields:
       - file: components/tsconfig/README.md
-        path: {regex: 'and ([0-9]+\.[0-9]+\.[0-9]+)\. See the official \[TypeScript 5\.0 release notes\]\[1\]\.$'}
-        template: '{version}'
+        path:
+          regex: 'and ([0-9]+\.[0-9]+\.[0-9]+)\. See the official \[TypeScript 5\.0 release notes\]\[1\]\.$'
+        template: "{version}"
 
   dotnet:
     class: third-party
@@ -176,7 +189,7 @@ tools:
     line: major
     file: .github/workflows/_pr-language-checks.yml
     version: .jobs["check-toolchains"].env.DOTNET_VERSION
-    source: {type: dotnet-sdk}
+    source: { type: dotnet-sdk }
     verify:
       note: actions/setup-dotnet installs the official Microsoft .NET SDK release from dotnet-sdk releases-index.json
 
@@ -187,22 +200,23 @@ tools:
     line: major
     file: .github/workflows/_pr-language-checks.yml
     version: .jobs["check-toolchains"].env.GO_VERSION
-    source: {type: go-dev}
+    source: { type: go-dev }
     verify:
       note: actions/setup-go installs the official Go release from go.dev/dl
     fields:
       - file: .github/capabilities/ci-tools/run-policies.ts
-        path: {regex: '^  const expectedGo = process\.env\.GO_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-        template: '{version}'
+        path:
+          regex: '^  const expectedGo = process\.env\.GO_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'
+        template: "{version}"
 
   node:
     class: third-party
     trustTier: platform
     line: major
     file: .node-version
-    version: {regex: '^([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: nodejs-dist}
+    version: { regex: '^([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: nodejs-dist }
     fields:
       - file: components/cloud-environment/setup.sh
-        path: {regex: '^NODE_FALLBACK_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
-        template: '{version}'
+        path: { regex: '^NODE_FALLBACK_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$' }
+        template: "{version}"
