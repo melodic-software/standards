@@ -38,7 +38,10 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 `checkPolicies` in [`manifest.json`](manifest.json) gives a check that `gh-preflight` brings along the policy file that the commit hook uses too:
 
+- `actionlint`: a repository's own config replaces the entire shared [`.github/actionlint.yaml`](../../.github/actionlint.yaml). Needs a `gh-preflight` newer than `v0.9.0`.
+- `editorconfig`: a repository's own checker config replaces the entire shared [`.editorconfig-checker.json`](../../.editorconfig-checker.json). The repository still needs `.editorconfig`. Needs a `gh-preflight` newer than `v0.9.0`.
 - `markdownlint`: see [`../markdownlint/README.md`](../markdownlint/README.md) for layering and overrides. Needs a `gh-preflight` newer than `v0.7.0`.
+- `shellcheck`: a repository's own config replaces the entire shared [`.shellcheckrc`](../../.shellcheckrc). Requires ShellCheck `0.10.0` or later. Needs a `gh-preflight` newer than `v0.9.0`.
 - `typos`: it is laid over a repository's own config. Needs a `gh-preflight` newer than `v0.7.0`.
 - `zizmor`: a repository's own `.github/zizmor.yaml` is laid over it. Needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
 
