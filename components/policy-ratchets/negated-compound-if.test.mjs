@@ -9,6 +9,7 @@ import {
 
 test("policy-ratchets defaults allow six if operators and block negated compound conditions", () => {
   assert.equal(DEFAULT_RATCHETS.maxIfOperators, 6);
+  assert.equal(DEFAULT_RATCHETS.warnIfOperators, 3);
   assert.equal(DEFAULT_RATCHETS.banNegatedCompoundIf, "error");
 });
 
@@ -131,6 +132,31 @@ function workflowWith(...conditions) {
       content: ["jobs:", "  build:", "    timeout-minutes: 5", "    steps:", ...steps].join("\n"),
     },
   ];
+}
+
+for (const [operators, warnings, errors, ratchets] of [
+  [3, 0, 0, {}],
+  [4, 1, 0, {}],
+  [6, 1, 0, {}],
+  [7, 0, 1, {}],
+  [4, 0, 0, { warnIfOperators: 0 }],
+]) {
+  test(`max-if-operators: ${operators} operators with ${JSON.stringify(ratchets)} give ${warnings} warning(s) and ${errors} error(s)`, () => {
+    const files = workflowWith(
+      Array(operators + 1)
+        .fill("a")
+        .join(" && "),
+    );
+    const { ok, advisoryFindings, blockingFindings } = evaluatePolicyRatchets({
+      files,
+      baseFiles: workflowWith("a"),
+      mode: "enforcing",
+      ratchets,
+    });
+    const count = (findings) => findings.filter((f) => f.rule === "max-if-operators").length;
+    assert.deepEqual([count(advisoryFindings), count(blockingFindings)], [warnings, errors]);
+    assert.equal(ok, errors === 0);
+  });
 }
 
 function workflowWithRawIf(value) {
