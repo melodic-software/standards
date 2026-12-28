@@ -1,0 +1,23 @@
+name: Maintenance Check Links Online
+
+# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
+
+on:
+  schedule:
+    - cron: "13 11 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check-links:
+    name: Check Links
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@main
+    with:
+      globs: "'**/*.md' '**/*.made.json'"
