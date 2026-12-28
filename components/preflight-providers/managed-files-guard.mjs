@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -11,7 +11,7 @@ import {
 } from "../../distribution/dest-paths.mjs";
 import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { resolveDefaultBaseRef, resolveMergeBase } from "./git-base.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const EXPECTED_STANDARDS_REPO = "melodic-software/standards";
@@ -95,18 +95,6 @@ function resolveTargetRepository(repoRoot, env) {
   return raw.trim().toLowerCase();
 }
 
-function mergeBaseWithHead(repoRoot, baseRef) {
-  const result = spawnSync("git", ["-C", repoRoot, "merge-base", "--", baseRef, "HEAD"], {
-    encoding: "utf8",
-  });
-  if (result.error) {
-    throw new Error(
-      `managed-files-guard failed to resolve merge-base against '${baseRef}': ${result.error.message}`,
-    );
-  }
-  return result.status === 0 ? result.stdout.trim() : "";
-}
-
 function gitPaths(repoRoot, args, files) {
   const output = execFileSync(
     "git",
@@ -125,7 +113,7 @@ function diffPaths(repoRoot, compareRef, files = []) {
 
 function matchesChangedBlob(repoRoot, baseRef, file, bytes) {
   const base = baseRef.trim() || resolveDefaultBaseRef(repoRoot);
-  const mergeBase = mergeBaseWithHead(repoRoot, base);
+  const mergeBase = resolveMergeBase(repoRoot, "HEAD", base);
   if (!mergeBase) return false;
 
   // Why: a matching worktree can hide a different change in the index.
@@ -191,7 +179,12 @@ function resolveGitChangedFiles(repoRoot, baseRef) {
   if (effectiveBase.startsWith("-")) {
     throw new Error(`Invalid --base ref '${effectiveBase}': must not start with '-'.`);
   }
-  const compareRef = mergeBaseWithHead(repoRoot, effectiveBase) || effectiveBase;
+  const mergeBase = resolveMergeBase(repoRoot, "HEAD", effectiveBase, (error) => {
+    throw new Error(
+      `managed-files-guard failed to resolve merge-base against '${effectiveBase}': ${error.message}`,
+    );
+  });
+  const compareRef = mergeBase || effectiveBase;
   try {
     return [...new Set(diffPaths(repoRoot, compareRef))].sort((a, b) => a.localeCompare(b));
   } catch (error) {
@@ -210,15 +203,12 @@ function excludeInheritedFiles(repoRoot, candidates) {
     if (!defaultBase.startsWith("origin/")) {
       return candidates;
     }
-    const mergeBase = mergeBaseWithHead(repoRoot, `refs/remotes/${defaultBase}`);
+    const mergeBase = resolveMergeBase(repoRoot, "HEAD", `refs/remotes/${defaultBase}`);
     if (!mergeBase) {
       return candidates;
     }
     const files = candidates.map(({ file }) => file);
-    const changed = new Set([
-      ...diffPaths(repoRoot, mergeBase, files),
-      ...gitPaths(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"], files),
-    ]);
+    const changed = new Set(diffPaths(repoRoot, mergeBase, files));
     const unchanged = files.filter((file) => !changed.has(file));
     if (unchanged.length === 0) {
       return candidates;
