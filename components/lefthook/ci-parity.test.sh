@@ -14,6 +14,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 new_hook_consumer "$work"
+add_language_stand_ins
 
 write_settings() {
   printf '{ "checks": %s }\n' "$1" >"$consumer/automation.json"
@@ -93,6 +94,56 @@ YAML
   rm -f "$test_rule"
 }
 check_ast_grep
+
+expect_shared_scope() {
+  local job="$1" tool="$2" file="$3" content="$4"
+  mkdir -p "$consumer/fixtures"
+  printf '%b' "$content" | tee "$consumer/fixtures/$file" >"$consumer/$file"
+  expect_stated_fix_passes 'a folder that CI leaves out' "$job" "fixtures/$file"
+  expect_job_fails 'the same file elsewhere' "$file" "$job" "$file"
+  write_settings '{ "staticAnalysis": { "tools": { "'"$tool"'": { "exclude": [
+    { "glob": "'"$file"'", "reason": "a captured file" }] } } } }'
+  expect_stated_fix_passes "a file that automation.json excludes for $tool" "$job" "$file"
+  write_settings '{}'
+}
+
+check_toml() {
+  local job
+  for job in standards-format-toml standards-lint-toml; do
+    expect_shared_scope "$job" tombi settings.toml 'ports = [\n'
+  done
+  printf '"" = 1\n' >"$consumer/settings.toml"
+  expect_job_fails 'a finding of level warning, which CI counts too' 'settings.toml:1:1: an empty key' "$job" settings.toml
+  printf '[tool.tombi.files]\nexclude = ["**/*.toml"]\n\n[tool.demo]\n"" = 1\n' >"$consumer/pyproject.toml"
+  expect_job_fails 'a configuration that excludes itself, which CI still checks' 'pyproject.toml:' "$job" pyproject.toml
+  rm "$consumer/pyproject.toml"
+}
+check_toml
+
+check_gdscript() {
+  expect_shared_scope standards-format-gdscript gdscript player.gd 'func run( ):\n\tpass\n'
+  expect_shared_scope standards-lint-gdscript gdscript player.gd 'class_name player\n'
+}
+check_gdscript
+
+check_sql() {
+  local job=standards-lint-sql
+  printf 'SELECT id  FROM users\n' >"$consumer/users.sql"
+  run_job "$job" users.sql
+  assert_exit "$job lets a finding through, because CI reports it as a warning" 0 "$rc"
+  assert_contains "$job shows the finding" "$out" 'WARNING: sqruff reports the SQL findings above.'
+}
+check_sql
+
+check_hadolint() {
+  local job=standards-hadolint
+  expect_shared_scope "$job" hadolint Dockerfile 'FROM ubuntu:24.04\nRUN apt-get install -y curl\n'
+  printf 'failure-threshold: none\n' >"$consumer/.hadolint.yaml"
+  expect_job_fails 'a file that only the configuration of the repository accepts, which CI does not read' \
+    'Dockerfile' "$job" Dockerfile
+  rm "$consumer/.hadolint.yaml"
+}
+check_hadolint
 
 write_workflow() {
   local file="$consumer/.github/workflows/report.yml"

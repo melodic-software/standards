@@ -1,0 +1,88 @@
+until curl -fsS "$url"; do sleep 5; done # finding
+while kill -0 "$pid" 2>/dev/null; do sleep 1; done # finding
+while ! ready; do echo waiting >&2; sleep "$interval"; done # finding
+until [[ -s "$file" ]]; do # finding
+  printf '.'
+  sleep 0.1
+done
+until gh run view "$run" --json status | grep -q completed; do sleep 30; done # finding
+if started; then until ready || stopped; do sleep 1; done; fi # finding
+while true; do sleep 5; done # finding
+while :; do echo waiting; sleep 5; done # finding
+while [[ ! -e "$file" ]]; do sleep 1; done # finding
+while ((running)); do sleep 1; done # finding
+while ((attempts < 10)); do sleep 1; done # finding
+while [ "$attempts" -lt 10 ]; do sleep 1; done # finding
+while ! ready && ((++polls)); do sleep 1; done # finding
+until ready || ((verbose > 0)); do sleep 1; done # finding
+until ready || [[ -n "$SECONDS" ]]; do sleep 1; done # finding
+until curl -fsS "$url?at=$SECONDS"; do sleep 1; done # finding
+while ! ready || ((SECONDS >= deadline)); do sleep 1; done # finding
+while ! ready || ((SECONDS < deadline)); do sleep 1; done # finding
+until ready || ((SECONDS < deadline)); do sleep 1; done # finding
+until ready && ((SECONDS >= deadline)); do sleep 1; done # finding
+while ((SECONDS < SECONDS + 5)); do sleep 1; done # finding
+while (( (SECONDS) < (SECONDS + 5) )); do sleep 1; done # finding
+while [[ $SECONDS -lt $((SECONDS + 5)) ]]; do sleep 1; done # finding
+until ((SECONDS >= SECONDS + 5)); do sleep 1; done # finding
+while [ "$(date +%s)" -lt "$(date -d '+5 min' +%s)" ]; do sleep 1; done # finding
+while [[ $# -gt 0 ]]; do sleep 1; done # finding
+while ! ready || shift; do sleep 1; done # finding
+while ! ready && ((SECONDS >= deadline)) 2>/dev/null; do sleep 1; done # finding
+while [[ $# -gt 0 ]] 2>/dev/null; do sleep 1; done # finding
+while [[ $# -gt 0 ]] && shift 0; do sleep 1; done # finding
+while [[ $# -gt 0 ]] && shift 0 2>/dev/null; do sleep 1; done # finding
+while [[ $# -gt 0 ]] && shift -0; do sleep 1; done # finding
+while [[ $# -gt 0 ]] && shift +0; do sleep 1; done # finding
+while [[ $# -gt 0 ]] && shift "00"; do sleep 1; done # finding
+while ((++i < i + 5)); do sleep 1; done # finding
+while ((i++ < i + 5)); do sleep 1; done # finding
+while ((i < i + 5)); do sleep 1; done # finding
+while ((i++ < i)); do sleep 1; done # finding
+while (((i += 1) < $i)); do sleep 1; done # finding
+while [ $((i++)) -lt "$i" ]; do sleep 1; done # finding
+while [[ ${i} -gt $((--i)) ]]; do sleep 1; done # finding
+while ((i-- > i - 5)); do sleep 1; done # finding
+while ((i + 5 > ++i)); do sleep 1; done # finding
+until ready || ((i++ >= i + 5)); do sleep 1; done # finding
+until ready || ((i + 5 <= i++)) 2>/dev/null; do sleep 1; done # finding
+while ((i++ < j++)); do sleep 1; done # finding
+until ready 2>/dev/null; do sleep 1; done # finding
+while test -e lock; do sleep 1; done # finding
+while ! test -e "$file"; do sleep 1; done # finding
+until test -e "$file"; do sleep 1; done # finding
+while test "$attempts" -lt 10; do sleep 1; done # finding
+while ! ready && test "$SECONDS" -ge "$deadline"; do sleep 1; done # finding
+while test "$SECONDS" -lt "$((SECONDS + 5))"; do sleep 1; done # finding
+while test "$((i++))" -lt "$i"; do sleep 1; done # finding
+until ready || test "$SECONDS" -lt "$deadline"; do sleep 1; done # finding
+while ((SECONDS < deadline)); true; do sleep 1; done # finding
+while ((SECONDS < deadline)) # finding
+  true # waits
+do sleep 1; done
+until ((SECONDS >= deadline)); ready; do sleep 1; done # finding
+while { ((SECONDS < deadline)); true; }; do sleep 1; done # finding
+while ((SECONDS < deadline, 1)); do sleep 1; done # finding
+while (((i += 0) < 5)); do sleep 1; done # finding
+while (((i -= 0) > 5)); do sleep 1; done # finding
+while (((i+=00) < 5)); do sleep 1; done # finding
+while (((i += -1) < 5)); do sleep 1; done # finding
+while ((5 > (i += 0))); do sleep 1; done # finding
+while [ "$((i += 0))" -lt 5 ]; do sleep 1; done # finding
+until ready || (((i += 0) >= 5)); do sleep 1; done # finding
+until ((attempts == 3)); do sleep 1; done # finding
+while ((attempts != 3)); do sleep 1; done # finding
+until ((++i == i + 1)); do sleep 1; done # finding
+while ((i++ != i)); do sleep 1; done # finding
+while ((i + 1 != ++i)); do sleep 1; done # finding
+until (((i += 0) == 3)); do sleep 1; done # finding
+while (((i -= 0) != 3)); do sleep 1; done # finding
+until (((++i * 0) == 3)); do sleep 1; done # finding
+until ((i += 1 == 3)); do sleep 1; done # finding
+until ((++i == j++)); do sleep 1; done # finding
+until ((SECONDS == deadline)); do sleep 1; done # finding
+while ((SECONDS != deadline)); do sleep 1; done # finding
+until ready && ((++i == 3)); do sleep 1; done # finding
+until ready || ((++i != i)); do sleep 1; done # finding
+while ! ready || ((++i != 3)); do sleep 1; done # finding
+while [ "$((i += 0))" -ne 5 ]; do sleep 1; done # finding

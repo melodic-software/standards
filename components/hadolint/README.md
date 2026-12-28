@@ -6,7 +6,8 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Policy choices
 
-- `failure-threshold: warning`: warnings and errors both fail CI.
+- `failure-threshold: warning`: a direct `hadolint` run fails on warnings and
+  errors. CI and the commit hook also refuse findings of level info and style.
 - `DL3006` stays enforced: every base image in `FROM` must pin an explicit tag
   or digest (kept current automatically by Dependabot).
 - `DL3008`, `DL3013`, `DL3018` (`outside-limit`): ignored because Dependabot
@@ -17,11 +18,10 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Defaults, extensions and overrides
 
-CI (`check-static-analysis` in `ci-workflows`) always reads this
-`.hadolint.yaml`, whatever a repository keeps itself. The commit hook
-`standards-hadolint` reads a repository's own `.hadolint.yaml` or
-`.hadolint.yml` instead of this one, so such a file changes the result of the
-hook but not that of CI.
+CI (`check-static-analysis` in `ci-workflows`) and the commit hook
+`standards-hadolint` always read this `.hadolint.yaml`, whatever a repository
+keeps itself. To leave a file out of both, list it under
+`checks.staticAnalysis.tools.hadolint.exclude` in `automation.json`.
 
 ## Verification
 

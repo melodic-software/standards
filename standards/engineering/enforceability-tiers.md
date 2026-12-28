@@ -27,3 +27,53 @@ When review keeps catching the same issue, classify its tier and move it as far 
 - **Reasoning-only** → it stays in convention prose and review criteria. Not scriptable; do not pretend otherwise.
 
 Tier classification answers *can* this be mechanized. Whether a candidate is *worth* mechanizing, given the false-positive rate, the maintenance cost, and how often it actually fires, is a separate decision, and the default answer is "not yet". Classify the tier first; justify the automation second.
+
+## Where each recurring rule is enforced
+
+The rules that the [agent operating rules](https://github.com/melodic-software/agent-prompts/blob/main/prompts/ROOT.md), the [organization overrides](https://github.com/melodic-software/standards/blob/main/standards/process/agent-prompt-overrides.md), [agent safety](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md) and retired decision records state again and again, from the audit in [#1861](https://github.com/melodic-software/standards/issues/1861). A check reads committed files; what an agent types in a session stays with the prose.
+
+### Partly enforced
+
+No check below covers its whole rule, so the prose stays, and the last column stays with the author and the reviewer.
+
+**Literal bans.** Rule ids without a link belong to the [literal bans](https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/policy.json). Two scanners apply them, and they block different things:
+
+- **[`policy-ratchets`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md)**, in CI and with `--staged` in the commit hook of each repository that has an `automation.json`, unless that sets `checks.runChecks.policyRatchets: false`. In its default `enforcing` mode it blocks every violation in the files that it reads, so in the hook also an old one in a staged file. With `mode: "auto"` it blocks only what a change adds, and nothing in a run without a base. With `mode: "advisory"` or `bannedLiterals: "warn"` it reports them and blocks none, and with `bannedLiterals: "off"` it does not look for them. An exception takes one file out of one rule.
+- **The standalone scanner** with `--base`, `check-literal-bans.mjs --base HEAD`, in the commit hook of a repository that has no `automation.json` or switches the ratchets off, and for the vendored folders that they skip. It blocks only what a change adds.
+
+Where a row names no other files, they read workflows, composite actions, `scripts/` and `.github/scripts/`, and most leave out tests, fixtures and evals. The three shell analyzers read [only shell and PowerShell commands](https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/README.md#how-a-rule-reads-a-file) there, so a command inside Markdown, JavaScript or Python stays with review.
+
+| Rule | What a check matches, and where | Mode | Left to review |
+|---|---|---|---|
+| A wait uses an event or has a limit (retired `game-studio` ADR 0012) | `workflow-shell-sleep`: in a workflow, the word `sleep` after a space, `;`, `&`, `\|` or the start of the line and before a digit, `$`, a backtick or `infinity`. `playwright-wait-for-timeout`: `waitForTimeout` in Playwright tests. [`unbounded-sleep-wait-shell`](https://github.com/melodic-software/standards/blob/main/components/ast-grep/README.md#unbounded-sleep-wait): in `.sh` and `.bash` files, a polling loop that only sleeps or prints and whose condition holds no fixed deadline, counter or `shift` of at least one argument | Blocks; the loop rule blocks only added findings in the commit hook | `/bin/sleep 10`, `sleep .5` and a quoted `run: "sleep 5"` in a workflow; a loop that does more than sleep; composite actions, scripts without an extension and other languages; the ADR's limit of four minutes for one command, and sleeping only for an outside system that sends no event |
+| A force push pins the SHA it replaces | `raw-git-push-force`: `--force` and `-f`. `git-push-unpinned-force`: a lease other than `<branch>:` with a SHA of 40 characters, `$sha`, `${sha}` or `${sha:?}`, and a `+` refspec | Blocks | Whether a variable holds the SHA from the start of the rewrite; a push built from an argument list, or from a refspec in the git config; `--mirror` |
+| A recursive delete guards its variable | `rm-unguarded-variable-path`: `rm -r` on a path that becomes `/…` or a bare glob when a variable or a command substitution is empty, in `.sh`, `.bash`, workflows and actions; `RUNNER_TEMP` and `GITHUB_WORKSPACE` are exempt in the commands of a `run` step itself, unless the step changes or clears them. `rm-command-substitution`: `rm -r` or `rm -f` on `$(…)`. ShellCheck [SC2115](https://www.shellcheck.net/wiki/SC2115): `/*` and system folders below a variable | Blocks | Scripts without an extension or in other folders; a variable after a folder name, as in `~/$name`; a `${{ … }}` expression that can be empty; `cd` before a delete; `find -delete`, `xargs rm` and deletes in other languages |
+| No downloaded script goes straight into a shell | `remote-script-pipe-shell`: `curl`, `wget`, `irm` or `iwr` in one pipeline with `iex`, or with a shell, `python`, `node`, `perl` or `ruby` that runs its input | Blocks | `bash <(curl …)`, `bash -c "$(curl …)"`, `iex (irm …)`, `xargs bash`, another interpreter, and a saved script that runs without a checksum |
+| No bypassed hook, no kill by process name, no shared `/tmp` path | `git-no-verify-in-automation`: `--no-verify` and `LEFTHOOK=0`. `broad-process-kill`: `killall`, and `pkill` without `-P`. `hardcoded-tmp-shell-write`: a redirect, `mkdir`, `touch` or `tee` to `/tmp/<name>` in shell files, workflows and actions | Blocks | `git commit -n` and other skip variables; a kill of what `pgrep` finds; other commands that write to `/tmp` |
+| No machine-specific data in a shared file | [Path detection](https://github.com/melodic-software/standards/blob/main/components/path-detection/README.md): user-home folders and a few checkout roots, in the [content scan](https://github.com/melodic-software/standards/blob/main/components/lefthook/guardrails/README.md#what-the-scan-leaves-out) of commits and pushes, and in `check-machine-paths` of `ci-workflows` for common file types | Blocks, except in exempt paths | User names, host names, other drive or install paths, and the exempt or unread files |
+| No committed secret | [Gitleaks](https://github.com/melodic-software/standards/blob/main/components/gitleaks/README.md#two-layers) and the content scan: known secret patterns | Blocks, except in exempt paths and verified false positives | A secret without a known pattern, files that the scan did not read, and secrets in logs and comments |
+| Switches and organization variables follow one naming and value rule | `switch-numeric-boolean`: `0`, `1`, `on`, `off`, `yes` and `no` as values. `switch-inverted-polarity`: a comparison with `'false'` in workflows and actions. `org-var-vendor-leak`: `vars.<VENDOR>_*` | Blocks | Any other name or polarity, and a switch that other code reads |
+| Labels come from `github-iac` | `adhoc-gh-label-create`: `gh label create` | Blocks | A label made through the API or on the website |
+| A job names a runner role | `floating-runner-latest`: `*-latest` labels in workflows. `check-runner-roles`: the [runner selection](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md#runner-selection), with its exceptions | Blocks | Whether the role fits the work and its credentials |
+| Pull requests and issues follow their contract | [Pull requests](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/README.md): title, blocking labels, issue link and sections. [Issues](https://github.com/melodic-software/standards/blob/main/components/issue-body-contract/README.md): generated forms, and three literal bans on what forms and scripts write | The title and labels block. A missing link or section is advisory unless the repository sets `linkageMode: "enforce"` | Whether the text is true and complete, and an issue that is filed without a form |
+| Instruction files stay small; suppressions carry a reason | [`context-budget` and `no-suppression-growth`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md#rules) | Line limits for `AGENTS.md` and the root `CLAUDE.md` block, and so do a `maxLines` or `maxBytes` that a repository sets for one path. The shared size budgets in KB and the shared line limit for prompts are advisory. A new suppression blocks only in a run with a base or on staged files | Whether each instruction earns its place, and whether a reason is true |
+
+### Promotable
+
+Before one of these blocks, correct what it finds in the repositories that run it. Counts change daily, so they belong in the pull request or issue of the promotion.
+
+| Rule | Target |
+|---|---|
+| A JavaScript or TypeScript wait has a limit | ast-grep, the shape of the shell rule |
+| A recursive delete guards its variable in every shell file | wider `pathGlobs` for `rm-unguarded-variable-path` |
+| `npx` runs only with `--no` | literal ban |
+
+### Judgment-based
+
+| Rule | Why no check decides it |
+|---|---|
+| Prefer an event to polling | whether the other side sends an event is not in the code, and `setInterval` also drives clocks, heartbeats and rendering |
+| Ask first, never reshape a denied command, check for peers, stay in scope | they govern a session, not a file |
+| Repository settings are code | a click leaves nothing in a diff |
+| Keep hooks within their budget | the time depends on the machine; [check placement](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md) measures it |
+| One source of truth, simpler code, evidence before claims | meaning and fit |

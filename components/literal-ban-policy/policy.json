@@ -410,6 +410,91 @@
       "fixGuidance": "Allocate an isolated temporary directory via `mktemp -d \"${TMPDIR:-/tmp}/...\"` or `$RUNNER_TEMP`.",
       "notAFix": "another fixed filename under `/tmp/`, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "rm-unguarded-variable-path",
+      "target": "content",
+      "analyzer": "rm-unguarded-variable-path",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**/*.sh",
+        "scripts/**/*.bash",
+        ".github/scripts/**/*.sh",
+        ".github/scripts/**/*.bash"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*"
+      ],
+      "message": "Recursive `rm` on a path that starts with an unguarded variable: an empty value deletes from `/` or the working directory.",
+      "fixGuidance": "Guard the variable that starts the path, for example `rm -rf \"${work:?}/cache\"`, so that an empty or unset value stops the command.",
+      "notAFix": "quotes alone, `set -u` (an empty value passes it), or an exception.",
+      "sourceStandard": "standards/engineering/enforceability-tiers.md"
+    },
+    {
+      "id": "git-push-unpinned-force",
+      "target": "content",
+      "analyzer": "git-push-unpinned-force",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*",
+        "**/*.jsonl"
+      ],
+      "message": "`git push` overwrites the remote branch without a pinned lease (`--force-with-lease` without a SHA, or a `+` refspec).",
+      "fixGuidance": "Use `git push --force-with-lease=<branch>:<sha>` with the SHA read when the rewrite started, per standards/process/agent-safety.md in melodic-software/standards.",
+      "notAFix": "`--force`, a SHA read again just before the push, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "remote-script-pipe-shell",
+      "target": "content",
+      "analyzer": "remote-script-pipe-shell",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*",
+        "**/*.jsonl"
+      ],
+      "message": "A downloaded script is piped straight into a shell.",
+      "fixGuidance": "Install the tool as a pinned dependency, or download a pinned version to a file and verify its checksum before running it, per standards/process/agent-safety.md in melodic-software/standards.",
+      "notAFix": "saving the script to a file and running it unverified, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
     }
   ]
 }

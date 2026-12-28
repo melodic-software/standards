@@ -32,7 +32,10 @@ change what the permission checks see. Report a denied action; never reshape and
 
 Several repositories are public, and a private one can be made public or forked, so anything
 committed, commented or logged counts as published. Check a diff for secrets and machine-specific
-data before its first push, and every comment before posting it.
+data before its first push, and every comment before posting it. The
+[content scan](https://github.com/melodic-software/standards/blob/main/components/lefthook/guardrails/README.md#what-the-scan-leaves-out)
+is a second line of defense: it knows only some patterns and leaves out some files, so a pass never
+replaces the check.
 
 ## Never execute unpinned remote code
 
@@ -54,7 +57,7 @@ deployed environment, inspect the live runtime state directly.
 
 ## Named readers
 
-- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for the `raw-git-push-force` rule.
+- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the `sourceStandard` of its force-push, shell-safety and hook-bypass rules.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/autonomy-boundaries.md`, `components/factory-handoff-contract/README.md`, and `guidance/ai/model-security.md`: route agent sessions and reviewers to these rules.
 - `melodic-software/control-hub` `AGENTS.md`: cross-repository session safety rules.
 - `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`: safety rules for unattended automation lanes.

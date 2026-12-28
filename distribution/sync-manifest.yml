@@ -72,9 +72,6 @@ components:
   gardening-schedule-caller:
     files:
       components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
-  github-actions-vocabulary:
-    files:
-      components/github-actions-conventions/vocabulary.json: schemas/github-actions-conventions/vocabulary.json
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
@@ -306,7 +303,6 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
-      - github-actions-vocabulary
       - issue-triage-caller
       - lefthook-config-extras
       - node-runtime
@@ -696,7 +692,6 @@ targets:
       - lefthook-config
       - pr-check-contract-caller
       - pr-merge-caller
-      - pr-review-caller
       - pr-unblock-caller
       - preview-deploy-caller
       - red-main-recovery-caller
@@ -704,6 +699,12 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
+    locally-owned:
+      pr-review-caller:
+        reason: >-
+          Tries the required AI Review commit status before other repositories get it
+          (docs/review/ai-review-commit-status.md in ci-workflows, step 2). Ends when the shared
+          caller publishes that status.
   melodic-software/provisioning:
     managed:
       - ad-hoc-agent-caller

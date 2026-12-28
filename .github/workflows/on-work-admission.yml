@@ -23,22 +23,20 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     permissions:
       actions: read
       contents: read
       issues: read
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      run-when-disabled: false
 
   admit-work-items:
     name: Admit Work Items
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     concurrency:
@@ -57,9 +55,7 @@ jobs:
   admit-work-items-reactive:
     name: Admit Work Items Reactive
     if: >-
-      ${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && github.event.workflow_run.conclusion == 'success'
+      ${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))
       && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}

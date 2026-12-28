@@ -40,27 +40,36 @@ resolves relative to this directory.
 | architecture-decision-records | writing, changing, deleting or citing an architecture decision record, or choosing its repository, file name or number | engineering/architecture-decision-records.md |
 | automation-glossary | naming or documenting an automation concept that several repositories share, such as a lane, harness, provider, effect, or checkpoint | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 agent-reviewed, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
+| azure-naming | creating, naming or tagging an Azure resource; declaring Azure resources in code | engineering/azure-naming.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
+| check-placement | adding or moving a formatter, linter, type check, test, scanner or guard; choosing between a session hook, a git hook and CI; making a check block | engineering/check-placement.md |
 | cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
 | code-organization | writing code that another product, tool or pipeline could use, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |
+| container-supply-chain | writing or changing a Dockerfile or its build context; building, scanning or publishing a container image | engineering/container-supply-chain.md |
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
+| deterministic-artifact-scaffolding | creating or changing a template, schema or serializer for a repeated artifact such as a pull request, issue or decision record | engineering/deterministic-artifact-scaffolding.md |
 | deterministic-work-execution | counts, diffs, sorting, arithmetic, inventories; composing shell commands an agent runs | engineering/deterministic-work-execution.md |
 | documentation-and-citations | citing upstream docs or using a fact from them; labeling the basis of a recommendation | engineering/documentation-and-citations.md |
 | documentation-existence | adding, keeping or deleting a Markdown file; deciding where content belongs that is not code | engineering/documentation-existence.md |
 | domain-driven-design | modeling a domain with entities, value objects, aggregates, domain events or repositories; naming types and operations in the language of the domain | engineering/domain-driven-design.md |
+| enforceability-tiers | writing or reviewing a convention; deciding whether a tool, a tool plus a person, or judgment alone can enforce it | engineering/enforceability-tiers.md |
 | engineering-philosophy | any non-trivial design decision; choosing defaults for failures, timeouts, retries, idempotency or platform support | engineering/engineering-philosophy.md |
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
-| issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
 | identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
+| issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
+| legacy-and-migration-debt | renaming, replacing or removing code, APIs or docs; adding or reviewing a shim, fallback or deprecation | engineering/legacy-and-migration-debt.md |
 | naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
 | progressive-disclosure | writing or splitting an instruction file, index, rule or long page; deciding what loads every session and what is read on demand | engineering/progressive-disclosure.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
 | review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or draft pull requests | review/policy-defaults.md |
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
+| secrets-lifecycle | creating, storing, rotating or revoking an API key, token or other machine secret; responding to an exposed secret | engineering/secrets-lifecycle.md |
+| session-time-agent-output-trust | acting on an agent's status, summary, diagnosis or completion claim; reporting results to whoever will act on them | engineering/session-time-agent-output-trust.md |
+| shareable-artifact-design | building or changing a plugin, template, workflow, script or configuration component that others will adopt | engineering/shareable-artifact-design.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
 | upstream-contributions | checking an external project's contribution policy and filing human-authored reports when AI-generated contributions are banned | process/upstream-contributions.md |
@@ -79,4 +88,4 @@ before it merges, not after.
 
 ## On testing this directory
 
-Reasoning-only standards carry no behavioral fixtures; mechanical checks verify Markdown lint, spelling, EditorConfig, offline link integrity, and the [Standards index](#standards-index) file-existence and absolute-URL rules ([`harness/contracts/check-repo-contracts.mjs`](../harness/contracts/check-repo-contracts.mjs)).
+Reasoning-only standards carry no behavioral fixtures; mechanical checks verify Markdown lint, spelling, EditorConfig, offline link integrity, and the [Standards index](#standards-index) file-existence, completeness and absolute-URL rules ([`harness/contracts/check-repo-contracts.mjs`](../harness/contracts/check-repo-contracts.mjs)).

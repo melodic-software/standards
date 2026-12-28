@@ -10,6 +10,6 @@ Most of what the organization builds, such as tools, pipelines and product build
 
 ## Consequences
 
-- An anticipated consumer can be misjudged. The unit therefore gets a general interface over today's needs only, and a test with inputs its first consumer does not have.
+- An anticipated consumer can be misjudged. The unit therefore gets a general interface without options nobody can name a use for, and a test with inputs its first consumer does not have.
 - Reviews no longer flag a shared unit for having one consumer. They flag reusable code left inside one feature.
 - Repositories that share from the first use by their own decision record no longer need it as an exception.

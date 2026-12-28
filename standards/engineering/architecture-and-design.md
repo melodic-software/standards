@@ -14,7 +14,7 @@ Organize by feature, not by technical bucket. A feature owns its request, handle
 
 A module hides much behind a small, simple interface: "interface should be much simpler than the implementation" ([Ousterhout](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). Choose the smallest unit that owns one whole capability, not the smallest file. Splitting a capability into shallow pieces that callers must assemble adds complexity.
 
-Contracts are designed and split by capability: what a caller needs done, not how or with what. The side that needs the capability owns the contract, and adapters implement it. A contract names no vendor type, table, file path, engine object, transport detail or vendor error. The test for a leak: the implementation can be replaced without changing the contract or its callers.
+Contracts are designed and split by capability: what a caller needs done, not how or with what. For a volatile or external dependency, such as a vendor, storage or transport, the side that needs the capability owns the contract and adapters implement it. A shared unit owns [its own contract](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#one-way-dependency-direction). A contract names no vendor type, table, file path, engine object, transport detail or vendor error. The test for a leak: the implementation can be replaced without changing the contract or its callers.
 
 ## Composition over inheritance
 
@@ -57,7 +57,7 @@ Structure code so meaningful tests are possible without heroic setup. Keep compl
 
 ## Use design patterns when they solve a real problem
 
-A pattern earns its place by solving a problem the code actually has. Before introducing one, ask whether the code has the specific problem the pattern addresses; "not yet, but it might" is YAGNI. Patterns are a vocabulary for problems you have, not a default for every class. When each common pattern fits, and when it is over-engineering, is in [design-for-change.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/design-for-change.md#pattern-fit), which also holds the diff-checkable rules for change impact.
+A pattern earns its place by solving a problem the code actually has. Before introducing one, ask whether the code has the specific problem the pattern addresses, or will have it through a variation someone can name; "it might need this someday" is YAGNI. Patterns are a vocabulary for problems you have, not a default for every class. When each common pattern fits, and when it is over-engineering, is in [design-for-change.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/design-for-change.md#pattern-fit), which also holds the diff-checkable rules for change impact.
 
 ## Sources
 

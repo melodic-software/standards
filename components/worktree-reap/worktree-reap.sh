@@ -22,6 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<EOF
 Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--gone-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
+       [--prune-repo-root DIR]... [--prune-repo-dir DIR]...
        $PROG --report [RUN-FILE] [--log FILE]
 
 Removes a linked worktree under configured roots (depth 1 or 2), and its branch
@@ -55,8 +56,8 @@ the log's directory. An archive over worktree_recovery_max_archive_mib is
 written again without build output. An archive it cannot write and verify, one
 still over worktree_recovery_max_archive_mib, or less than
 worktree_recovery_min_free_percent free space after writing keeps the worktree.
-Refs older than 90 days and archives older than 30 days are deleted at each
-repository's turn.
+Refs older than WORKTREE_RECOVERY_REF_DAYS (default $RECOVERY_REF_RETENTION_DAYS_DEFAULT)
+and archives older than $RECOVERY_ARCHIVE_RETENTION_DAYS days expire at each repository's turn.
 
 Lane verdicts: worktree-review-lane.sh writes verdicts/<sha256 of path>.json in
 the log's directory. A stranded or carried-edited review row whose release
@@ -73,6 +74,11 @@ Options:
                         expire logs or prune refs. Refresh stale history first.
   --root DIR            Worktree root to scan (repeatable; default: all roots
                         from worktree-root-resolve.sh --all, else ~/worktrees).
+  --prune-repo-root DIR Add a discovery root to WORKTREE_PRUNE_GONE_REPO_ROOTS.
+  --prune-repo-dir DIR  Add a repository to WORKTREE_PRUNE_GONE_REPOS.
+                        Both flags repeat and both lists use commas. Requires
+                        WORKTREE_PRUNE_GONE_BRANCHES=1. Extra repositories use
+                        local tracking refs without a fetch.
   --reap-after-hours N  Reap age in hours for non-[gone] branches (default:
                         WORKTREE_REAP_AFTER_HOURS or
                         CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS
@@ -164,6 +170,8 @@ load_report() {
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 # shellcheck source=lib/run-capped.sh
 . "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
+# shellcheck source=lib/worktree-recovery.sh
+. "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 
 dry_run=false
 hours=""
@@ -178,6 +186,12 @@ report_only=false
 report_file=""
 log="${XDG_STATE_HOME:-$HOME/.local/state}/worktree-reap/reap.log"
 cli_roots=()
+prune_args=()
+prune_exclusions=()
+IFS=, read -r -a prune_repo_roots <<<"${WORKTREE_PRUNE_GONE_REPO_ROOTS:-}"
+IFS=, read -r -a prune_extra_repos <<<"${WORKTREE_PRUNE_GONE_REPOS:-}"
+for r in "${prune_repo_roots[@]}"; do [[ -z "$r" ]] || prune_args+=(--repos-root "$r"); done
+for r in "${prune_extra_repos[@]}"; do [[ -z "$r" ]] || prune_args+=(--repo-dir "$r"); done
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -185,13 +199,15 @@ while [[ $# -gt 0 ]]; do
       dry_run=true
       shift
       ;;
-    --root | --reap-after-hours | --gone-after-hours | --idle-minutes | --log)
-      [[ $# -ge 2 ]] || {
+    --root | --prune-repo-root | --prune-repo-dir | --reap-after-hours | --gone-after-hours | --idle-minutes | --log)
+      [[ $# -ge 2 && ("$1" != --prune-repo-* || (-n "$2" && "$2" != --*)) ]] || {
         printf '%s: %s requires a value\n' "$PROG" "$1" >&2
         exit 2
       }
       case "$1" in
         --root) cli_roots+=("$2") ;;
+        --prune-repo-root) prune_args+=(--repos-root "$2") ;;
+        --prune-repo-dir) prune_args+=(--repo-dir "$2") ;;
         --reap-after-hours) hours="$2" ;;
         --gone-after-hours)
           gone_hours="$2"
@@ -292,10 +308,7 @@ esac
 
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
-[[ "$now" =~ ^[0-9]+$ ]] || {
-  printf '%s: WORKTREE_REAP_NOW must be epoch seconds\n' "$PROG" >&2
-  exit 2
-}
+recovery_validate_settings "$now" || exit 2
 fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
 validate_timeout_seconds "$fetch_timeout" WORKTREE_REAP_FETCH_TIMEOUT "$PROG" || exit 2
 
@@ -328,8 +341,6 @@ load_report
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
 # shellcheck source=lib/worktree-reap-extension.sh
 . "$SCRIPT_DIR/lib/worktree-reap-extension.sh" 2>/dev/null || lib_missing worktree-reap-extension.sh
-# shellcheck source=lib/worktree-recovery.sh
-. "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 # shellcheck source=lib/worktree-age.sh
 . "$SCRIPT_DIR/lib/worktree-age.sh" 2>/dev/null || lib_missing worktree-age.sh
 # shellcheck source=lib/worktree-in-use.sh
@@ -410,8 +421,21 @@ for r in "${raw_roots[@]}"; do
   fi
 done
 
+gh_limited=false
+run_gone_pruner() {
+  [[ "$prune_gone_branches" == 1 ]] && ((${#prune_args[@]} > 0)) || return 0
+  if [[ ! -f "$scripts/prune-gone-branches.sh" ]]; then
+    printf '%s: source-control script prune-gone-branches.sh not found under %s\n' "$PROG" "$scripts" >&2
+    return 1
+  fi
+  ! $dry_run || prune_args+=(--dry-run)
+  $no_pr_proof || $gh_limited || prune_args+=(--merged-pr-proof)
+  bash "$scripts/prune-gone-branches.sh" "${prune_args[@]}" "${prune_exclusions[@]}"
+}
+
 if ((${#roots[@]} == 0)); then
-  printf '%s: no worktree root resolved; nothing to do\n' "$PROG"
+  printf '%s: no worktree root resolved\n' "$PROG"
+  run_gone_pruner || exit 1
   exit 0
 fi
 
@@ -527,6 +551,7 @@ keep_row() {
 
 repo_keep() {
   local repo="$1" why="$2" wpath whead wbranch _b wlinked _rest real
+  prune_exclusions+=(--exclude-repo-dir "$repo")
   while IFS=$'\t' read -r wpath whead wbranch _b wlinked _rest; do
     [[ "$wpath" == path || "$wlinked" != yes ]] && continue
     real="$(canon_dir "$wpath")" || real="$wpath"
@@ -536,7 +561,6 @@ repo_keep() {
   done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
 }
 
-gh_limited=false
 lw_err="$(mktemp)"
 lw_stats="$(mktemp)"
 trap 'rm -f "$lw_err" "$lw_stats" "$in_use_report"' EXIT
@@ -555,7 +579,6 @@ tree_kib() {
 
 regen_names=()
 repo_list=()
-prune_repos=()
 ((${#repos[@]} == 0)) || mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
 for repo in "${repo_list[@]}"; do
   cache_cand=()
@@ -581,7 +604,6 @@ for repo in "${repo_list[@]}"; do
     repo_keep "$repo" workspace-down
     continue
   fi
-  prune_repos+=("$repo")
   cache_repo_ids "$repo"
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
@@ -610,6 +632,7 @@ for repo in "${repo_list[@]}"; do
       own["${b#origin/}"]=1
     done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
   fi
+  prune_args+=(--reaped-repo-dir "$repo")
   while IFS=$'\x1f' read -r b upstream track bct; do
     [[ "$bct" =~ ^[0-9]+$ ]] && branch_ct["$b"]="$bct"
     if $dry_run && [[ "$upstream" == refs/remotes/origin/?* ]]; then
@@ -871,7 +894,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" keep "$RECOVERY_REASON" kept
       continue
     fi
-    set_fact "$path" worktree-reap recovery_ref "refs/reaped/$(recovery_stamp "$now")/$rec_slug"
+    set_fact "$path" worktree-reap recovery_ref "$RECOVERY_REF"
     set_fact "$path" worktree-reap recovery_archive "$RECOVERY_ARCHIVE"
 
     kib="$(tree_kib "$path")"
@@ -895,18 +918,7 @@ for repo in "${repo_list[@]}"; do finish_args+=("$repo/.claude/worktrees"); done
 ! $dry_run || finish_args=(--dry-run "${finish_args[@]}")
 reap_extension_finish "${finish_args[@]}" || failed=$((failed + 1))
 
-if [[ "$prune_gone_branches" == "1" ]] && ((${#prune_repos[@]} > 0)); then
-  prune_args=()
-  ! $dry_run || prune_args+=(--dry-run)
-  $no_pr_proof || $gh_limited || prune_args+=(--merged-pr-proof)
-  for repo in "${prune_repos[@]}"; do prune_args+=(--repo-dir "$repo"); done
-  if [[ -f "$scripts/prune-gone-branches.sh" ]]; then
-    bash "$scripts/prune-gone-branches.sh" "${prune_args[@]}" || failed=$((failed + 1))
-  else
-    printf '%s: source-control script prune-gone-branches.sh not found under %s\n' "$PROG" "$scripts" >&2
-    failed=$((failed + 1))
-  fi
-fi
+run_gone_pruner || failed=$((failed + 1))
 
 stale_work=""
 for repo in "${repo_list[@]}"; do

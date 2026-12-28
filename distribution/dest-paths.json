@@ -70,7 +70,6 @@
       ".node-version",
       ".npmrc",
       "lefthook.yml",
-      "schemas/github-actions-conventions/vocabulary.json",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/azure-iac": [
@@ -343,7 +342,6 @@
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-merge.yml",
-      ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",

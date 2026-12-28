@@ -1,3 +1,5 @@
+import { NEEDS_HUMAN_LABEL, PREVIEW_LABEL } from "./caller-labels.mjs";
+
 export function renderAdHocAgent(ciUses) {
   return `name: On Ad Hoc Agent
 
@@ -23,7 +25,7 @@ on:
         options: [readonly, draft-pr, pr]
         default: readonly
       hold:
-        description: Apply needs-human hold label on ready PR so CI and AI review run while auto-merge stays blocked.
+        description: Apply ${NEEDS_HUMAN_LABEL} hold label on ready PR so CI and AI review run while auto-merge stays blocked.
         required: false
         type: boolean
         default: false
@@ -228,7 +230,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'preview'))
+      contains(github.event.pull_request.labels.*.name, '${PREVIEW_LABEL}'))
     cache-mode: none
     permissions:
       contents: read
