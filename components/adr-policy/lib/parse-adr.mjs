@@ -15,7 +15,6 @@ const RAW_DATE_RE = /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/u;
 const WORD_RE = /[\p{L}\p{N}]\S*/gu;
 const TITLE_LEVEL = 1;
 const SUBHEADING_LEVEL = 2;
-const STRONG = "**";
 
 export function adrFileMatcher(config) {
   const pattern = new RegExp(config.fileNamePattern, "u");
@@ -28,10 +27,11 @@ export function adrNumber(file) {
 }
 
 function findMetadata(text, prefixes) {
-  const start = text.trimStart().toLowerCase();
+  const trimmed = text.trimStart();
+  const candidates = [trimmed.toLowerCase(), stripInlineMarkdown(trimmed).toLowerCase()];
   return prefixes.find((prefix) => {
     const key = prefix.toLowerCase();
-    return start.startsWith(key) || start.startsWith(`${STRONG}${key}${STRONG}`);
+    return candidates.some((candidate) => candidate.startsWith(key));
   });
 }
 

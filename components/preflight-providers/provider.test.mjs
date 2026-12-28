@@ -113,7 +113,7 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const adrPolicy = manifest.providers.find((p) => p.id === "adr-policy");
   assert.equal(adrPolicy.profile, "fast");
   assert.deepEqual(adrPolicy.surfaces, ["docs", "adrs"]);
-  assert.deepEqual(adrPolicy.matchGlobs, ["docs/adr/**", ".github/adr-policy.json"]);
+  assert.deepEqual(adrPolicy.matchGlobs, ["**/*"]);
   assert.equal(adrPolicy.timeoutSeconds, 15);
 });
 

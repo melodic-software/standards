@@ -332,6 +332,34 @@ function processNonIgnoredLine(line, state) {
   appendParagraphLine(line, state);
 }
 
+function consumeActiveBlockLine(line, idx, state, fencedLines) {
+  if (state.fenceChar !== "") {
+    fencedLines.add(idx);
+    if (isFenceClose(line, state.fenceChar, state.fenceLength)) {
+      state.fenceChar = "";
+      state.fenceLength = 0;
+    }
+    state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
+    return true;
+  }
+  if (state.inBlockComment) {
+    state.inBlockComment = blockCommentStaysOpen(line, 0);
+    state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
+    return true;
+  }
+  if (state.inType1HtmlBlock) {
+    if (TYPE1_HTML_BLOCK_CLOSE_RE.test(line)) {
+      state.inType1HtmlBlock = false;
+    }
+    state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
+    return true;
+  }
+  return false;
+}
+
 export function analyzeMarkdownLines(text, { preserveCommentBoundary = false } = {}) {
   const fencedLines = new Set();
   const rawLines = text.split(/\r?\n/u);
@@ -356,28 +384,7 @@ export function analyzeMarkdownLines(text, { preserveCommentBoundary = false } =
       continue;
     }
     const line = rawLines[idx];
-    if (state.fenceChar !== "") {
-      fencedLines.add(idx);
-      if (isFenceClose(line, state.fenceChar, state.fenceLength)) {
-        state.fenceChar = "";
-        state.fenceLength = 0;
-      }
-      state.masked.push("");
-      state.kinds.push(LINE_KIND.IGNORED);
-      continue;
-    }
-    if (state.inBlockComment) {
-      state.inBlockComment = blockCommentStaysOpen(line, 0);
-      state.masked.push("");
-      state.kinds.push(LINE_KIND.IGNORED);
-      continue;
-    }
-    if (state.inType1HtmlBlock) {
-      if (TYPE1_HTML_BLOCK_CLOSE_RE.test(line)) {
-        state.inType1HtmlBlock = false;
-      }
-      state.masked.push("");
-      state.kinds.push(LINE_KIND.IGNORED);
+    if (consumeActiveBlockLine(line, idx, state, fencedLines)) {
       continue;
     }
     processNonIgnoredLine(line, state);

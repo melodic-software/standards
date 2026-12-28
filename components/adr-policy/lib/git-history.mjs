@@ -15,7 +15,32 @@ const HISTORY_ARGS = [
 ];
 const LINE_BREAK_RE = /\r?\n/u;
 
-export function retiredAdrNumbers(log, config) {
+function commitAdditions(active, additions) {
+  for (const number of additions) {
+    active.set(number, (active.get(number) ?? 0) + 1);
+  }
+  additions.length = 0;
+}
+
+function parseHistoryTransition(line, numberOf) {
+  const [status, file, destination] = line.split("\t");
+  const isRename = status.startsWith("R");
+  const before = status === "D" || isRename ? numberOf(file) : undefined;
+  const after = status === "A" ? numberOf(file) : numberOf(destination);
+  return { before, after };
+}
+
+function applyTransition(active, retired, additions, { before, after }) {
+  if (before === after) return;
+  if (before) {
+    const remaining = (active.get(before) ?? 1) - 1;
+    active.set(before, remaining);
+    if (remaining === 0) retired.add(before);
+  }
+  if (after) additions.push(after);
+}
+
+function retiredAdrNumbers(log, config) {
   const matches = adrFileMatcher(config);
   const numberOf = (file) => (file && matches(file) ? adrNumber(file) : undefined);
   const retired = new Set();
@@ -23,21 +48,10 @@ export function retiredAdrNumbers(log, config) {
   const additions = [];
   for (const line of log.split(LINE_BREAK_RE)) {
     if (line === COMMIT_MARKER) {
-      for (const number of additions) active.set(number, (active.get(number) ?? 0) + 1);
-      additions.length = 0;
+      commitAdditions(active, additions);
       continue;
     }
-    const [status, file, destination] = line.split("\t");
-    const rename = status.startsWith("R");
-    const before = status === "D" || rename ? numberOf(file) : undefined;
-    const after = status === "A" ? numberOf(file) : numberOf(destination);
-    if (before === after) continue;
-    if (before) {
-      const remaining = (active.get(before) ?? 1) - 1;
-      active.set(before, remaining);
-      if (remaining === 0) retired.add(before);
-    }
-    if (after) additions.push(after);
+    applyTransition(active, retired, additions, parseHistoryTransition(line, numberOf));
   }
   return retired;
 }

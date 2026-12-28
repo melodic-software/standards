@@ -75,11 +75,14 @@ export async function checkRepository({
     readFilePort: readFile,
     checkRelativeLinks: config.checkRelativeLinks,
   });
-  const { retiredNumbers, notes } = readHistory({
-    config,
-    hasGit: existsSync(path.join(root, ".git")),
-    git: (args) => gitPort(root, args),
-  });
+  const { retiredNumbers, notes } =
+    seedPaths.length === 0
+      ? { retiredNumbers: new Set(), notes: [] }
+      : readHistory({
+          config,
+          hasGit: existsSync(path.join(root, ".git")),
+          git: (args) => gitPort(root, args),
+        });
   const result = validateAdrs({
     files,
     trackedPaths,

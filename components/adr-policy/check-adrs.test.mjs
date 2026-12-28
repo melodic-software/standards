@@ -109,7 +109,11 @@ test("only the first H1 is checked for a bare number or an ADR prefix", () => {
 });
 
 test("metadata checks cover every prefix, including bold keys and front matter", () => {
-  const lines = POLICY.forbiddenMetadataPrefixes.flatMap((key) => [key, `**${key}** value`]);
+  const lines = POLICY.forbiddenMetadataPrefixes.flatMap((key) => [
+    key,
+    `**${key}** value`,
+    `**${key.slice(0, -1)}**: value`,
+  ]);
   const files = { [A]: [...lines, "A Status: example", "~~~", "Date: today", "~~~"].join("\n") };
   assert.deepEqual(
     findings(files).map((item) => item.line),
