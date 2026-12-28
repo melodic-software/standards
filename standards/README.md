@@ -42,7 +42,7 @@ resolves relative to this directory.
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 agent-reviewed, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
-| code-organization | sharing code between two or more callers, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
+| code-organization | writing code that another product, tool or pipeline could use, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
@@ -55,6 +55,7 @@ resolves relative to this directory.
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
+| identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
 | naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
 | progressive-disclosure | writing or splitting an instruction file, index, rule or long page; deciding what loads every session and what is read on demand | engineering/progressive-disclosure.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |

@@ -10,6 +10,12 @@ Dependencies point inward, toward the domain. A core layer depends on nothing; t
 
 Organize by feature, not by technical bucket. A feature owns its request, handler, response, validation, and mapping together. Avoid top-level `Controllers/`, `Services/`, `Models/` folders that scatter one feature across the tree. Each module is one bounded context: cohesive inside, loosely coupled to its peers, exposing contracts rather than reaching into another module's internals.
 
+## Deep modules with contracts by capability
+
+A module hides much behind a small, simple interface: "interface should be much simpler than the implementation" ([Ousterhout](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). Choose the smallest unit that owns one whole capability, not the smallest file. Splitting a capability into shallow pieces that callers must assemble adds complexity.
+
+Contracts are designed and split by capability: what a caller needs done, not how or with what. The side that needs the capability owns the contract, and adapters implement it. A contract names no vendor type, table, file path, engine object, transport detail or vendor error. The test for a leak: the implementation can be replaced without changing the contract or its callers.
+
 ## Composition over inheritance
 
 Prefer interfaces, delegation, and decorators over deep class hierarchies. Keep inheritance shallow, roughly two levels beyond the language root, and reach for it only where it names a real relationship. Legitimate hierarchies exist (a shared template-method base across a family, framework base types, pattern roles); a hierarchy grown only to share scaffolding across three similar classes is better expressed as composition or a shared helper.
@@ -43,7 +49,7 @@ Configuration, feature flags, certificates, and code reach production without an
 
 ## Open for extension, closed for modification
 
-When behavior varies along an axis you keep editing, such as a new provider or a new branch in shared dispatch, prefer adding through registration, strategy, or injection over editing the closed core each time. The tell is the *edit-to-extend* smell: a change that adds a variant by inserting another `if` or `case` into existing code. The counterweight, again, is YAGNI: do not build an extension point for a variation that does not yet exist.
+When behavior varies along an axis you keep editing, such as a new provider or a new branch in shared dispatch, prefer adding through registration, strategy, or injection over editing the closed core each time. The tell is the *edit-to-extend* smell: a change that adds a variant by inserting another `if` or `case` into existing code. The counterweight, again, is YAGNI: do not build an extension point for a variation nobody can name.
 
 ## Testable by design
 

@@ -11,18 +11,18 @@ Literal duplication is easy to grep. Semantic duplication is the harder, equally
 
 ## Consolidation doctrine: key tests
 
-When two passages look duplicated, copy-count thresholds are not the decision. The Rule of Three and "share at the second consumer" are heuristics subordinated to the tests below; check T1 and T2 first to rule out false or boundary-crossing merges, then weigh T3–T6 together:
+When two passages look duplicated, copy-count thresholds are not the decision. The Rule of Three is a heuristic subordinated to the tests below; check T1 and T2 first to rule out false or boundary-crossing merges, then weigh T3–T6 together:
 
 1. **T1: Same knowledge or coincidental?** Identical text encoding different knowledge is a coincidence, not duplication ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)); never consolidate, because consolidation actively harms.
 2. **T2: Crosses an encapsulation boundary?** Bounded contexts, services, availability seams: each side keeps its own model ([DDD divergent models](https://martinfowler.com/bliki/BoundedContext.html); [event-carried state transfer](https://martinfowler.com/articles/201701-event-driven.html)). Consolidate only via an explicit shared-kernel-style decision with an owner. A boundary between repositories alone does not count.
 3. **T3: Change-together acid test.** One fact forcing edits in multiple places or formats (including code+docs pairs) is true knowledge duplication: consolidate now, even at two copies; count is irrelevant ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)).
-4. **T4: Abstraction namable and stable?** Both must hold to consolidate at two copies. Cannot name it, or the shape is still changing → the [Rule-of-Three brake](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/) applies ([wrong-abstraction avoidance](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)); namable **and** stable → two copies suffice.
-5. **T5: Reversibility.** Cheap to inline back → early consolidation is low-risk; load-bearing/hard-to-unwind abstraction → demand the third occurrence as evidence ([Rainsberger](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/)).
+4. **T4: Abstraction namable and stable?** Namable **and** stable → consolidate. Cannot name it, or the shape is still changing → share only the smaller part that can be named, and leave the rest with its owners ([wrong-abstraction avoidance](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)).
+5. **T5: Reversibility.** Cheap to inline back → early consolidation is low-risk; load-bearing/hard-to-unwind abstraction → settle its contract against two different consumers first, one of them possibly a test.
 6. **T6: Churn/friction.** High co-change frequency multiplies drift cost → consolidate earlier; static content you own tolerates copies longer ([DITA single-sourcing](https://docs.oasis-open.org/dita/dita/v1.3/errata02/os/complete/part1-base/archSpec/base/single-sourcing.html); [Write the Docs reuse caveats](https://www.writethedocs.org/conf/portland/2022/speakers/#speaker-anna-gasparyan-don-t-shoot-yourself-in-the-foot-with-content-reuse-anna-gasparyan)).
 
 **Prose overlay:** knowledge-bearing docs content (values, procedures, policy) consolidates when T3–T6 say so. DITA single-sourcing is the mechanism for many deliverables from one source, not a first-reuse timing rule; audience-, context-, or SEO-sensitive prose is legitimately duplicated (Write the Docs reuse caveats); reuse-eligibility alone never justifies consolidation.
 
-The Rule of Three is not a cost calculus: the claim that three copies makes maintenance cost definitively outweigh refactoring cost was refuted. It is a heuristic brake against premature wrong abstractions, permissive about two, never a prohibition on earlier extraction when T3–T6 say consolidate.
+The Rule of Three is not a cost calculus: the claim that three copies makes maintenance cost definitively outweigh refactoring cost was refuted. It never justifies a second copy; when code is shared is decided in [code-organization.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy).
 
 ## Smell signals: any one triggers the doctrine
 

@@ -18,6 +18,14 @@ An on/off switch (environment variable, CI variable, settings key) also follows 
 
 Pick a name that tracks what the artifact does today, not an assumption about how widely it is used. When a scope assumption ("this only checks one file") is baked into the name, later expansion forces a rename. Name by behavior; rename when behavior changes.
 
+## Use the field's established word
+
+Use the word the field already uses for exactly this meaning, checked in an [official or authoritative source](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md). If none exists, use plain English. Do not invent jargon, and do not rename a word that is already right. One thing has one word in code, files, screens and conversation.
+
+## Keep changeable facts out of names
+
+A name or path holds nothing that can change while the thing stays the same, such as a title, person, date or status. What replaces it is in [identifiers-and-metadata.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md). An adapter is the exception for technology: its technology is its identity.
+
 ## Name by responsibility, not a vague role-suffix
 
 A type, and therefore its file where the language ties the two, should be named for the one responsibility it owns, not a generic suffix that names what it vaguely *manages*. The recurring offenders, worst first: the noise-word suffixes (`Helper`, `Util`/`Utils`, `Processor`, `Coordinator`, `Engine`, and the bare nouns `Info` / `Data` / `Object`), then `Service` used as a catch-all, then `Manager`. These name a slot, not a job.

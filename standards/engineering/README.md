@@ -9,13 +9,14 @@ Agent-agnostic engineering standards that no linter can decide for you: the auth
 | [domain-driven-design.md](domain-driven-design.md) | tactical patterns and ubiquitous language |
 | [glossaries.md](glossaries.md) | where the meaning of a word is written down |
 | [naming.md](naming.md) | names for behavior, responsibility, and overloaded terms |
+| [identifiers-and-metadata.md](identifiers-and-metadata.md) | permanent identifiers, and keeping changeable facts out of names and paths |
 | [configuration-switch-naming.md](configuration-switch-naming.md) | names and values of on/off switches |
 | [runtime-matrix.md](runtime-matrix.md) | organization language versions, automation runtimes, and native static-analysis binaries |
 | [azure-naming.md](azure-naming.md) | Azure resource names and tags |
 | [simpler-code.md](simpler-code.md) | the line-count-versus-clarity tradeoff and its named failure modes |
 | [concise-prose.md](concise-prose.md) | removing prose overhead without losing meaning, force, or clarity |
 | [design-for-change.md](design-for-change.md) | diff-checkable rules for change impact |
-| [code-organization.md](code-organization.md) | sharing at the second consumer, contract-versus-private surfaces, breaking-change discipline |
+| [code-organization.md](code-organization.md) | sharing from the first use, contract-versus-private surfaces, breaking-change discipline |
 | [shareable-artifact-design.md](shareable-artifact-design.md) | anything built to be shared with other consumers |
 | [documentation-existence.md](documentation-existence.md) | whether a tracked page may exist at all: upstream of the documentation family |
 | [architecture-decision-records.md](architecture-decision-records.md) | where a decision record lives and what it contains |

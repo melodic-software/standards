@@ -6,8 +6,8 @@ When a unit of work can be written cleanly in fewer lines without sacrificing co
 
 These are canonical smells, not invented ones:
 
-- **Speculative generality**: hooks, parameters, and special cases for a "we might need this someday" requirement that never materializes. The tell: the only callers of a function or class are its own tests. ([Fowler, *Refactoring*](https://refactoring.guru/smells/speculative-generality))
-- **The wrong abstraction**: an abstraction extracted before its shape is namable and stable (see `reference-dont-duplicate.md`, T4–T5). Duplication is cheaper than the wrong abstraction until then. Further reading: [Metz, *The Wrong Abstraction*](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction); [Dodds, AHA Programming](https://kentcdodds.com/blog/aha-programming).
+- **Speculative generality**: hooks, parameters, and special cases for a "we might need this someday" requirement that never materializes. The tell: the only callers of a function or class are its own tests. ([Fowler, *Refactoring*](https://refactoring.guru/smells/speculative-generality)) A general interface over what is needed today, built in its [shared home from the first use](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#share-from-the-first-use-never-copy), is not this smell; options and features nobody can name a use for are.
+- **The wrong abstraction**: an abstraction extracted before its shape is namable and stable (see `reference-dont-duplicate.md`, T4–T5). The cure is a smaller shared unit or a split by rule, never a pasted copy. Further reading: [Metz, *The Wrong Abstraction*](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction); [Dodds, AHA Programming](https://kentcdodds.com/blog/aha-programming).
 - **YAGNI violation**: configurability, plugin points, or interfaces for requirements that do not exist yet.
 
 ## Constraints: never traded away for line count
