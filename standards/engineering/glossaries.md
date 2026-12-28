@@ -11,7 +11,7 @@ We differ from that format, or add to it, in four points:
 - An entry is a heading with its text below, not bold text, because [GitHub gives only headings an automatic anchor](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links) and other files link to single entries.
 - Rejected names follow a plain `Avoid:`, because our Markdown lint refuses the emphasis marks of the original.
 - Terms of the whole repository, which no single module owns, stay in the root `GLOSSARY.md`. The map lists it like the others.
-- A term has one entry. A word that means something else in another module gets an entry there too, and the map names both under `Relationships`. A term that several repositories use is defined in one of them, and the others link to that entry.
+- A term has one entry. A word that means something else in another module gets an entry there too, and the map names both under `Relationships`. A term that several repositories use has its one entry in the repository that owns it; the others add no entry and link to it in their glossary's intro.
 
 ## Keep it lean
 
@@ -20,16 +20,16 @@ Only terms that remove ambiguity at naming boundaries (modules, schemas, enums, 
 Apply these seven pruning rules whenever editing or auditing a glossary — if any rule triggers, delete, merge, or relocate the entry:
 
 1. **Implementation-detail leak:** Remove internal class, table, file, route, or config-key names and specs. Define what a concept *is* in one or two sentences, not how it is built.
-2. **Defined elsewhere (environment as SSOT):** Remove any word already defined by a JSON schema, enum, CLI `--help`, data file, shipped skill, or another repository's standard or glossary; link to the owning authority in the intro instead.
-3. **Too general or everyday:** Remove generic programming terms and ordinary English words used in their usual sense (general trade vocabulary belongs in `agent-prompts/prompts/vocabulary/`, not a repository glossary).
+2. **Defined elsewhere (environment as SSOT):** Remove any word already defined by a JSON schema, enum, CLI `--help`, data file, shipped skill, or another repository's standard or glossary; link to the owning authority in the intro instead, as a [term shared across repositories](#files-and-format) does.
+3. **Too general or everyday:** Remove generic programming terms and ordinary English words used in their usual sense (general trade vocabulary belongs in [`agent-prompts/prompts/vocabulary/`](https://github.com/melodic-software/agent-prompts/tree/main/prompts/vocabulary), not a repository glossary).
 4. **Dead or unreferenced:** Remove entries with zero uses outside the glossaries (counting split camelCase, PascalCase, and snake_case tokens) or whose concept the code removed.
-5. **Disguised rule or decision:** Remove business rules (move to code and tests) and architectural rationale or history (promote to [`docs/adr/`](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md) only when hard to reverse, surprising without context, and the result of a real trade-off).
+5. **Disguised rule or decision:** Remove business rules (move to code and tests) and architectural rationale or history ([architecture-decision-records.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md) decides whether it becomes a decision record).
 6. **Code rename beats a glossary entry:** When an entry only exists to explain away a misleading symbol name in code, fix or file the code rename and delete the entry.
 7. **One canonical word and prune before splitting:** Merge duplicate entries and retire secondary synonyms (`Also called:` aliases) into plain `Avoid:`. Delete any sentence that adds no behavioral constraint, and prune a bloated glossary before splitting it into a `GLOSSARY-MAP.md`.
 
 ## Use and upkeep
 
-- Use a term the same way in conversation, documents, code and what users see.
+- A glossary term follows [one word per concept](https://github.com/melodic-software/standards/blob/main/standards/engineering/naming.md#use-the-fields-established-word); the glossary is where that word is written down.
 - When the glossary and the code disagree, fix one of them. Drift between what people say and what the code says makes both misleading.
 - The change that renames or removes a concept also updates or removes its entry.
 - Whoever changes a glossary also prunes that file against the seven rules above.
