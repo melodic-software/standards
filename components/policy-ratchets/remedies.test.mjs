@@ -424,7 +424,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     assert.equal(finding?.rule, "require-sha-pins");
     assert.match(
       finding.message,
-      /Not a fix: a short SHA, @main on a reusable workflow, another branch, or another tag\.$/u,
+      /Not a fix: a short SHA, @main on a reusable workflow, another branch, or any other tag of a shared or third-party action or workflow\.$/u,
     );
   }
 });

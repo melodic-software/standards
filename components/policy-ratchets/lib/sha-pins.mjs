@@ -60,7 +60,7 @@ function describeUnpinnedUses(usesTarget) {
   if (usesTarget.startsWith("docker://")) {
     return `image reference '${usesTarget}' is not pinned to a digest. Fix: end it with @sha256:<64-character digest>. Not a fix: a tag.`;
   }
-  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, with @${CANARY_TAG_REF} for ${CI_WORKFLOWS_REPOSITORY} reusable workflows, or with @${DEFAULT_BRANCH_REF} for ${CI_WORKFLOWS_REPOSITORY} actions. Not a fix: a short SHA, @${DEFAULT_BRANCH_REF} on a reusable workflow, another branch, or another tag.`;
+  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, with @${CANARY_TAG_REF} for ${CI_WORKFLOWS_REPOSITORY} reusable workflows, or with @${DEFAULT_BRANCH_REF} for ${CI_WORKFLOWS_REPOSITORY} actions. Not a fix: a short SHA, @${DEFAULT_BRANCH_REF} on a reusable workflow, another branch, or any other tag of a shared or third-party action or workflow.`;
 }
 
 function normalizeFlowLine(line) {
