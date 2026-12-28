@@ -73,10 +73,10 @@ copied file:
 | `git archive --remote` | GitHub refuses it with HTTP 422 |
 | `gh api` in a script line | Needs a login for public files and a network on every run |
 
-`check-commits` runs the tool at the recorded commit, so it cannot prove that commit honest. Review a
-change of `tool.commit` like a change of code, and do not run it with a token on code from outsiders.
-GitHub also serves commits that exist only in a fork under the address of the original repository, so
-open the commit on GitHub and confirm that it is on the default branch.
+A dishonest tool can report its own commit as merged, and GitHub serves the commits of a fork under
+the address of the original repository. So the shared checks of `ci-workflows`
+(`download-shared-files`) run `check-commits` on every pull request with the tool from `main`. Do not
+run the recorded tool with a token on code from outsiders.
 
 ## Ownership
 

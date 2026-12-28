@@ -506,6 +506,32 @@ describe("check-commits", () => {
     );
   });
 
+  test("judges the recorded tool with another copy of the tool, without running it", (t) => {
+    const it = setUp(t);
+    const runTrustedTool = () => {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          "process.exitCode = (await import(process.argv[1])).run(process.argv[2], [process.argv[3]]);",
+          path.join(import.meta.dirname, "fetch-shared-files.mjs"),
+          it.consumer,
+          "check-commits",
+        ],
+        { encoding: "utf8", env: it.environmentWith(it.online) },
+      );
+      return { status, stdout, stderr };
+    };
+    assertSucceeds(runTrustedTool());
+    git(it.tools, "switch", "--quiet", "--create", "fork");
+    const dishonest = commit(it.tools, { [TOOL_PATH]: "export const run = () => 0;" });
+    git(it.tools, "switch", "--quiet", "trunk");
+    it.recordTool({ commit: dishonest });
+    assertSucceeds(it.run(["check-commits"]));
+    assertFails(runTrustedTool(), new RegExp(`Not on the default branch .*${dishonest}`, "u"));
+  });
+
   test("refuses a changed copy of the starter, but not other line ends", (t) => {
     const it = setUp(t);
     const starter = it.read("shared-files.mjs");

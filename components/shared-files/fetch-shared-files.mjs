@@ -9,7 +9,6 @@ const STARTER = "shared-files.mjs";
 const START_COMMAND = `node ${STARTER}`;
 const RECORD = ".fetched.json";
 const TOOL_FOLDER = ".shared-files/.tool";
-const TOOL_SOURCE = `${TOOL_FOLDER}/source`;
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
 const UNFINISHED_FOLDER = `${TOOL_FOLDER}/unfinished`;
 const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
@@ -422,8 +421,10 @@ const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STA
 
 function checkStarter(root, tool) {
   const original = `${tool.commit}:${starterPath(tool)}`;
-  const store = path.join(root, TOOL_SOURCE, tool.commit);
-  const expected = git(store, ["show", original], { encoding: "utf8" });
+  const expected = inUnfinishedFolder(root, (store) => {
+    fetchFromHome(store, tool.repository, "--depth=1", tool.repository, tool.commit);
+    return git(store, ["show", original], { encoding: "utf8" });
+  });
   const found = fs.readFileSync(path.join(root, STARTER), "utf8").replaceAll("\r\n", "\n");
   if (found === expected) return `${STARTER}: same as the original`;
   throw new Error(`${STARTER} differs from the original. Copy it again from ${tool.repository}, at
