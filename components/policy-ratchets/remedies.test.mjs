@@ -141,12 +141,12 @@ const REMEDIES = [
     violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
     fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
   },
-  ...["main", "v1"].map((ref) => ({
+  {
     rule: "require-sha-pins",
-    name: `shared workflow @${ref} require-sha-pins`,
-    violation: calledWorkflow("stable"),
-    fixed: calledWorkflow(ref),
-  })),
+    name: "shared workflow @v1 require-sha-pins",
+    violation: calledWorkflow("main"),
+    fixed: calledWorkflow("v1"),
+  },
   {
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
@@ -413,6 +413,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     "actions/checkout@develop",
     "melodic-software/ci-workflows/.github/actions/setup@develop",
     "melodic-software/ci-workflows/.github/actions/setup@v1",
+    "melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1.0.0",
     "melodic-software/standards/.github/workflows/run-checks.yml@v1",
@@ -423,7 +424,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     assert.equal(finding?.rule, "require-sha-pins");
     assert.match(
       finding.message,
-      /Not a fix: a short SHA, a branch other than main, or any other tag of a shared or third-party action or workflow\.$/u,
+      /Not a fix: a short SHA, @main on a reusable workflow, another branch, or another tag\.$/u,
     );
   }
 });
