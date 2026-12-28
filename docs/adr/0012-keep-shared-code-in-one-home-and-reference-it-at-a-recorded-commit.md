@@ -15,13 +15,14 @@ GitHub or a tool reads these only from inside each repository: workflow callers 
 
 One more file is copied because nothing can be fetched without it: `shared-files.mjs`, the starter that fetches the shared files a repository names. It holds no shared logic, and CI fails when a copy differs from the original.
 
-These stay only until a reference is proven for them:
+A reference does not work for these:
 
-- The [.NET analysis files](../../components/dotnet-analysis/README.md).
-- The lint configs of Biome, TypeScript, Ruff, golangci-lint, markdownlint and PSScriptAnalyzer.
-- The issue forms, and small data files that a build or a script reads.
-- The [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs).
-- The check for pure vendor modules, the `pages-publish` command and the pull request template.
+- **The [.NET analysis files](../../components/dotnet-analysis/README.md) and the lint configs** of Biome, TypeScript, Ruff, golangci-lint, markdownlint and PSScriptAnalyzer. A tool, an editor or an agent reads them in a fresh clone, before anything is fetched. Trials with fresh clones showed it: without the fetch, Biome reports a missing file and MSBuild stops with `MSB4019`.
+- **The issue forms and the pull request template.** GitHub reads them only inside `.github`, and the [contract](../../components/issue-body-contract/README.md) that checks them is here.
+- **Small data files that a shared action, a build or a script reads beside its own code**, and the [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs). A fetch would add a network call to every job or machine that uses them, to save one file.
+- **The `pages-publish` command.** A machine needs it when its settings are applied, also without a network.
+
+The check for pure vendor modules leaves `automation-console` when that repository stops storing the settings parser.
 
 [`copied-files.mjs`](../../distribution/copied-files.mjs) lists every one by its path. CI refuses a copy of any other file, and an entry that is no longer copied.
 
@@ -37,8 +38,8 @@ Not counted as copies: code that only [looks alike by coincidence](../../standar
 
 ## Consequences
 
-- Only the files named above are copied to a new repository. The ones that stay only for now go to no new repository, and a new file joins them only when a copied file loads it.
-- Synced code not named above moves step by step: to a reference, or, when one repository alone uses it, to a home there. The issue forms and the pull request template move to `.github`, because GitHub serves them to our other repositories from there.
+- Only the files named above are copied to a new repository. A new file joins them only with a change to this decision.
+- Synced code not named above moves step by step: to a reference, or, when one repository alone uses it, to a home there.
 - A remaining copy is byte for byte or wholly locally owned. A hand edit to a managed copy fails the pull request; local extensions go in separate files where the tool layers them.
 - Rules and checks that CI reads from `main` of this repository still do, like [our reusable workflows](0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md). A merge reaches every reader at once, and so does a broken one.
 - A fresh clone needs one fetch before it can run referenced code.
