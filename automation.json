@@ -72,59 +72,20 @@
     "telemetry-analysis": { "enabled": true }
   },
   "capabilities": {
-    "run-checks": {
-      "enabled": true,
-      "allowedEffects": ["read-only"]
-    },
-    "verify-trigger": {
-      "enabled": true,
-      "allowedEffects": ["read-only"]
-    },
-    "ad-hoc-agent": {
-      "enabled": true,
-      "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
-    },
-    "implement-work-item": {
-      "enabled": false,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ]
-    },
-    "review-pull-request": {
-      "enabled": true,
-      "allowedEffects": ["read-only", "comment", "label", "issue-write", "pull-request-write"]
-    },
-    "unblock-pull-request": {
-      "enabled": false,
-      "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
-    },
+    "run-checks": { "enabled": true },
+    "verify-trigger": { "enabled": true },
+    "ad-hoc-agent": { "enabled": true },
+    "implement-work-item": { "enabled": false },
+    "review-pull-request": { "enabled": true },
+    "unblock-pull-request": { "enabled": false },
     "merge-pull-request": {
       "enabled": false,
-      "allowedEffects": ["read-only", "merge-queue"],
       "activities": {
         "merge": { "enabled": true, "effect": "merge-queue" }
       }
     },
-    "analyze-telemetry": {
-      "enabled": true,
-      "allowedEffects": ["read-only", "comment", "issue-write"]
-    },
-    "recover-red-main": {
-      "enabled": false,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ]
-    }
+    "analyze-telemetry": { "enabled": true },
+    "recover-red-main": { "enabled": false }
   },
   "conventions": {
     "standardsRepository": "melodic-software/standards",
