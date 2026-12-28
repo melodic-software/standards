@@ -36,7 +36,6 @@ function isIgnoredPath(relPath, ignoreDirSet) {
 
 function classifyTrackedPath({
   relPath,
-  mapPath,
   glossaryLower,
   mapLower,
   config,
@@ -48,7 +47,7 @@ function classifyTrackedPath({
     canonicalGlossaries.push(relPath);
     return;
   }
-  if (relPath === mapPath || !config.forbidLowercaseGlossaryFile) {
+  if (!config.forbidLowercaseGlossaryFile) {
     return;
   }
   const baseLower = base.toLowerCase();
@@ -63,18 +62,21 @@ function discoverGlossaryTargets(allPaths, config) {
   const ignoreDirSet = new Set(config.ignoreDirectories);
   const additionalSet = new Set(config.additionalGlossaryPaths);
   const mapPath = config.glossaryMapPath ?? config.glossaryMapFileName;
+  const hasMap = allPaths.has(mapPath);
+  if (hasMap) {
+    additionalSet.delete(mapPath);
+  }
   const glossaryLower = config.glossaryFileName.toLowerCase();
   const mapLower = config.glossaryMapFileName.toLowerCase();
   const canonicalGlossaries = [];
   const misnamedFiles = [];
 
   for (const relPath of [...allPaths].sort((a, b) => a.localeCompare(b))) {
-    if (additionalSet.has(relPath) || isIgnoredPath(relPath, ignoreDirSet)) {
+    if (relPath === mapPath || additionalSet.has(relPath) || isIgnoredPath(relPath, ignoreDirSet)) {
       continue;
     }
     classifyTrackedPath({
       relPath,
-      mapPath,
       glossaryLower,
       mapLower,
       config,
@@ -87,9 +89,41 @@ function discoverGlossaryTargets(allPaths, config) {
     canonicalGlossaries,
     additionalGlossaries: [...additionalSet].sort((a, b) => a.localeCompare(b)),
     mapPath,
-    hasMap: allPaths.has(mapPath),
+    hasMap,
     misnamedFiles,
   };
+}
+
+function validateStagedBytes({ discovery, mapContent, parsedByPath, config }) {
+  const findings = [];
+  const mapBytes = Buffer.byteLength(mapContent, "utf8");
+  if (mapBytes > config.mapMaxBytes) {
+    findings.push({
+      rule: "glossary-map-max-bytes",
+      file: discovery.mapPath,
+      line: 1,
+      message: `Glossary map size is ${mapBytes} bytes, exceeding mapMaxBytes (${config.mapMaxBytes} bytes).`,
+      remediation: "Shorten context descriptions and link to the glossary entries for details.",
+    });
+  }
+
+  const contributors = discovery.additionalGlossaries.filter((file) => parsedByPath.has(file));
+  const totalBytes = contributors.reduce(
+    (sum, file) => sum + parsedByPath.get(file).byteLength,
+    mapBytes,
+  );
+  if (totalBytes > config.maxTotalBytes) {
+    findings.push({
+      rule: "glossary-max-total-bytes",
+      file: discovery.hasMap ? discovery.mapPath : contributors[0],
+      line: 1,
+      message: `Staged glossary files total ${totalBytes} bytes, exceeding maxTotalBytes (${config.maxTotalBytes} bytes).`,
+      remediation:
+        "Prune unused terms and link to shared definitions instead of repeating them across files.",
+      relatedFiles: contributors,
+    });
+  }
+  return findings;
 }
 
 function compareFindings(a, b) {
@@ -162,6 +196,9 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
     );
   }
 
+  const mapContent = fileMap.get(discovery.mapPath) ?? "";
+  findings.push(...validateStagedBytes({ discovery, mapContent, parsedByPath, config }));
+
   let sharedTermCount = 0;
   if (
     config.requireMapWhenMultipleGlossaries &&
@@ -179,7 +216,7 @@ export function validateGlossaries({ files, trackedPaths = null, config }) {
   } else if (discovery.hasMap) {
     const mapResult = validateGlossaryMapFile({
       mapPath: discovery.mapPath,
-      mapContent: fileMap.get(discovery.mapPath) ?? "",
+      mapContent,
       canonicalGlossaries: discovery.canonicalGlossaries,
       allGlossarySet: new Set(activeGlossaries),
       parsedByPath,

@@ -1,8 +1,6 @@
 # Glossary policy
 
-Declarative configuration ([`policy.json`](policy.json), [`policy.schema.json`](policy.schema.json)) and zero-dependency Node ESM validator enforcing the deterministic rules of [glossaries](../../standards/engineering/glossaries.md): canonical file names, heading-based term entries with GitHub anchors, plain metadata markers, byte budgets, local link and anchor integrity, multi-glossary map coverage, and shared-term relationship documentation.
-
-Judgment calls—such as whether a concept belongs in the glossary or belongs in prose—remain with reviewers and AI review stages.
+This zero-dependency Node checker enforces the mechanical rules of the [glossary standard](../../standards/engineering/glossaries.md). Reviewers decide which terms belong in a glossary.
 
 ## Usage
 
@@ -20,27 +18,25 @@ Options:
 
 ## Configuration cascade
 
-All defaults live in [`policy.json`](policy.json) with zero hardcoded repository names in the engine. Layers merge in ascending precedence:
+[`loadConfig`](lib/config.mjs) applies these layers in order.
 
 1. Component defaults in [`policy.json`](policy.json).
 2. Optional `docs/conventions/domain-driven-design.yaml` (`glossary_file` and `glossary_map_file`).
 3. Optional `.github/glossary-policy.json` (repo-local overrides matching [`policy.schema.json`](policy.schema.json)).
 4. Explicit `--config <file>` CLI override.
 
-Overrides reject unknown keys, non-filename `glossaryFileName` / `glossaryMapFileName` values, and any path traversal (`..` or absolute paths).
+## Byte budgets
+
+Review tools can read `maxBytes`, `mapMaxBytes` and `maxTotalBytes` directly from [`policy.json`](policy.json) or call [`await loadDefaultPolicy()`](lib/config.mjs) for validated defaults. For a repository's effective settings, use [`checkRepository`](check-glossaries.mjs) and read the returned `config`.
+
+See the [schema](policy.schema.json) for each budget's scope and the [boundary tests](byte-budgets.test.mjs) for examples.
 
 ## Checked rules
 
-- `misnamed-glossary-file`: flags non-canonical casing (such as `glossary.md` or `glossary-map.md`) unless explicitly declared in `additionalGlossaryPaths`.
-- `empty-glossary`: flags a glossary with zero term entries at configured `entryHeadingLevels`.
-- `duplicate-term-in-file`: flags repeated normalized term headings in the same glossary.
-- `bold-term-definition`: flags bold-colon term definitions (`**Term**: ...`) that omit GitHub heading anchors.
-- `emphasis-avoid-marker`: flags emphasized avoid markers (`_Avoid_:`, `**Avoid:**`) instead of plain `Avoid:`.
-- `table-term-definition`: flags Markdown table term definitions instead of heading entries.
-- `glossary-max-bytes`: flags glossaries exceeding `maxBytes` (default `8192` bytes).
-- `broken-relative-link` and `broken-link-anchor`: verifies every local relative Markdown link in glossaries and `GLOSSARY-MAP.md` resolves to a tracked file and matching GitHub heading slug.
-- `missing-glossary-map`, `map-missing-contexts-section`, `map-non-glossary-link`, `unmapped-glossary`: enforces `GLOSSARY-MAP.md` when more than one canonical glossary exists and ensures bidirectional coverage.
-- `missing-relationships-section` and `undocumented-shared-term`: requires terms defined in more than one mapped glossary to be named under `## Relationships`.
+- [File discovery, map size and staged total](lib/validate.mjs)
+- [Term format and individual glossary size](lib/parse-glossary.mjs)
+- [Map coverage and shared terms](lib/validate-map.mjs)
+- [Local links and anchors](lib/links.mjs)
 
 ## Admission evidence
 

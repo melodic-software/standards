@@ -61,8 +61,16 @@
       }
     },
     "maxBytes": {
-      "type": "integer",
-      "minimum": 1
+      "$ref": "#/$defs/byteBudget",
+      "description": "UTF-8 byte limit for each individual glossary."
+    },
+    "mapMaxBytes": {
+      "$ref": "#/$defs/byteBudget",
+      "description": "UTF-8 byte limit for the glossary map."
+    },
+    "maxTotalBytes": {
+      "$ref": "#/$defs/byteBudget",
+      "description": "Combined UTF-8 byte limit for the map and additionalGlossaryPaths, counting each path once."
     },
     "ignoreDirectories": {
       "type": "array",
@@ -104,6 +112,10 @@
     }
   },
   "$defs": {
+    "byteBudget": {
+      "type": "integer",
+      "minimum": 1
+    },
     "nonWhitespaceString": {
       "type": "string",
       "pattern": "\\S"
