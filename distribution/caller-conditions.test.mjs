@@ -31,7 +31,6 @@ const CONDITIONS_WITH_SWITCHES = [
       ".github/workflows/on-pull-request-review.yml",
     ],
     conditions: {
-      [VERIFY_TRIGGER]: FROM_DEFAULT_BRANCH_BY_HAND,
       "resolve-review-trigger": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge')`,
     },
   },
@@ -198,7 +197,7 @@ test("the possible values cover every text that a condition compares an input wi
   }
 });
 
-test("a caller that does not test the lane switches leaves that to verify-trigger.yml", () => {
+test("callers of verify-trigger.yml delegate lane switches unless they test both themselves", () => {
   for (const { source, jobs } of callers.filter((caller) => caller.jobs[VERIFY_TRIGGER])) {
     const { if: condition, with: inputs } = jobs[VERIFY_TRIGGER];
     const testsBothSwitches = SWITCHES.every((name) => condition.includes(`${name} == 'true'`));

@@ -216,7 +216,6 @@ ${VERIFY_TRIGGER_JOB}
 
 const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
-    needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
       && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || ${changedLabelIsOneOf(HOLD_LABELS)}) }}
@@ -226,7 +225,6 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     cache-mode: none
     uses: ${ciUses(".github/workflows/pr-review-resolve-trigger.yml")}
     with:
-      verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
       pr-number: \${{ inputs['pr-number'] }}
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
@@ -263,13 +261,11 @@ on:
 permissions: {}
 
 jobs:
-${VERIFY_TRIGGER_JOB}
-
 ${RESOLVE_JOB}
 
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger, resolve-review-trigger]
+    needs: [resolve-review-trigger]
     concurrency:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
@@ -286,7 +282,7 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

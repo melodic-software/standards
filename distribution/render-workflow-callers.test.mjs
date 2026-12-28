@@ -32,6 +32,12 @@ const callerJobs = callers.flatMap(({ source, workflow }) =>
 );
 const workflows = Object.fromEntries(callers.map(({ source, workflow }) => [source, workflow]));
 const jobsOf = (source) => workflows[source].jobs;
+const evaluateWorkflowValue = (value, contexts) =>
+  evaluateExpression(value.slice("${{".length, -"}}".length), {
+    format: formatExpression,
+    toJSON: JSON.stringify,
+    ...contexts,
+  });
 const SYNCED_REVIEW_CALLERS = [
   "components/pr-review/on-pull-request-review.yml",
   "components/pr-review/on-pull-request-review-version-bump.yml",
@@ -122,20 +128,20 @@ test("review callers pass the resolved pull request and head to the review job",
     );
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
-    const resolvers = Object.keys(jobs).filter((id) => id.startsWith("resolve-"));
-    assert.deepEqual(review.needs, ["verify-trigger", ...resolvers], source);
-    const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`);
-    const expected = proceeds.length > 1 ? `(${proceeds.join(" || ")})` : proceeds[0];
-    assert.equal(review.if, `\${{ !cancelled() && ${expected} }}`, source);
+    assert.deepEqual(review.needs, ["resolve-review-trigger"], source);
+    assert.equal(
+      review.if,
+      `\${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}`,
+      source,
+    );
     for (const output of ["pr-number", "head-sha"]) {
-      const values = resolvers.map((job) => `needs.${job}.outputs.${output}`);
-      assert.equal(review.with[output], `\${{ ${values.join(" || ")} }}`, source);
+      assert.equal(
+        review.with[output],
+        `\${{ needs.resolve-review-trigger.outputs.${output} }}`,
+        source,
+      );
     }
-    for (const value of [
-      "vars.LANES_BROKER_URL",
-      "vars.LANES_BROKER_AUDIENCE",
-      "needs.verify-trigger.outputs.traceparent",
-    ]) {
+    for (const value of ["vars.LANES_BROKER_URL", "vars.LANES_BROKER_AUDIENCE"]) {
       assert.ok(review.with["options-json"].includes(`toJSON(${value} || '')`), source);
     }
   }
@@ -145,12 +151,13 @@ const REVIEW_RESOLVE_IF = `\${{ !cancelled() && (github.event_name != 'pull_requ
 const PR_UNBLOCK_IF = `\${{ !cancelled() && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
-test("the synced review callers resolve both triggers in one shared job", () => {
-  for (const source of SYNCED_REVIEW_CALLERS) {
+test("the review callers delegate verification to one read-only resolver", () => {
+  for (const source of REVIEW_CALLERS) {
     const jobs = jobsOf(source);
+    assert.equal(Object.hasOwn(jobs, "verify-trigger"), false, source);
     assert.equal(jobs["resolve-dependabot-review"], undefined, source);
     const resolver = jobs["resolve-review-trigger"];
-    assert.deepEqual(resolver.needs, ["verify-trigger"], source);
+    assert.equal(Object.hasOwn(resolver, "needs"), false, source);
     assert.equal(resolver.if, REVIEW_RESOLVE_IF, source);
     assert.equal(
       resolver.uses,
@@ -161,13 +168,26 @@ test("the synced review callers resolve both triggers in one shared job", () => 
     assert.deepEqual(
       resolver.with,
       {
-        "verify-proceed": `\${{ needs.verify-trigger.outputs.proceed }}`,
         "pr-number": `\${{ inputs['pr-number'] }}`,
         "head-sha": `\${{ inputs['head-sha'] }}`,
         "require-checks-for-ready": "true",
       },
       source,
     );
+  }
+});
+
+test("review options forward the resolver's traceparent or an empty string", () => {
+  for (const source of REVIEW_CALLERS) {
+    const options = jobsOf(source)["review-pull-request"].with["options-json"];
+    for (const traceparent of ["review-trace", undefined]) {
+      const json = evaluateWorkflowValue(options, {
+        inputs: {},
+        vars: {},
+        needs: { "resolve-review-trigger": { outputs: { traceparent } } },
+      });
+      assert.equal(JSON.parse(json).traceparent, traceparent ?? "", source);
+    }
   }
 });
 
@@ -486,13 +506,6 @@ test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with d
     [],
   );
 });
-
-const evaluateWorkflowValue = (value, contexts) =>
-  evaluateExpression(value.slice("${{".length, -"}}".length), {
-    format: formatExpression,
-    toJSON: JSON.stringify,
-    ...contexts,
-  });
 
 const gardeningInputsOf = ({ schedule, inputs = {} }) => {
   const { with: values } = gardening.jobs["run-gardening-schedule"];

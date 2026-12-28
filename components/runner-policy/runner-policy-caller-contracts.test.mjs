@@ -11,7 +11,7 @@ import {
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
 
-const { audit, auditRules, repository } = createTestHarness(test);
+const { audit, auditRules, consumer, repository } = createTestHarness(test);
 
 const REVIEW_CONTRACT = {
   allowedInputs: ["skip-actors"],
@@ -453,6 +453,39 @@ jobs:
       message.includes("reusable workflow secrets.app-private-key must be exactly"),
     ),
   );
+});
+
+test("committed policy admits collapsed and legacy review resolvers but rejects writes and unknown inputs", async () => {
+  const minimal = { actions: "read", "pull-requests": "read" };
+  const auditCaller = async (permissions, extraInput = "") => {
+    const root = await consumer({
+      "on-pull-request-review.yml": `permissions: {}
+jobs:
+  resolve-review-trigger:
+    permissions: ${JSON.stringify(permissions)}
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
+    with:
+      pr-number: "42"
+      head-sha: ""
+      require-checks-for-ready: "true"
+      ${extraInput}
+`,
+    });
+    return auditRepository({ root });
+  };
+
+  assert.deepEqual(await auditCaller(minimal), []);
+  assert.deepEqual(await auditCaller(minimal, 'verify-proceed: "true"'), []);
+  for (const [permissions, extraInput, reason] of [
+    [{ ...minimal, "pull-requests": "write" }, "", /must not grant pull-requests: write/u],
+    [{ actions: "read" }, "", /permissions\.pull-requests must grant at least "read"/u],
+    [minimal, "extra-input: nope", /inputs absent from its reviewed contract: extra-input/u],
+  ]) {
+    const findings = await auditCaller(permissions, extraInput);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, "runner-target-contract");
+    assert.match(findings[0].message, reason);
+  }
 });
 
 test("committed policy admits pr-automerge-version-bump callers with exact inputs and permissions and rejects drift", async () => {

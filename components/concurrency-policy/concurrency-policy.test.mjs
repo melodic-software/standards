@@ -282,37 +282,46 @@ const REVIEW_CONCURRENCY = `    concurrency:
       group: ${REVIEW_GROUP}
       cancel-in-progress: true
 `;
+const VERIFY_TRIGGER_JOB = `  verify-trigger:
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+`;
 
 function reviewWorkflow(
   concurrencyYaml,
-  { job = "review-pull-request", needs = "[verify-trigger, resolve-review-trigger]" } = {},
+  { job = "review-pull-request", needs = "[resolve-review-trigger]", legacy = false } = {},
 ) {
   return `on:
   pull_request:
-    types: [opened, synchronize, unlabeled]
+    types: [unlabeled, ready_for_review]
   workflow_dispatch:
 jobs:
-  resolve-review-trigger:
-    runs-on: ubuntu-24.04
-    needs: verify-trigger
-    steps:
-      - run: "true"
-  verify-trigger:
-    runs-on: ubuntu-24.04
-    steps:
-      - run: "true"
+  resolve-review-trigger:${legacy ? "\n    needs: [verify-trigger]" : ""}
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
   ${job}:
     needs: ${needs}
 ${concurrencyYaml}    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
-`;
+${legacy ? VERIFY_TRIGGER_JOB : ""}`;
 }
 
 const auditReview = (source, file = "on-pull-request-review.yml") => auditWorkflow(file, source);
 
 test("the review workflow passes with the shared concurrency on its review job", async () => {
   assert.deepEqual(rules(await auditReview(reviewWorkflow(REVIEW_CONCURRENCY))), []);
-  const oneNeed = reviewWorkflow(REVIEW_CONCURRENCY, { needs: "resolve-review-trigger" });
-  assert.deepEqual(rules(await auditReview(oneNeed)), []);
+});
+
+test("legacy review callers can depend on verify-trigger directly or through the resolver", async () => {
+  for (const needs of ["[verify-trigger, resolve-review-trigger]", "resolve-review-trigger"]) {
+    const legacy = reviewWorkflow(REVIEW_CONCURRENCY, { needs, legacy: true });
+    assert.deepEqual(rules(await auditReview(legacy)), [], needs);
+  }
+});
+
+test("a dangling verify-trigger outside the review job's needs chain fails closed", async () => {
+  const findings = await auditReview(reviewWorkflow(REVIEW_CONCURRENCY) + VERIFY_TRIGGER_JOB);
+  assert.deepEqual(rules(findings), [
+    ".github/workflows/on-pull-request-review.yml:concurrency-missing",
+  ]);
+  assert.match(findings[0].message, /^job `verify-trigger` runs apart from `review-pull-request`/u);
 });
 
 const statedFix = (message) => message.match(/`(concurrency: \{.+?\})`/u)[1];
@@ -361,7 +370,7 @@ test("any other job-level concurrency on the review workflow is flagged", async 
     reviewWorkflow(`${REVIEW_CONCURRENCY}      queue: max\n`),
     reviewWorkflow(`    concurrency: ${REVIEW_GROUP}\n`),
     reviewWorkflow(REVIEW_CONCURRENCY, { job: "review" }),
-    reviewWorkflow(REVIEW_CONCURRENCY, { needs: "[verify-trigger]" }),
+    reviewWorkflow(REVIEW_CONCURRENCY, { needs: "[verify-trigger]", legacy: true }),
     "on: pull_request\njobs:\n  review-pull-request: null\n",
     "on: pull_request\n",
   ];
