@@ -19,6 +19,7 @@
     },
     "noDeepParentTraversal": { "$ref": "#/$defs/ratchetToggle" },
     "cantFailTests": { "$ref": "#/$defs/ratchetToggle" },
+    "hermeticTestCommits": { "$ref": "#/$defs/ratchetToggle" },
     "banEnvScripts": { "$ref": "#/$defs/ratchetToggle" },
     "warnIfOperators": { "type": "integer", "minimum": 0, "maximum": 50 },
     "maxIfOperators": { "type": "integer", "minimum": 0, "maximum": 50 },

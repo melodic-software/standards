@@ -6,6 +6,8 @@ result through native references/packages, run-time reads of this repository,
 or reviewed synchronization pull requests. A downstream repository owns only its product behavior, project
 scope, and explicit local exceptions.
 
+Repository terms are defined in [GLOSSARY.md](GLOSSARY.md).
+
 ## Ownership boundaries
 
 - This repository owns lint, hygiene, analyzer, text, runtime-pin,

@@ -12,9 +12,29 @@ Options:
 
 - `--repo <dir>` (alias `--root <dir>`): repository root to scan (defaults to `.`).
 - `--config <file>`: explicit JSON override file conforming to [`policy.schema.json`](policy.schema.json).
+- `--ref <git-ref>`: check the tree of a ref, such as `origin/HEAD`, instead of the working tree. See [Checking a ref](#checking-a-ref).
 - `--files-stdin`: read newline-delimited repo-relative paths from stdin and scope reported findings to changed glossaries, linked Markdown targets, or repo-wide config/map edits.
 - `--json`: emit `{ ok, stats, findings }` JSON output.
 - `--format text|json|preflight`: choose human-readable text, JSON summary, or [`preflight.provider.v1`](../preflight-providers/README.md) diagnostics JSON.
+
+## Checking a ref
+
+With `--ref`, the file list, glossaries, linked files and repository config come from the ref through [`git-tree-source.mjs`](lib/git-tree-source.mjs). The component defaults and an explicit `--config` file are still read from disk.
+
+- The whole tree of the ref is checked, also when `--repo` is a subdirectory.
+- Symlinks and submodules are skipped, so a link to one is reported as broken.
+- A partial clone is not fetched. A missing blob fails the run and names the path and object ID. This relies on `GIT_NO_LAZY_FETCH`, which older Git releases ignore.
+
+## Opt-in rules
+
+Both are off by default. Turn them on in `.github/glossary-policy.json`.
+
+- `forbidAlsoCalledMarkers`: flags `Also called:` lines (rule `also-called-marker`).
+- `requireReadmePointer`: with a root glossary or a glossary map, `README.md` must link one of them (rule `missing-readme-glossary-pointer`). A link in another file, such as `AGENTS.md`, does not count.
+
+## Staging glossaries for review
+
+[`stageGlossaries`](lib/stage-budget.mjs) picks the glossaries that fit the byte budgets for a set of changed files, and reports what it left out and why. It reads only through the port it is given. A canonical `GLOSSARY.md` is staged when a changed file sits in its directory; an `additionalGlossaryPaths` page only when it changed itself.
 
 ## Configuration cascade
 

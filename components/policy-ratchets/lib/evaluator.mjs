@@ -13,6 +13,7 @@ import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
+import { evaluateHermeticTestCommits } from "./test-commits.mjs";
 import { evaluateUnwiredTests } from "./unwired-tests.mjs";
 import {
   evaluateEnvScripts,
@@ -179,7 +180,15 @@ function restoreBaseTree(baseFiles, changes) {
 }
 
 function collectMonotonicPairs(sources, ratchets) {
-  const { files, baseFiles, repositoryFiles, baseRepositoryFiles, changes } = sources;
+  const {
+    files,
+    baseFiles,
+    repositoryFiles,
+    baseRepositoryFiles,
+    helperFiles,
+    baseHelperFiles,
+    changes,
+  } = sources;
   const run = (fn) => [fn(files), baseFiles ? fn(baseFiles) : null];
   const runOnGrowth = (fn) => [...run(fn), "auto"];
   const ifFindings = (rule) => (f) =>
@@ -211,6 +220,15 @@ function collectMonotonicPairs(sources, ratchets) {
         ),
     ],
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
+    [
+      evaluateHermeticTestCommits(files, ratchets.hermeticTestCommits, helperFiles),
+      baseFiles &&
+        evaluateHermeticTestCommits(
+          baseFiles,
+          ratchets.hermeticTestCommits,
+          restoreBaseTree(baseHelperFiles, changes),
+        ),
+    ],
     runOnGrowth(ifFindings("max-if-operators")),
     [longConditions, null],
     run(ifFindings("ban-if-fromjson")),
@@ -262,6 +280,11 @@ function buildBaseBudgetByFile(baseFindings) {
   return byFile;
 }
 
+function resolveHelperPool(explicitHelpers, repositoryFiles, fallbackFiles) {
+  if (explicitHelpers) return explicitHelpers;
+  return repositoryFiles && repositoryFiles.length > 0 ? repositoryFiles : fallbackFiles;
+}
+
 export function evaluatePolicyRatchets(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
@@ -295,13 +318,17 @@ export function evaluatePolicyRatchets(input) {
     buckets,
   });
 
+  const repositoryFiles = input.repositoryFiles ?? input.files;
+  const baseRepositoryFiles = input.baseRepositoryFiles ?? baseFiles;
   const sources = {
     files: input.files,
     baseFiles,
     fixtureFiles: input.fixtureFiles ?? [],
     baseFixtureFiles: input.baseFixtureFiles ?? [],
-    repositoryFiles: input.repositoryFiles ?? input.files,
-    baseRepositoryFiles: input.baseRepositoryFiles ?? baseFiles,
+    repositoryFiles,
+    baseRepositoryFiles,
+    helperFiles: resolveHelperPool(input.helperFiles, repositoryFiles, input.files),
+    baseHelperFiles: resolveHelperPool(input.baseHelperFiles, baseRepositoryFiles, baseFiles),
     changes: input.changes,
   };
   for (const [items, baseItems, enforcedAs = mode] of collectMonotonicPairs(sources, ratchets)) {

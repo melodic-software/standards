@@ -8,11 +8,13 @@ import { parseArgs } from "node:util";
 
 import {
   DDD_CONVENTION_RELATIVE_PATH,
+  DEFAULT_POLICY_PATH,
   loadConfig,
   REPO_CONFIG_RELATIVE_PATH,
 } from "./lib/config.mjs";
+import { createGitTreeSource } from "./lib/git-tree-source.mjs";
 import { listRepoFiles, loadReferencedFiles, readTextIfExists } from "./lib/markdown-files.mjs";
-import { filterFindingsForChangedFiles, validateGlossaries } from "./lib/validate.mjs";
+import { filterFindingsForChangedFiles, README_PATH, validateGlossaries } from "./lib/validate.mjs";
 
 export const CHECK_ID = "glossary-policy";
 export const PREFLIGHT_SCHEMA_VERSION = "preflight.provider.v1";
@@ -48,6 +50,9 @@ function collectSeedPaths(trackedPaths, config) {
       seeds.push(relPath);
     }
   }
+  if (config.requireReadmePointer && trackedPaths.includes(README_PATH)) {
+    seeds.push(README_PATH);
+  }
   return seeds;
 }
 
@@ -67,24 +72,26 @@ function toPreflightDiagnostics(findings) {
   }));
 }
 
-export async function checkRepository({
-  repoRoot,
-  configPath = "",
-  changedFiles = null,
-  readFilePort = readTextIfExists,
-  listFilesPort = listRepoFiles,
-}) {
-  const resolvedRoot = path.resolve(repoRoot);
-  if (!existsSync(resolvedRoot) || !statSync(resolvedRoot).isDirectory()) {
-    throw new Error(`--repo path is not an existing directory: ${repoRoot}`);
+// Why: the default policy and explicit --config belong to the caller, so they stay disk reads.
+function createRefReadPort({ repoRoot, configPath, source }) {
+  const diskPaths = new Set([DEFAULT_POLICY_PATH]);
+  if (configPath) {
+    diskPaths.add(path.resolve(configPath));
   }
-  const config = await loadConfig({ repoRoot: resolvedRoot, configPath, readFile: readFilePort });
+  return async (absPath) =>
+    diskPaths.has(absPath)
+      ? readTextIfExists(absPath)
+      : source.readFilePort(path.relative(repoRoot, absPath).replaceAll("\\", "/"));
+}
+
+async function checkWithPorts({ repoRoot, configPath, changedFiles, readFilePort, listFilesPort }) {
+  const config = await loadConfig({ repoRoot, configPath, readFile: readFilePort });
   if (Array.isArray(changedFiles) && changedFiles.length === 0) {
     return { findings: [], stats: { ...EMPTY_STATS }, config };
   }
-  const trackedPaths = await listFilesPort(resolvedRoot, config.ignoreDirectories);
+  const trackedPaths = await listFilesPort(repoRoot, config.ignoreDirectories);
   const files = await loadReferencedFiles({
-    repoRoot: resolvedRoot,
+    repoRoot,
     trackedPaths,
     seedPaths: collectSeedPaths(trackedPaths, config),
     readFilePort,
@@ -96,6 +103,34 @@ export async function checkRepository({
     config.glossaryMapPath ?? config.glossaryMapFileName,
   ]).map(toPublicFinding);
   return { findings: scoped, stats: { ...result.stats, findingCount: scoped.length }, config };
+}
+
+export async function checkRepository({
+  repoRoot,
+  configPath = "",
+  changedFiles = null,
+  ref = "",
+  readFilePort = readTextIfExists,
+  listFilesPort = listRepoFiles,
+}) {
+  const resolvedRoot = path.resolve(repoRoot);
+  if (!existsSync(resolvedRoot) || !statSync(resolvedRoot).isDirectory()) {
+    throw new Error(`--repo path is not an existing directory: ${repoRoot}`);
+  }
+  const options = { repoRoot: resolvedRoot, configPath, changedFiles };
+  if (!ref) {
+    return checkWithPorts({ ...options, readFilePort, listFilesPort });
+  }
+  const source = createGitTreeSource({ repoRoot: resolvedRoot, ref });
+  try {
+    return await checkWithPorts({
+      ...options,
+      readFilePort: createRefReadPort({ repoRoot: resolvedRoot, configPath, source }),
+      listFilesPort: source.listFilesPort,
+    });
+  } finally {
+    source.close();
+  }
 }
 
 function parseFilesStdin(rawText, repoRoot) {
@@ -135,6 +170,7 @@ function parseArguments(argv) {
       repo: { type: "string", default: "" },
       root: { type: "string", default: "" },
       config: { type: "string", default: "" },
+      ref: { type: "string" },
       "files-stdin": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       format: { type: "string", default: "" },
@@ -150,8 +186,12 @@ function parseArguments(argv) {
   if (!VALID_FORMATS.has(format)) {
     throw new Error(`Invalid --format "${format}" (expected "text", "json", or "preflight").`);
   }
+  if (values.ref !== undefined && values.ref.trim().length === 0) {
+    throw new Error("--ref must be a non-empty git ref.");
+  }
   return {
     repoRoot: path.resolve(repo),
+    ref: values.ref ?? "",
     configPath: values.config,
     filesStdin: values["files-stdin"],
     format,
@@ -203,6 +243,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
       repoRoot: options.repoRoot,
       configPath: options.configPath,
       changedFiles,
+      ref: options.ref,
     });
     writeOutput(options.format, result, stdout, stderr);
     return result.findings.length > 0 ? 1 : 0;

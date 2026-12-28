@@ -7,6 +7,7 @@ import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
 import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
+import { evaluateHermeticTestCommits } from "./lib/test-commits.mjs";
 import {
   evaluateEnvScripts,
   evaluateIfFormatPacking,
@@ -41,6 +42,7 @@ const inLineOf = (file) => ({
 });
 const inTypeScript = inFile("a.ts", evaluateFunctionParams);
 const inGoTest = inFile("a_test.go", evaluateCantFailTests);
+const inShellTest = inFile("a.test.sh", evaluateHermeticTestCommits, "error");
 const inSteps = { scanner: readSteps };
 
 const REPEATED_TEXTS = [
@@ -133,6 +135,25 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     "a comment in a Gitleaks ignore file",
     inConfig(".gitleaksignore"),
     (n) => `a:rule:1${" #".repeat(n)}${LINE_SEPARATOR}x\n`,
+  ],
+  [
+    "many repeated global git flags without commit",
+    inShellTest,
+    (n) => `git${" --a".repeat(n)}\n`,
+    10_000,
+  ],
+  [
+    "many repeated -c flags without commit",
+    inShellTest,
+    (n) => `git${" -c x=1".repeat(n)}\n`,
+    10_000,
+  ],
+  ["repeated git -c git without commit", inShellTest, (n) => `git${" -c git".repeat(n)}\n`, 10_000],
+  [
+    "import followed by many spaces in a JS test",
+    inFile("a.test.mjs", evaluateHermeticTestCommits, "error"),
+    (n) => `import${" ".repeat(n)}!\ngit(dir, ${JSON.stringify("com" + "mit")}, "-m", "x");\n`,
+    20_000,
   ],
 ]) {
   test(`${reader.scanner.name} reads text with ${name} in linear time`, () => {
