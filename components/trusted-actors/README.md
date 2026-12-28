@@ -46,7 +46,7 @@ also one that copies an outsider's text.
 
 `dependabot[bot]` is listed although its pull requests quote release notes from
 outsiders. The agent job that reads them has no write token
-([automation policy, section 1](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#1-what-a-run-may-write));
+([ADR 0001 of `ci-workflows`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md));
 only other jobs of the lane hold one.
 
 `chatgpt-codex-connector[bot]` (id 199175422) is absent because a stranger might
