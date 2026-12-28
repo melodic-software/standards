@@ -102,6 +102,8 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 [Which repositories the fleet covers](select-dependabot-fleet.sh) · [Schedule and local merge exceptions](../.github/workflows/pr-automerge-dependabot-fleet.yml) · [Dependabot policy](../components/dependabot-policy/README.md) · [What the central job may merge](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#what-the-central-merge-job-may-merge)
 
+The fleet merges in every repository that receives shared files, also where a merge can deploy, by decision of the owner. Give a repository that must not join a reason in `LOCAL_MERGE_AUTHORITIES`.
+
 To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is already queued, remove it from the queue too. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
 
 ## pr-check-contract caller component
@@ -135,5 +137,5 @@ Before enrolling private repositories into autonomous cloud factory callers (`is
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
 | `game-studio` | `0` (ad-hoc/explore only) | `docs/**` | `ad-hoc-agent-caller` + `command-label-caller` (`explore`/`research`) enrolled; keep `work-admission` and `work-implement` off until first dogfooding run passes |
