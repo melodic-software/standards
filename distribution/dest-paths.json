@@ -154,15 +154,14 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       ".npmrc",
-      ".ruff-standards.toml",
-      "plugins/bugs/reference/issue-body-contract.json",
-      "plugins/work-items/reference/issue-body-contract.json"
+      ".ruff-standards.toml"
     ],
     "melodic-software/control-hub": [
       ".editorconfig",

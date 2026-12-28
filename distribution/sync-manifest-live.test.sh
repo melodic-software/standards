@@ -46,27 +46,8 @@ assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provis
 assert_eq 'pr-check-contract-hosted-caller covers the trust roots' \
   '["melodic-software/azure-iac","melodic-software/github-iac","melodic-software/provisioning"]' \
   "$(managing_targets pr-check-contract-hosted-caller)"
-for component in comment-lint-engine hook-library lefthook-lib path-detection worktree-reap; do
-  assert_eq "$component is no longer synced to the frozen plugin repository" 'false' \
-    "$(COMPONENT="$component" yq -r '.targets."melodic-software/claude-code-plugins".managed | contains([strenv(COMPONENT)])' "$actual_manifest")"
-done
-
-unsynced_files() {
-  git -C "$root" ls-files -- "$2" |
-    grep -vE '(/test[_-][^/]*|\.test\.sh|-test-fixtures\.sh|/README\.md)$|/fixtures/' |
-    grep -vxFf <(COMPONENT="$1" yq -r '.components[strenv(COMPONENT)].files | keys[]' "$actual_manifest")
-}
-assert_eq 'comment-lint-engine lists every engine file except the warm process' \
-  $'comment-lint-warm.py\ncomment-lint-warm.sh' \
-  "$(unsynced_files comment-lint-engine components/lefthook/comment-lint | sed 's|.*/||')"
-assert_eq 'worktree-reap lists every reaper file except yaml-subset.awk (listed in lefthook-lib)' \
-  'yaml-subset.awk' \
-  "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
 cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
-assert_exit 'worktree-reap yaml-subset.awk archive copy stays byte-identical to canonical lefthook/lib/yaml-subset.awk' 0 "$?"
-assert_eq 'hook-library lists every content hook file except the identity guard and the test samples' \
-  $'commit-identity.awk\npre-push-identity.sh\nsecret-rule-samples.py' \
-  "$(unsynced_files hook-library components/lefthook/guardrails | sed 's|.*/||')"
+assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in lefthook/lib' 0 "$?"
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \

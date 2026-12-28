@@ -53,10 +53,8 @@ variable names no file, the reaper exits 2 and removes nothing.
 ## Copies
 
 The source-control plugin in
-[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships these files.
-The component `worktree-reap` in [`sync-manifest.yml`](../../distribution/sync-manifest.yml) lists
-them, but no sync writes them while that repository is
-[frozen](../lefthook/README.md#copies-in-claude-code-plugins). `lib/yaml-subset.awk` is a copy of
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships these files
+and [fetches](../shared-files/README.md) them from here. `lib/yaml-subset.awk` is a copy of
 `components/lefthook/lib/yaml-subset.awk`, kept byte-identical here for the self-contained archive
 layout below. Behavior that only the plugin needs belongs in
 its own extension script. Every script finds its helpers relative to its own folder.
