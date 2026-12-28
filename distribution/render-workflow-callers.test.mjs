@@ -361,10 +361,6 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     [],
   );
 
-  const merge = parse(outputs["components/pr-merge/on-pull-request-merge.yml"]);
-  assert.deepEqual(Object.keys(merge.on), ["workflow_dispatch"]);
-  assert.ok(merge.jobs["merge-pull-request"].uses.endsWith("/merge-pull-request.yml@main"));
-
   const adHoc = parse(outputs["components/ad-hoc-agent/on-ad-hoc-agent.yml"]);
   assert.deepEqual(Object.keys(adHoc.on), ["workflow_dispatch"]);
   assert.deepEqual(Object.keys(adHoc.on.workflow_dispatch.inputs), [
@@ -462,6 +458,16 @@ for (const source of [...REVIEW_CALLERS, "components/pr-unblock/on-pull-request-
     assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
   });
 }
+
+test("standards uses the synced unblock caller and enables both switches", async () => {
+  const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
+  assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
+  assert.equal(config.stages["pull-request-unblocking"].enabled, true);
+  assert.equal(
+    outputs[".github/workflows/on-pull-request-unblock.yml"],
+    outputs["components/pr-unblock/on-pull-request-unblock.yml"],
+  );
+});
 
 test("the unblock caller reacts to finished checks with the automations role's secret", () => {
   const { on, jobs } = parse(outputs["components/pr-unblock/on-pull-request-unblock.yml"]);

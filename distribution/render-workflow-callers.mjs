@@ -13,7 +13,6 @@ import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
-  renderPrMerge,
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
@@ -406,7 +405,6 @@ export function renderAllCallers() {
   const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
-  const prMerge = renderPrMerge(ciUses);
   const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
@@ -424,8 +422,6 @@ export function renderAllCallers() {
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-merge/on-pull-request-merge.yml": prMerge,
-    ".github/workflows/on-pull-request-merge.yml": prMerge,
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
@@ -434,6 +430,7 @@ export function renderAllCallers() {
       versionBumpApp: "melodic-standards-sync",
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
+    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/preview-deploy/on-preview-deploy.yml": renderPreviewDeploy(ciUses),
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),

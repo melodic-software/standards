@@ -1,27 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-dest_paths_file="${DEST_PATHS_FILE:-distribution/dest-paths.json}"
-enrolled_merge_repos=""
-if [[ -f "$dest_paths_file" ]]; then
-  enrolled_merge_repos="$(
-    jq -r '
-      .targets
-      | to_entries[]
-      | select((.value | index(".github/workflows/on-pull-request-merge.yml")) != null)
-      | .key
-    ' "$dest_paths_file" | tr '\n' ' '
-  )"
-fi
-
-selected="${INPUT_REPOSITORIES:-${MERGE_REPOSITORIES-}}"
-merge=""
-report=""
-for repository in ${selected//,/ }; do
-  if [[ ${REPORT_ONLY:?} == false && " ${MERGE_REPOSITORIES-} " == *" $repository "* && " ${enrolled_merge_repos} " != *" $repository "* ]]; then
-    merge+="${merge:+,}$repository"
-  else
-    report+="${report:+,}$repository"
-  fi
-done
-printf 'merge=%s\nreport=%s\n' "$merge" "$report" >>"${GITHUB_OUTPUT:?}"
+jq -er --argjson local "${LOCAL_MERGE_AUTHORITIES:?}" \
+  --arg input "${INPUT_REPOSITORIES:-}" --arg reportOnly "${REPORT_ONLY:?}" '
+  def valid_repository: test("^melodic-software/[a-z0-9._-]+\\z");
+  if .schemaVersion != 1 or (.targets | type != "object" or length == 0)
+  then error("invalid destination index") end
+  | ((.targets | keys) + ["melodic-software/standards"] | unique) as $active
+  | if any($active[]; valid_repository | not) then error("invalid repository in destination index") end
+  | if ($local | type != "object" or any(.[]; type != "string" or (test("\\S") | not)))
+    then error("each local merge authority needs a reason") end
+  | ($active - ($local | keys)) as $MERGE_REPOSITORIES
+  | (if $input == "" then $MERGE_REPOSITORIES else
+       $input | split(",") | map(gsub("^ +| +$"; "")) | unique
+     end) as $selected
+  | if any($selected[]; valid_repository | not) then error("invalid repository selection") end
+  | (if $reportOnly == "false" then $selected - $MERGE_REPOSITORIES else $selected end) as $report
+  | "merge=\(($selected - $report) | join(","))",
+    "report=\($report | join(","))",
+    "waiting=\($active | map(split("/")[1]) | join(","))"
+' "${DEST_PATHS_FILE:-distribution/dest-paths.json}" >>"${GITHUB_OUTPUT:?}"

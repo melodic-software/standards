@@ -303,10 +303,10 @@
       {
         "repository": "melodic-software/standards",
         "ecosystem": "npm",
-        "directory": "/distribution",
+        "directory": "/",
         "dependency": "yaml",
-        "reviewed": "2026-10-16",
-        "basis": "The sync engine parses every manifest with yaml inside the credentialed sync job, so a parser change reaches every consumer.",
+        "reviewed": "2026-12-28",
+        "basis": "The credentialed sync parses manifests with yaml. Keep the same review requirement for every npm copy in standards when updates are grouped across directories.",
         "control": "distribution/THREAT-MODEL.md#npm-supply-chain-production-engine"
       },
       {

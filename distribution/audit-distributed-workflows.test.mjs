@@ -294,7 +294,7 @@ const RULESETS =
   "melodic-software/github-iac/.github/governance-verify/manifest/repository-rulesets";
 const QUEUE = { "merge-queue": { enforcement: "active" } };
 const MANAGED = "melodic-software/.github";
-const OPT_OUT = "melodic-software/gh-preflight";
+const GO_REPO = "melodic-software/gh-preflight";
 const STALE = "Uses local Go CI workflow instead of PR Require Checks";
 const MANIFEST = "distribution/sync-manifest.yml";
 const PUSH_GATE = "name: PR Require Checks\non: {pull_request: {}, push: {branches: [main]}}\n";
@@ -350,7 +350,7 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
   manifest.components = { [RECOVERY]: { files: { [source]: LISTENER } } };
   manifest.targets = {
     [MANAGED]: { managed: [RECOVERY] },
-    [OPT_OUT]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
+    [GO_REPO]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
   };
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
   fs.rmSync(path.join(fleetRoot, MANAGED, LISTENER));
@@ -381,11 +381,17 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.deepEqual(result.findings, []);
   const { rows } = result;
   assert.equal(rows.length, Object.keys(fixture.manifest.targets).length + 1);
-  assert.equal(rows.filter((row) => row.mode === "queue").length, 17);
   const byState = Object.groupBy(rows, (row) => row.state);
-  assert.equal(byState.enabled.length, 14);
+  assert.equal(rows.filter((row) => row.mode === "push").length, 2);
   assert.equal(byState.disabled.length, 3);
-  assert.equal(byState.absent.length, 2);
+  assert.deepEqual(
+    byState.absent.map((row) => row.repository),
+    ["melodic-software/ci-workflows"],
+  );
+  assert.equal(
+    byState.enabled.length,
+    rows.length - byState.disabled.length - byState.absent.length,
+  );
   assert.deepEqual(
     rows.filter((row) => row.sync === "local").map((row) => row.repository),
     ["melodic-software/standards"],
@@ -394,14 +400,11 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(JSON.stringify(auditRecoveryContracts(fixture)), JSON.stringify(result));
 });
 
-test("the Go gate remains an explicit opt-out without denying its live gate name", () => {
+test("the Go gate receives review, unblock and recovery callers", () => {
   const { targets } = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
-  const target = targets[OPT_OUT];
-  assert.ok(!target.managed.includes(RECOVERY));
-  for (const { reason } of Object.values(target["locally-owned"])) {
-    assert.doesNotMatch(reason, /instead of PR Require Checks/iu);
+  for (const caller of ["pr-review-caller", "pr-unblock-caller", RECOVERY]) {
+    assert.ok(targets[GO_REPO].managed.includes(caller), caller);
   }
-  assert.match(target["locally-owned"][RECOVERY].reason, /PR Require Checks/u);
 });
 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {
@@ -430,7 +433,7 @@ test("an override selects the delivered listener and exposes byte drift even whe
 test("a mismatched gate, wrong event family and blank opt-out are findings", (t) => {
   const fixture = fleetFixture(t);
   const { manifest, fleetRoot } = fixture;
-  manifest.targets[OPT_OUT]["locally-owned"][RECOVERY].reason = " ";
+  manifest.targets[GO_REPO] = { "locally-owned": { [RECOVERY]: { reason: " " } } };
   writeFile(
     fleetRoot,
     `${MANAGED}/${GATE}`,
@@ -463,7 +466,7 @@ test("only a refusing CI Status bound to the detector can attest a reusable pass
   );
   writeFile(
     fleetRoot,
-    `${OPT_OUT}/${GATE}`,
+    `${GO_REPO}/${GATE}`,
     gate.replace(", ready_for_review", "").replace('"detect"', '"wrong","fail-on-draft":false'),
   );
   const errors = auditRecoveryContracts(fixture).findings.join("\n");
@@ -482,7 +485,7 @@ test("an incomplete snapshot cannot report an enabled listener or discard a repo
   );
   writeFile(
     fixture.fleetRoot,
-    `${OPT_OUT}/${GATE}`,
+    `${GO_REPO}/${GATE}`,
     GATE_FIXTURE.replace("47 7 * * 1", "missing").replace("  schedule:", "  push: {}\n  schedule:"),
   );
   const { rows, findings } = auditRecoveryContracts(fixture);
