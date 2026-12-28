@@ -439,7 +439,7 @@ ${steps.join("\n")}`),
   }
 });
 
-test("parallel-event-reader rejects both local forms in nested composite action groups", async () => {
+test("parallel-event-reader rejects both local forms, only in the repository that owns the actions", async () => {
   const readers = vocabulary.parallelEventReaders.flatMap((reader) => {
     const local = reader.match(/\/\.github\/actions\/.+$/u)?.[0];
     return local ? [`.${local}`, `$${local}`] : [];
@@ -456,11 +456,12 @@ runs:
 ${readers.map((uses) => `            - uses: ${uses}`).join("\n")}
 `,
   });
-  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const lint = (repository) => lintRepository({ root, repository, vocabulary, mode: "enforcing" });
   assert.deepEqual(
-    findings.map(({ rule, line }) => ({ rule, line })),
+    (await lint("melodic-software/ci-workflows")).map(({ rule, line }) => ({ rule, line })),
     readers.map((_, index) => ({ rule: "parallel-event-reader", line: 8 + index })),
   );
+  assert.deepEqual(await lint("melodic-software/games"), []);
 });
 
 test("parallel-event-reader allows sequential readers and parallel non-readers", async () => {
