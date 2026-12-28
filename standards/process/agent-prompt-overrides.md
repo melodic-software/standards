@@ -25,6 +25,5 @@ Read the matching standard on demand before acting in its domain:
 
 ## Named readers
 
-- `melodic-software/github-iac` `OrgCiRouting.cs` (`AgentPromptsOptInOrgProfileUrl`): publishes this file as the opt-in organization profile in the Agent Prompts Composer.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index): indexed for `melodic-software` and `kyle-sexton` sessions loading overrides from `main`.
 - Maintainers and agent sessions opting into organization overrides across `melodic-software` and `kyle-sexton` repositories.
