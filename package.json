@@ -73,7 +73,7 @@
     "test:issue-fields": "node --test --test-concurrency=4 components/issue-fields/fields.test.mjs",
     "test:issue-forms": "node --test --test-concurrency=4 components/issue-body-contract/issue-forms.test.mjs",
     "test:issue-preflight": "node --test --test-concurrency=4 components/issue-body-contract/issue-preflight.test.mjs",
-    "test:literal-ban-policy": "node --test --test-concurrency=4 components/literal-ban-policy/check-literal-bans.test.mjs",
+    "test:literal-ban-policy": "node --test --test-concurrency=4 \"components/literal-ban-policy/*.test.mjs\"",
     "test:max-file-lines": "node --test --test-concurrency=4 components/max-file-lines/check-max-file-lines.test.mjs",
     "test:model-routing": "node --test --test-concurrency=4 components/model-routing/levels.test.mjs",
     "test:no-magic-ids": "node --test --test-concurrency=4 components/no-magic-ids/check-no-magic-ids.test.mjs",

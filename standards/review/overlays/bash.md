@@ -52,10 +52,10 @@ co-located script (`code-quality.md` owns that bar) brings it under the componen
 - **Dangerous idioms**: flag the shell shape, then defer the principle: an
   `eval` or `bash -c` built from data not fully under the author's control
   (`security.md` owns injection); a `rm -rf` or `cd … && rm -rf ./*` on a
-  variable path with no `${var:?}` or non-empty guard, beyond the
-  empty-expansion case the component already catches; a `curl … | bash` running
+  variable path with no `${var:?}` or non-empty guard; a `curl … | bash` running
   unpinned remote code (`security.md` owns supply chain). Critical on these
-  paths. See [SC2115][8] for the shape it does cover.
+  paths, in every folder and in a script without an extension: [SC2115][8] and the
+  [literal bans][13] catch only [some shapes in some files][14].
 
 ## Portability and shape
 
@@ -129,3 +129,5 @@ contract. This overlay owns only what a shell script should do itself.
 [10]: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/date.html
 [11]: https://www.gnu.org/software/coreutils/manual/html_node/Options-for-date.html
 [12]: https://www.gnu.org/software/coreutils/manual/html_node/General-date-syntax.html
+[13]: https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/README.md
+[14]: https://github.com/melodic-software/standards/blob/main/standards/engineering/enforceability-tiers.md#partly-enforced

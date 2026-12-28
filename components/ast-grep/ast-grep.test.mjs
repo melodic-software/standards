@@ -84,11 +84,11 @@ const NEGATED_CONDITION_LANGUAGES = {
 const byText = (left, right) => left.localeCompare(right);
 const GO_ERROR_CHECK_RULE = "positive-condition-first-go-error-check";
 
-async function scanFixture(kind, extension, args = []) {
-  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-negated-"));
+async function scanFixture(kind, extension, { args = [], topic = "negated-conditions" } = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-fixture-"));
   try {
     const source = await readFile(
-      path.join(HERE, "fixtures", kind, `negated-conditions.${extension}.txt`),
+      path.join(HERE, "fixtures", kind, `${topic}.${extension}.txt`),
       "utf8",
     );
     const file = path.join(dir, `sample.${extension}`);
@@ -139,7 +139,9 @@ for (const [extension, { file, rules, language }] of Object.entries(NEGATED_COND
 }
 
 test("turning off the Go error-check rule allows the error case first and nothing else", async () => {
-  const { source, found } = await scanFixture("bad", "go", [`--off=${GO_ERROR_CHECK_RULE}`]);
+  const { source, found } = await scanFixture("bad", "go", {
+    args: [`--off=${GO_ERROR_CHECK_RULE}`],
+  });
   assert.deepEqual(
     found,
     markedLines(source, "finding", "positive-condition-first-go").sort(byText),
@@ -150,6 +152,59 @@ test("turning off the Go error-check rule allows the error case first and nothin
     .map((doc) => doc.toJSON())
     .find((doc) => doc.id === GO_ERROR_CHECK_RULE);
   assert.equal(rule.severity, "warning");
+});
+
+test("unbounded-sleep-wait-shell reports each marked loop as an error and no bounded wait", async () => {
+  const topic = "unbounded-sleep-wait";
+  const bad = await scanFixture("bad", "sh", { topic });
+  const expected = markedLines(bad.source, "finding", "unbounded-sleep-wait-shell").sort(byText);
+  assert.notEqual(expected.length, 0);
+  assert.deepEqual(bad.found, expected);
+  assert.ok(bad.parsed.every(({ severity }) => severity === "error"));
+  assert.equal(bad.status, 1);
+
+  const good = await scanFixture("good", "sh", { topic });
+  assert.deepEqual(good.found, []);
+  assert.equal(good.status, 0);
+});
+
+const WAIT_LIMIT_MS = 5_000;
+const EXPIRED = "deadline passed\n";
+const WAITS = {
+  while: { unbounded: "while ! ready", expires: "&& ((SECONDS < deadline))" },
+  until: { unbounded: "until ready", expires: "|| ((SECONDS >= deadline))" },
+};
+const toLoop = (condition) => `${condition}; do sleep 0.05; done\n`;
+
+function waitForNothing(condition, timeout) {
+  const program = `ready() { false; }\ndeadline=$((SECONDS + 1))\n${toLoop(condition)}((SECONDS >= deadline)) && echo "deadline passed"\n`;
+  return spawnSync("bash", ["-c", program], { encoding: "utf8", timeout });
+}
+
+for (const [kind, { unbounded, expires }] of Object.entries(WAITS)) {
+  test(`the ${kind} remedy of unbounded-sleep-wait-shell clears its finding and ends the wait in Bash`, async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-remedy-"));
+    const scanLoop = async (condition) => {
+      const file = path.join(dir, "wait.sh");
+      await writeFile(file, toLoop(condition));
+      return JSON.parse(scanFile(file, "--json=compact").stdout);
+    };
+    try {
+      const [finding, ...others] = await scanLoop(unbounded);
+      assert.deepEqual([finding.ruleId, others], ["unbounded-sleep-wait-shell", []]);
+      assert.ok(finding.message.includes(`\`${expires}\``), finding.message);
+      assert.deepEqual(await scanLoop(`${unbounded} ${expires}`), []);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    const { status, stdout } = waitForNothing(`${unbounded} ${expires}`, WAIT_LIMIT_MS);
+    assert.deepEqual([status, stdout], [0, EXPIRED]);
+  });
+}
+
+test("the until remedy in a while loop never ends in Bash", () => {
+  const { error } = waitForNothing(`${WAITS.while.unbounded} ${WAITS.until.expires}`, 2_000);
+  assert.equal(error?.code, "ETIMEDOUT");
 });
 
 test("the positive-condition-first rules report nothing in TypeScript or JavaScript", async () => {

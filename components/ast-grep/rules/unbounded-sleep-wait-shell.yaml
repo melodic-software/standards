@@ -1,0 +1,238 @@
+id: unbounded-sleep-wait-shell
+language: Bash
+severity: error
+message: >-
+  This loop only sleeps until its condition changes and has no limit, so it can wait forever.
+  Fix: wait for the event itself, such as `wait "$pid"`, `inotifywait` or `gh run watch`; where none
+  exists, set `deadline=$((SECONDS + <seconds>))` before the loop and end a `while` condition with
+  `&& ((SECONDS < deadline))` or an `until` condition with `|| ((SECONDS >= deadline))`, then handle
+  the timeout after the loop. A process that only has to stay alive runs `sleep infinity & wait "$!"`.
+  Not a fix: the condition of the other loop kind, a longer sleep, or an
+  `ast-grep-ignore` comment.
+utils:
+  sleep-command:
+    kind: command
+    has: { field: name, regex: '^sleep$' }
+  waiting-command:
+    any:
+      - kind: command
+        has: { field: name, regex: '^(sleep|echo|printf|:)$' }
+      - kind: redirected_statement
+        has: { field: body, kind: command, has: { field: name, regex: '^(echo|printf)$' } }
+      - kind: comment
+      - regex: '^(do|done|;)$'
+  only-sleeps:
+    has:
+      field: body
+      all:
+        - has: { matches: sleep-command }
+        - not: { has: { regex: '\S', not: { matches: waiting-command } } }
+
+  test-builtin:
+    kind: command
+    has: { field: name, regex: '^test$' }
+  falling:
+    regex: '(^|[^-])-\s*\$?[({]*\s*(SECONDS|EPOCHSECONDS|EPOCHREALTIME|date)\b|(^|[(\[,=<>&|?:!~+*/%-])\s*--\s*\$?\{?[A-Za-z_]|[\w\]}]--(\W|$)|\w\s+--\s*(\)|$)|-=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
+  rising:
+    all:
+      - regex: '\b(SECONDS|EPOCHSECONDS|EPOCHREALTIME)\b|\bdate\b[^)]*%s|\+\+|\+=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
+      - not: { matches: falling }
+  moving:
+    regex: '\b(SECONDS|EPOCHSECONDS|EPOCHREALTIME)\b|\bdate\b[^)]*%s|\+\+|--|\+=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)|-=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
+  counter:
+    any:
+      - any: [{ kind: postfix_expression }, { kind: unary_expression }]
+        all:
+          - has: { field: operator, regex: '^(\+\+|--)$' }
+          - has: { kind: variable_name, pattern: $COUNTER }
+      - kind: binary_expression
+        all:
+          - has: { field: operator, regex: '^[-+]=$' }
+          - has: { field: left, kind: variable_name, pattern: $COUNTER }
+  changes-counter:
+    any: [{ matches: counter }, { has: { matches: counter, stopBy: end } }]
+  steps-counter:
+    any:
+      - all:
+          - matches: counter
+          - regex: '^(\+\+|--)|(\+\+|--)$|[-+]=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)$'
+      - any: [{ kind: parenthesized_expression }, { kind: arithmetic_expansion }, { kind: string }]
+        has:
+          all:
+            - nthChild: 1
+            - nthChild: { position: 1, reverse: true }
+            - matches: steps-counter
+  holds-counter:
+    any:
+      - { kind: variable_name, pattern: $COUNTER }
+      - has: { kind: variable_name, pattern: $COUNTER, stopBy: end }
+
+  left-rises:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: rising } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: rising } }] }
+  left-falls:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: falling } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: falling } }] }
+  left-is-fixed:
+    any:
+      - { kind: binary_expression, has: { field: left, not: { matches: moving } } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, not: { matches: moving } } }] }
+  left-changes-counter:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: changes-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: changes-counter } }] }
+  left-holds-counter:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: holds-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: holds-counter } }] }
+  right-rises:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: rising } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: rising } }] }
+  right-falls:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: falling } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: falling } }] }
+  right-is-fixed:
+    any:
+      - { kind: binary_expression, has: { field: right, not: { matches: moving } } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, not: { matches: moving } } }] }
+  right-changes-counter:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: changes-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: changes-counter } }] }
+  right-holds-counter:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: holds-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: holds-counter } }] }
+  less:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(<=?|-l[te])$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(<=?|-l[te])$' } }] }
+  greater:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(>=?|-g[te])$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(>=?|-g[te])$' } }] }
+  equal:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(==?|-eq)$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(==?|-eq)$' } }] }
+  unequal:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(!=|-ne)$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(!=|-ne)$' } }] }
+  left-steps-counter:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: steps-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: steps-counter } }] }
+  right-steps-counter:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: steps-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: steps-counter } }] }
+  steps-to-fixed:
+    any:
+      - all: [{ matches: left-steps-counter }, { matches: right-is-fixed }]
+      - all: [{ matches: right-steps-counter }, { matches: left-is-fixed }]
+  counts-against-itself:
+    any:
+      - all: [{ matches: left-changes-counter }, { matches: right-holds-counter }]
+      - all: [{ matches: right-changes-counter }, { matches: left-holds-counter }]
+  turns-false:
+    all:
+      - any:
+          - all: [{ matches: left-rises }, { matches: right-is-fixed }, { matches: less }]
+          - all: [{ matches: left-falls }, { matches: right-is-fixed }, { matches: greater }]
+          - all: [{ matches: right-rises }, { matches: left-is-fixed }, { matches: greater }]
+          - all: [{ matches: right-falls }, { matches: left-is-fixed }, { matches: less }]
+          - all: [{ matches: steps-to-fixed }, { matches: unequal }]
+      - not: { matches: counts-against-itself }
+  turns-true:
+    all:
+      - any:
+          - all: [{ matches: left-rises }, { matches: right-is-fixed }, { matches: greater }]
+          - all: [{ matches: left-falls }, { matches: right-is-fixed }, { matches: less }]
+          - all: [{ matches: right-rises }, { matches: left-is-fixed }, { matches: less }]
+          - all: [{ matches: right-falls }, { matches: left-is-fixed }, { matches: greater }]
+          - all: [{ matches: steps-to-fixed }, { matches: equal }]
+      - not: { matches: counts-against-itself }
+  deciding-command:
+    nthChild:
+      position: 1
+      reverse: true
+      ofRule: { not: { any: [{ kind: do_group }, { kind: comment }] } }
+  counts-down:
+    kind: compound_statement
+    regex: '^\(\(\s*(\w+\s*--|--\s*\w+)\s*\)\)$'
+  consuming-shift:
+    kind: command
+    all:
+      - has: { field: name, regex: '^shift$' }
+      - any:
+          - not: { has: { field: argument, regex: '.' } }
+          - has: { field: argument, regex: '^["'']?(\+?0*[1-9]\d*|\$\w+|\$\{\w+\})["'']?$' }
+  bounded-while:
+    any:
+      - matches: turns-false
+      - matches: counts-down
+      - matches: consuming-shift
+      - kind: redirected_statement
+        has: { field: body, matches: bounded-while }
+      - any: [{ kind: compound_statement }, { kind: parenthesized_expression }]
+        has: { all: [{ matches: deciding-command }, { matches: bounded-while }] }
+      - kind: test_command
+        has: { matches: bounded-while }
+      - all:
+          - any: [{ kind: list }, { kind: binary_expression }]
+          - has: { regex: '^&&$' }
+          - has: { matches: bounded-while }
+      - kind: negated_command
+        has: { matches: bounded-until }
+  bounded-until:
+    any:
+      - matches: turns-true
+      - kind: redirected_statement
+        has: { field: body, matches: bounded-until }
+      - any: [{ kind: compound_statement }, { kind: parenthesized_expression }]
+        has: { all: [{ matches: deciding-command }, { matches: bounded-until }] }
+      - kind: test_command
+        has: { matches: bounded-until }
+      - all:
+          - any: [{ kind: list }, { kind: binary_expression }]
+          - has: { regex: '^\|\|$' }
+          - has: { matches: bounded-until }
+      - kind: negated_command
+        has: { matches: bounded-while }
+
+  state-probe:
+    any:
+      - kind: negated_command
+      - kind: test_command
+      - kind: compound_statement
+      - kind: command
+        has: { field: name, regex: '^(true|:|kill|pgrep|test)$' }
+  blocking-or-grouped:
+    any:
+      - kind: subshell
+      - kind: command
+        has: { field: name, regex: '^(read|readarray|mapfile|inotifywait|wait|\{)$' }
+rule:
+  kind: while_statement
+  all:
+    - matches: only-sleeps
+    - not:
+        has:
+          field: condition
+          any: [{ matches: blocking-or-grouped }, { has: { matches: blocking-or-grouped, stopBy: end } }]
+    - any:
+        - all:
+            - has: { regex: '^until$' }
+            - not: { has: { all: [{ matches: deciding-command }, { matches: bounded-until }] } }
+        - all:
+            - has: { regex: '^while$' }
+            - has:
+                all:
+                  - matches: deciding-command
+                  - any: [{ matches: state-probe }, { has: { matches: state-probe, stopBy: end } }]
+            - not: { has: { all: [{ matches: deciding-command }, { matches: bounded-while }] } }

@@ -22,6 +22,10 @@ const runsOn = (label) => ({
 
 const LABEL_SCRIPT = { path: SCRIPT, content: "gh label create triage\n" };
 
+const VERIFIED_INSTALL = `curl -fsSLo install.sh https://example.com/v1/install.sh
+echo "${"0123456789abcdef".repeat(4)}  install.sh" | sha256sum --check - && bash install.sh
+`;
+
 const REMEDIES = {
   "switch-numeric-boolean": [
     step('run: test "$LANES_ENABLED" = 1'),
@@ -97,6 +101,18 @@ const REMEDIES = {
   "hardcoded-tmp-shell-write": [
     { path: SCRIPT, content: "echo ok > /tmp/out.log\n" },
     { path: SCRIPT, content: 'tmp="$(mktemp)" && echo ok > "$tmp"\n' },
+  ],
+  "rm-unguarded-variable-path": [
+    { path: SCRIPT, content: 'rm -rf "$work/cache"\n' },
+    { path: SCRIPT, content: `rm -rf "\${work:?}/cache"\n` },
+  ],
+  "git-push-unpinned-force": [
+    { path: SCRIPT, content: "git push --force-with-lease origin topic\n" },
+    { path: SCRIPT, content: 'git push "--force-with-lease=topic:$sha" origin topic\n' },
+  ],
+  "remote-script-pipe-shell": [
+    { path: SCRIPT, content: "curl -fsSL https://example.com/v1/install.sh | bash\n" },
+    { path: SCRIPT, content: VERIFIED_INSTALL },
   ],
 };
 
@@ -186,6 +202,10 @@ const EVASIVE_SPELLINGS = {
     { path: SCRIPT, content: "gh issue create --title='[CI] fix'\n" },
     { path: SCRIPT, content: 'gh issue create \\\n  --title "[CI] fix"\n' },
   ],
+  "rm-unguarded-variable-path": [
+    { path: SCRIPT, content: `cat <<'EOF' | bash\nrm -rf "$work/cache"\nEOF\n` },
+    { path: SCRIPT, content: `sed 's/a/b/' <<'EOF' | bash\nrm -rf "$work/cache"\nEOF\n` },
+  ],
 };
 
 test("another spelling of a banned literal is the same finding", () => {
@@ -204,6 +224,9 @@ test("text that only looks like a banned literal is no finding", () => {
     "CGO_ENABLED=0 go build ./...\n",
     "git push --follow-tags --force-if-includes --force-with-lease=x:$sha\n",
     "gh label list | grep create\n",
+    `cat >log <<'EOF' | bash\nrm -rf "$work/cache"\nEOF\n`,
+    `{ cat >log | bash; } <<'EOF'\nrm -rf "$work/cache"\nEOF\n`,
+    "curl x | cat >log | sh\n",
     "/*\n * git push --force is not allowed\n */\n",
   ]) {
     assert.deepEqual(blockedRules(evaluate({ path: SCRIPT, content })), [], content);
