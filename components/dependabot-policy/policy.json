@@ -342,7 +342,7 @@
         "directory": "/src/lanes-token-broker",
         "dependency": "*",
         "reviewed": "2026-12-28",
-        "basis": "Merging deploys the token broker, which signs GitHub App tokens. Its bundle holds the production packages, and the build and test packages run in the job that makes it.",
+        "basis": "The token broker signs GitHub App tokens. Its next deploy, which a person or session starts by hand, bundles the production packages, and the build and test packages run in the job that makes the bundle.",
         "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
       },
       {
