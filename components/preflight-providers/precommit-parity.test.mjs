@@ -234,6 +234,22 @@ test("lychee-offline detects broken local markdown links and parses JSON output"
   }
 });
 
+test("lychee-offline reads a report larger than Node's default output limit", async () => {
+  const repo = initGitRepo({
+    "automation.json": "{}",
+    "README.md": "# ok\n",
+    "report.json": JSON.stringify({ error_map: {}, excluded_map: "x".repeat(2 * 1024 * 1024) }),
+    "tools/lychee": "#!/bin/sh\ncat report.json\n",
+  });
+  try {
+    chmodSync(path.join(repo, "tools/lychee"), 0o755);
+    const env = { PATH: `${path.join(repo, "tools")}${path.delimiter}${process.env.PATH}` };
+    assert.deepEqual(await runLycheeOffline({ repoRoot: repo, files: ["README.md"], env }), []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("ty parses concise output, respects automation.json toggles, and detects type errors", async () => {
   const parsed = parseTyConciseOutput(
     'src/demo.py:3:8: error[invalid-assignment] Object of type `Literal["oops"]` is not assignable to `int`\n',
