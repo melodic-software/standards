@@ -21,11 +21,15 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
+export const DEFAULT_BRANCH = "main";
+export const GATE_NAME = "PR Require Checks";
+const PR_WORKFLOW_RUN_BRANCH_FILTER = 'branches-ignore: ["gh-readonly-queue/**"]';
+const REVIEW_NAME = "On Pull Request Review";
 
 const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
 
 function ciUses(relativePath) {
-  return `melodic-software/ci-workflows/${relativePath}@main`;
+  return `melodic-software/ci-workflows/${relativePath}@${DEFAULT_BRANCH}`;
 }
 
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
@@ -157,7 +161,8 @@ function renderPrUnblock() {
 
 on:
   workflow_run:
-    workflows: [On Pull Request Review, PR Require Checks]
+    workflows: [${REVIEW_NAME}, ${GATE_NAME}]
+    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -219,12 +224,13 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       require-checks-for-ready: "true"`;
 
 function renderPrReview({ versionBumpApp } = {}) {
-  return `name: On Pull Request Review
+  return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
-    workflows: [PR Require Checks]
+    workflows: [${GATE_NAME}]
+    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
     types: [completed]
   pull_request:
     types: [unlabeled, ready_for_review]
@@ -327,8 +333,8 @@ function renderRedMainRecovery() {
 
 on:
   workflow_run:
-    workflows: [PR Require Checks]
-    branches: [main]
+    workflows: [${GATE_NAME}]
+    branches: [${DEFAULT_BRANCH}]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -346,7 +352,7 @@ on:
         description: Workflow name associated with the default-branch run.
         required: false
         type: string
-        default: PR Require Checks
+        default: ${GATE_NAME}
       close-cleared:
         description: Close open demotion issues when the default branch is green.
         required: false
@@ -382,7 +388,7 @@ ${VERIFY_TRIGGER_JOB}
       verify-proceed: ${VERIFY_PROCEED}
       run-id: \${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: \${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
-      workflow-name: \${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
+      workflow-name: \${{ inputs['workflow-name'] || github.event.workflow_run.name || '${GATE_NAME}' }}
       close-cleared: \${{ inputs['close-cleared'] || false }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"branch":{3}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.repository.default_branch)) }}
 `;

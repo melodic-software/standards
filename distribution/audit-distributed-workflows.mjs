@@ -6,12 +6,36 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 
-import { parse as parseYaml } from "yaml";
+import { LineCounter, parseDocument, parse as parseYaml } from "yaml";
+
+import { extractWorkflowTriggers } from "../components/github-actions-conventions/naming-rules.mjs";
+import {
+  checkWorkflowGuardrails,
+  extractExpressions,
+} from "../components/github-actions-conventions/workflow-guardrails.mjs";
+import { DEFAULT_BRANCH, GATE_NAME } from "./render-workflow-callers.mjs";
 
 const GIT_REF_NOT_FOUND = 2;
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORKFLOW_DIRECTORY = ".github/workflows";
+const GATE_STEM = "pr-require-checks";
+const GATE_PATH = `${WORKFLOW_DIRECTORY}/${GATE_STEM}.yml`;
+const STANDARDS = "melodic-software/standards";
+const RULESETS =
+  "melodic-software/github-iac/.github/governance-verify/manifest/repository-rulesets";
+const RECOVERY = "red-main-recovery-caller";
+const DETECTOR = ".github/actions/detect-earlier-pass";
+const REPORT = ".github/actions/pr-require-checks/report-ci-status";
+const AUTOMATION = "automation.json";
+const CAPABILITY = "recover-red-main";
+const QUEUE = "queue";
+const PUSH = "push";
+const UNKNOWN = "unknown";
+const UNRESOLVED_JSON_VALUE = "false";
+const MANIFEST = "distribution/sync-manifest.yml";
+const STALE_REASON = new RegExp(`\\binstead of ${GATE_NAME}\\b`, "iu");
 const CI_WORKFLOWS_URL = "https://github.com/melodic-software/ci-workflows.git";
 const CI_WORKFLOWS_REFERENCE = /^melodic-software\/ci-workflows\/([^@]+)@(.+)$/u;
 const INLINE_IGNORE = /#.*zizmor:\s*ignore\[/u;
@@ -29,14 +53,18 @@ function addDeliveredWorkflow(delivered, source, destination) {
   return true;
 }
 
+function componentFiles(manifest, target, component) {
+  return {
+    ...manifest.components?.[component]?.files,
+    ...target["dest-overrides"]?.[component],
+  };
+}
+
 function collectTargetWorkflows(manifest, delivered) {
   const managedDeliveries = new Set();
   for (const target of Object.values(manifest.targets ?? {})) {
     for (const component of target.managed ?? []) {
-      const files = {
-        ...manifest.components?.[component]?.files,
-        ...target["dest-overrides"]?.[component],
-      };
+      const files = componentFiles(manifest, target, component);
       for (const [source, destination] of Object.entries(files)) {
         if (addDeliveredWorkflow(delivered, source, destination)) {
           managedDeliveries.add(`${component}\0${source}`);
@@ -59,10 +87,14 @@ function listDeliveredWorkflows(manifest) {
   return [...delivered.values()];
 }
 
+function actionSteps(steps = []) {
+  return steps.flatMap((step) => (step.parallel ? actionSteps(step.parallel) : [step]));
+}
+
 function listCiWorkflowsReferences(workflow) {
   const uses = Object.values(workflow.jobs ?? {}).flatMap((job) => [
     job.uses,
-    ...(job.steps ?? []).flatMap((step) => step.parallel ?? [step]).map((step) => step.uses),
+    ...actionSteps(job.steps).map((step) => step.uses),
   ]);
   return uses.flatMap((reference) => {
     const match = CI_WORKFLOWS_REFERENCE.exec(reference ?? "");
@@ -178,10 +210,190 @@ function lintFolder({ root, folder, scratch, index }) {
   });
 }
 
-export function auditDistributedWorkflows({ root, ciWorkflowsUrl }) {
-  const manifest = parseYaml(
-    fs.readFileSync(path.join(root, "distribution/sync-manifest.yml"), "utf8"),
+function usesAction(step, action) {
+  return (
+    step.uses === `$/${action}` ||
+    step.uses === `./${action}` ||
+    CI_WORKFLOWS_REFERENCE.exec(step.uses ?? "")?.[1] === action
   );
+}
+
+function reportOptions(text = "{}") {
+  for (const expression of extractExpressions(text)) {
+    text = text.replace(`\${{${expression}}}`, UNRESOLVED_JSON_VALUE);
+  }
+  return JSON.parse(text);
+}
+
+function handles(trigger, type) {
+  return Array.isArray(trigger?.types) && trigger.types.includes(type);
+}
+
+function checkDraftReuse({ jobs = {}, on }, report) {
+  const detectors = Object.entries(jobs).filter(([, job]) =>
+    actionSteps(job.steps).some((step) => usesAction(step, DETECTOR)),
+  );
+  if (!detectors.length) return;
+  const [[id]] = detectors;
+  const status = actionSteps(jobs["ci-status"]?.steps).find((step) => usesAction(step, REPORT));
+  const inputs = status?.with ?? {};
+  const options = reportOptions(inputs["options-json"]);
+  if (detectors.length !== 1 || options["earlier-pass-job"] !== id) {
+    report(`set report-ci-status earlier-pass-job to the detect-earlier-pass job ${id}`);
+  }
+  if ((options.draft ?? inputs.draft) !== "refuse") {
+    report("set draft: refuse on report-ci-status for detect-earlier-pass");
+  }
+  if (String(options["fail-on-draft"] ?? inputs["fail-on-draft"] ?? true) !== "true") {
+    report("keep fail-on-draft enabled on report-ci-status");
+  }
+  if (!handles(on?.pull_request, "ready_for_review")) {
+    report("add ready_for_review so a draft gets a fresh pass when marked ready");
+  }
+}
+
+function checkGate(text, mode, report) {
+  const lineCounter = new LineCounter();
+  const document = parseDocument(text, { lineCounter });
+  if (document.errors.length) throw document.errors[0];
+  const gate = document.toJS();
+  if (gate?.name !== GATE_NAME) report(`name the gate ${GATE_NAME}`);
+  const on = gate?.on ?? {};
+  if (!Object.hasOwn(on, "pull_request")) report("restore the pull_request trigger");
+  if (mode === QUEUE) {
+    if (!handles(on.merge_group, "checks_requested")) {
+      report("restore merge_group with checks_requested for this queue repository");
+    }
+    const onPair = document.contents?.items?.find((pair) => pair.key?.value === "on");
+    const guardrails = checkWorkflowGuardrails({
+      file: GATE_PATH,
+      stem: GATE_STEM,
+      gateStem: GATE_STEM,
+      lineCounter,
+      onPair,
+      triggerInfo: extractWorkflowTriggers(onPair?.value),
+    });
+    for (const { message } of guardrails) report(message);
+  } else if (
+    !isDeepStrictEqual(on.push, { branches: [DEFAULT_BRANCH] }) ||
+    Object.hasOwn(on, "merge_group") ||
+    Object.hasOwn(on, "schedule")
+  ) {
+    report(`use push to ${DEFAULT_BRANCH} without merge_group or schedule for this non-queue gate`);
+  }
+  checkDraftReuse(gate, report);
+}
+
+function checkListener(text, report) {
+  const trigger = parseYaml(text)?.on?.workflow_run;
+  if (
+    !isDeepStrictEqual(trigger?.workflows, [GATE_NAME]) ||
+    !isDeepStrictEqual(trigger?.branches, [DEFAULT_BRANCH]) ||
+    !isDeepStrictEqual(trigger?.types, ["completed"])
+  ) {
+    report(`listen for completed ${GATE_NAME} runs on ${DEFAULT_BRANCH}`);
+  }
+}
+
+function queueRepositories(fleetRoot) {
+  const directory = path.join(fleetRoot, RULESETS);
+  const queued = new Set();
+  for (const file of fs.readdirSync(directory)) {
+    if (!file.endsWith(".json")) continue;
+    const rules = JSON.parse(fs.readFileSync(path.join(directory, file), "utf8"));
+    if (rules["merge-queue"]?.enforcement === "active") queued.add(path.basename(file, ".json"));
+  }
+  return queued;
+}
+
+function recoveryState(directory, present) {
+  const config = JSON.parse(fs.readFileSync(path.join(directory, AUTOMATION), "utf8"));
+  const capability = config.capabilities?.[CAPABILITY];
+  const enabled = capability === undefined ? true : capability?.enabled;
+  if (typeof enabled !== "boolean") {
+    throw new Error(`${AUTOMATION}: ${CAPABILITY}.enabled must be boolean`);
+  }
+  if (!present) return "absent";
+  return enabled ? "enabled" : "disabled";
+}
+
+function recoveryRow({ repository, directory, mode, destination, managedText }, findings) {
+  const report = (file, problem) => findings.push(`${repository}: ${file}: ${problem}`);
+  const gate = path.join(directory, GATE_PATH);
+  if (fs.existsSync(gate)) {
+    checkGate(fs.readFileSync(gate, "utf8"), mode, (problem) => report(GATE_PATH, problem));
+  } else {
+    report(GATE_PATH, `missing ${GATE_NAME} gate`);
+  }
+  const listener = path.join(directory, destination);
+  const present = fs.existsSync(listener);
+  const state = recoveryState(directory, present);
+  let sync = "opt-out";
+  if (present) {
+    const text = fs.readFileSync(listener, "utf8");
+    checkListener(text, (problem) => report(destination, problem));
+    sync = "local";
+    if (managedText !== undefined) {
+      sync = text === managedText ? "synced" : "drift";
+      if (sync === "drift") report(destination, "managed listener drift, sync the rendered caller");
+    }
+  } else if (repository === STANDARDS || managedText !== undefined) {
+    sync = "missing";
+    report(RECOVERY, `missing listener ${destination}`);
+  }
+  return { repository, mode, state, sync };
+}
+
+function checkEnrollment(repository, target, findings) {
+  const managed = target.managed?.includes(RECOVERY);
+  const reason = target["locally-owned"]?.[RECOVERY]?.reason?.trim();
+  if (!managed && !reason) {
+    findings.push(`${repository}: manage ${RECOVERY} or supply a locally-owned opt-out reason`);
+  } else if (reason && STALE_REASON.test(reason)) {
+    findings.push(`${repository}: stale ${RECOVERY} reason, the gate is ${GATE_NAME}`);
+  }
+  return managed;
+}
+
+function readRecoveryRow(input, findings) {
+  try {
+    return recoveryRow(input, findings);
+  } catch (error) {
+    const { repository, mode } = input;
+    const problem =
+      error.code === "ENOENT" ? `missing ${path.basename(error.path)}` : error.message;
+    findings.push(`${repository}: incomplete recovery evidence: ${problem}`);
+    return { repository, mode, state: UNKNOWN, sync: UNKNOWN };
+  }
+}
+
+export function auditRecoveryContracts({ root, manifest, fleetRoot }) {
+  const rows = [];
+  const findings = [];
+  const [source, defaultPath] = Object.entries(manifest.components[RECOVERY].files)[0];
+  const template = fs.readFileSync(path.join(root, source), "utf8");
+  checkListener(template, (problem) => findings.push(`${source}: ${problem}`));
+  const queued = fleetRoot && queueRepositories(fleetRoot);
+  const targets = { ...manifest.targets, [STANDARDS]: {} };
+  for (const repository of Object.keys(targets).sort((a, b) => a.localeCompare(b, "en"))) {
+    const target = targets[repository];
+    const local = repository === STANDARDS;
+    const managed = !local && checkEnrollment(repository, target, findings);
+    if (!local && !fleetRoot) continue;
+    const input = {
+      repository,
+      directory: local ? root : path.join(fleetRoot, repository),
+      mode: queued && !queued.has(path.basename(repository)) ? PUSH : QUEUE,
+      destination: managed ? componentFiles(manifest, target, RECOVERY)[source] : defaultPath,
+      managedText: managed ? template : undefined,
+    };
+    rows.push(readRecoveryRow(input, findings));
+  }
+  return { rows, findings };
+}
+
+export function auditDistributedWorkflows({ root, ciWorkflowsUrl, fleetRoot }) {
+  const manifest = parseYaml(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
   const workflows = listDeliveredWorkflows(manifest);
   const sources = [...new Set(workflows.map(({ source }) => source))];
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "distributed-workflows-"));
@@ -193,6 +405,11 @@ export function auditDistributedWorkflows({ root, ciWorkflowsUrl }) {
       ...findInlineIgnores(root, sources),
       ...findBrokenReferences({ root, sources, scratch, ciWorkflowsUrl }),
     );
+    if (manifest.components?.[RECOVERY]) {
+      const recovery = auditRecoveryContracts({ root, manifest, fleetRoot });
+      findings.push(...recovery.findings);
+      return { sources, findings, recovery: recovery.rows };
+    }
     return { sources, findings };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -200,11 +417,27 @@ export function auditDistributedWorkflows({ root, ciWorkflowsUrl }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { sources, findings } = auditDistributedWorkflows({
+  const { values } = parseArgs({
+    options: { "recovery-root": { type: "string" }, help: { type: "boolean" } },
+  });
+  if (values.help) {
+    process.stdout.write(`Usage: node distribution/audit-distributed-workflows.mjs [--recovery-root DIR]
+Check distributed workflows, recovery enrollment and the local standards gate.
+For a fleet report, supply a snapshot under DIR/OWNER/REPO with each target's
+${GATE_PATH}, recovery caller (if present) and ${AUTOMATION}.
+Include the complete queue inventory from DIR/${RULESETS}.
+The state describes the listener and configured capability. Runtime switches are not queried.
+`);
+    process.exit(0);
+  }
+  const fleetRoot = values["recovery-root"];
+  const { sources, findings, recovery } = auditDistributedWorkflows({
+    fleetRoot,
     root: ROOT,
     ciWorkflowsUrl: CI_WORKFLOWS_URL,
   });
+  if (fleetRoot) process.stdout.write(`${JSON.stringify(recovery, null, 2)}\n`);
   for (const finding of findings) process.stderr.write(`error: ${finding}\n`);
   if (findings.length > 0) process.exit(1);
-  process.stdout.write(`ok: ${String(sources.length)} distributed workflows\n`);
+  if (!fleetRoot) process.stdout.write(`ok: ${String(sources.length)} distributed workflows\n`);
 }

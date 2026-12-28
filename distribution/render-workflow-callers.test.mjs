@@ -28,6 +28,7 @@ const SYNCED_REVIEW_CALLERS = [
   "components/pr-review/on-pull-request-review.yml",
   "components/pr-review/on-pull-request-review-version-bump.yml",
 ];
+const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
 
 test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
@@ -106,7 +107,7 @@ test("the contract check is one short job with no options", () => {
 });
 
 test("the review callers start after PR Require Checks completes, on unlabeled, or manually, and use the reviews role's secrets", () => {
-  for (const source of [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"]) {
+  for (const source of REVIEW_CALLERS) {
     const { on, jobs, "run-name": runName } = parse(outputs[source]);
     assert.deepEqual(
       Object.keys(on),
@@ -117,6 +118,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
       on.workflow_run,
       {
         workflows: ["PR Require Checks"],
+        "branches-ignore": ["gh-readonly-queue/**"],
         types: ["completed"],
       },
       source,
@@ -431,10 +433,18 @@ test("only the version-bump variants merge, and only their own app's version bum
   }
 });
 
+for (const source of [...REVIEW_CALLERS, "components/pr-unblock/on-pull-request-unblock.yml"]) {
+  test(`${source} keeps workflow_run completions on main eligible`, () => {
+    const { on } = parse(outputs[source]);
+    assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
+  });
+}
+
 test("the unblock caller reacts to finished checks with the automations role's secret", () => {
   const { on, jobs } = parse(outputs["components/pr-unblock/on-pull-request-unblock.yml"]);
   assert.deepEqual(on.workflow_run, {
     workflows: ["On Pull Request Review", "PR Require Checks"],
+    "branches-ignore": ["gh-readonly-queue/**"],
     types: ["completed"],
   });
   const { concurrency, permissions, secrets, with: inputs } = jobs["unblock-pull-request"];
