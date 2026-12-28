@@ -266,8 +266,19 @@ describe("fetch", () => {
   test("refuses a folder that Git does not ignore", (t) => {
     const it = setUp(t);
     it.record({ to: "parts" });
-    assertFails(it.run(), /Add this line to the \.gitignore beside shared-files\.json: \/parts\//u);
+    const wholeFolder = /Add this line to the \.gitignore beside shared-files\.json: \/parts\//u;
+    assertFails(it.run(), wholeFolder);
+    write(it.consumer, { ".gitignore": "/.shared-files/\n/parts/.fetched.json\n" });
+    assertFails(it.run(), wholeFolder);
     assert.equal(it.has("parts"), false);
+  });
+
+  test("refuses fetched files that Git no longer ignores", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    write(it.consumer, { ".gitignore": "" });
+    assertFails(it.run(), /Git does not ignore/u);
+    assertFails(it.run(["check-files"]), /Git does not ignore/u);
   });
 
   test("refuses a folder with files that it did not fetch", (t) => {

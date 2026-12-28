@@ -477,16 +477,19 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   );
 });
 
-test("a skipped policy step means that no path of its filter group changed", async () => {
+test("a skipped policy job or step means that no path of its filter group changed", async () => {
   const jobs = await readWorkflowJobs("pr-require-checks.yml");
   const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
   const policyInputs = Object.fromEntries(
     Object.entries(jobs["check-policies"].with).filter(([key]) => key !== "earlier-pass"),
   );
-  const steps = Object.values(policyJobs)
-    .flatMap((job) => job.steps)
-    .flatMap((step) => step.parallel ?? [step]);
-  assert.deepEqual(readInputs(steps.map((step) => step.if)), new Set(Object.keys(policyInputs)));
+  const jobsAndSteps = Object.values(policyJobs).flatMap((job) => [
+    job,
+    ...job.steps.flatMap((step) => step.parallel ?? [step]),
+  ]);
+  const inputs = readInputs(jobsAndSteps.map((part) => part.if));
+  inputs.delete("earlier-pass");
+  assert.deepEqual(inputs, new Set(Object.keys(policyInputs)));
 
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
   const groups = readFilterGroups(detectStep.with.filters);

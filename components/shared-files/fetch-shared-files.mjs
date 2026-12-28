@@ -203,11 +203,9 @@ Review the files, then record the digest that was found in ${MANIFEST}.`);
 }
 
 function refuseTrackedFolder(root, folder) {
-  const { status } = spawnSync(
-    "git",
-    ["-C", root, "check-ignore", "--quiet", path.posix.join(folder, RECORD)],
-    { env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK } },
-  );
+  const { status } = spawnSync("git", ["-C", root, "check-ignore", "--quiet", `${folder}/`], {
+    env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK },
+  });
   if (status !== NOT_IGNORED_STATUS) return;
   throw new Error(`Git does not ignore ${folder}, so the files could be committed as a copy.
 Add this line to the .gitignore beside ${MANIFEST}: /${folder}/`);
@@ -305,6 +303,8 @@ function describe({ to, commit }, files) {
 }
 
 function fetchHome(root, home) {
+  refuseTrackedFolder(root, TOOL_FOLDER);
+  refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const previous = path.join(root, PREVIOUS_FOLDER, home.to);
   restoreAfterInterruption(folder, previous);
@@ -318,8 +318,6 @@ function fetchHome(root, home) {
   } else if (fs.existsSync(folder)) {
     throw new Error(`${home.to} holds files that this tool did not fetch. Move them away.`);
   }
-  refuseTrackedFolder(root, TOOL_FOLDER);
-  refuseTrackedFolder(root, home.to);
   return inUnfinishedFolder(root, (unfinished) => {
     const store = path.join(unfinished, "store");
     const complete = path.join(unfinished, "complete");
@@ -336,6 +334,7 @@ function fetchHome(root, home) {
 }
 
 function checkHome(root, home) {
+  refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const record = readRecord(folder);
   if (!record) throw new Error(`${home.to} is not there. Run ${START_COMMAND}.`);

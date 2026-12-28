@@ -220,13 +220,21 @@ test("every synced workflow caller audits clean", async () => {
   }
 });
 
-const PUBLIC_ARM_WORKFLOW_JOBS = new Set([
+const PUBLIC_PLATFORM_WORKFLOW_JOBS = new Set([
   ".github/workflows/_pr-policy-checks.yml#check-policy-suites",
   ".github/workflows/_pr-policy-checks.yml#check-distribution-and-pr",
   ".github/workflows/_pr-policy-checks.yml#check-cloud-and-actions",
   ".github/workflows/_pr-policy-checks.yml#check-callers",
   ".github/workflows/_pr-policy-checks.yml#check-core-languages",
+  ".github/workflows/_pr-policy-checks.yml#check-platforms",
 ]);
+const MATRIX_RUNNER = /^\$\{\{ matrix\.os \}\}$/u;
+
+function namesOnlyPlatforms(job) {
+  const runner = job["runs-on"];
+  const runners = MATRIX_RUNNER.test(runner) ? job.strategy.matrix.os : [runner];
+  return runners.every((name) => PLATFORM_LABELS.has(name));
+}
 
 test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
   const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
@@ -243,7 +251,7 @@ test("every synced caller and repository workflow aligns its runner role fallbac
       if (typeof job["runs-on"] !== "string") {
         continue;
       }
-      if (PUBLIC_ARM_WORKFLOW_JOBS.has(`${file}#${jobId}`) && PLATFORM_LABELS.has(job["runs-on"])) {
+      if (PUBLIC_PLATFORM_WORKFLOW_JOBS.has(`${file}#${jobId}`) && namesOnlyPlatforms(job)) {
         continue;
       }
       const match = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"]);
