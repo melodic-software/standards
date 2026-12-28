@@ -25,9 +25,9 @@ With `--ref`, the file list, glossaries, linked files and repository config come
 - Symlinks and submodules are skipped, so a link to one is reported as broken.
 - A partial clone is not fetched. A missing blob fails the run and names the path and object ID. This relies on `GIT_NO_LAZY_FETCH`, which older Git releases ignore.
 
-## Opt-in rules
+## Default-on rules
 
-Both are off by default. Turn them on in `.github/glossary-policy.json`.
+Both are on by default. A repository can turn one off in `.github/glossary-policy.json`.
 
 - `forbidAlsoCalledMarkers`: flags `Also called:` lines (rule `also-called-marker`).
 - `requireReadmePointer`: with a root glossary or a glossary map, `README.md` must link one of them (rule `missing-readme-glossary-pointer`). A link in another file, such as `AGENTS.md`, does not count.

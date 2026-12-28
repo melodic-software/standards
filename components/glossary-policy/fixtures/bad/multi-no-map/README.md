@@ -1,0 +1,3 @@
+# Fixture
+
+[Glossary](GLOSSARY.md)

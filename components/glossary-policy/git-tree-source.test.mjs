@@ -9,6 +9,7 @@ import { makeCommittedRepo } from "./test-workspace.mjs";
 
 const CLEAN_GLOSSARY = "# Glossary\n\n## Term\n\nA definition.\n";
 const BROKEN_GLOSSARY = "# Glossary\n\n**Bold**: not a heading.\n";
+const README = "[Glossary](GLOSSARY.md)\n";
 
 async function run(args) {
   let stdout = "";
@@ -21,7 +22,7 @@ async function run(args) {
 }
 
 test("--ref reads glossaries and repo config from the ref, not the working tree", async (t) => {
-  const repo = makeCommittedRepo(t, { "GLOSSARY.md": CLEAN_GLOSSARY });
+  const repo = makeCommittedRepo(t, { "GLOSSARY.md": CLEAN_GLOSSARY, "README.md": README });
   writeFiles(repo, {
     "GLOSSARY.md": BROKEN_GLOSSARY,
     ".github/glossary-policy.json": "not json",
@@ -37,6 +38,7 @@ test("--ref reads glossaries and repo config from the ref, not the working tree"
 test("--ref applies the config committed at the ref", async (t) => {
   const repo = makeCommittedRepo(t, {
     "GLOSSARY.md": CLEAN_GLOSSARY,
+    "README.md": README,
     ".github/glossary-policy.json": '{ "maxBytes": 1 }',
   });
   rmSync(path.join(repo, ".github"), { recursive: true });
