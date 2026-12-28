@@ -30,7 +30,7 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repositories that consume a synced copy' \
   '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"

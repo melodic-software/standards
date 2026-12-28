@@ -322,7 +322,6 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
-      - tsconfig
       - work-admission-caller
       - work-implement-caller
   melodic-software/automation-console:

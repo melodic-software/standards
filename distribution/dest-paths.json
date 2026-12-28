@@ -29,7 +29,6 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
