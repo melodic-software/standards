@@ -1,9 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import {
+  CI_WORKFLOWS_ENV_KEYS,
+  isRegularFile,
+  siblingCiWorkflowsDirs,
+} from "./ci-workflows-checkout.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -11,11 +16,8 @@ const PREVIEW_MODULE_REL =
   "packages/automation-core/src/capabilities/pull-request-review/preview-merge-risk.ts";
 const POLICY_MODULE_REL =
   "packages/automation-core/src/capabilities/merge-risk-policy/policy-matrix.ts";
-const CI_WORKFLOWS_ENV_KEYS = ["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"];
 const MAX_FILES_PER_RULE = 20;
 const MAX_GIT_DIFF_BUFFER_BYTES = 16 * 1024 * 1024;
-const GITDIR_PREFIX = "gitdir:";
-const WORKTREE_GITDIR_RE = /^(.*)\/\.git\/worktrees\/[^/]+$/u;
 const SIGNAL_REMEDIATIONS = new Map([
   [
     "security-path",
@@ -53,45 +55,6 @@ function makeAdvisoryDiagnostic({ rule, severity = "info", file, message, remedi
     diagnostic.remediation = remediation;
   }
   return diagnostic;
-}
-
-function isRegularFile(filePath) {
-  try {
-    return existsSync(filePath) && statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function resolveWorktreeMainCheckout(dir) {
-  const gitFile = path.join(dir, ".git");
-  if (!isRegularFile(gitFile)) {
-    return null;
-  }
-  try {
-    const firstLine = readFileSync(gitFile, "utf8").split(/\r?\n/u, 1)[0]?.trim() ?? "";
-    if (!firstLine.toLowerCase().startsWith(GITDIR_PREFIX)) {
-      return null;
-    }
-    const rawGitDir = firstLine.slice(GITDIR_PREFIX.length).trim();
-    if (rawGitDir.length === 0) {
-      return null;
-    }
-    const absGitDir = path.resolve(dir, rawGitDir).replaceAll("\\", "/");
-    const match = WORKTREE_GITDIR_RE.exec(absGitDir);
-    return match?.[1] ? path.resolve(match[1]) : null;
-  } catch {
-    return null;
-  }
-}
-
-function collectTrustedCiWorkflowsDirs({ standardsRoot }) {
-  const candidates = [path.resolve(standardsRoot, "..", "ci-workflows")];
-  const standardsMain = resolveWorktreeMainCheckout(standardsRoot);
-  if (standardsMain) {
-    candidates.push(path.resolve(standardsMain, "..", "ci-workflows"));
-  }
-  return candidates;
 }
 
 function probeCiWorkflowsDir(dir) {
@@ -141,7 +104,7 @@ export function resolveCiWorkflowsModules({
   }
 
   const visited = new Set();
-  for (const dir of collectTrustedCiWorkflowsDirs({ standardsRoot })) {
+  for (const dir of siblingCiWorkflowsDirs(standardsRoot)) {
     const resolved = path.resolve(dir);
     if (visited.has(resolved)) {
       continue;
@@ -187,7 +150,7 @@ async function loadPolicyEvaluator(policyModulePath) {
   }
 }
 
-async function loadCiWorkflowsEngine(resolved) {
+async function loadCiWorkflowsClassifier(resolved) {
   const cacheKey = `${resolved.previewModulePath}\0${resolved.policyModulePath ?? ""}`;
   if (moduleCache.has(cacheKey)) {
     return moduleCache.get(cacheKey);
@@ -446,7 +409,7 @@ export function formatMergeRiskDiagnostics({
   return diagnostics;
 }
 
-async function resolveActiveEngine({ engine, env, standardsRoot }) {
+async function resolveActiveClassifier({ engine, env, standardsRoot }) {
   if (engine !== null) {
     return { ok: true, engine };
   }
@@ -464,7 +427,7 @@ async function resolveActiveEngine({ engine, env, standardsRoot }) {
     };
   }
   try {
-    return { ok: true, engine: await loadCiWorkflowsEngine(resolved) };
+    return { ok: true, engine: await loadCiWorkflowsClassifier(resolved) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return {
@@ -530,7 +493,7 @@ export async function runMergeRisk({
     ];
   }
 
-  const engineResult = await resolveActiveEngine({ engine, env, standardsRoot });
+  const engineResult = await resolveActiveClassifier({ engine, env, standardsRoot });
   if (!engineResult.ok) {
     return [engineResult.diagnostic];
   }

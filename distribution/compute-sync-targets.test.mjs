@@ -147,8 +147,12 @@ const CURRENT_TREE = treeWithBase("v2\n");
 const OUTDATED_TREE = treeWithBase("v1\n");
 
 test("the nightly run selects every private target and only the outdated public ones", () => {
-  const nightly = (outdatedTargets) =>
-    selectNightlyTargets({ manifest: MANIFEST, privateTargets: PRIVATE_TARGETS, outdatedTargets });
+  const nightly = (selectedPublicTargets) =>
+    selectNightlyTargets({
+      manifest: MANIFEST,
+      privateTargets: PRIVATE_TARGETS,
+      selectedPublicTargets,
+    });
 
   assert.deepEqual(nightly([]), ["melodic-software/vault"]);
   assert.deepEqual(nightly(["melodic-software/beta"]), [
@@ -163,7 +167,7 @@ test("a manifest without targets fails instead of selecting every target", () =>
       selectNightlyTargets({
         manifest: null,
         privateTargets: PRIVATE_TARGETS,
-        outdatedTargets: [],
+        selectedPublicTargets: [],
       }),
     /components and targets/u,
   );
@@ -244,7 +248,7 @@ test("the nightly run syncs a public target that still has a retired file", (t) 
 test("the nightly run skips only the public target whose sync pull request fails", (t) => {
   const responses = {
     ...ALPHA_FAILS,
-    [alphaTree("abc123")]: OUTDATED_TREE,
+    [alphaTree("abc123")]: CURRENT_TREE,
     "repos/melodic-software/beta/pulls?state=open&head=melodic-software:chore/standards-sync": [],
     "repos/melodic-software/beta/git/trees/HEAD?recursive=1": OUTDATED_TREE,
   };
@@ -260,6 +264,32 @@ test("the nightly run skips only the public target whose sync pull request fails
       /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
     );
   }
+});
+
+test("a failing sync pull request with older files is synced again, because the newer files may fix it", (t) => {
+  const responses = { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE };
+  const issue = { body: "<!-- report-failure-issue: skipped-sync melodic-software/alpha -->" };
+  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
+    for (const openIssues of [[], [issue]]) {
+      const nightly = runNightly(t, { ...responses, [SYNC_ISSUES]: openIssues }, { schedule });
+      assert.equal(nightly.status, 0, nightly.stderr);
+      assert.equal(
+        nightly.output,
+        "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n",
+      );
+    }
+  }
+});
+
+test("the nightly run still syncs when the open issues cannot be read", (t) => {
+  const nightly = runNightly(t, {
+    [ALPHA_PULLS]: [],
+    [alphaTree("HEAD")]: OUTDATED_TREE,
+    [SYNC_ISSUES]: undefined,
+  });
+  assert.equal(nightly.status, 0, nightly.stderr);
+  assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+  assert.match(nightly.stdout, /^::warning::The sync goes on, .*HTTP 404/mu);
 });
 
 test("a skipped target gets one issue, which closes once its sync pull request passes", (t) => {
@@ -325,6 +355,11 @@ test("the private repository inventory names every target with a private caller,
     Object.keys(targets).filter((target) => inventory.includes(target)),
     withPrivateCaller,
     "Run components/lychee/private-repo-inventory.sh generate --write. A private target missing from lychee.toml stops the nightly run, because its token cannot read that repository.",
+  );
+  assert.deepEqual(
+    inventory.filter((target) => targets[target]?.managed.includes("gardening-schedule-caller")),
+    [],
+    "Remove gardening-schedule-caller from private repositories.",
   );
 });
 

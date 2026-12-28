@@ -1,77 +1,50 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export interface RepoRecord {
-  repository: string;
-  private: boolean;
-  sandbox: boolean;
-  installed: boolean;
-  defaultBranch?: string | undefined;
-  headSha: string;
-}
+import {
+  type AuditBatch,
+  type AuditState,
+  type BatchAuditReport,
+  buildFlaggedEntries,
+  computeStandardsAuditHash,
+  DEPENDABOT_CHECK,
+  mergeAuditState,
+  PINS_CHECK,
+  partitionBatches,
+  type RepoAuditResult,
+  type RepoRecord,
+  readOptionalState,
+  resolveCiWorkflowsCheckout,
+  selectDeltaRepositories,
+  shouldRunFullSweep,
+  ZIZMOR_CHECK,
+} from "./fleet-plan.ts";
+import {
+  type CheckOutcome,
+  cloneRepository,
+  resolveZizmorConfigPath,
+  runDependabotPolicy,
+  runPinSweepForDir,
+  runZizmorOnTarget,
+} from "./repo-checks.ts";
 
-export interface AuditState {
-  schemaVersion: 1;
-  standardsConfigHash: string;
-  passed: Record<string, string>;
-}
-
-export interface AuditBatch {
-  batch_id: string;
-  private: boolean;
-  repositories_csv: string;
-  repositories: RepoRecord[];
-}
-
-export interface RepoAuditResult {
-  repository: string;
-  private: boolean;
-  sandbox: boolean;
-  installed: boolean;
-  headSha: string;
-  passed: boolean;
-  failedChecks: string[];
-}
-
-export interface BatchAuditReport {
-  batchId: string;
-  results: RepoAuditResult[];
-}
-
-const DEPENDABOT_ANALYZER = "components/dependabot-policy/dependabot-policy.mjs";
-const DEPENDABOT_COMMAND = `node ${DEPENDABOT_ANALYZER} --root <clone of the repository> --repository <owner/name>`;
-const AUDIT_CONFIG_FILES = [
-  ".github/zizmor.yaml",
-  "components/zizmor/sweep.sh",
-  DEPENDABOT_ANALYZER,
-  "components/dependabot-policy/dependabot-policy.schema.json",
-  "components/dependabot-policy/policy.json",
-  "components/dependabot-policy/policy.schema.json",
-  "components/runner-policy/policy-input.mjs",
-] as const;
-const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";
-const MERGE_CONFIG_SCRIPT = ".github/actions/resolve-zizmor-config/merge-config.mjs";
-
-const ZIZMOR_OVERLAY_CANDIDATES = [
-  path.join(".github", "zizmor.yaml"),
-  path.join(".github", "zizmor.yml"),
-  "zizmor.yaml",
-  "zizmor.yml",
-] as const;
-
-type CheckOutcome = "pass" | "findings" | "error";
-
-const ZIZMOR_CHECK = "Audit with zizmor";
-const PINS_CHECK = "Check action pins";
-const DEPENDABOT_CHECK = "Check Dependabot policy";
-const ISSUE_CHECKS: readonly string[] = [ZIZMOR_CHECK, PINS_CHECK, DEPENDABOT_CHECK];
-const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
-const MAX_BATCHES_PER_VISIBILITY = 2;
-const TARGET_REPOS_PER_BATCH = 5;
+export {
+  type AuditBatch,
+  type AuditState,
+  type BatchAuditReport,
+  buildFlaggedEntries,
+  computeStandardsAuditHash,
+  mergeAuditState,
+  partitionBatches,
+  type RepoAuditResult,
+  type RepoRecord,
+  resolveCiWorkflowsCheckout,
+  selectDeltaRepositories,
+  shouldRunFullSweep,
+};
 
 function writeOutput(key: string, value: string): void {
   const out = process.env.GITHUB_OUTPUT;
@@ -84,197 +57,6 @@ function appendSummary(markdown: string): void {
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
   }
-}
-
-export function resolveCiWorkflowsCheckout(repoRoot: string): string {
-  return path.resolve(repoRoot, process.env.CI_WORKFLOWS_DIR || DEFAULT_CI_WORKFLOWS_DIR);
-}
-
-function resolveMergeConfigScript(repoRoot: string): string {
-  const checkout = resolveCiWorkflowsCheckout(repoRoot);
-  const script = path.join(checkout, MERGE_CONFIG_SCRIPT);
-  if (!fs.existsSync(script)) {
-    throw new Error(
-      `${script}: the zizmor config merge script is missing. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main, outside this repository. If ${checkout} is already at main, the script has moved: update MERGE_CONFIG_SCRIPT in audit-fleet.ts and each sparse-checkout path that names its folder in .github/workflows. Copying the script into this repository or skipping the merge is not a fix.`,
-    );
-  }
-  return fs.realpathSync(script);
-}
-
-export function computeStandardsAuditHash(repoRoot: string): string {
-  const inputs = [
-    ...AUDIT_CONFIG_FILES.map((rel) => ({ name: rel, file: path.join(repoRoot, rel) })),
-    { name: MERGE_CONFIG_SCRIPT, file: resolveMergeConfigScript(repoRoot) },
-  ];
-  const hash = crypto.createHash("sha256");
-  for (const { name, file } of inputs) {
-    hash.update(name);
-    hash.update("\0");
-    hash.update(fs.readFileSync(file));
-    hash.update("\0");
-  }
-  return hash.digest("hex");
-}
-
-export function shouldRunFullSweep(options: {
-  eventName: string;
-  now?: Date;
-  forceFullSweep?: boolean;
-  priorState: AuditState | null;
-  standardsConfigHash: string;
-}): boolean {
-  const {
-    eventName,
-    now = new Date(),
-    forceFullSweep = false,
-    priorState,
-    standardsConfigHash,
-  } = options;
-  if (eventName === "workflow_dispatch" || forceFullSweep) return true;
-  if (now.getUTCDay() === 0) return true;
-  if (priorState?.schemaVersion !== 1) return true;
-  if (priorState.standardsConfigHash !== standardsConfigHash) return true;
-  return false;
-}
-
-export function selectDeltaRepositories(
-  repos: readonly RepoRecord[],
-  priorState: AuditState | null,
-  fullSweep: boolean,
-): RepoRecord[] {
-  if (fullSweep || !priorState) return [...repos];
-  return repos.filter(
-    (repo) => !repo.headSha || priorState.passed[repo.repository] !== repo.headSha,
-  );
-}
-
-export function partitionBatches(
-  repos: readonly RepoRecord[],
-  maxBatchesPerVisibility = MAX_BATCHES_PER_VISIBILITY,
-): AuditBatch[] {
-  const batches: AuditBatch[] = [];
-  for (const isPrivate of [false, true]) {
-    const group = repos
-      .filter((repo) => repo.private === isPrivate)
-      .sort((left, right) => left.repository.localeCompare(right.repository));
-    if (group.length === 0) continue;
-    const desired = Math.max(
-      1,
-      Math.min(maxBatchesPerVisibility, Math.ceil(group.length / TARGET_REPOS_PER_BATCH)),
-    );
-    const prefix = isPrivate ? "private" : "public";
-    const chunks: RepoRecord[][] = Array.from({ length: desired }, () => []);
-    for (const [index, repo] of group.entries()) {
-      chunks[index % desired]?.push(repo);
-    }
-    for (const [index, chunk] of chunks.entries()) {
-      if (chunk.length === 0) continue;
-      batches.push({
-        batch_id: `${prefix}-${String(index + 1)}`,
-        private: isPrivate,
-        repositories_csv: chunk.map((item) => item.repository).join(","),
-        repositories: chunk,
-      });
-    }
-  }
-  return batches;
-}
-
-export function mergeAuditState(options: {
-  allRepos: readonly RepoRecord[];
-  priorState: AuditState | null;
-  batchReports: readonly BatchAuditReport[];
-  standardsConfigHash: string;
-}): AuditState {
-  const { allRepos, priorState, batchReports, standardsConfigHash } = options;
-  const audited = new Map<string, RepoAuditResult>();
-  for (const batch of batchReports) {
-    for (const result of batch.results) {
-      audited.set(result.repository, result);
-    }
-  }
-  const canCarryForward =
-    priorState !== null &&
-    priorState.schemaVersion === 1 &&
-    priorState.standardsConfigHash === standardsConfigHash;
-  const passed: Record<string, string> = {};
-  for (const repo of allRepos) {
-    const fresh = audited.get(repo.repository);
-    if (fresh) {
-      if (fresh.passed && fresh.headSha) {
-        passed[repo.repository] = fresh.headSha;
-      }
-    } else if (
-      canCarryForward &&
-      repo.headSha &&
-      priorState.passed[repo.repository] === repo.headSha
-    ) {
-      passed[repo.repository] = repo.headSha;
-    }
-  }
-  return {
-    schemaVersion: 1,
-    standardsConfigHash,
-    passed,
-  };
-}
-
-export function buildFlaggedEntries(
-  batchReports: readonly BatchAuditReport[],
-  jobUrlByBatchId: ReadonlyMap<string, string>,
-  fallbackRunUrl: string,
-): {
-  flagged: {
-    repository: string;
-    installed: boolean;
-    private: boolean;
-    sandbox: boolean;
-    url: string;
-    failed: string[];
-  }[];
-  uninstalled: { repository: string; url: string }[];
-} {
-  const flagged = [];
-  const uninstalled = [];
-  for (const batch of batchReports) {
-    const url = jobUrlByBatchId.get(batch.batchId) || fallbackRunUrl;
-    for (const result of batch.results) {
-      const issueChecks = result.failedChecks.filter((name) => ISSUE_CHECKS.includes(name));
-      if (issueChecks.length === 0) continue;
-      if (!result.installed) {
-        uninstalled.push({ repository: result.repository, url });
-        continue;
-      }
-      flagged.push({
-        repository: result.repository,
-        installed: result.installed,
-        private: result.private,
-        sandbox: result.sandbox,
-        url,
-        failed: issueChecks,
-      });
-    }
-  }
-  flagged.sort((left, right) => left.repository.localeCompare(right.repository));
-  return { flagged, uninstalled };
-}
-
-function readOptionalState(filePath: string): AuditState | null {
-  if (!filePath || !fs.existsSync(filePath)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Partial<AuditState>;
-    if (
-      parsed.schemaVersion === 1 &&
-      typeof parsed.standardsConfigHash === "string" &&
-      parsed.passed !== null &&
-      typeof parsed.passed === "object"
-    ) {
-      return parsed as AuditState;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function fetchHeadShas(repos: readonly { name: string }[], token: string): Map<string, string> {
@@ -398,226 +180,9 @@ function collectRepositories(): void {
   writeOutput("full-sweep", String(fullSweep));
 }
 
-function hasZizmorInputs(dir: string): boolean {
-  const stack = [dir];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (!current || !fs.existsSync(current)) continue;
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (
-        /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
-        (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function cloneRepository(repo: string, token: string): { dir: string; paths: string[] } {
-  const dest = path.join(process.env.RUNNER_TEMP || "/tmp", "repos", repo);
-  fs.rmSync(dest, { recursive: true, force: true });
-  execFileSync(
-    "gh",
-    [
-      "repo",
-      "clone",
-      `melodic-software/${repo}`,
-      dest,
-      "--",
-      "--depth",
-      "1",
-      "--sparse",
-      "--quiet",
-    ],
-    { stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
-  );
-  const hasHead =
-    spawnSync("git", ["-C", dest, "rev-parse", "-q", "--verify", "HEAD"], {
-      stdio: "ignore",
-    }).status === 0;
-  if (hasHead) {
-    execFileSync("git", ["-C", dest, "sparse-checkout", "add", ".github"], {
-      stdio: "inherit",
-    });
-  }
-  const paths: string[] = [];
-  for (const candidate of [path.join(dest, "action.yml"), path.join(dest, "action.yaml")]) {
-    if (fs.existsSync(candidate)) paths.push(candidate);
-  }
-  if (hasZizmorInputs(path.join(dest, ".github"))) {
-    paths.push(path.join(dest, ".github"));
-  }
-  return { dir: dest, paths };
-}
-
-function findZizmorOverlay(targetDir: string): string | null {
-  for (const rel of ZIZMOR_OVERLAY_CANDIDATES) {
-    const candidate = path.join(targetDir, rel);
-    if (!fs.existsSync(candidate)) continue;
-    const text = fs.readFileSync(candidate, "utf8");
-    if (BASE_RULE_PATTERN.test(text)) {
-      const localOverlay = path.join(targetDir, ".github", "zizmor-local.yaml");
-      return fs.existsSync(localOverlay) ? localOverlay : candidate;
-    }
-    return candidate;
-  }
-  return null;
-}
-
-function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged"): string {
-  const overlay = findZizmorOverlay(targetDir);
-  if (overlay === null) {
-    return ".github/zizmor.yaml";
-  }
-  const merged = path.join(process.env.RUNNER_TEMP || "/tmp", `${stem}.yaml`);
-  execFileSync(
-    "node",
-    [
-      resolveMergeConfigScript(process.cwd()),
-      "--base",
-      ".github/zizmor.yaml",
-      "--overlay",
-      overlay,
-      "--allow-full-config",
-      "--output",
-      merged,
-    ],
-    { stdio: "inherit" },
-  );
-  return merged;
-}
-
 function resolveZizmorConfig(): void {
   const targetDir = process.env.TARGET_DIR || "";
   writeOutput("config", resolveZizmorConfigPath(targetDir));
-}
-
-function runZizmorOnTarget(
-  zizmorBin: string,
-  configPath: string,
-  paths: string[],
-  token: string,
-): CheckOutcome {
-  const res = spawnSync(
-    zizmorBin,
-    [
-      "--collect=all",
-      ...["--config", configPath],
-      ...["--format", "json-v1"],
-      ...["--persona", "regular"],
-      ...paths,
-    ],
-    {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, GH_TOKEN: token },
-    },
-  );
-  if (res.stderr) process.stderr.write(res.stderr);
-  const exit = String(res.status);
-  let findings: { ident?: string; desc?: string }[];
-  try {
-    const report: unknown = JSON.parse(res.stdout ?? "");
-    if (
-      !Array.isArray(report) ||
-      !report.every((item) => item !== null && typeof item === "object")
-    )
-      throw new TypeError("not a list of findings");
-    findings = report;
-  } catch {
-    process.stdout.write(`::error::zizmor emitted unparsable output (exit ${exit})\n`);
-    return "error";
-  }
-  for (const item of findings) {
-    process.stdout.write(`::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}\n`);
-  }
-  if (findings.length > 0) {
-    process.stdout.write(
-      `::error::zizmor reported ${String(findings.length)} finding(s) (exit ${exit})\n`,
-    );
-    return "findings";
-  }
-  if (res.status !== 0) {
-    process.stdout.write(`::error::zizmor exited ${exit} without reporting a finding\n`);
-    return "error";
-  }
-  return "pass";
-}
-
-function runPinSweepForDir(dir: string, zizmorBin: string): { rc: number; outcome: CheckOutcome } {
-  const res = spawnSync(
-    "bash",
-    ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
-    {
-      encoding: "utf8",
-      env: { ...process.env, ZIZMOR: zizmorBin },
-    },
-  );
-  if (res.stderr) process.stderr.write(res.stderr);
-  const output = res.stdout ?? "";
-  process.stdout.write(output);
-  const rc = res.status ?? 2;
-  const unpinned = output.split(/\r?\n/u).filter((line) => line.startsWith("UNPINNED: "));
-  for (const line of unpinned) {
-    process.stdout.write(`::error::${line} (see components/zizmor/README.md)\n`);
-  }
-  if (unpinned.length > 0) return { rc, outcome: "findings" };
-  if (rc === 0) return { rc, outcome: "pass" };
-  process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
-  return { rc, outcome: "error" };
-}
-
-function analyzeDependabot(root: string, repository: string) {
-  const res = spawnSync(
-    process.execPath,
-    [
-      DEPENDABOT_ANALYZER,
-      "--root",
-      root,
-      "--repository",
-      `melodic-software/${repository}`,
-      "--json",
-    ],
-    { encoding: "utf8" },
-  );
-  return { ...res, hasVerdict: (res.status === 0 || res.status === 1) && res.stdout !== "" };
-}
-
-function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome {
-  const isPrivate = repo.private;
-  const res = analyzeDependabot(dir, repo.repository);
-  if (res.stderr && !isPrivate) process.stderr.write(res.stderr);
-  if (!res.hasVerdict && analyzeDependabot(process.cwd(), "standards").hasVerdict) {
-    process.stdout.write(
-      `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
-    );
-    return "findings";
-  }
-  if (!res.hasVerdict) {
-    process.stdout.write(
-      `::error::the Dependabot policy check exited ${String(res.status)} without a verdict, also on standards itself. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the analyzer or policy file that its error names. Leaving the repository out of the audit is not a fix.\n`,
-    );
-    return "error";
-  }
-  if (res.status === 0) return "pass";
-  const { findings } = JSON.parse(res.stdout) as {
-    findings: { file: string; rule: string; entry?: string; message: string }[];
-  };
-  for (const { file, rule, entry, message } of findings) {
-    const location = entry === undefined ? file : `${file}#${entry}`;
-    process.stdout.write(
-      isPrivate ? `::error::${file}: ${rule}\n` : `::error::${location}: ${rule}: ${message}\n`,
-    );
-  }
-  process.stdout.write(
-    `Fix: where a finding names its own fix, apply that one. Otherwise add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,
-  );
-  return "findings";
 }
 
 function runBatch(): number {

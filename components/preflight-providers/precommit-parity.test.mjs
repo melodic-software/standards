@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   filterExcludedFiles,
   getToolExcludeGlobs,
@@ -26,16 +27,16 @@ import { parseTyConciseOutput, runTyCheck } from "./ty-check.mjs";
 
 function initGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-precommit-parity-"));
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
-  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir, env: GIT_ENV });
   for (const [relPath, content] of Object.entries(initialFiles)) {
     const full = path.join(dir, relPath);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, content, "utf8");
   }
-  execFileSync("git", ["add", "."], { cwd: dir });
-  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir });
+  execFileSync("git", ["add", "."], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir, env: GIT_ENV });
   return dir;
 }
 
@@ -92,7 +93,10 @@ test("exec-bit flags tracked 100644 and untracked non-executable shebang scripts
     assert.ok(findings.every((f) => f.severity === "error" && f.rule === "shebang-not-executable"));
 
     chmodSync(path.join(repo, "scripts/bad.sh"), 0o755);
-    execFileSync("git", ["update-index", "--chmod=+x", "scripts/bad.sh"], { cwd: repo });
+    execFileSync("git", ["update-index", "--chmod=+x", "scripts/bad.sh"], {
+      cwd: repo,
+      env: GIT_ENV,
+    });
     chmodSync(path.join(repo, "scripts/untracked.sh"), 0o755);
 
     const clean = await runExecBit({
@@ -428,7 +432,7 @@ test("comment-lint preserves merge-base enforcement when branch lowers comment_l
     "app.js": "export const value = 1;\n",
   });
   try {
-    execFileSync("git", ["checkout", "-q", "-b", "feat/lower-policy"], { cwd: repo });
+    execFileSync("git", ["checkout", "-q", "-b", "feat/lower-policy"], { cwd: repo, env: GIT_ENV });
     writeFileSync(
       path.join(repo, "docs/conventions/comment-policy.yaml"),
       "comment_lint: off\ncomment_posture: necessary\n",
@@ -439,9 +443,10 @@ test("comment-lint preserves merge-base enforcement when branch lowers comment_l
       "// Set value to two\nexport const value = 2;\n",
       "utf8",
     );
-    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["add", "."], { cwd: repo, env: GIT_ENV });
     execFileSync("git", ["commit", "-q", "-m", "chore: lower policy and add comment"], {
       cwd: repo,
+      env: GIT_ENV,
     });
 
     const findings = await runCommentLint({

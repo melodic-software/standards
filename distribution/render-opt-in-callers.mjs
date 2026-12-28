@@ -97,36 +97,47 @@ jobs:
 `;
 }
 
+const READONLY_MODE = "readonly";
+const DRAFT_PR_MODE = "draft-pr";
+const DEFAULT_GARDENING_CAPABILITY = "simplify-code";
+const GARDENING_MAX_OPEN_PRS = 1;
+const GARDENING_LANES = [
+  { cron: "17 6 * * 1", capability: DEFAULT_GARDENING_CAPABILITY, mode: DRAFT_PR_MODE },
+  { cron: "17 6 * * 2", capability: "tidy-code", mode: DRAFT_PR_MODE },
+  { cron: "17 6 * * 3", capability: "perf-hill-climb", mode: READONLY_MODE },
+  { cron: "17 6 * * 4", capability: "retro-audit", mode: READONLY_MODE },
+  { cron: "17 6 * * 5", capability: "doc-ablation", mode: READONLY_MODE },
+];
+
+function renderLaneChoice(field, fallback) {
+  const choices = GARDENING_LANES.filter((lane) => lane[field] !== fallback).map(
+    (lane) => `(github.event.schedule == '${lane.cron}' && '${lane[field]}')`,
+  );
+  return `\${{ ${[`inputs.${field}`, ...choices, `'${fallback}'`].join(" || ")} }}`;
+}
+
 export function renderGardeningSchedule(ciUses) {
+  const capabilities = [...GARDENING_LANES.map((lane) => lane.capability), "scan-architecture"];
   return `name: On Gardening Schedule
 
 on:
   schedule:
-    - cron: "17 6 * * 1"
-    - cron: "17 6 * * 2"
-    - cron: "17 6 * * 3"
-    - cron: "17 6 * * 4"
-    - cron: "17 6 * * 5"
+${GARDENING_LANES.map(({ cron }) => `    - cron: "${cron}"`).join("\n")}
   workflow_dispatch:
     inputs:
       capability:
-        description: Scheduled gardening capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, or perf-hill-climb).
+        description: Gardening capability to run.
         required: false
         type: choice
         options:
-          - simplify-code
-          - tidy-code
-          - scan-architecture
-          - doc-ablation
-          - retro-audit
-          - perf-hill-climb
-        default: simplify-code
+${capabilities.map((capability) => `          - ${capability}`).join("\n")}
+        default: ${DEFAULT_GARDENING_CAPABILITY}
       mode:
-        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        description: ${READONLY_MODE} emits artifacts only. ${DRAFT_PR_MODE} opens a draft PR for verified changes.
         required: false
         type: choice
-        options: [readonly, draft-pr]
-        default: readonly
+        options: [${READONLY_MODE}, ${DRAFT_PR_MODE}]
+        default: ${READONLY_MODE}
       base_branch:
         description: Target base branch for analysis or draft PR creation.
         required: false
@@ -156,15 +167,19 @@ jobs:
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
-      capability: \${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
-      mode: \${{ inputs.mode || 'readonly' }}
+      capability: ${renderLaneChoice("capability", DEFAULT_GARDENING_CAPABILITY)}
+      mode: ${renderLaneChoice("mode", READONLY_MODE)}
       base-branch: \${{ inputs.base_branch || 'main' }}
-      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"max-open-prs":${GARDENING_MAX_OPEN_PRS}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 `;
 }
+
+const DEFAULT_PREVIEW_BUILD_DIR = "dist";
+const DEFAULT_PREVIEW_LIFECYCLE = "ephemeral";
+const PULL_REQUEST_TARGET_KIND = "pr";
 
 export function renderPreviewDeploy(ciUses) {
   return `name: On Preview Deploy
@@ -175,13 +190,13 @@ on:
   workflow_dispatch:
     inputs:
       lifecycle:
-        description: Preview lifecycle (ephemeral for 30-day aliased Version URLs on shared pools, persistent for 100% production deploy on a dedicated Worker).
+        description: Ephemeral previews default to a shared pool. Persistent previews deploy to production on a dedicated Worker.
         required: false
         type: choice
-        options: [ephemeral, persistent]
-        default: ephemeral
+        options: [${DEFAULT_PREVIEW_LIFECYCLE}, persistent]
+        default: ${DEFAULT_PREVIEW_LIFECYCLE}
       project_name:
-        description: Optional preview project name override (defaults by repository visibility).
+        description: Required for persistent deployments. For ephemeral previews, leave blank to select by repository visibility.
         required: false
         type: string
         default: ""
@@ -189,14 +204,14 @@ on:
         description: Relative subdirectory containing built static/prototype assets.
         required: false
         type: string
-        default: dist
+        default: ${DEFAULT_PREVIEW_BUILD_DIR}
       target_number:
-        description: Optional Issue or pull request number for sticky automation-preview:v1 comment upsert.
+        description: Optional issue or pull request number for the native GitHub preview artifact.
         required: false
         type: string
         default: ""
       preview_alias:
-        description: Optional preview alias override (namespaced cleanly for shared hosting).
+        description: Optional alias for ephemeral previews. Leave blank for persistent deployments.
         required: false
         type: string
         default: ""
@@ -222,12 +237,12 @@ jobs:
     uses: ${ciUses(".github/workflows/release-deploy-preview.yml")}
     with:
       provider: cloudflare-workers-assets
-      lifecycle: \${{ inputs.lifecycle || 'ephemeral' }}
+      lifecycle: \${{ inputs.lifecycle || '${DEFAULT_PREVIEW_LIFECYCLE}' }}
       project-name: \${{ inputs.project_name || '' }}
-      build-dir: \${{ inputs.build_dir || 'dist' }}
+      build-dir: \${{ inputs.build_dir || '${DEFAULT_PREVIEW_BUILD_DIR}' }}
       target-number: \${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}
       commit-sha: \${{ github.event.pull_request.head.sha || github.sha }}
-      options-json: \${{ format('{{"preview-alias":{0}}}', toJSON(inputs.preview_alias)) }}
+      options-json: \${{ format('{{"preview-alias":{0},"target-kind":{1}}}', toJSON(inputs.preview_alias || ''), toJSON(github.event_name == 'pull_request' && '${PULL_REQUEST_TARGET_KIND}' || '')) }}
     secrets:
       PREVIEW_DEPLOY_TOKEN: \${{ secrets.PREVIEW_DEPLOY_TOKEN }}
       PREVIEW_DEPLOY_ACCOUNT_ID: \${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}

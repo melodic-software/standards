@@ -507,13 +507,16 @@ test("every concurrency group fits the operator limit of the repositories that r
   }
 });
 
+const evaluateExpression = (expression, contexts) => {
+  const script = expression.replace(
+    /('[^']*')|\[|\.([A-Za-z_][\w-]*)/gu,
+    (_token, literal, key) => literal ?? (key ? `?.[${JSON.stringify(key)}]` : "?.["),
+  );
+  return runInNewContext(script, contexts) ?? "";
+};
+
 const evaluateGroup = (group, contexts) =>
-  group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => {
-    const script = expression
-      .replace(/\[/gu, "?.[")
-      .replace(/\.([A-Za-z_][\w-]*)/gu, (_match, key) => `?.[${JSON.stringify(key)}]`);
-    return runInNewContext(script, contexts) ?? "";
-  });
+  group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => evaluateExpression(expression, contexts));
 
 const groupOf = (
   { name, jobs },
@@ -608,46 +611,118 @@ test("ad-hoc-agent-caller forwards context_repos, context_repo_ids, and prefetch
   );
 });
 
+const gardeningSource = "components/gardening-schedule/on-gardening-schedule.yml";
+const gardening = parse(outputs[gardeningSource]);
+const expectedGardeningRuns = [
+  { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
+  { schedule: "17 6 * * 3", capability: "perf-hill-climb", mode: "readonly" },
+  { schedule: "17 6 * * 4", capability: "retro-audit", mode: "readonly" },
+  { schedule: "17 6 * * 5", capability: "doc-ablation", mode: "readonly" },
+];
+
 test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
-  const source = "components/gardening-schedule/on-gardening-schedule.yml";
-  const workflow = parse(outputs[source]);
-  assert.deepEqual(workflow.on.schedule, [
-    { cron: "17 6 * * 1" },
-    { cron: "17 6 * * 2" },
-    { cron: "17 6 * * 3" },
-    { cron: "17 6 * * 4" },
-    { cron: "17 6 * * 5" },
-  ]);
-  assert.deepEqual(workflow.concurrency, {
+  assert.deepEqual(
+    gardening.on.schedule,
+    expectedGardeningRuns.map(({ schedule }) => ({ cron: schedule })),
+  );
+  assert.deepEqual(gardening.concurrency, {
     group: `\${{ github.workflow }}`,
     "cancel-in-progress": false,
     queue: "max",
   });
-  assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
-  assert.equal(workflow.on.workflow_dispatch.inputs.mode.default, "readonly");
-  const job = workflow.jobs["run-gardening-schedule"];
+  const { capability, mode } = gardening.on.workflow_dispatch.inputs;
+  assert.equal(capability.default, "simplify-code");
+  assert.deepEqual(capability.options, [
+    ...expectedGardeningRuns.map((run) => run.capability),
+    "scan-architecture",
+  ]);
+  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
+  assert.equal(mode.default, "readonly");
+  const job = gardening.jobs["run-gardening-schedule"];
   assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@main"));
   assert.ok(
     job.if.includes(
       "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
     ),
   );
-  assert.equal(
-    job.with.capability,
-    `\${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
-  );
-  assert.equal(job.with.mode, `\${{ inputs.mode || 'readonly' }}`);
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[source] },
+      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[gardeningSource] },
     ]),
     [],
   );
 });
 
+const formatExpression = (template, ...values) =>
+  template.replace(/\{\{|\}\}|\{(\d+)\}/gu, (token, index) =>
+    index === undefined ? token[0] : values[index],
+  );
+
+const evaluateWorkflowValue = (value, contexts) =>
+  evaluateExpression(value.slice("${{".length, -"}}".length), {
+    format: formatExpression,
+    toJSON: JSON.stringify,
+    ...contexts,
+  });
+
+const gardeningInputsOf = ({ schedule, inputs = {} }) => {
+  const { with: values } = gardening.jobs["run-gardening-schedule"];
+  const contexts = {
+    github: { event: { schedule } },
+    inputs,
+    vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
+  };
+  const evaluate = (value) => evaluateWorkflowValue(value, contexts);
+  return {
+    capability: evaluate(values.capability),
+    mode: evaluate(values.mode),
+    options: JSON.parse(evaluate(values["options-json"])),
+  };
+};
+
+for (const { schedule, capability, mode } of expectedGardeningRuns) {
+  test(`the gardening schedule ${schedule} runs ${capability} in ${mode} mode with at most one open pull request`, () => {
+    assert.deepEqual(gardeningInputsOf({ schedule }), {
+      capability,
+      mode,
+      options: {
+        role: "automations",
+        "config-path": "automation.json",
+        "broker-url": "https://broker.example",
+        "broker-audience": "broker",
+        "max-open-prs": 1,
+      },
+    });
+  });
+}
+
+test("a manual gardening run keeps the operator's choices", () => {
+  const { inputs } = gardening.on.workflow_dispatch;
+  for (const capability of inputs.capability.options) {
+    for (const mode of inputs.mode.options) {
+      const run = gardeningInputsOf({ inputs: { capability, mode } });
+      assert.equal(run.capability, capability);
+      assert.equal(run.mode, mode);
+    }
+  }
+});
+
+test("a gardening run without a known schedule or a chosen mode stays readonly", () => {
+  for (const schedule of [undefined, "0 0 * * 0"]) {
+    const run = gardeningInputsOf({ schedule });
+    assert.equal(run.capability, "simplify-code");
+    assert.equal(run.mode, "readonly");
+  }
+});
+
+const previewDeploy = callers.find(
+  ({ source }) => source === "components/preview-deploy/on-preview-deploy.yml",
+);
+const previewJob = previewDeploy.workflow.jobs["deploy-preview"];
+
 test("preview-deploy-caller gates pull_request on same-repo preview label and exposes de-vendored workflow_dispatch within if-complexity cap", () => {
-  const source = "components/preview-deploy/on-preview-deploy.yml";
-  const workflow = parse(outputs[source]);
+  const { workflow, text } = previewDeploy;
   assert.deepEqual(Object.keys(workflow.on), ["pull_request", "workflow_dispatch"]);
   assert.deepEqual(workflow.on.pull_request, {
     types: ["labeled", "synchronize", "reopened"],
@@ -670,38 +745,84 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     workflow.concurrency.group,
     `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
   );
-  const job = workflow.jobs["deploy-preview"];
-  assert.ok(job.uses.endsWith("/release-deploy-preview.yml@main"));
-  assert.deepEqual(job.permissions, {
+  assert.ok(previewJob.uses.endsWith("/release-deploy-preview.yml@main"));
+  assert.deepEqual(previewJob.permissions, {
     contents: "read",
     issues: "write",
     "pull-requests": "write",
   });
-  assert.ok(job.if.includes("github.event_name == 'workflow_dispatch'"));
-  assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
-  assert.ok(job.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
-  assert.equal(job.with.provider, "cloudflare-workers-assets");
-  assert.equal(job.with.lifecycle, `\${{ inputs.lifecycle || 'ephemeral' }}`);
-  assert.equal(job.with["project-name"], `\${{ inputs.project_name || '' }}`);
-  assert.equal(
-    job.with["target-number"],
-    `\${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}`,
+  assert.ok(previewJob.if.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(
+    previewJob.if.includes("github.event.pull_request.head.repo.full_name == github.repository"),
   );
-  assert.equal(
-    job.with["options-json"],
-    `\${{ format('{{"preview-alias":{0}}}', toJSON(inputs.preview_alias)) }}`,
-  );
-  assert.deepEqual(job.secrets, {
+  assert.ok(previewJob.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
+  assert.deepEqual(previewJob.secrets, {
     PREVIEW_DEPLOY_TOKEN: `\${{ secrets.PREVIEW_DEPLOY_TOKEN }}`,
     PREVIEW_DEPLOY_ACCOUNT_ID: `\${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}`,
   });
-  assert.doesNotMatch(outputs[source], /CLOUDFLARE_/u);
+  assert.doesNotMatch(text, /CLOUDFLARE_/u);
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-preview-deploy.yml", content: outputs[source] },
+      { path: ".github/workflows/on-preview-deploy.yml", content: text },
     ]),
     [],
   );
+});
+
+function previewInputsOf(github, inputs = {}) {
+  const values = {};
+  for (const [key, value] of Object.entries(previewJob.with)) {
+    values[key] = value.startsWith("${{")
+      ? evaluateWorkflowValue(value, { github, inputs })
+      : value;
+  }
+  return { ...values, "options-json": JSON.parse(values["options-json"]) };
+}
+
+test("a preview on a pull request targets its head without dispatch inputs", () => {
+  const github = {
+    event_name: "pull_request",
+    event: { pull_request: { number: 42, head: { sha: "head" } } },
+    sha: "merge",
+  };
+  assert.deepEqual(previewInputsOf(github), {
+    provider: "cloudflare-workers-assets",
+    lifecycle: "ephemeral",
+    "project-name": "",
+    "build-dir": "dist",
+    "target-number": "42",
+    "commit-sha": "head",
+    "options-json": { "preview-alias": "", "target-kind": "pr" },
+  });
+});
+
+const manualPreview = { event_name: "workflow_dispatch", sha: "dispatch" };
+
+test("a manual preview leaves the target kind to the reusable workflow", () => {
+  const inputs = {
+    lifecycle: "persistent",
+    project_name: "docs-site",
+    build_dir: "public",
+    target_number: "24",
+    preview_alias: "",
+  };
+  assert.deepEqual(previewInputsOf(manualPreview, inputs), {
+    provider: "cloudflare-workers-assets",
+    lifecycle: "persistent",
+    "project-name": "docs-site",
+    "build-dir": "public",
+    "target-number": "24",
+    "commit-sha": "dispatch",
+    "options-json": { "preview-alias": "", "target-kind": "" },
+  });
+});
+
+test("a manual preview without a target keeps the alias in a single JSON value", () => {
+  for (const alias of ["", "demo", 'demo"\\\n{1}","target-kind":"pr']) {
+    const values = previewInputsOf(manualPreview, { preview_alias: alias, target_number: "" });
+    assert.equal(values["target-number"], "");
+    assert.deepEqual(values["options-json"], { "preview-alias": alias, "target-kind": "" });
+  }
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

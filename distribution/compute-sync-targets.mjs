@@ -20,13 +20,13 @@ const LOCK_ADVANCE_SCHEDULE = "17 6 * * 1";
 const PLANNED_FILE = /^ {4}(\d{6}) (\S+) -> (\S+)$/u;
 const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
-export function selectNightlyTargets({ manifest, privateTargets, outdatedTargets }) {
+export function selectNightlyTargets({ manifest, privateTargets, selectedPublicTargets }) {
   if (!manifest?.components || !manifest?.targets) {
     throw new Error("the sync manifest must declare components and targets");
   }
   return Object.keys(manifest.targets)
     .sort((left, right) => left.localeCompare(right))
-    .filter((target) => privateTargets.includes(target) || outdatedTargets.includes(target));
+    .filter((target) => [...privateTargets, ...selectedPublicTargets].includes(target));
 }
 
 export function hasFailingWorkflow(runs) {
@@ -145,7 +145,7 @@ function writeOutput(key, value) {
 }
 
 function describeSkippedTarget({ target, url }) {
-  return `The nightly run skips ${target}, because the newest run of a workflow on its sync pull request failed or was cancelled: ${url}. Fix the cause, usually in standards, then start Maintenance Sync Standards by hand with dry-run off and targets ${target}. If the workflow was cancelled, rerun it. The first nightly run after the pull request passes includes ${target} again. Not a fix: closing that pull request, or editing the synced files in it.`;
+  return `The nightly run skips ${target}, because its sync pull request has the current files and the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow. This issue closes once the pull request passes. Not a fix: closing that pull request, or editing the synced files in it.`;
 }
 
 function readOpenIssueBodies() {
@@ -154,15 +154,21 @@ function readOpenIssueBodies() {
   ).map(({ body }) => body ?? "");
 }
 
-function listIssueUpdates(targets, failing, openIssueBodies) {
+function hasPullRequestOf(target, pullRequests) {
+  return pullRequests.some((pullRequest) => pullRequest.target === target);
+}
+
+function listIssueUpdates({ targets, failing, skipped, openIssueBodies }) {
   return targets.flatMap((target) => {
     const marker = `skipped-sync ${target}`;
-    const pullRequest = failing.find((candidate) => candidate.target === target);
+    const pullRequest = skipped.find((candidate) => candidate.target === target);
     const failed = pullRequest !== undefined;
     const isOpen = openIssueBodies.some((body) =>
       body.includes(`<!-- report-failure-issue: ${marker} -->`),
     );
-    if (failed === isOpen) return [];
+    const needsIssue = failed && !isOpen;
+    const isResolved = isOpen && !hasPullRequestOf(target, failing);
+    if (!needsIssue && !isResolved) return [];
     return [
       {
         target,
@@ -176,6 +182,17 @@ function listIssueUpdates(targets, failing, openIssueBodies) {
   });
 }
 
+function listIssueUpdatesOrWarn(pullRequestStates) {
+  try {
+    return listIssueUpdates({ ...pullRequestStates, openIssueBodies: readOpenIssueBodies() });
+  } catch (error) {
+    process.stdout.write(
+      `::warning::The sync goes on, but no issue about a skipped repository is opened or closed, because the open issues could not be read: ${error.message.split("\n").join(" ")}\n`,
+    );
+    return [];
+  }
+}
+
 function readNightlyInputs(cwd) {
   const manifestPath = path.join(cwd, "distribution/sync-manifest.yml");
   const manifest = parseYaml(readFileSync(manifestPath, "utf8"));
@@ -185,18 +202,21 @@ function readNightlyInputs(cwd) {
   );
   const pullRequests = readSyncPullRequests(publicTargets);
   const failing = pullRequests.filter(isFailing);
-  for (const pullRequest of failing) {
+  const isLockAdvance = process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE;
+  const compared = isLockAdvance ? failing.map(({ target }) => target) : publicTargets;
+  const outdatedTargets = readOutdatedTargets(cwd, compared, pullRequests);
+  const skipped = failing.filter(({ target }) => !outdatedTargets.includes(target));
+  for (const pullRequest of skipped) {
     process.stdout.write(`::warning::${describeSkippedTarget(pullRequest)}\n`);
   }
-  const passing = publicTargets.filter(
-    (target) => !failing.some((pullRequest) => pullRequest.target === target),
-  );
-  const outdatedTargets =
-    process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE
-      ? passing
-      : readOutdatedTargets(cwd, passing, pullRequests);
-  const issueUpdates = listIssueUpdates(publicTargets, failing, readOpenIssueBodies());
-  return { manifest, privateTargets, outdatedTargets, issueUpdates };
+  return {
+    manifest,
+    privateTargets,
+    selectedPublicTargets: isLockAdvance
+      ? publicTargets.filter((target) => !hasPullRequestOf(target, skipped))
+      : outdatedTargets,
+    issueUpdates: listIssueUpdatesOrWarn({ targets: publicTargets, failing, skipped }),
+  };
 }
 
 function main() {

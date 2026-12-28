@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
+import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { main, SCHEMA_VERSION } from "./provider.mjs";
 
@@ -33,16 +34,16 @@ function captureIo(stdinText = "", env = {}) {
 
 function initTempGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "managed-files-guard-test-"));
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
-  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir, env: GIT_ENV });
   for (const [relPath, content] of Object.entries(initialFiles)) {
     const full = path.join(dir, relPath);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, content, "utf8");
   }
-  execFileSync("git", ["add", "."], { cwd: dir });
-  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir });
+  execFileSync("git", ["add", "."], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir, env: GIT_ENV });
   return dir;
 }
 
@@ -60,7 +61,7 @@ test("managed-files-guard blocks hand-edits to managed paths, foreign issue form
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
 
     const cleanIo = captureIo("src/app.mjs\nautomation.json\n");
@@ -150,7 +151,7 @@ test("managed-files-guard cleanly no-ops in standards itself, unlisted repos, re
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/melodic-software/standards.git"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
     const standardsIo = captureIo(".editorconfig\n");
     assert.equal(
@@ -165,7 +166,7 @@ test("managed-files-guard cleanly no-ops in standards itself, unlisted repos, re
     execFileSync(
       "git",
       ["remote", "set-url", "origin", "https://github.com/octocat/unlisted-repo.git"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
     const unlistedIo = captureIo(".editorconfig\n");
     assert.equal(
@@ -200,7 +201,7 @@ test("managed-files-guard resolves git diff when files is omitted and fails clos
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
 
     const cleanDiffIo = captureIo("");
@@ -214,10 +215,13 @@ test("managed-files-guard resolves git diff when files is omitted and fails clos
       diagnostics: [],
     });
 
-    execFileSync("git", ["checkout", "-q", "-b", "feat/edit-managed"], { cwd: repo });
+    execFileSync("git", ["checkout", "-q", "-b", "feat/edit-managed"], { cwd: repo, env: GIT_ENV });
     writeFileSync(path.join(repo, ".editorconfig"), "root = false\n", "utf8");
-    execFileSync("git", ["add", ".editorconfig"], { cwd: repo });
-    execFileSync("git", ["commit", "-q", "-m", "chore: hand-edit managed file"], { cwd: repo });
+    execFileSync("git", ["add", ".editorconfig"], { cwd: repo, env: GIT_ENV });
+    execFileSync("git", ["commit", "-q", "-m", "chore: hand-edit managed file"], {
+      cwd: repo,
+      env: GIT_ENV,
+    });
 
     const dirtyDiffIo = captureIo("");
     const dirtyDiffCode = await main(
@@ -271,11 +275,11 @@ test("managed-files-guard resolves git diff when files is omitted and fails clos
 
     const emptyRepo = mkdtempSync(path.join(os.tmpdir(), "preflight-guard-unborn-"));
     try {
-      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: emptyRepo });
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: emptyRepo, env: GIT_ENV });
       execFileSync(
         "git",
         ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
-        { cwd: emptyRepo },
+        { cwd: emptyRepo, env: GIT_ENV },
       );
       const unbornIo = captureIo("");
       const unbornCode = await main(
@@ -303,7 +307,7 @@ test("managed-files-guard enforces legacy docs/conventions/source-control.yaml w
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
 
     const validIo = captureIo("automation.json\n");
@@ -395,7 +399,7 @@ test("managed-files-guard resolves configured alternate convention home from AGE
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
-      { cwd: repo },
+      { cwd: repo, env: GIT_ENV },
     );
 
     const validAgentsIo = captureIo("AGENTS.md\n");

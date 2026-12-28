@@ -1,78 +1,23 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import process from "node:process";
 
-import { getStandardsRoot } from "./automation-config.mjs";
+import {
+  CI_WORKFLOWS_REMEDIATION,
+  findInCiWorkflows,
+  isRegularFile,
+} from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "automation-schema";
 const AUTOMATION_FILES = new Set(["automation.json", ".github/automation.json"]);
 const SCHEMA_REL = "schemas/v1/automation.schema.json";
 const SCHEMA_FILE_SUFFIX = ".schema.json";
-const CI_WORKFLOWS_ENV_KEYS = ["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"];
-const GITDIR_PREFIX = "gitdir:";
-const WORKTREE_GITDIR_RE = /^(.*)\/\.git\/worktrees\/[^/]+$/u;
 const REMEDIATION =
   "Align automation.json with melodic-software/ci-workflows schemas/v1/automation.schema.json.";
 
 const require = createRequire(import.meta.url);
 const validatorCache = new Map();
-
-function isRegularFile(filePath) {
-  try {
-    return existsSync(filePath) && statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function resolveWorktreeMainCheckout(dir) {
-  const gitFile = path.join(dir, ".git");
-  if (!isRegularFile(gitFile)) {
-    return null;
-  }
-  try {
-    const firstLine = readFileSync(gitFile, "utf8").split(/\r?\n/u, 1)[0]?.trim() ?? "";
-    if (!firstLine.toLowerCase().startsWith(GITDIR_PREFIX)) {
-      return null;
-    }
-    const rawGitDir = firstLine.slice(GITDIR_PREFIX.length).trim();
-    if (rawGitDir.length === 0) {
-      return null;
-    }
-    const absGitDir = path.resolve(dir, rawGitDir).replaceAll("\\", "/");
-    const match = WORKTREE_GITDIR_RE.exec(absGitDir);
-    return match?.[1] ? path.resolve(match[1]) : null;
-  } catch {
-    return null;
-  }
-}
-
-function resolveAutomationSchemaPath(env = process.env) {
-  for (const key of CI_WORKFLOWS_ENV_KEYS) {
-    const raw = String(env?.[key] ?? "").trim();
-    if (raw.length > 0) {
-      const candidate = path.join(path.resolve(raw), SCHEMA_REL);
-      if (isRegularFile(candidate)) {
-        return candidate;
-      }
-    }
-  }
-  const standardsRoot = getStandardsRoot();
-  const dirs = [path.resolve(standardsRoot, "..", "ci-workflows")];
-  const mainCheckout = resolveWorktreeMainCheckout(standardsRoot);
-  if (mainCheckout) {
-    dirs.push(path.resolve(mainCheckout, "..", "ci-workflows"));
-  }
-  for (const dir of dirs) {
-    const candidate = path.join(dir, SCHEMA_REL);
-    if (isRegularFile(candidate)) {
-      return candidate;
-    }
-  }
-  return "";
-}
 
 function registerSiblingSchema(ajv, schemaDir, entry, baseId) {
   const sibling = JSON.parse(readFileSync(path.join(schemaDir, entry), "utf8"));
@@ -155,7 +100,7 @@ export async function runAutomationSchema({ repoRoot, files, env }) {
     return [];
   }
 
-  const schemaPath = resolveAutomationSchemaPath(env);
+  const schemaPath = findInCiWorkflows(SCHEMA_REL, env);
   if (!schemaPath) {
     return [
       makeDiagnostic({
@@ -163,8 +108,7 @@ export async function runAutomationSchema({ repoRoot, files, env }) {
         rule: "schema-unavailable",
         severity: "info",
         message: "Skipped automation-schema: ci-workflows checkout not found locally.",
-        remediation:
-          "Clone melodic-software/ci-workflows as a sibling or set PREFLIGHT_CI_WORKFLOWS_DIR.",
+        remediation: CI_WORKFLOWS_REMEDIATION,
       }),
     ];
   }
