@@ -163,9 +163,7 @@
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       ".npmrc",
-      ".ruff-standards.toml",
-      "plugins/bugs/reference/issue-body-contract.json",
-      "plugins/work-items/reference/issue-body-contract.json"
+      ".ruff-standards.toml"
     ],
     "melodic-software/control-hub": [
       ".editorconfig",
