@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -56,7 +56,7 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 const isText = (value) => typeof value === "string" && value !== "";
 const samePaths = (left, right) => JSON.stringify(left.paths) === JSON.stringify(right.paths);
 
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 const INVISIBLE_IN_TEXT = new RegExp(`(?![\\t\\n]|\\r\\n)${INVISIBLE.source}`, "gu");
 
 function printable(text) {
@@ -462,34 +462,58 @@ function sourceHeading(before, after) {
   return `${heading}\npaths: ${before.paths.join(", ")} -> ${after.paths.join(", ")}`;
 }
 
+function writeTreeOf(store, source) {
+  const inOwnIndex = {
+    env: {
+      ...GIT_ENVIRONMENT,
+      ...NO_REPOSITORY_FROM_A_HOOK,
+      GIT_INDEX_FILE: path.join(store, `index-${randomUUID()}`),
+    },
+  };
+  if (source) {
+    const { commit, paths } = source;
+    const wanted = paths.includes(WHOLE_REPOSITORY) ? [] : paths;
+    const entries = git(store, [
+      "--literal-pathspecs",
+      ...["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...wanted],
+    ]);
+    git(store, ["update-index", "-z", "--index-info"], { ...inOwnIndex, input: entries });
+  }
+  return git(store, ["write-tree"], { ...inOwnIndex, encoding: "utf8" }).trim();
+}
+
 function diffSource(root, before, after) {
   const sources = [before, after].filter(Boolean);
   const [{ repository }] = sources;
   const commits = new Set(sources.map((source) => source.commit));
-  const paths = new Set(sources.flatMap((source) => source.paths));
   return inUnfinishedFolder(root, (store) => {
     fetchFromHome(store, repository, "--depth=1", "--", repository, ...commits);
-    const emptyTree = () => git(store, ["mktree"], { input: "", encoding: "utf8" }).trim();
-    const diff = git(
-      store,
-      [
-        "--literal-pathspecs",
-        "diff",
-        ...PLAIN_DIFF,
-        before?.commit ?? emptyTree(),
-        after?.commit ?? emptyTree(),
-        "--",
-        ...paths,
-      ],
-      { encoding: "utf8" },
-    );
+    const trees = [before, after].map((source) => writeTreeOf(store, source));
+    const diff = git(store, ["diff", ...PLAIN_DIFF, ...trees], { encoding: "utf8" });
     return `${sourceHeading(before, after)}\n${diff}`.replace(/\n$/u, "");
   });
 }
 
+const hostOf = ({ repository }) => {
+  const { protocol, host } = new URL(repository);
+  return `${protocol}//${host}`;
+};
+
+function requireKnownHosts(ref, { tool, homes }, proposed) {
+  const known = new Set([tool, ...homes].map(hostOf));
+  for (const source of [proposed.tool, ...proposed.homes]) {
+    if (known.has(hostOf(source))) continue;
+    throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your list does not
+name, so nothing was fetched. Look at that repository yourself. To compare it here, first add it to
+your own ${MANIFEST}.`);
+  }
+}
+
 function changes(root, manifest, ref) {
+  const proposed = manifestAt(root, ref);
+  requireKnownHosts(ref, manifest, proposed);
   const oldSources = sourcesByFolder(manifest);
-  const newSources = sourcesByFolder(manifestAt(root, ref));
+  const newSources = sourcesByFolder(proposed);
   const steps = [];
   for (const folder of new Set([...oldSources.keys(), ...newSources.keys()])) {
     const before = oldSources.get(folder);

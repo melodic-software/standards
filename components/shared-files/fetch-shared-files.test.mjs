@@ -445,6 +445,7 @@ describe("the manifest", () => {
     "a branch name as the commit": [{ commit: "main" }, /full commit ID/u],
     "a folder outside the repository": [{ to: "../parts" }, /needs a folder beside/u],
     "a folder with a line break": [{ to: "parts\nother" }, /needs a folder beside/u],
+    "a path with an invisible letter": [{ paths: ["ui/\u3164"] }, /without a slash/u],
     "a path that shows in another order": [{ paths: ["ui/\u202Esj.txt"] }, /without a slash/u],
     "the folder of the tool": [{ to: ".shared-files" }, /inside the folder of another home/u],
     "a path outside the home": [{ paths: ["../x"] }, /files or folders of the home/u],
@@ -626,14 +627,32 @@ describe("changes", () => {
     assert.doesNotMatch(result.stdout, /secret|fetch-shared-files/u);
   });
 
-  test("names a path added at the same commit", (t) => {
+  test("shows the whole content of a path that joins or leaves the list at the same commit", (t) => {
     const it = setUp(t);
-    const ref = it.propose(({ homes }) => homes[0].paths.push("secret/plan.txt"));
-    const result = it.run(["changes", ref]);
-    assertSucceeds(result);
-    assert.ok(result.stdout.includes(PARTS_FOLDER));
-    assert.match(result.stdout, /secret\/plan\.txt/u);
+    const longer = it.propose(({ homes }) =>
+      homes[0].paths.push("ui/button.js", "secret/plan.txt"),
+    );
+    const added = it.run(["changes", longer]);
+    assertSucceeds(added);
+    assert.match(added.stdout, /new file mode.*secret\/plan\.txt.*\+not wanted/su);
+    assert.doesNotMatch(added.stdout, /button\.js b/u);
+    const other = it.propose(({ homes }) => {
+      homes[0].paths = ["secret"];
+    });
+    const swapped = it.run(["changes", other]);
+    assertSucceeds(swapped);
+    assert.match(swapped.stdout, /deleted file mode.*-first/su);
   });
+
+  for (const repository of ["https://elsewhere.test/parts", "file:///srv/parts"]) {
+    test(`contacts no host that only the proposal names: ${repository}`, (t) => {
+      const it = setUp(t);
+      const ref = it.propose(({ homes }) => {
+        homes[0].repository = repository;
+      });
+      assertFails(it.run(["changes", ref]), /on a host that your list does not\nname/u);
+    });
+  }
 
   test("preserves trailing spaces and line endings in a whole-repository diff", (t) => {
     const it = setUp(t);
@@ -647,7 +666,7 @@ describe("changes", () => {
     assert.match(result.stdout, /\+with spaces {2}\r\n$/u);
   });
 
-  test("limits the diff to the union of the old and new literal paths", (t) => {
+  test("shows a replaced path as deleted and reads paths literally", (t) => {
     const it = setUp(t);
     const after = commit(it.parts, {
       "ui/button.js": "second\n",
@@ -659,9 +678,9 @@ describe("changes", () => {
     });
     const result = it.run(["changes", ref]);
     assertSucceeds(result);
-    assert.match(result.stdout, /\+second/u);
+    assert.match(result.stdout, /-first/u);
     assert.match(result.stdout, /\+included/u);
-    assert.doesNotMatch(result.stdout, /unlisted/u);
+    assert.doesNotMatch(result.stdout, /unlisted|second/u);
   });
 
   test("reads the list beside the starter in a subfolder", (t) => {
@@ -739,7 +758,9 @@ describe("changes", () => {
 
   test("ignores external diffs, text conversion, pagers and color", (t) => {
     const it = setUp(t);
-    const after = commit(it.parts, { "ui/button.js": "second\u001b[31m\u202Eorder\u2028line\n" });
+    const after = commit(it.parts, {
+      "ui/button.js": "second\u001b[31m\u202Eorder\u2028line\uFE0F\u3164\n",
+    });
     const ref = it.propose(({ homes }) => {
       homes[0].commit = after;
     });
@@ -756,7 +777,7 @@ describe("changes", () => {
     assertSucceeds(result);
     assert.match(result.stdout, /\+second/u);
     assert.ok(
-      result.stdout.includes("+second\\u{1b}[31m\\u{202e}order\\u{2028}line\n"),
+      result.stdout.includes("+second\\u{1b}[31m\\u{202e}order\\u{2028}line\\u{fe0f}\\u{3164}\n"),
       result.stdout,
     );
   });
