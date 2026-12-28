@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
 
+readonly RECOVERY_REF_RETENTION_DAYS_DEFAULT=90 RECOVERY_ARCHIVE_RETENTION_DAYS=30
+readonly RECOVERY_SECONDS_PER_DAY=86400
+readonly RECOVERY_SLUG_PREFIX_BYTES=180 RECOVERY_REF_ATTEMPTS=100 RECOVERY_REF_COLLISION=2
+readonly RECOVERY_REF_PATTERN='^refs/reaped/([0-9]{8}T[0-9]{6}Z)/([A-Za-z0-9_][A-Za-z0-9_./-]*)$'
+readonly RECOVERY_GONE_REF_PATTERN='^refs/reaped/gone/([0-9]{8}T[0-9]{6}Z)/([A-Za-z0-9_][A-Za-z0-9_./-]*)$'
 RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
 RECOVERY_BUILD_OUTPUT=()
 
 recovery_stamp() { TZ=UTC0 printf '%(%Y%m%dT%H%M%S)TZ' "$1"; }
+
+recovery_validate_settings() {
+  local days="${WORKTREE_RECOVERY_REF_DAYS:-$RECOVERY_REF_RETENTION_DAYS_DEFAULT}" year
+  if [[ ! "$1" =~ ^(0|[1-9][0-9]{0,11})$ ]] || ! TZ=UTC0 printf -v year '%(%Y)T' "$1" || [[ ! "$year" =~ ^[0-9]{4}$ ]]; then
+    printf 'WORKTREE_REAP_NOW must be epoch seconds through year 9999\n' >&2
+    return 2
+  fi
+  if [[ ! "$days" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    printf 'WORKTREE_RECOVERY_REF_DAYS must be a positive integer of at most nine digits\n' >&2
+    return 2
+  fi
+}
 
 recovery_name() {
   local id
@@ -70,6 +87,54 @@ recovery_branch_slug() {
   else
     printf 'detached-%s' "${head:0:12}"
   fi
+}
+
+recovery_create_ref() {
+  local repo="$1" common="$2" ref="$3" oid="$4" rc=0
+  recovery_plain_path "$common/$ref" || return 1
+  git -C "$repo" symbolic-ref -q "$ref" >/dev/null 2>&1 || rc=$?
+  ((rc == 1)) || return 1
+  git -C "$repo" update-ref --no-deref "$ref" "$oid" "" 2>/dev/null && return 0
+  git -C "$repo" show-ref --verify --quiet "$ref" || return 1
+  return "$RECOVERY_REF_COLLISION"
+}
+
+recovery_write_ref() {
+  local repo="$1" oid="$3" common stamp slug ref id attempt LC_ALL=C
+  RECOVERY_REF=""
+  recovery_validate_settings "$4" || return 1
+  common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)" || return 1
+  stamp="$(recovery_stamp "$4")" || return 1
+  slug="${2//[^A-Za-z0-9_.\/-]/-}"
+  if [[ "$slug" != "$2" || "$slug" == *..* || "$slug" != [A-Za-z0-9_]* ]] || ((${#slug} > RECOVERY_SLUG_PREFIX_BYTES)); then
+    id="$(printf '%s' "$2" | git -C "$repo" hash-object --stdin)" || return 1
+    slug="${slug//\//-}"
+    slug="${slug//../--}"
+    [[ "$slug" == [A-Za-z0-9_]* ]] || slug="b-$slug"
+    slug="${slug:0:RECOVERY_SLUG_PREFIX_BYTES}-$id"
+  fi
+  ref="refs/reaped/gone/$stamp/$slug"
+  [[ "$ref" =~ $RECOVERY_GONE_REF_PATTERN ]] || return 1
+  for ((attempt = 1; attempt <= RECOVERY_REF_ATTEMPTS; attempt++)); do
+    if recovery_create_ref "$repo" "$common" "$ref" "$oid"; then
+      recovery_plain_path "$common/$ref" && recovery_direct_ref "$repo" "$ref" "$oid" || return 1
+      RECOVERY_REF="$ref"
+      RECOVERY_REFS=$((RECOVERY_REFS + 1))
+      return 0
+    elif (($? != RECOVERY_REF_COLLISION)); then
+      return 1
+    fi
+    ref="refs/reaped/gone/$stamp/$slug-$attempt"
+  done
+  return 1
+}
+
+recovery_delete_ref() {
+  local repo="$1" ref="$2" oid="$3" common="${4:-}"
+  [[ "$ref" =~ $RECOVERY_REF_PATTERN || "$ref" =~ $RECOVERY_GONE_REF_PATTERN ]] || return 1
+  [[ -n "$common" ]] || common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)" || return 1
+  recovery_plain_path "$common/$ref" && recovery_direct_ref "$repo" "$ref" "$oid" &&
+    git -C "$repo" update-ref --no-deref -d "$ref" "$oid"
 }
 
 recovery_list_files() {
@@ -212,11 +277,10 @@ recovery_publish() (
     kib="$(du -k -- "$archive" | cut -f1)"
   fi
   recovery_within_limits "$kib" "$max_mib" "$min_pct" || return 1
-  recovery_plain_path "$dir/$file" "$common/$ref" && [[ . -ef "$dir" ]] || return 1
-  git -C "$repo" symbolic-ref -q "$ref" >/dev/null 2>&1 && return 1
+  recovery_plain_path "$dir/$file" && [[ . -ef "$dir" ]] || return 1
   ln -T -- "$archive" "$file" && [[ "$archive" -ef "$file" ]] && rm -- "$archive" || return 1
   identity="$(recovery_file_id "$file")" || return 1
-  if ! git -C "$repo" update-ref --no-deref "$ref" "$head" "" 2>/dev/null; then
+  if ! recovery_create_ref "$repo" "$common" "$ref" "$head"; then
     [[ "$(recovery_file_id "$file")" == "$identity" ]] && rm -- "$file"
     return 1
   fi
@@ -294,29 +358,53 @@ recovery_expire_archive() (
   recovery_direct_ref "$repo" "$ref" "$oid" && recovery_unlink_same "$dir" "$file" "$before"
 )
 
+recovery_expire_refs() {
+  recovery_expire "$1" "" "$2"
+}
+
 recovery_expire() {
-  local ref_cut arch_cut ref stamp branch oid kind sym file common="" dir="$2" LC_ALL=C
-  [[ -n "$dir" ]] || return 0
-  [[ "$dir" == /* || "$dir" == [a-zA-Z]:/* ]] || dir="$PWD/$dir"
-  ref_cut="$(recovery_stamp "$(($3 - 90 * 86400))")"
-  arch_cut="$(recovery_stamp "$(($3 - 30 * 86400))")"
+  local ref_cut arch_cut ref stamp branch oid kind sym file common="" dir="$2" is_gone LC_ALL=C
+  local days="${WORKTREE_RECOVERY_REF_DAYS:-$RECOVERY_REF_RETENTION_DAYS_DEFAULT}" arch_epoch ref_epoch
+  recovery_validate_settings "$3" || return 2
+  [[ -z "$dir" || "$dir" == /* || "$dir" == [a-zA-Z]:/* ]] || dir="$PWD/$dir"
+  ref_epoch=$(($3 - days * RECOVERY_SECONDS_PER_DAY))
+  arch_epoch=$(($3 - RECOVERY_ARCHIVE_RETENTION_DAYS * RECOVERY_SECONDS_PER_DAY))
+  ref_cut="$(recovery_stamp "$((ref_epoch > 0 ? ref_epoch : 0))")" || return 1
+  arch_cut="$(recovery_stamp "$((arch_epoch > 0 ? arch_epoch : 0))")" || return 1
   while read -r ref oid kind sym; do
-    [[ "$kind" == commit && -z "$sym" && "$ref" =~ ^refs/reaped/([0-9]{8}T[0-9]{6}Z)/([A-Za-z0-9_][A-Za-z0-9_./-]*)$ ]] || continue
-    stamp="${BASH_REMATCH[1]}" branch="${BASH_REMATCH[2]}"
-    [[ "$stamp" < "$arch_cut" ]] || continue
+    [[ "$kind" == commit && -z "$sym" ]] || continue
+    if [[ "$ref" =~ $RECOVERY_GONE_REF_PATTERN ]]; then
+      is_gone=true
+      stamp="${BASH_REMATCH[1]}" branch="${BASH_REMATCH[2]}"
+    elif [[ "$ref" =~ $RECOVERY_REF_PATTERN ]]; then
+      is_gone=false
+      stamp="${BASH_REMATCH[1]}" branch="${BASH_REMATCH[2]}"
+    else
+      continue
+    fi
+    [[ "$stamp" < "$ref_cut" || ("$is_gone" == false && -n "$dir" && "$stamp" < "$arch_cut") ]] || continue
     if [[ -z "$common" ]]; then
       common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" || return 0
-      recovery_plain_path "$dir" "$common/refs/reaped" || return 0
+      recovery_plain_path "$common/refs/reaped" || return 0
     fi
     worktree_timestamp_valid "${stamp:0:4}-${stamp:4:2}-${stamp:6:5}:${stamp:11:2}:${stamp:13:3}" || continue
+    if [[ "$is_gone" == true ]]; then
+      [[ "$stamp" < "$ref_cut" ]] || continue
+      recovery_delete_ref "$1" "$ref" "$oid" "$common" && RECOVERY_EXPIRED_REFS=$((RECOVERY_EXPIRED_REFS + 1))
+      continue
+    fi
+    if [[ -z "$dir" ]] || ! recovery_plain_path "$dir"; then
+      continue
+    fi
     file="$(recovery_name "$1" "$stamp" "$branch")" || continue
     if [[ -e "$dir/$file" || -L "$dir/$file" ]]; then
-      recovery_expire_archive "$dir" "$file" "$ref" "$oid" "$(($3 - 30 * 86400))" "$1" || continue
+      [[ "$stamp" < "$arch_cut" ]] || continue
+      recovery_expire_archive "$dir" "$file" "$ref" "$oid" "$arch_epoch" "$1" || continue
       RECOVERY_EXPIRED_ARCHIVES=$((RECOVERY_EXPIRED_ARCHIVES + 1))
     fi
-    [[ "$stamp" < "$ref_cut" ]] || continue
-    recovery_plain_path "$dir" "$common/$ref" || continue
-    git -C "$1" update-ref --no-deref -d "$ref" "$oid" && RECOVERY_EXPIRED_REFS=$((RECOVERY_EXPIRED_REFS + 1))
+    recovery_plain_path "$dir" && [[ ! -e "$dir/$file" && ! -L "$dir/$file" ]] || continue
+    [[ "$stamp" < "$ref_cut" && "$stamp" < "$arch_cut" ]] || continue
+    recovery_delete_ref "$1" "$ref" "$oid" "$common" && RECOVERY_EXPIRED_REFS=$((RECOVERY_EXPIRED_REFS + 1))
   done < <(git -C "$1" for-each-ref --format='%(refname) %(objectname) %(objecttype) %(symref)' refs/reaped/ 2>/dev/null)
   return 0
 }
