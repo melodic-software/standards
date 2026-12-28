@@ -1,0 +1,7 @@
+FETCH_TIMEOUT_SECONDS = 30
+DEFAULTS = dict(timeout=20)
+def fetch(timeout=5, options=dict(timeout=15), typed: int = run(timeout=1)):
+    get(url, timeout=FETCH_TIMEOUT_SECONDS)
+    run(command, timeout=0.0)
+    run(command, timeout=seconds * 2, retries=5)
+    log("timeout=12")

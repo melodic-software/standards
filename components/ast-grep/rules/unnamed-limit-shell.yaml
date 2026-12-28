@@ -1,0 +1,31 @@
+id: unnamed-limit-shell
+language: Bash
+severity: warning
+metadata: { gate: report }
+message: >-
+  Give this limit a named constant with its unit, such as FETCH_TIMEOUT_SECONDS.
+  Not a fix: a comment beside the number.
+ignores:
+  - '**/{test,tests,Tests,__tests__,testdata,test-support,*-tests,integration,fixture,fixtures,__fixtures__,e2e,playwright,cypress}/**'
+  - '**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**'
+  - '**/{test,test_*,test-*,*_test,*-test,*.test,*.tests,*-test-helpers,*.spec,*.e2e,*Tests,*Test,*-testing,fake-*}.*'
+  - '**/{fixture-*,*-fixture,*.fixture,*-browser,*-browser-*,browser-*,*.browser,playwright*,verify-stateful}.*'
+  - '**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*'
+rule:
+  any:
+    - any: [{ kind: number }, { kind: word }]
+      matches: nonzero-number
+    - any: [{ kind: string }, { kind: raw_string }]
+      regex: >-
+        ^["']([0-9]+\.?[0-9]*|\.[0-9]+)["']$
+      all: [{ regex: '[1-9]' }]
+  inside:
+    kind: command
+    not: { has: { field: name, regex: '^(echo|printf)$' } }
+  follows:
+    any:
+      - kind: command_name
+        regex: '^timeout$'
+      - kind: word
+        regex: '^--(max-time|connect-timeout)$'
+  not: { matches: generated-source }

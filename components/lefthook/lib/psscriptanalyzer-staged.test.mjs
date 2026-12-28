@@ -50,6 +50,39 @@ test("a new finding fails with its place, rule and counts, and swapping the bran
   assertPasses(runHook(rootDir, "src/run.ps1"));
 });
 
+test("a timeout warns without blocking or excusing another rule", (t) => {
+  const { rootDir } = useRepository(t);
+  const file = "src/run.ps1";
+  const timeout = "Wait-Process -Timeout 30\n";
+  stage(rootDir, { [file]: timeout });
+  const run = runHook(rootDir, file);
+  assertPasses(run);
+  assert.match(run.stdout, /run\.ps1:1: \[UnnamedTimeout\].*Not a fix:/u);
+
+  stage(rootDir, { [file]: `# SuppressMessage\n${timeout}${NEGATED}` });
+  const mixed = runHook(rootDir, file);
+  assert.equal(mixed.status, 1);
+  assert.match(mixed.stdout, /run\.ps1:2: \[UnnamedTimeout\]/u);
+  assert.match(mixed.stderr, /PositiveConditionFirst/u);
+  assert.doesNotMatch(mixed.stderr, /UnnamedTimeout/u);
+});
+
+test("the report skips tests, fixtures and third-party or generated files", (t) => {
+  const { rootDir } = useRepository(t);
+  const files = [
+    "src/Run.Tests.ps1",
+    "tests/run.ps1",
+    "fixtures/run.ps1",
+    "run-browser-driver.ps1",
+    "vendor/run.ps1",
+    "src/run.generated.ps1",
+  ];
+  stage(rootDir, Object.fromEntries(files.map((file) => [file, "Wait-Process -Timeout 30\n"])));
+  const run = runHook(rootDir, ...files);
+  assertPasses(run);
+  assert.equal(run.stdout, "");
+});
+
 test("an old finding passes in a renamed file until the file has one more", (t) => {
   const { rootDir } = useRepository(t);
   const old = `${NEGATED}$one = 1\n$two = 2\n$three = 3\n`;

@@ -1,6 +1,7 @@
 id: positive-condition-first-python
 language: Python
 severity: warning
+metadata: { gate: report }
 message: >-
   The condition is negated and has an else branch. Remove the negation and swap the branches.
   Not a fix: a double negation, or an `ast-grep-ignore` comment.

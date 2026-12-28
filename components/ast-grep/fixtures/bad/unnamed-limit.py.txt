@@ -1,0 +1,3 @@
+response = get(url, timeout=5)  # finding
+client.connect(host, timeout=0.25)  # finding
+run(command, timeout=2 * 60)  # finding

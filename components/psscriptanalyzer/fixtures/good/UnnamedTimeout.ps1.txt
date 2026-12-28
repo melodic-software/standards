@@ -1,0 +1,13 @@
+param([TimeSpan]$Limit = [timespan]::FromSeconds(15))
+$FetchTimeoutSeconds = 30
+$FetchTimeout = [TimeSpan]::FromSeconds(30)
+Invoke-WebRequest -Uri $uri -TimeoutSec $FetchTimeoutSeconds
+Wait-Process -Timeout 0
+Wait-Process -TimeoutSeconds 30
+Write-Output '-TimeoutSec 30'
+$client.Timeout = [TimeSpan]::FromSeconds($FetchTimeoutSeconds)
+$client.Timeout = [TimeSpan]::FromSeconds(0)
+$client.Timeout = [Other]::FromSeconds(20)
+New-Variable -Name RetryTimeout -Value ([TimeSpan]::FromSeconds(10)) -Option Constant
+[TimeSpan]$NetworkTimeout = [TimeSpan]::FromSeconds(20)
+[TimeSpan]::FromSeconds()

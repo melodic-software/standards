@@ -29,16 +29,26 @@ writeFiles(TEST_RULES_DIR, {
   "rules/test-error-ts.yaml": [
     "id: no-boolean-literal-equality-ts",
     "language: TypeScript",
-    "severity: error",
+    "severity: warning",
+    "metadata: { gate: new-only }",
     'message: "Do not compare with boolean literal. Not a fix: an `ast-grep-ignore` comment."',
     "rule:",
     "  pattern: $EXPR === false",
+    "---",
+    "id: reported-comparison",
+    "language: TypeScript",
+    "severity: error",
+    "metadata: { gate: report }",
+    "message: Drop the comparison.",
+    "rule:",
+    "  pattern: $EXPR === true",
     "",
   ].join("\n"),
   "rules/test-error-go.yaml": [
     "id: positive-condition-first-go",
     "language: Go",
     "severity: error",
+    "metadata: { gate: new-only }",
     'message: "Negated condition with else."',
     "rule:",
     "  pattern: if !$X { $$$A } else { $$$B }",
@@ -46,6 +56,7 @@ writeFiles(TEST_RULES_DIR, {
     "id: positive-condition-first-go-error-check",
     "language: Go",
     "severity: error",
+    "metadata: { gate: new-only }",
     'message: "Error check with else."',
     "rule:",
     "  pattern: if err != nil { $$$A } else { $$$B }",
@@ -94,6 +105,26 @@ test("a new banned comparison fails with its place, rule, remedy and counts", (t
   assert.match(stderr, /^src\/flags\.ts:1: \[no-boolean-literal-equality-ts\] Do not compare/u);
   assert.match(stderr, /Not a fix: an `ast-grep-ignore` comment\./u);
   assert.match(stderr, /\n.*: \[no-boolean-literal-equality-ts\] 0 before, 1 now\.\n$/u);
+});
+
+test("the gate reports an error and blocks a new warning in the same file", (t) => {
+  const { rootDir } = useRepository(t);
+  const report = "export const on = value === true;\n";
+  stage(rootDir, { [FILE]: report });
+  const run = runHook(rootDir, FILE);
+  assertPasses(run);
+  assert.match(run.stdout, /flags\.ts:1: \[reported-comparison\] Drop the comparison/u);
+
+  stage(rootDir, { [FILE]: report + comparisons("a") });
+  assertFailsOnlyOn(runHook(rootDir, FILE), "no-boolean-literal-equality-ts");
+});
+
+test("an unnamed timeout is visible without failing the staged hook", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: "fetch(url, { timeout: 5000 });\n" });
+  const run = runOrgHook(rootDir, FILE);
+  assertPasses(run);
+  assert.match(run.stdout, /flags\.ts:1: \[unnamed-limit-typescript\].*Not a fix:/u);
 });
 
 test("the first commit of a repository is judged as new", (t) => {
@@ -407,7 +438,7 @@ test("ast-grep-staged entrypoint executes when invoked through a symlinked direc
     fakeAstGrep,
     [
       "#!/usr/bin/env node",
-      'process.stdout.write(JSON.stringify([{ file: "src/flags.ts", ruleId: "symlink-entrypoint-proof", severity: "error", message: "ran via symlink", range: { start: { line: 0 } } }]));',
+      'process.stdout.write(JSON.stringify([{ file: "src/flags.ts", ruleId: "symlink-entrypoint-proof", severity: "error", metadata: { gate: "new-only" }, message: "ran via symlink", range: { start: { line: 0 } } }]));',
       "",
     ].join("\n"),
     { mode: 0o755 },

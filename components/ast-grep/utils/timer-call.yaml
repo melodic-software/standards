@@ -1,0 +1,16 @@
+id: timer-call
+language: JavaScript
+rule:
+  any:
+    - regex: '^AbortSignal\.timeout\s*\('
+      has:
+        nthChild: 2
+        has:
+          nthChild: { position: 1, ofRule: { not: { regex: '^/[*/]' } } }
+          matches: nonzero-number
+    - regex: '^setTimeout\s*\('
+      has:
+        nthChild: 2
+        has:
+          nthChild: { position: 2, ofRule: { not: { regex: '^/[*/]' } } }
+          matches: nonzero-number

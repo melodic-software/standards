@@ -1,0 +1,9 @@
+id: literal-limit
+language: JavaScript
+rule:
+  any:
+    - matches: nonzero-number
+    - regex: '^[\d.(][\d_().\s+*/%-]*[\d.)]$'
+      all:
+        - regex: '[1-9]'
+        - not: { regex: '(^|[^\d])_|(?:^|[*(])\s*0+\s*\*|\*\s*0+(?:\s|\)|$)' }

@@ -1,0 +1,7 @@
+id: constant-table
+language: JavaScript
+rule:
+  inside: { regex: '^const\b' }
+  has:
+    nthChild: { position: 1, reverse: true }
+    regex: '^(Object\.freeze\s*\(|[\s(]*[\[{])'
