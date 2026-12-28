@@ -16,7 +16,14 @@ const runsWithSharedScope = (tool) => !TOOLS_WITH_THEIR_OWN_ACTION.has(tool);
 const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md";
-const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set(["hadolint", "tombi", "yamllint"]);
+const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
+  "gdscript",
+  "hadolint",
+  "jq",
+  "sqruff",
+  "tombi",
+  "yamllint",
+]);
 const RULE_LIMIT =
   ' This hook ignores an entry with "rule" and applies every rule to its files; only CI leaves the rule out.';
 

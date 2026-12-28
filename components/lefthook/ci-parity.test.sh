@@ -128,13 +128,14 @@ check_gdscript() {
 check_gdscript
 
 check_sql() {
-  local job=standards-lint-sql
-  printf 'SELECT id  FROM users\n' >"$consumer/users.sql"
-  run_job "$job" users.sql
-  assert_exit "$job lets a finding through, because CI reports it as a warning" 0 "$rc"
-  assert_contains "$job shows the finding" "$out" 'WARNING: sqruff reports the SQL findings above.'
+  expect_shared_scope standards-lint-sql sqruff users.sql 'SELECT id  FROM users\n'
 }
 check_sql
+
+check_jq() {
+  expect_shared_scope standards-lint-jq jq broken.jq '.a |\n'
+}
+check_jq
 
 check_hadolint() {
   local job=standards-hadolint

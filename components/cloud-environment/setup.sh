@@ -22,7 +22,6 @@ HOOK_BIN_DIR='/usr/local/bin'
 CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint)
 SQRUFF_RELEASES='https://github.com/quarylabs/sqruff/releases/download'
 SQRUFF_ASSET='sqruff-linux-x86_64-musl.tar.gz'
-GDTOOLKIT_VERSION='4.8.0'
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
 HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
@@ -324,7 +323,7 @@ install_uv_tool() {
     uv tool install --force "$package==$version" >>"$LOG" 2>&1
 }
 install_uv_hook_tool() {
-  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" command="${6:-$1}" http_status version
   if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
     install_hashed_python_tool "$tool" "$pin_file"
     return
@@ -333,7 +332,7 @@ install_uv_hook_tool() {
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
-  install_uv_tool "$tool" "$version" "$tool"
+  install_uv_tool "$tool" "$version" "$command"
 }
 install_pygments() {
   fetch_to "$STANDARDS_RAW/components/lefthook/comment-lint/requirements.txt" "$1" || return 1
@@ -361,7 +360,7 @@ install_registry_hook_tools() {
     report_hook_tool tombi "$?"
   ) &
   (
-    install_uv_tool gdtoolkit "$GDTOOLKIT_VERSION" gdlint
+    install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
     report_hook_tool gdtoolkit "$?"
   ) &
   (

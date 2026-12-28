@@ -11,10 +11,6 @@ standards_root=${src%/.lefthook/pre-commit/*}
 checks_require_tool sqruff 'the version that https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-estate-extras/action.yml pins, from https://github.com/quarylabs/sqruff/releases'
 # shellcheck source=../../components/lefthook/lib/tool-scope.sh
 . "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1
-make_scratch
+select_files_in_scope sqruff "$@"
 ignore_user_config
-sqruff --nocolor lint --format human -- "$@" && exit 0
-cat >&2 <<'EOT'
-WARNING: sqruff reports the SQL findings above. They do not stop the commit, because CI reports them as warnings too.
-Fix: run "sqruff fix <file>" and correct by hand what it leaves. If the file is not in the ANSI dialect, first set it in a .sqruff file at the repository root: [sqruff], then dialect = <name>. Not a fix: a noqa comment, or switching a rule off.
-EOT
+xargs -0 sqruff --nocolor lint --format human -- <"$in_scope"

@@ -333,7 +333,8 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */tombi-requirements.txt) printf 404 && exit 22 ;;
+  */tombi-requirements.txt | */gdtoolkit-requirements.txt) printf 404 && exit 22 ;;
+  */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
   */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
   */versioned/*) printf 404 && exit 22 ;;
@@ -375,12 +376,11 @@ for fetch_failure in unavailable truncated; do
   assert_eq "a hashed requirements file that is $fetch_failure installs nothing without hashes" '' "$(cat "$hook_tmp/uv-calls")"
 done
 
-declared GDTOOLKIT_VERSION '[0-9][0-9.]*' 'setup.sh pins gdtoolkit' '<version>'
 : >"$hook_tmp/uv-calls"
 PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
   install_registry_hook_tools >/dev/null 2>&1
-assert_eq 'tombi installs at the version that CI pins, and gdtoolkit at the version of setup.sh' \
-  "tool install --force gdtoolkit==$decl"$'\n''tool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
+assert_eq 'tombi and gdtoolkit install at the versions that CI pins' \
+  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
 
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \

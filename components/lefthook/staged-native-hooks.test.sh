@@ -189,20 +189,24 @@ check_gdscript() {
   expect_job_fails 'a class name in lower case' 'player.gd:1' "$job" player.gd
   printf 'class_name Player\n' >"$consumer/player.gd"
   expect_stated_fix_passes 'a class name in PascalCase' "$job" player.gd
+
+  printf '{ "checks": { "staticAnalysis": { "tools": { "gdscript": { "exclude": [\n  { "glob": "player.gd", "rules": "class-name", "reason": "a captured file" }] } } } } }\n' \
+    >"$consumer/automation.json"
+  for job in standards-format-gdscript standards-lint-gdscript; do
+    expect_job_fails 'a misspelled rule key, with what this hook does with a rule' \
+      'This hook ignores an entry with "rule" and applies every rule to its files' "$job" player.gd
+  done
+  printf '{ "checks": {} }\n' >"$consumer/automation.json"
 }
 check_gdscript
 
 check_lint_sql() {
   local job=standards-lint-sql
-  assert_contains "$job says that a finding does not stop the commit" "$(stated_text standards-lint-sql)" \
-    'A SQL finding does not stop the commit; the WARNING above says how to fix it.'
   printf 'SELECT id  FROM users\n' >"$consumer/users.sql"
-  run_job "$job" users.sql
-  assert_contains "$job reports a finding" "$out" 'users.sql'
-  assert_contains "$job says how to fix it" "$out" 'Fix: run "sqruff fix <file>"'
+  expect_job_fails 'two spaces' 'users.sql' "$job" users.sql
+  assert_contains "$job says how to fix it" "$(stated_text standards-lint-sql)" "Run 'sqruff fix <file>'"
   printf 'SELECT id FROM users\n' >"$consumer/users.sql"
   expect_stated_fix_passes 'one space' "$job" users.sql
-  assert_not_contains "$job is quiet once the finding is fixed" "$out" 'WARNING'
 }
 check_lint_sql
 

@@ -28,7 +28,7 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 
 | Start | Targets |
 | --- | --- |
-| Every night, 06:17 UTC | Every private target, because the token of this run cannot read their files. Also every public target whose files differ from `main` here; on Mondays, every public target. |
+| Every night, 06:17 UTC | Every private target and public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). On Mondays, every target. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. |
 
 A merge to `main` here starts no sync, so a shared change reaches the other repositories up to a day later, in one sync pull request each. When a change cannot wait, start the sync by hand:
@@ -41,7 +41,7 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. It opens one issue here for each skipped target, with the way to fix it, and closes the issue once the pull request passes. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
-The nightly run compares the files of a public target, or of its open sync pull request, with the files the sync would write; the Monday run does not, because it selects every target. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The next nightly run repeats it only while a synced file still differs.
+The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
 
 A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off; [`apply-sync-components`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/apply-sync-components) reads that input from the start event.
 
