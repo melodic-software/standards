@@ -37,8 +37,9 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 `checkPolicies` in [`manifest.json`](manifest.json) gives a check that `gh-preflight` brings along the policy file that the commit hook uses too:
 
-- `zizmor`: a repository's own `.github/zizmor.yaml` is laid over it. Needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
+- `markdownlint`: see [`../markdownlint/README.md`](../markdownlint/README.md) for layering and overrides. Needs a `gh-preflight` newer than `v0.7.0`.
 - `typos`: it is laid over a repository's own config. Needs a `gh-preflight` newer than `v0.7.0`.
+- `zizmor`: a repository's own `.github/zizmor.yaml` is laid over it. Needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
 
 ## Usage
 
