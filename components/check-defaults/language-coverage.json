@@ -269,7 +269,7 @@
         }
       },
       "capabilities": {
-        "formatter": "biome",
+        "formatter": "none",
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
         "deadCode": "none",
