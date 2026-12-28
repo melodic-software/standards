@@ -28,6 +28,8 @@
     "relationships": "Relationships"
   },
   "maxBytes": 8192,
+  "mapMaxBytes": 16384,
+  "maxTotalBytes": 49152,
   "ignoreDirectories": [".git", "node_modules", ".work", "dist", "build", "vendor", "fixtures"],
   "additionalGlossaryPaths": [],
   "requireMapWhenMultipleGlossaries": true,

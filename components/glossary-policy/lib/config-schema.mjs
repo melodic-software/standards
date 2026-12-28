@@ -16,22 +16,7 @@ const BOOLEAN_KEYS = Object.freeze([
 
 const STRING_ARRAY_KEYS = Object.freeze(["allowedMetadataPrefixes", "nonTermHeadings"]);
 
-const ALLOWED_POLICY_KEYS = new Set([
-  "$schema",
-  "schemaVersion",
-  "glossaryFileName",
-  "glossaryMapFileName",
-  "entryHeadingLevels",
-  "avoidPrefix",
-  "alsoCalledPrefix",
-  "allowedMetadataPrefixes",
-  "nonTermHeadings",
-  "mapSections",
-  "maxBytes",
-  "ignoreDirectories",
-  "additionalGlossaryPaths",
-  ...BOOLEAN_KEYS,
-]);
+const BYTE_BUDGET_KEYS = Object.freeze(["maxBytes", "mapMaxBytes", "maxTotalBytes"]);
 
 const REQUIRED_BASE_KEYS = Object.freeze([
   "schemaVersion",
@@ -43,11 +28,13 @@ const REQUIRED_BASE_KEYS = Object.freeze([
   "allowedMetadataPrefixes",
   "nonTermHeadings",
   "mapSections",
-  "maxBytes",
+  ...BYTE_BUDGET_KEYS,
   "ignoreDirectories",
   "additionalGlossaryPaths",
   ...BOOLEAN_KEYS,
 ]);
+
+const ALLOWED_POLICY_KEYS = new Set(["$schema", ...REQUIRED_BASE_KEYS]);
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -174,11 +161,14 @@ function validateScalarOverrides(raw, source, validated) {
       source,
     );
   }
-  if (raw.maxBytes !== undefined) {
-    if (!Number.isInteger(raw.maxBytes) || raw.maxBytes < 1) {
-      throw new Error(`${source}: maxBytes must be a positive integer.`);
+  for (const key of BYTE_BUDGET_KEYS) {
+    if (raw[key] === undefined) {
+      continue;
     }
-    validated.maxBytes = raw.maxBytes;
+    if (!Number.isInteger(raw[key]) || raw[key] < 1) {
+      throw new Error(`${source}: ${key} must be a positive integer.`);
+    }
+    validated[key] = raw[key];
   }
 }
 

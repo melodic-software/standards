@@ -1,3 +1,4 @@
+import { readFile as readFileFromDisk } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -113,24 +114,24 @@ function parseJsonObject(text, source) {
   }
 }
 
-export async function loadConfig({
-  repoRoot,
-  configPath = "",
+export async function loadDefaultPolicy({
   defaultPolicyPath = DEFAULT_POLICY_PATH,
-  readFile,
-}) {
-  if (typeof readFile !== "function") {
-    throw new Error("loadConfig requires an injected readFile port.");
-  }
+  readFile = (file) => readFileFromDisk(file, "utf8"),
+} = {}) {
   const baseText = await readFile(defaultPolicyPath);
   if (baseText === null) {
     throw new Error(`Default glossary policy not found at ${defaultPolicyPath}.`);
   }
-  const baseConfig = validatePolicyOverride(
-    parseJsonObject(baseText, defaultPolicyPath),
-    defaultPolicyPath,
-    { requireAll: true },
-  );
+  return validatePolicyOverride(parseJsonObject(baseText, defaultPolicyPath), defaultPolicyPath, {
+    requireAll: true,
+  });
+}
+
+export async function loadConfig({ repoRoot, configPath = "", defaultPolicyPath, readFile }) {
+  if (typeof readFile !== "function") {
+    throw new Error("loadConfig requires an injected readFile port.");
+  }
+  const baseConfig = await loadDefaultPolicy({ defaultPolicyPath, readFile });
 
   const dddText = await readFile(path.join(repoRoot, DDD_CONVENTION_RELATIVE_PATH));
   const dddLayer =

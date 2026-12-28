@@ -69,7 +69,7 @@
     "test:distributed-workflows": "node --test --test-concurrency=4 distribution/audit-distributed-workflows.test.mjs",
     "test:factory-handoff-contract": "node --test --test-concurrency=4 components/factory-handoff-contract/validate.test.mjs",
     "test:github-actions-conventions": "node --test --test-concurrency=4 \"components/github-actions-conventions/*.test.mjs\"",
-    "test:glossary-policy": "node --test --test-concurrency=4 components/glossary-policy/check-glossaries.test.mjs",
+    "test:glossary-policy": "node --test --test-concurrency=4 \"components/glossary-policy/*.test.mjs\"",
     "test:issue-fields": "node --test --test-concurrency=4 components/issue-fields/fields.test.mjs",
     "test:issue-forms": "node --test --test-concurrency=4 components/issue-body-contract/issue-forms.test.mjs",
     "test:issue-preflight": "node --test --test-concurrency=4 components/issue-body-contract/issue-preflight.test.mjs",
