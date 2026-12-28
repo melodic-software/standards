@@ -77,9 +77,9 @@ The code-tidying and guardrails plugins in [claude-code-plugins](https://github.
 - `standards-editorconfig` skips the paths under `checks.runChecks.editorconfigExclude` in `automation.json`, so a repository needs no `.editorconfig-checker.json` for them.
 - `standards-comment-lint` caps local added candidate lines via `STANDARDS_COMMENT_LINT_MAX_LINES` (default `5000`; `0` = unlimited) and emits a deferral notice above the cap; the CI entry point (`comment-lint-ci.sh`) sets `STANDARDS_COMMENT_LINT_MAX_LINES=0` so CI always judges the full diff.
 - `standards-hadolint` and `standards-lint-toml` refuse a finding of any level, because CI counts each one.
-- The TOML hooks read the repository's own tombi configuration, but no tombi settings or cached schemas of the user, because CI has none. CI has no format check for TOML, so only the hook formats it.
-- `standards-lint-sql` checks each staged file, as CI does, with the repository's own `.sqruff`. It shows its findings and lets the commit through, because CI reports them as warnings (`advisory-checks: sql`). Let the hook fail in the same change that removes that setting.
-- `standards-format-gdscript`, `standards-lint-gdscript` and `standards-lint-jq` have no check in CI yet. `gdformat` indents with tabs, so a repository with GDScript sets `indent_style = tab` for `*.gd` in its `.editorconfig`.
+- The TOML hooks read the repository's own tombi configuration, but no tombi settings or cached schemas of the user, because CI has none.
+- `standards-lint-sql`, `standards-lint-gdscript`, `standards-format-gdscript` and `standards-lint-jq` refuse every finding in a staged file. CI [refuses only what a change adds](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md), so old findings turn up when somebody edits the file.
+- `gdformat` indents with tabs, so a repository with GDScript sets `indent_style = tab` for `*.gd` in its `.editorconfig`.
 - C# formatting stays in CI. The fastest documented form, `dotnet format whitespace --folder --include <file>`, took a median of 4.3 seconds for one file of a repository with 600 C# files, on a busy machine where all the other hooks together took 1.8. That is more than the whole budget. It also skips the import order that CI checks.
 - Type checking stays in CI, because it does not fit the 3 seconds that a commit may take.
 

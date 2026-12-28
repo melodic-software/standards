@@ -9,14 +9,18 @@ standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 checks_require_tool jq 'sudo apt-get install jq, brew install jq, winget install jqlang.jq, or https://jqlang.org/download/' 'the jq syntax check'
+# shellcheck source=../../components/lefthook/lib/tool-scope.sh
+. "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1
+select_files_in_scope jq "$@"
 compile() {
   jq "$@" </dev/null 2>&1 >/dev/null
 }
 
 status=0
-vars_file=$(mktemp) || exit 1
-trap 'rm -f "$vars_file"' EXIT HUP INT TERM
-for file in "$@"; do
+vars_file=$scratch/variables
+files=$scratch/files
+tr '\0' '\n' <"$in_scope" >"$files"
+while IFS= read -r file; do
   [ -f "$file" ] || continue
   grep -oE '\$[A-Za-z_][A-Za-z0-9_]*' "$file" 2>/dev/null | sed 's/^\$//' | sort -u >"$vars_file"
   set --
@@ -40,5 +44,5 @@ for file in "$@"; do
   esac
   printf '%s: %s\n' "$file" "$err" >&2
   status=1
-done
+done <"$files"
 exit "$status"
