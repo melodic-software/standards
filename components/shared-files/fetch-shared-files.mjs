@@ -645,7 +645,7 @@ function* changedSources(folder, sources, deadline) {
       try {
         if (writeTreeOf(store, source) === writeTreeOf(store, latest)) continue;
       } catch ({ message }) {
-        yield { destination, problem: `${destination}: ${message}` };
+        yield { destination, problem: message };
         continue;
       }
       yield { destination, source, latest, store };
@@ -662,10 +662,13 @@ export function update(
   } = {},
 ) {
   const { contents, ...manifest } = list;
-  const sources = [...sourcesByFolder(manifest)].filter(
-    ([, source], index) =>
-      source.digest === undefined &&
-      mayFetch(source.repository, index === 0 ? "tool" : `homes[${index - 1}]`),
+  const everySource = [...sourcesByFolder(manifest)];
+  const entries = new Map(
+    everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
+  );
+  const sources = everySource.filter(
+    ([folder, source]) =>
+      source.digest === undefined && mayFetch(source.repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
     const commits = new Map();
@@ -675,7 +678,7 @@ export function update(
     for (const change of changedSources(folder, sources, deadline)) {
       const { destination, source, latest, store, problem } = change;
       if (problem) {
-        problems.push(problem);
+        problems.push({ entry: entries.get(destination), message: `${destination}: ${problem}` });
         continue;
       }
       commits.set(destination, latest.commit);
@@ -691,7 +694,9 @@ export function update(
 
 function reportUpdate(root, list) {
   const { summary, problems } = update(root, { list });
-  if (problems.length > 0) throw new Error([summary, ...problems].join("\n"));
+  if (problems.length > 0) {
+    throw new Error([summary, ...problems.map(({ message }) => message)].join("\n"));
+  }
   return summary;
 }
 

@@ -21,7 +21,7 @@ These stay only until a reference is proven for them:
 - The lint configs of Biome, TypeScript, Ruff, golangci-lint, markdownlint and PSScriptAnalyzer.
 - The issue forms, and small data files that a build or a script reads.
 - The [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs).
-- Files that ship inside a published plugin of `claude-code-plugins`.
+- The check for pure vendor modules, the `pages-publish` command and the pull request template.
 
 [`copied-files.mjs`](../../distribution/copied-files.mjs) lists every one by its path. CI refuses a copy of any other file, and an entry that is no longer copied.
 

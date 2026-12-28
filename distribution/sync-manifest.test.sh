@@ -301,8 +301,8 @@ node -e 'const fs = require("node:fs"), [, list, first] = process.argv, value = 
   Object.assign(value.homes[0], { commit: first, paths: ["no-such-file"] }); fs.writeFileSync(list, JSON.stringify(value));' "$list" "$first"
 out="$(update_shared 2>&1)"
 assert_exit 'a home that lost a path does not fail the sync' 0 "$?"
-assert_contains 'the warning names the home and the lost path' "$out" 'did not update'
-assert_contains 'the warning names the lost path' "$out" 'no-such-file'
+assert_contains 'the warning names the entry that did not move' "$out" 'did not update homes[0] in shared-files.json'
+assert_not_contains 'the public log leaves out what the target lists' "$out" 'no-such-file'
 
 before="$(<"$list")"
 git -C "$target_repo" remote set-url origin https://github.com/alpha/one.git
