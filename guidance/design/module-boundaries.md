@@ -18,4 +18,4 @@
 
 ## Design and plan
 
-- When code is known to be generalized later, isolate it now so it can be ported. Before changing shared infrastructure or a contract, map every dependent consumer, check the effect on each and update them in the same change.
+- Before changing shared infrastructure or a contract, map every dependent consumer, check the effect on each and update them in the same change.
