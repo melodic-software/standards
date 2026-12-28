@@ -5,11 +5,11 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
   CI_WORKFLOWS_REPOSITORY,
   DEFAULT_BRANCH_REF,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
+import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
