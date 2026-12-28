@@ -1,0 +1,6 @@
+{
+  "include": ["."],
+  "exclude": ["**/node_modules", "**/fixtures", "**/.venv"],
+  "typeCheckingMode": "standard",
+  "pythonVersion": "3.10"
+}
