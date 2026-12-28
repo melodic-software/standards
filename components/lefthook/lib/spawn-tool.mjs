@@ -36,5 +36,6 @@ export function runLinter({
   });
   if (run.error) throw run.error;
   if (acceptedStatuses.includes(run.status)) return run;
-  throw new Error(`${name} exited ${String(run.status)}: ${run.stderr.trim()}`);
+  const failure = new Error(`${name} exited ${String(run.status)}: ${run.stderr.trim()}`);
+  throw Object.assign(failure, { signal: run.signal });
 }
