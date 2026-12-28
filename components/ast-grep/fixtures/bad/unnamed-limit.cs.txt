@@ -1,0 +1,9 @@
+class Client
+{
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30); // finding
+    void Connect()
+    {
+        var limit = TimeSpan.FromMilliseconds(1_500); // finding
+        token.CancelAfter(System.TimeSpan.FromMinutes(0.5)); // finding
+    }
+}

@@ -1,0 +1,20 @@
+class Client
+{
+    const int FetchTimeoutMs = 100;
+    private static readonly TimeSpan FetchTimeout = TimeSpan.FromMilliseconds(100);
+    public readonly static TimeSpan Limit = TimeSpan.FromSeconds(2);
+    public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(2);
+    private readonly TimeSpan window = TimeSpan.FromMinutes(5);
+    void Connect(int timeoutMs = 50)
+    {
+        token.CancelAfter(TimeSpan.FromMilliseconds(FetchTimeoutMs));
+        token.CancelAfter(TimeSpan.FromSeconds(0));
+        token.CancelAfter(TimeSpan.FromSeconds(timeoutMs + 2));
+        Other.FromSeconds(30);
+        var cutoff = now - TimeSpan.FromDays(1);
+        metrics.GetSummary(TimeSpan.FromDays(7), now);
+        metrics.CountRecentEvents(TimeSpan.FromMinutes(5));
+        Task.Delay(TimeSpan.FromSeconds(1));
+        var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+    }
+}

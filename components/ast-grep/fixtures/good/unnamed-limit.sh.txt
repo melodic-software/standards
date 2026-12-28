@@ -1,0 +1,9 @@
+readonly FETCH_TIMEOUT_SECONDS=60
+timeout "$FETCH_TIMEOUT_SECONDS" task
+timeout 0 task
+curl --connect-timeout "$FETCH_TIMEOUT_SECONDS" --max-time 0 "$url"
+curl --max-time "${1:-60}" "$url"
+echo 'timeout 12'
+echo timeout 42
+curl --retry 3 "$url"
+echo --max-time 30

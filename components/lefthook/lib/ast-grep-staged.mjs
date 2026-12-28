@@ -14,16 +14,23 @@ export function runAstGrepStaged(rulesConfig = DEFAULT_RULES) {
   refuseRisenFindings("ast-grep", (files) => {
     const { stdout } = runLinter({
       name: "ast-grep",
-      args: ["scan", "--config", rulesConfig, "--json=compact", "--", ...files],
+      args: [
+        "scan",
+        "--config",
+        rulesConfig,
+        "--json=compact",
+        "--include-metadata",
+        "--",
+        ...files,
+      ],
     });
-    return JSON.parse(stdout)
-      .filter(({ severity }) => severity === "error")
-      .map(({ file, ruleId, message, range }) => ({
-        file,
-        rule: ruleId,
-        line: range.start.line + 1,
-        message,
-      }));
+    return JSON.parse(stdout).map(({ file, ruleId, message, range, metadata }) => ({
+      gate: metadata.gate,
+      file,
+      rule: ruleId,
+      line: range.start.line + 1,
+      message,
+    }));
   });
 }
 

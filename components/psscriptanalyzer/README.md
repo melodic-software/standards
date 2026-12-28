@@ -11,7 +11,7 @@ the analyzer and editor integration discover it.
 This component syncs only the settings. The runner is `Invoke-Pssa.ps1` in the
 [`psscriptanalyzer` action of `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/psscriptanalyzer),
 whose `analyzer-version` input holds the one analyzer version. The Git hook
-`standards-psscriptanalyzer` runs only the [custom rule](#custom-rule).
+`standards-psscriptanalyzer` runs only the [custom rules](#custom-rule).
 To run every rule locally, use the `check-cmd` or `fix-cmd` in
 [`powershell.org.yaml`](../../docs/conventions/ecosystems/powershell.org.yaml).
 
@@ -30,7 +30,9 @@ after an official release resolves that issue and the action pins that release.
 negated condition that has an else branch, as
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style)
 describes. PSScriptAnalyzer has no such rule, and ast-grep does not read
-PowerShell. CI and the [commit hook](../lefthook/README.md#same-verdict-as-ci) run
-every module in [`rules/`](rules) beside the settings, which cannot switch it off. A
-file fails only when it has more findings of a rule than before, so old ones do not
-block.
+PowerShell. CI and the [commit hook](../lefthook/README.md#same-verdict-as-ci) block increases
+in a file’s finding count for each module directly in [`rules/`](rules/).
+
+The hook also loads [`rules/report/`](rules/report/) for warnings such as
+[`UnnamedTimeout`](rules/report/UnnamedTimeout.psm1). Keep the module name and
+`RuleName` identical so the hook can recognize reports. CI loads only top-level modules.

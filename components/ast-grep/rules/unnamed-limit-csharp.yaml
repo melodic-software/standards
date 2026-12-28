@@ -1,0 +1,49 @@
+id: unnamed-limit-csharp
+language: CSharp
+severity: warning
+metadata: { gate: report }
+message: >-
+  Give this limit a named constant with its unit, such as FetchTimeoutSeconds.
+  Not a fix: a comment beside the number.
+ignores:
+  - '**/{test,tests,Tests,__tests__,testdata,test-support,*-tests,integration,fixture,fixtures,__fixtures__,e2e,playwright,cypress}/**'
+  - '**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**'
+  - '**/{test,test_*,test-*,*_test,*-test,*.test,*.tests,*-test-helpers,*.spec,*.e2e,*Tests,*Test,*-testing,fake-*}.*'
+  - '**/{fixture-*,*-fixture,*.fixture,*-browser,*-browser-*,browser-*,*.browser,playwright*,verify-stateful}.*'
+  - '**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*'
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, regex: '^(System\.)?TimeSpan\.From\w+$' }
+    - has:
+        field: arguments
+        has:
+          kind: argument
+          matches: nonzero-number
+          nthChild: { position: 1, reverse: true }
+          not: { follows: { kind: argument } }
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: field_declaration
+          any:
+            - has: { kind: modifier, regex: '^const$' }
+            - all:
+                - has: { kind: modifier, regex: '^static$' }
+                - has: { kind: modifier, regex: '^readonly$' }
+      - inside: { stopBy: end, kind: parameter }
+      - inside: { kind: binary_expression, has: { field: operator, regex: '^-$' } }
+      - inside:
+          stopBy: { kind: block }
+          any:
+            - kind: constructor_initializer
+            - any: [{ kind: variable_declarator }, { kind: property_declaration }, { kind: assignment_expression }]
+              has: { regex: '(?i)(interval|gap|window|lifetime|delay|backoff)$' }
+            - kind: invocation_expression
+              has: { field: function, regex: '(\bCount\w*|\w*Summary|Delay|Sleep)$' }
+            - kind: object_creation_expression
+              has: { field: type, regex: '(Timer|Watcher|Failure|Exception)$' }
+            - kind: argument_list
+              has: { kind: argument, regex: '(Bound|Interval|Delay)$' }
+      - matches: generated-source

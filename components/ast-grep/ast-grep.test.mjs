@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -28,7 +28,7 @@ const scanFile = (file, ...flags) =>
 test("sgconfig.yaml parses and JS/TS boolean literal equality is not banned syntactically", async () => {
   const sgConfigRaw = await readFile(CONFIG, "utf8");
   const sgConfig = parseDocument(sgConfigRaw).toJSON();
-  assert.deepEqual(sgConfig, { ruleDirs: ["rules"] });
+  assert.deepEqual(sgConfig, { ruleDirs: ["rules"], utilDirs: ["utils"] });
   assert.equal(existsSync(path.join(HERE, "rules", "no-boolean-literal-equality.yaml")), false);
 
   const probe = spawnSync(AST_GREP, ["--version"], { encoding: "utf8" });
@@ -98,6 +98,7 @@ async function scanFixture(kind, extension, { args = [], topic = "negated-condit
       ["scan", "--config", path.join(HERE, "sgconfig.yaml"), "--json=compact", ...args, file],
       { encoding: "utf8" },
     );
+    assert.ok([0, 1].includes(run.status), run.stderr);
     const parsed = JSON.parse(run.stdout);
     const found = parsed.map((item) => `${item.range.start.line + 1} ${item.ruleId}`).sort(byText);
     return { source, found, parsed, status: run.status };
@@ -112,11 +113,123 @@ function markedLines(source, marker, rule) {
     .flatMap((line, index) => (line.endsWith(` ${marker}`) ? [`${index + 1} ${rule}`] : []));
 }
 
+test("every rule declares how the staged hook treats new findings", async () => {
+  const dir = path.join(HERE, "rules");
+  const files = (await readdir(dir, { recursive: true })).filter((file) => /\.ya?ml$/u.test(file));
+  assert.ok(files.length > 0, "Expected YAML rules under rules/");
+  for (const file of files) {
+    for (const doc of parseAllDocuments(await readFile(path.join(dir, file), "utf8"))) {
+      assert.deepEqual(doc.errors, [], file);
+      const { id, metadata } = doc.toJSON();
+      assert.ok(
+        ["report", "new-only"].includes(metadata?.gate),
+        `${id}: set metadata.gate to report or new-only in ${file}`,
+      );
+    }
+  }
+});
+
+const LIMIT_LANGUAGES = {
+  js: "javascript",
+  ts: "typescript",
+  tsx: "tsx",
+  py: "python",
+  sh: "shell",
+  cs: "csharp",
+  go: "go",
+};
+const LIMIT_TOPIC = "unnamed-limit";
+
+for (const [extension, language] of Object.entries(LIMIT_LANGUAGES)) {
+  const rule = `${LIMIT_TOPIC}-${language}`;
+  test(`${rule} warns exactly on the marked lines and passes the named examples`, async () => {
+    const options = { topic: LIMIT_TOPIC, args: ["--include-metadata"] };
+    const bad = await scanFixture("bad", extension, options);
+    const expected = markedLines(bad.source, "finding", rule);
+    for (const line of markedLines(bad.source, "both", rule)) expected.push(line, line);
+    assert.ok(expected.length > 0);
+    assert.deepEqual(bad.found, expected.sort(byText));
+    assert.equal(bad.status, 0);
+    for (const { severity, metadata, message } of bad.parsed) {
+      assert.deepEqual([severity, metadata.gate], ["warning", "report"]);
+      assert.match(message, /constant.*unit.*Not a fix:/u);
+    }
+    const good = await scanFixture("good", extension, options);
+    assert.deepEqual(good.found, []);
+    assert.equal(good.status, 0);
+  });
+}
+
+test("the unnamed-limit rules leave out the same files in every language", async () => {
+  const listIgnoredFiles = async (language) => {
+    const rule = path.join(HERE, "rules", `${LIMIT_TOPIC}-${language}.yaml`);
+    return parseAllDocuments(await readFile(rule, "utf8"))[0].toJSON().ignores;
+  };
+  const [first, ...others] = await Promise.all(
+    Object.values(LIMIT_LANGUAGES).map(listIgnoredFiles),
+  );
+  assert.ok(first.length > 0);
+  for (const ignores of others) assert.deepEqual(ignores, first);
+});
+
+test("unnamed limits skip test drivers, fixtures, generated and vendored sources", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-scope-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = [];
+  for (const extension of Object.keys(LIMIT_LANGUAGES)) {
+    const bad = await readFile(path.join(HERE, "fixtures/bad", `${LIMIT_TOPIC}.${extension}.txt`));
+    for (const stem of [
+      "tests/run",
+      "src/run.spec",
+      "run.test",
+      "test_run",
+      "run_test",
+      "RunTests",
+      "run-test-helpers",
+      "fixtures/run",
+      "fixture-layout",
+      "run-fixture",
+      "integration/run",
+      "browser-tests/run",
+      "scripts/run-browser-driver",
+      "scripts/harness-browser",
+      "e2e/run",
+      "generated/run",
+      "run.generated",
+      "vendor/run",
+      "third_party/run",
+    ]) {
+      const file = path.join(dir, `${stem}.${extension}`);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bad);
+      files.push(file);
+    }
+  }
+  const generated = path.join(dir, "source.go");
+  const driver = path.join(dir, "driver.ts");
+  await writeFile(
+    generated,
+    "// Code generated by a tool. DO NOT EDIT.\npackage src\nfunc f() { wait(2*time.Second) }\n",
+  );
+  await writeFile(driver, 'page.waitForSelector("#ready", { timeout: 5000 });\n');
+  const run = scanFile(
+    driver,
+    "--json=compact",
+    "--filter",
+    "^unnamed-limit-",
+    ...files,
+    generated,
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), []);
+});
+
 for (const [extension, { file, rules, language }] of Object.entries(NEGATED_CONDITION_LANGUAGES)) {
   test(`positive-condition-first reports each marked ${language} line as non-blocking warning and no good example`, async () => {
     const raw = await readFile(path.join(HERE, "rules", file), "utf8");
     for (const doc of parseAllDocuments(raw).map((d) => d.toJSON())) {
       assert.equal(doc.severity, "warning", `${doc.id} should be warning`);
+      assert.equal(doc.metadata.gate, "report", doc.id);
     }
 
     const bad = await scanFixture("bad", extension);
@@ -156,11 +269,15 @@ test("turning off the Go error-check rule allows the error case first and nothin
 
 test("unbounded-sleep-wait-shell reports each marked loop as an error and no bounded wait", async () => {
   const topic = "unbounded-sleep-wait";
-  const bad = await scanFixture("bad", "sh", { topic });
+  const bad = await scanFixture("bad", "sh", { topic, args: ["--include-metadata"] });
   const expected = markedLines(bad.source, "finding", "unbounded-sleep-wait-shell").sort(byText);
   assert.notEqual(expected.length, 0);
   assert.deepEqual(bad.found, expected);
-  assert.ok(bad.parsed.every(({ severity }) => severity === "error"));
+  assert.ok(
+    bad.parsed.every(
+      ({ severity, metadata }) => severity === "error" && metadata.gate === "new-only",
+    ),
+  );
   assert.equal(bad.status, 1);
 
   const good = await scanFixture("good", "sh", { topic });

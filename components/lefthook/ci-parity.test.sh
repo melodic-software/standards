@@ -82,6 +82,7 @@ check_ast_grep() {
 id: test-no-debugger-js
 language: JavaScript
 severity: error
+metadata: { gate: new-only }
 message: "Remove debugger statements."
 rule:
   pattern: debugger
