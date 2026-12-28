@@ -1,0 +1,75 @@
+# Shared files
+
+Fetches files from their home repository at a recorded commit, into a folder that Git ignores, for
+[ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
+It needs Git and Node, and no packages.
+
+## Set up a repository
+
+1. Copy [`shared-files.mjs`](shared-files.mjs) into the repository. It is the only copied file, and
+   it only [starts the tool](#how-a-repository-gets-the-tool).
+2. Write `shared-files.json` beside it.
+3. Add `/.shared-files/` to the `.gitignore` beside it.
+
+```json
+{
+  "tool": {
+    "repository": "https://github.com/melodic-software/standards",
+    "commit": "<commit>",
+    "path": "components/shared-files/fetch-shared-files.mjs"
+  },
+  "homes": [
+    {
+      "repository": "https://github.com/melodic-software/games",
+      "commit": "<commit>",
+      "to": ".shared-files/games",
+      "paths": ["libraries/design-system"]
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `repository` | Address of the home. A private home uses the login that Git or `gh` has; never put one here |
+| `commit` | Full commit ID on the home's default branch |
+| `to` | Folder for the files. They keep the paths they have in the home |
+| `paths` | Files and folders to fetch; `"."` is everything. Links and submodules are refused |
+| `digest` | Optional. SHA-256 of the fetched files, as the tool prints it. When present, it must match |
+
+## Commands
+
+| Command | Use |
+| --- | --- |
+| `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there |
+| `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Changes nothing |
+| `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
+
+To take a newer version, change `commit` and run the first command. In CI, a private home needs
+`GH_TOKEN` with read access to it.
+
+## When something is wrong
+
+- **You edited a fetched file.** The tool stops and names the file. Make the change in the home,
+  then delete the folder and fetch again. `node_modules` in the folder does not count as an edit.
+- **A fetch fails or is stopped.** The old files stay. New ones replace them only when all are there.
+- **Search does not find the files.** Search tools skip what Git ignores: use `rg --no-ignore`.
+
+## How a repository gets the tool
+
+`shared-files.mjs` reads the tool from Git at the recorded commit, so each repository chooses when
+to take a new version, and the same command works on every machine and in CI. Ways that need no
+copied file:
+
+| Way | Why not |
+| --- | --- |
+| `gh` extension | Installed on each machine and runner, at one version for all repositories |
+| Action | Works only in CI, so local use needs a second way |
+| npm dependency from Git | Installs all of this repository, and stops at its `prepare` script |
+| `git archive --remote` | GitHub refuses it with HTTP 422 |
+| `gh api` in a script line | Needs a login for public files and a network on every run |
+
+## Ownership
+
+Owner: the standards maintainers. Existing fetchers move to this tool one repository at a time. To
+undo a change, record the earlier commit under `tool`.

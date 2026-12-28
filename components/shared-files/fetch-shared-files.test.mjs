@@ -1,0 +1,401 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import { describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+const TOOL_REPOSITORY = "https://homes.test/tools";
+const PARTS_REPOSITORY = "https://homes.test/parts";
+const TOOL_PATH = "components/shared-files/fetch-shared-files.mjs";
+const PARTS_FOLDER = ".shared-files/parts";
+const BUTTON = `${PARTS_FOLDER}/ui/button.js`;
+const EMPTY_FILE = path.join(import.meta.dirname, "no-such-git-config");
+const read = (name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8");
+
+const ENVIRONMENT = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
+  GIT_CONFIG_GLOBAL: EMPTY_FILE,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
+};
+
+const git = (folder, ...args) =>
+  execFileSync("git", ["-C", folder, ...args], {
+    encoding: "utf8",
+    env: ENVIRONMENT,
+    stdio: "pipe",
+  }).trim();
+
+function write(folder, files) {
+  for (const [name, content] of Object.entries(files)) {
+    const file = path.join(folder, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
+}
+
+function commit(folder, files) {
+  write(folder, files);
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "--message", "change files");
+  return git(folder, "rev-parse", "HEAD");
+}
+
+function createRepository(folder, files) {
+  fs.mkdirSync(folder);
+  git(folder, "init", "--quiet", "--initial-branch=trunk");
+  return commit(folder, files);
+}
+
+function redirect(addresses) {
+  const entries = Object.entries(addresses);
+  return Object.fromEntries([
+    ["GIT_CONFIG_COUNT", String(entries.length)],
+    ...entries.flatMap(([from, to], index) => [
+      [`GIT_CONFIG_KEY_${index}`, `url.${to}.insteadOf`],
+      [`GIT_CONFIG_VALUE_${index}`, from],
+    ]),
+  ]);
+}
+
+function setUp(t) {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "shared-files-test-")));
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const [tools, parts, consumer] = ["tools", "parts", "consumer"].map((name) =>
+    path.join(top, name),
+  );
+  const toolCommit = createRepository(tools, {
+    [TOOL_PATH]: read("fetch-shared-files.mjs"),
+    "components/shared-files/shared-files.mjs": read("shared-files.mjs"),
+  });
+  const firstCommit = createRepository(parts, {
+    "ui/button.js": "first\r\n",
+    "ui/icon.bin": Buffer.from([0, 255, 10, 13]),
+    "secret/plan.txt": "not wanted",
+  });
+  const manifest = {
+    tool: { repository: TOOL_REPOSITORY, commit: toolCommit, path: TOOL_PATH },
+    homes: [{ repository: PARTS_REPOSITORY, commit: firstCommit, to: PARTS_FOLDER, paths: ["ui"] }],
+  };
+  createRepository(consumer, {
+    "shared-files.mjs": read("shared-files.mjs"),
+    "shared-files.json": JSON.stringify(manifest),
+    ".gitignore": "/.shared-files/\n",
+  });
+
+  const online = redirect({
+    [TOOL_REPOSITORY]: pathToFileURL(tools).href,
+    [PARTS_REPOSITORY]: pathToFileURL(parts).href,
+  });
+  const nowhere = pathToFileURL(path.join(top, "unreachable")).href;
+  const offline = redirect({ [TOOL_REPOSITORY]: nowhere, [PARTS_REPOSITORY]: nowhere });
+  const environmentWith = (extra) => ({ ...ENVIRONMENT, ...extra });
+  return {
+    parts,
+    tools,
+    consumer,
+    online,
+    offline,
+    environmentWith,
+    run(args = [], extra = online, folder = ".") {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        ["shared-files.mjs", ...args],
+        {
+          cwd: path.join(consumer, folder),
+          encoding: "utf8",
+          env: environmentWith(extra),
+        },
+      );
+      return { status, stdout, stderr };
+    },
+    record(change) {
+      Object.assign(manifest.homes[0], change);
+      write(consumer, { "shared-files.json": JSON.stringify(manifest) });
+    },
+    recordTool(change) {
+      Object.assign(manifest.tool, change);
+      write(consumer, { "shared-files.json": JSON.stringify(manifest) });
+    },
+    read: (name) => fs.readFileSync(path.join(consumer, name), "utf8"),
+    has: (name) => fs.existsSync(path.join(consumer, name)),
+  };
+}
+
+function assertFails({ status, stderr }, message) {
+  assert.match(stderr, message);
+  assert.equal(status, 1);
+}
+
+function assertSucceeds({ status, stderr }) {
+  assert.equal(stderr, "");
+  assert.equal(status, 0);
+}
+
+describe("fetch", () => {
+  test("puts only the named files in the folder, byte for byte", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "first\r\n");
+    const icon = fs.readFileSync(path.join(it.consumer, PARTS_FOLDER, "ui/icon.bin"));
+    assert.deepEqual([...icon], [0, 255, 10, 13]);
+    assert.equal(it.has(`${PARTS_FOLDER}/secret`), false);
+    assert.equal(git(it.consumer, "status", "--porcelain"), "");
+  });
+
+  test("works again without a network", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    assertSucceeds(it.run([], it.offline));
+    assertSucceeds(it.run(["check-files"], it.offline));
+  });
+
+  test("says what to check when the files are not there and the network is not either", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    fs.rmSync(path.join(it.consumer, PARTS_FOLDER), { recursive: true });
+    assertFails(it.run([], it.offline), /could not fetch from .*parts\. Check the network/u);
+    assert.equal(it.has(PARTS_FOLDER), false);
+  });
+
+  test("says so when the tool itself cannot be fetched", (t) => {
+    const it = setUp(t);
+    const result = it.run([], it.offline);
+    assertFails(result, /Command failed: git .*fetch/u);
+    assert.doesNotMatch(result.stderr, /\n\s+at /u);
+  });
+
+  test("replaces the folder when the recorded commit or paths change", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "second");
+    it.record({ paths: ["secret/plan.txt"] });
+    assertSucceeds(it.run());
+    assert.equal(it.has(BUTTON), false);
+    assert.equal(it.read(`${PARTS_FOLDER}/secret/plan.txt`), "not wanted");
+  });
+
+  test("refuses edited, added and deleted files, also when the commit changes", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    write(it.consumer, { [BUTTON]: "mine", [`${PARTS_FOLDER}/new.js`]: "mine" });
+    fs.rmSync(path.join(it.consumer, PARTS_FOLDER, "ui/icon.bin"));
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    for (const command of ["fetch", "check-files"]) {
+      const result = it.run([command]);
+      assertFails(result, /edited by hand/u);
+      assert.match(
+        result.stderr,
+        /deleted: ui\/icon\.bin\n {2}added: new\.js\n {2}changed: ui\/button\.js/u,
+      );
+      assert.match(result.stderr, /delete the folder \.shared-files\/parts and run/u);
+    }
+    assert.equal(it.read(BUTTON), "mine");
+    fs.rmSync(path.join(it.consumer, PARTS_FOLDER), { recursive: true });
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "second");
+  });
+
+  test("allows packages installed inside the folder", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    write(it.consumer, { [`${PARTS_FOLDER}/node_modules/a/index.js`]: "" });
+    assertSucceeds(it.run());
+  });
+
+  test("refuses a wrong digest and keeps the old files", (t) => {
+    const it = setUp(t);
+    const [digest] = /sha256:\w+/u.exec(it.run().stdout);
+    it.record({ digest });
+    assertSucceeds(it.run());
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    assertFails(it.run(), /wrong digest:\n {2}recorded: sha256:\w+\n {2}found: {4}sha256:/u);
+    assert.equal(it.read(BUTTON), "first\r\n");
+  });
+
+  test("keeps the old files when the fetch fails", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    it.record({ commit: "0".repeat(40) });
+    assertFails(it.run(), /could not fetch/u);
+    assert.equal(it.read(BUTTON), "first\r\n");
+  });
+
+  test("keeps the old files when it is killed during the fetch", async (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    const silentHome = net.createServer().listen(0, "127.0.0.1");
+    await once(silentHome, "listening");
+    const address = `http://127.0.0.1:${silentHome.address().port}/`;
+    const tool = spawn(process.execPath, ["shared-files.mjs"], {
+      cwd: it.consumer,
+      env: it.environmentWith(redirect({ [PARTS_REPOSITORY]: address })),
+      stdio: "ignore",
+    });
+    const [connection] = await once(silentHome, "connection");
+    tool.kill("SIGKILL");
+    await once(tool, "exit");
+    connection.destroy();
+    silentHome.close();
+    assert.equal(it.read(BUTTON), "first\r\n");
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "second");
+  });
+
+  test("restores the old files when it was killed while replacing the folder", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    const previous = path.join(it.consumer, ".shared-files/.tool/previous", PARTS_FOLDER);
+    fs.mkdirSync(path.dirname(previous), { recursive: true });
+    fs.renameSync(path.join(it.consumer, PARTS_FOLDER), previous);
+    assertSucceeds(it.run([], it.offline));
+    assert.equal(it.read(BUTTON), "first\r\n");
+  });
+
+  test("refuses a folder that Git does not ignore", (t) => {
+    const it = setUp(t);
+    it.record({ to: "parts" });
+    assertFails(it.run(), /Add this line to the \.gitignore beside shared-files\.json: \/parts\//u);
+    assert.equal(it.has("parts"), false);
+  });
+
+  test("refuses a folder with files that it did not fetch", (t) => {
+    const it = setUp(t);
+    write(it.consumer, { [BUTTON]: "mine" });
+    assertFails(it.run(), /did not fetch/u);
+    assert.equal(it.read(BUTTON), "mine");
+  });
+
+  test("names a path that the home does not have", (t) => {
+    const it = setUp(t);
+    it.record({ paths: ["ui", "u"] });
+    assertFails(it.run(), /does not have: u\n/u);
+  });
+
+  test("refuses a symbolic link in the home", (t) => {
+    const it = setUp(t);
+    const id = git(it.parts, "hash-object", "-w", "ui/button.js");
+    git(it.parts, "update-index", "--add", "--cacheinfo", `120000,${id},ui/link.js`);
+    git(it.parts, "commit", "--quiet", "--message", "add a link");
+    it.record({ commit: git(it.parts, "rev-parse", "HEAD") });
+    assertFails(it.run(), /links or submodules, which cannot be fetched:\n {2}ui\/link\.js/u);
+  });
+
+  test("works from a Git hook, also in a subfolder", (t) => {
+    const it = setUp(t);
+    const hook = { ...it.online, GIT_DIR: ".git", GIT_INDEX_FILE: ".git/index" };
+    for (const name of ["shared-files.mjs", "shared-files.json"]) {
+      write(it.consumer, { [`app/${name}`]: it.read(name) });
+    }
+    assertFails(it.run([], hook, "app"), /Git does not ignore \.shared-files/u);
+    write(it.consumer, { "app/.gitignore": "/.shared-files/\n" });
+    assertSucceeds(it.run([], hook, "app"));
+    assert.equal(it.read(`app/${BUTTON}`), "first\r\n");
+  });
+
+  test("does not print a login that Git puts in an address", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    it.record({ commit: "0".repeat(40) });
+    const result = it.run([], redirect({ [PARTS_REPOSITORY]: "http://user:hidden@127.0.0.1:1/" }));
+    assertFails(result, /could not fetch/u);
+    assert.doesNotMatch(result.stderr, /hidden/u);
+  });
+});
+
+describe("the manifest", () => {
+  const mistakes = {
+    "a login in the address": [
+      { repository: "https://user:hidden@homes.test/parts" },
+      /must not hold a login/u,
+    ],
+    "an address without https": [{ repository: "ext::sh" }, /repository address with https/u],
+    "a branch name as the commit": [{ commit: "main" }, /full commit ID/u],
+    "a folder outside the repository": [{ to: "../parts" }, /needs a folder beside/u],
+    "the folder of the tool": [{ to: ".shared-files" }, /inside the folder of another home/u],
+    "a path outside the home": [{ paths: ["../x"] }, /files or folders of the home/u],
+    "an unknown key": [{ digests: "sha256:0" }, /unknown keys: digests/u],
+    "a short digest": [{ digest: "sha256:0" }, /64 characters as its digest/u],
+  };
+  for (const [mistake, [change, message]] of Object.entries(mistakes)) {
+    test(`may not have ${mistake}`, (t) => {
+      const it = setUp(t);
+      it.record(change);
+      const result = it.run();
+      assertFails(result, message);
+      assert.doesNotMatch(result.stderr, /hidden/u);
+    });
+  }
+});
+
+describe("check-files", () => {
+  test("changes nothing, and fails for missing and old files", (t) => {
+    const it = setUp(t);
+    assertFails(it.run(["check-files"]), /is not there\. Run node shared-files\.mjs/u);
+    assert.equal(it.has(PARTS_FOLDER), false);
+    assertSucceeds(it.run());
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    assertFails(it.run(["check-files"]), /names other files or commit/u);
+    assert.equal(it.read(BUTTON), "first\r\n");
+  });
+});
+
+describe("check-commits", () => {
+  test("accepts an older commit of the default branch", (t) => {
+    const it = setUp(t);
+    commit(it.parts, { "ui/button.js": "second" });
+    assertSucceeds(it.run(["check-commits"]));
+  });
+
+  test("refuses a commit that is only on another branch", (t) => {
+    const it = setUp(t);
+    git(it.parts, "switch", "--quiet", "--create", "proposal");
+    const unmerged = commit(it.parts, { "ui/button.js": "proposed" });
+    git(it.parts, "switch", "--quiet", "trunk");
+    it.record({ commit: unmerged });
+    assertSucceeds(it.run());
+    assertFails(
+      it.run(["check-commits"]),
+      new RegExp(`Not on the default branch .*${unmerged}`, "u"),
+    );
+  });
+
+  test("refuses an unmerged commit of the tool", (t) => {
+    const it = setUp(t);
+    git(it.tools, "switch", "--quiet", "--create", "proposal");
+    const unmerged = commit(it.tools, { "README.md": "proposed" });
+    git(it.tools, "switch", "--quiet", "trunk");
+    it.recordTool({ commit: unmerged });
+    assertFails(
+      it.run(["check-commits"]),
+      new RegExp(`Not on the default branch .*${unmerged}`, "u"),
+    );
+  });
+
+  test("refuses a changed copy of the starter, but not other line ends", (t) => {
+    const it = setUp(t);
+    const starter = it.read("shared-files.mjs");
+    write(it.consumer, { "shared-files.mjs": starter.replaceAll("\n", "\r\n") });
+    assertSucceeds(it.run(["check-commits"]));
+    write(it.consumer, { "shared-files.mjs": `${starter}// mine\n` });
+    assertFails(it.run(["check-commits"]), /differs from the original/u);
+  });
+});
+
+test("wrong arguments print the usage", (t) => {
+  const it = setUp(t);
+  const { status, stderr } = it.run(["check"]);
+  assert.equal(status, 2);
+  assert.match(stderr, /^Usage: node shared-files\.mjs/u);
+});
