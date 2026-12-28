@@ -28,6 +28,7 @@ const right = {
   "lib/run.bash": "true\n",
   "lib/a.mjs": "export const a = 1;\n",
   "lib/b.cjs": "module.exports = 1;\n",
+  "lib/c.js": 'import a from "a";\nexport default a;\n',
   "data/a.json": '{ "a": 1 }\n',
 };
 
@@ -38,15 +39,17 @@ test("files that their parsers can read pass, at any depth", (t) => {
     "*.bash",
     "*.mjs",
     "*.cjs",
+    "*.js",
     "*.json",
   );
-  assert.equal(stdout, "source-syntax: 5 file(s) checked, 0 problem(s).\n");
+  assert.equal(stdout, "source-syntax: 6 file(s) checked, 0 problem(s).\n");
   assert.equal(status, 0);
 });
 
 for (const [file, text] of [
   ["lib/bad.sh", "if true; then\n"],
   ["lib/bad.mjs", "export const = 1;\n"],
+  ["lib/bad.js", 'import a from "a";\nconst = 1;\n'],
   ["lib/bad.json", '{ "a": }\n'],
 ]) {
   test(`${file} is named with the message of its parser`, (t) => {
@@ -73,13 +76,21 @@ test("a name that looks like an option is still a file", (t) => {
 test("a pathspec that matches nothing fails, because a check of no files proves nothing", (t) => {
   const { status, stderr } = check(repositoryWith(t, right), "*.json", "scripts/*.mjs");
   assert.equal(status, 1);
-  assert.match(stderr, /scripts\/\*\.mjs: no tracked file matches/u);
+  assert.match(stderr, /scripts\/\*\.mjs: no tracked file in the working tree matches/u);
 });
 
 test("a tracked file that the working tree deleted is left out", (t) => {
   const root = repositoryWith(t, { ...right, "gone.json": "{" });
   rmSync(path.join(root, "gone.json"));
   assert.equal(check(root, "*.json").status, 0);
+});
+
+test("a pathspec whose only match is deleted fails, because nothing was read", (t) => {
+  const root = repositoryWith(t, { ...right, "scripts/gone.json": "{}" });
+  rmSync(path.join(root, "scripts/gone.json"));
+  const { status, stderr } = check(root, "*.mjs", "scripts/*");
+  assert.equal(status, 1);
+  assert.match(stderr, /scripts\/\*: no tracked file in the working tree matches/u);
 });
 
 test("a kind of file without a parser fails instead of passing unread", (t) => {

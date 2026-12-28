@@ -68,12 +68,14 @@ function main(pathspecs) {
   const files = new Set();
   const problems = [];
   for (const pathspec of pathspecs) {
-    const matches = trackedFiles(pathspec);
-    if (matches.length === 0) {
-      problems.push(`${pathspec}: no tracked file matches, so nothing was checked`);
-    }
     // Why: a file deleted in the working tree is still tracked until the deletion is staged.
-    for (const file of matches.filter((match) => existsSync(match))) files.add(file);
+    const matches = trackedFiles(pathspec).filter((file) => existsSync(file));
+    if (matches.length === 0) {
+      problems.push(
+        `${pathspec}: no tracked file in the working tree matches, so nothing was checked`,
+      );
+    }
+    for (const file of matches) files.add(file);
   }
   for (const file of files) {
     const problem = problemOf(file);
