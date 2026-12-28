@@ -569,6 +569,7 @@ targets:
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
+      - pr-review-caller
       - pr-unblock-caller
       - preview-deploy-caller
       - red-main-recovery-caller
@@ -576,12 +577,6 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
-    locally-owned:
-      pr-review-caller:
-        reason: >-
-          Tries the required AI Review commit status before other repositories get it
-          (docs/review/ai-review-commit-status.md in ci-workflows, step 2). Ends when the shared
-          caller publishes that status.
   melodic-software/provisioning:
     managed:
       - ad-hoc-agent-caller
