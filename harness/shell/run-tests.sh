@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
+# shellcheck source=harness/shell/with-test-git-settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/with-test-git-settings.sh"
 
 root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) )"
 

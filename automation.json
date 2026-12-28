@@ -28,6 +28,7 @@
       "commentLintMaxFindings": 0
     },
     "ratchets": {
+      "hermeticTestCommits": "error",
       "banLegacyGithubJs": "error"
     }
   },

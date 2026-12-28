@@ -11,7 +11,6 @@ unset CLAUDECODE AI_AGENT
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"

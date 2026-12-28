@@ -2,6 +2,8 @@
 
 [[ -n "${_SH_TEST_LIB_LOADED:-}" ]] && return 0
 readonly _SH_TEST_LIB_LOADED=1
+# shellcheck source=harness/shell/with-test-git-settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/with-test-git-settings.sh"
 
 FAILED=0
 CASE_NUM=0
@@ -162,5 +164,5 @@ make_repo() {
   git -C "$dir" init -q
   git -C "$dir" config user.email t@example.local
   git -C "$dir" config user.name testuser
-  git -C "$dir" -c commit.gpgsign=false -c core.hooksPath= commit --allow-empty -m init -q
+  git -C "$dir" -c core.hooksPath= commit --allow-empty -m init -q
 }

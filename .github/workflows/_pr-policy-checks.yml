@@ -48,6 +48,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
@@ -126,7 +128,7 @@ jobs:
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
-            run: node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
+            run: bash harness/shell/with-test-git-settings.sh node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
     name: Check Distribution And PR Convention
@@ -141,6 +143,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
@@ -183,6 +187,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
@@ -230,13 +236,13 @@ jobs:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: |
               node .github/capabilities/ci-tools/run-policies.ts cloud
-              node --test components/cloud-environment/ci-workflows-files.test.mjs
+              bash harness/shell/with-test-git-settings.sh node --test components/cloud-environment/ci-workflows-files.test.mjs
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
 
   check-callers:
     name: Check Callers
@@ -323,6 +329,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
@@ -382,7 +390,7 @@ jobs:
             run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
           - name: Run the PSScriptAnalyzer hook test
             if: ${{ !cancelled() && inputs.run-powershell }}
-            run: node --test components/lefthook/lib/psscriptanalyzer-staged.test.mjs
+            run: bash harness/shell/with-test-git-settings.sh node --test components/lefthook/lib/psscriptanalyzer-staged.test.mjs
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
@@ -409,4 +417,4 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Test the shared files tool
-        run: node --test components/shared-files/*.test.mjs
+        run: bash harness/shell/with-test-git-settings.sh node --test components/shared-files/*.test.mjs

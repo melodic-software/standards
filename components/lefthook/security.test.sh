@@ -63,7 +63,7 @@ repo="$work/stated-exceptions"
 remote="$repo/.git/info/lefthook-remotes/standards-main"
 printf '{ "checks": {} }\n' >"$repo/automation.json"
 git -C "$repo" add automation.json
-git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm base
+git -C "$repo" -c core.hooksPath= commit -qm base
 mkdir -p "${remote%/*}"
 ln -s "$root" "$remote"
 printf 'token: %s\n' "$app_token" >"$repo/notes.yaml"
