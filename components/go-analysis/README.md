@@ -74,10 +74,10 @@ result, whatever the cause: it is never reported as a clean scan, and the
 message states the fix. [`sarif-guard.sh`][9] in `ci-workflows` owns that
 classification because the component test is hermetic.
 
-`go-analysis.test.sh` verifies the config bytes, `config verify`, fixtures,
-suppression contract, formatting, module hygiene, vetting, and tests. Running it
-locally requires the pinned `golangci-lint` release declared in
-`.github/capabilities/ci-tools/install-tool.ts`; missing local tools produce an explicit skip locally while CI enforces the pinned set.
+`go-analysis.test.sh` verifies `config verify`, the analyzer fixtures, the
+suppression contract, and the complexity config. CI runs it with the pinned
+`golangci-lint` release declared in `.github/capabilities/ci-tools/install-tool.ts`;
+missing local tools produce an explicit skip locally while CI enforces the pinned set.
 
 [1]: https://pkg.go.dev/cmd/gofmt
 [2]: https://go.dev/ref/mod#go-mod-tidy

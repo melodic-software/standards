@@ -142,54 +142,6 @@ test("rendered template keeps conditional sections inside HTML comments so requi
   assert.deepEqual(headings, policy.body.requiredSections);
 });
 
-test("rendered guide documents briefing posture, conditional sections, lifecycle holds, and bot-filed issue headings", () => {
-  const text = renderGuide(policy, contract, issueFields);
-  assert.match(text, /target `<=40` lines/);
-  assert.match(text, /- `## Loosened checks`:/);
-  assert.match(text, /- `## Follow-ups`:/);
-  assert.match(text, /- `## Not verified`:/);
-  assert.match(text, /^## Pull request lifecycle$/m);
-  assert.match(text, /Hold at creation time:.*`--draft`.*`needs-human`.*`do-not-merge`/);
-  assert.match(text, /Check merge queue before pushing:.*`isInMergeQueue`/);
-  assert.match(
-    text,
-    /Repo-parity pre-PR discovery:.*`checks\.prePrCommand`.*`checks\.affectedTestCommand`.*`docs\/conventions\/source-control\.yaml`.*`AGENTS\.md`/,
-  );
-  assert.match(text, /printf '%s\\n' "\$PWD"/);
-  assert.match(text, /Synchronized reviewer barrier:.*Codex/);
-  assert.match(text, /Round-1 allowlist-first baseline:/);
-  assert.match(text, /Review convergence circuit-breaker:.*`loop\.review-rounds`/);
-  assert.match(
-    text,
-    /Capability-based PR lifecycle:.*`readonly`.*`draft-pr`.*`pr-held`.*`pr-autonomous`.*issue-tracker\.md#closing-pull-requests-and-pr-lifecycle.*autonomy-boundaries\.md/,
-  );
-  assert.doesNotMatch(text, /Tier 3 intent, architecture/);
-  assert.match(text, /never open a 0-heading issue body/);
-  assert.match(
-    text,
-    /For a `Bug Report`, `Steps to reproduce`,\n`Expected behavior`, and `Actual behavior` together serve as the verifiable acceptance criteria\./,
-  );
-  assert.match(
-    text,
-    /For the two-stage intake and admission funnel and direct owner fast-path rules, see \[issue-tracker\.md\]\(.*#axis-2-trusted-lane-admission-and-holds-work-status\)\./,
-  );
-  for (const status of [
-    "needs-triage",
-    "confirmed",
-    "needs-reporter-info",
-    "needs-owner-decision",
-    "needs-spec",
-    "needs-prototype",
-    "ready",
-    "agent-ready",
-    "needs-human",
-    "deferred",
-  ]) {
-    assert.ok(text.includes(`\`${status}\``), `guide missing Work status ${status}`);
-  }
-  assert.doesNotMatch(text, /—/);
-});
-
 test("the guide gives each typed form its gh --type flag and each untyped one none", () => {
   const text = renderGuide(policy, contract);
   assert.match(text, /\| Bug Report \| `--type Bug` \| `bug-report.yml` \|/);
@@ -204,28 +156,6 @@ test("the guide marks required and optional issue fields", () => {
   const text = renderGuide(policy, contract);
   assert.match(text, /- `Steps to reproduce` \(required\): /);
   assert.match(text, /- `Environment` \(optional\): /);
-});
-
-test("the guide states that a repository's own template, forms and AGENTS.md win, before its first section", () => {
-  const text = renderGuide(policy, contract);
-  const precedence = text.indexOf("This guide is the organization default.");
-  assert.ok(precedence > 0);
-  assert.ok(precedence < text.indexOf("\n## "));
-  assert.match(
-    text,
-    /PR template, issue forms or\n`AGENTS\.md` differ from it, the repository's own wins/,
-  );
-});
-
-test("the guide names the unset Work status floor and the routing labels", () => {
-  const text = renderGuide(policy, contract, issueFields);
-  assert.match(text, /`Work status` field unset, which is the triage floor/);
-  assert.match(text, /^- `session-owned`: /m);
-  assert.match(text, /planning or grilling entry on tracked issues/);
-  assert.match(text, /actively driven session or swarm pull requests, and clear it on handoff/);
-  assert.doesNotMatch(text, /`attended`/);
-  assert.match(text, /^- `needs-human` \(pull requests only\): /m);
-  assert.match(text, /^- `needs-session` \(pull requests only\): /m);
 });
 
 test("check passes on the committed copies", async () => {

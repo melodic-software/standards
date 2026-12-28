@@ -3,10 +3,6 @@ name: _PR Language Checks
 on:
   workflow_call:
     inputs:
-      run-toolchains:
-        description: Start the job that holds every lane but the one of the Lua settings.
-        type: boolean
-        default: true
       run-lefthook:
         description: Run the lefthook contract lane.
         type: boolean
@@ -56,7 +52,7 @@ jobs:
 
   check-toolchains:
     name: Check Toolchains
-    if: ${{ inputs.run-toolchains }}
+    if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go }}
     permissions:
       contents: read
     runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
@@ -79,7 +75,7 @@ jobs:
           cache: npm
       - parallel:
           - name: Set up uv
-            if: ${{ !cancelled() && (inputs.run-python || inputs.run-hook-budget) }}
+            if: ${{ !cancelled() && inputs.run-python }}
             uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
             with:
               python-version: "3.14"
@@ -135,62 +131,73 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           project: components/dotnet-analysis/fixtures/good/good.csproj
-      - name: Check out the git hook time budget gate
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
+
+  check-hook-budget:
+    name: Check Hook Budget
+    if: ${{ inputs.run-hook-budget }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out
         uses: actions/checkout@v7
         with:
-          repository: melodic-software/claude-code-plugins
-          ref: main
-          path: .work/claude-code-plugins
           persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
       - name: Load the API budget library
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - parallel:
+          - name: Set up uv
+            uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+            with:
+              python-version: "3.14"
+              save-cache: ${{ github.ref == 'refs/heads/main' }}
+          - name: Check out the git hook time budget gate
+            uses: actions/checkout@v7
+            with:
+              repository: melodic-software/claude-code-plugins
+              ref: main
+              path: .work/claude-code-plugins
+              persist-credentials: false
+          - name: Install the npm tools of the shared git hooks
+            run: npm ci --no-audit --no-fund
           - name: Install ShellCheck
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
             with:
               install-only: "true"
           - name: Install shfmt
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/shfmt@main
             with:
               install-only: "true"
           - name: Install gitleaks
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
             with:
               install-only: "true"
           - name: Install typos
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/typos@main
             with:
               options-json: '{"config":"_typos.toml","paths":"lefthook.yml"}'
           - name: Install editorconfig-checker
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
             with:
               paths: lefthook.yml
           - name: Install actionlint
-            if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/actionlint@main
             with:
               options-json: '{"paths":".github/workflows/pr-check-contract.yml"}'
-      - name: Install the npm tools of the shared git hooks
-        if: ${{ !cancelled() && inputs.run-hook-budget && !inputs.run-lefthook }}
-        run: npm ci --no-audit --no-fund
       - name: Create the Python environment of the shared git hooks
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
         run: |
           uv venv --seed --python "$(cat .work/claude-code-plugins/.python-version)" "$RUNNER_TEMP/hook-tools"
           printf '%s\n' "$GITHUB_WORKSPACE/node_modules/.bin" "$RUNNER_TEMP/hook-tools/bin" >>"$GITHUB_PATH"
       - name: Install the linters of the shared git hooks
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
         working-directory: .work/claude-code-plugins
         run: |
           bash .github/scripts/pr-require-checks/install-ci-requirements.sh
           bash .github/scripts/pr-require-checks/install-hook-linters.sh yamllint ast-grep hadolint tombi gdtoolkit sqruff
       - name: Verify the shared git hooks that claude-code-plugins loads stay within their time budget
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
         run: bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"

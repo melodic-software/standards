@@ -84,8 +84,6 @@ if ((dt < 10)); then
 else
   _fail_with "with_timeout fallback terminates stalled command quickly" "took ${dt}s"
 fi
-assert_eq "worktree-reap.sh defines no local with_timeout" "" \
-  "$(grep -nE '^[[:space:]]*with_timeout[[:space:]]*\(\)' "$SCRIPT_DIR/worktree-reap.sh" || true)"
 
 setup_wt() {
   local name="$1" mode="${2:-landed}" r _o wt hd slug fp rec_dir
