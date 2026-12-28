@@ -557,6 +557,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
   for (const name of [
     "naming-lint.mjs",
     "naming-rules.mjs",
+    "first-party-refs.mjs",
     "ci-status-needs.mjs",
     "origin-repository.mjs",
     "platform-boundary.mjs",

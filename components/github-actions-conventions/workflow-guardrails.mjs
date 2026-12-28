@@ -1,5 +1,7 @@
 import { isMap, isScalar, isSeq } from "yaml";
 
+import { CI_WORKFLOWS_REPOSITORY } from "./first-party-refs.mjs";
+
 const CACHE_RESTORE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const PURE_PASSTHROUGH_KEY =
   /^\$\{\{\s*(?:inputs\.[A-Za-z_][A-Za-z0-9_-]*|steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.[A-Za-z_][A-Za-z0-9_-]*|env\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/u;
@@ -34,6 +36,9 @@ function actionRefWithoutVersion(usesText) {
     return undefined;
   }
   const trimmed = usesText.trim();
+  if (/^[.$]\/\.github\/actions\//u.test(trimmed)) {
+    return CI_WORKFLOWS_REPOSITORY + trimmed.slice(1);
+  }
   const atIndex = trimmed.indexOf("@");
   return atIndex > 0 ? trimmed.slice(0, atIndex) : undefined;
 }
@@ -76,7 +81,7 @@ function hasRunnerArchExpression(keyText) {
     .some((match) => !match.startsWith("'"));
 }
 
-export function* flattenSteps(steps) {
+function* walkSteps(steps, inParallel = false) {
   if (!isSeq(steps)) {
     return;
   }
@@ -86,8 +91,14 @@ export function* flattenSteps(steps) {
     }
     const parallel = step.get("parallel", true);
     if (isSeq(parallel)) {
-      yield* flattenSteps(parallel);
+      yield* walkSteps(parallel, true);
     }
+    yield { step, inParallel };
+  }
+}
+
+export function* flattenSteps(steps) {
+  for (const { step } of walkSteps(steps)) {
     yield step;
   }
 }
@@ -172,8 +183,31 @@ function checkCacheKeyMissingArch(step, { file, lineCounter }) {
   ];
 }
 
-export function checkStepGuardrails(file, steps, lineCounter) {
-  return [...flattenSteps(steps)].flatMap((step) =>
-    checkCacheKeyMissingArch(step, { file, lineCounter }),
-  );
+function checkParallelEventReader(step, { file, lineCounter, parallelEventReaders }) {
+  const usesNode = step.get("uses", true);
+  const uses = scalarText(usesNode);
+  if (!parallelEventReaders.includes(actionRefWithoutVersion(uses))) {
+    return [];
+  }
+  return [
+    {
+      level: "error",
+      rule: "parallel-event-reader",
+      file,
+      line: lineOf(lineCounter, usesNode),
+      message: `\`${uses}\` can crash at new Context with "Unexpected end of JSON input" when the runner empties event.json for another step. Fix: move this step out of the parallel group (https://github.com/actions/runner/issues/4641)`,
+    },
+  ];
+}
+
+export function checkStepGuardrails(file, steps, lineCounter, { parallelEventReaders }) {
+  const context = { file, lineCounter, parallelEventReaders };
+  const findings = [];
+  for (const { step, inParallel } of walkSteps(steps)) {
+    findings.push(...checkCacheKeyMissingArch(step, context));
+    if (inParallel) {
+      findings.push(...checkParallelEventReader(step, context));
+    }
+  }
+  return findings;
 }

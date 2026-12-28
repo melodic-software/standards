@@ -350,6 +350,17 @@
     "zizmor"
   ],
   "engines": ["bugbot", "claude", "codex", "gemini"],
+  "parallelEventReaders": [
+    "actions/checkout",
+    "actions/github-script",
+    "actions/setup-dotnet",
+    "actions/setup-node",
+    "golangci/golangci-lint-action",
+    "melodic-software/ci-workflows/.github/actions/detect-changes",
+    "melodic-software/ci-workflows/.github/actions/dotnet-build",
+    "melodic-software/ci-workflows/.github/actions/dotnet-format",
+    "melodic-software/ci-workflows/.github/actions/run-automation-script"
+  ],
   "reservedJobIds": ["ci-status"],
   "activityGrammar": {
     "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(#[a-z]+)?$",
