@@ -8,7 +8,7 @@ rule:
         has:
           nthChild: { position: 1, ofRule: { not: { regex: '^/[*/]' } } }
           matches: literal-limit
-    - regex: '^setTimeout\s*\('
+    - regex: '^set(Timeout|Interval)\s*\('
       has:
         nthChild: 2
         has:

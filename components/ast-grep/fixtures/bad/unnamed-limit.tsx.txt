@@ -5,3 +5,4 @@ export function Panel() {
   return <View signal={AbortSignal.timeout(500)} // finding
     options={{ maxBufferBytes: 2 ** 20 }} />; // finding
 }
+setInterval(poll, 5000); // finding

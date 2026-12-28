@@ -16,7 +16,7 @@ rule:
   all:
     - has: { field: left, kind: int_literal, matches: nonzero-number }
     - has: { field: operator, regex: '^\*$' }
-    - has: { field: right, regex: '^time\.(Second|Millisecond|Microsecond|Minute)$' }
+    - has: { field: right, regex: '^time\.(Hour|Minute|Second|Millisecond|Microsecond)$' }
   not:
     any:
       - inside:

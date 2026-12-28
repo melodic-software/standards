@@ -6,3 +6,4 @@ send({ requestTimeoutMs: 250 }); // finding
 setTimeout(/* callback */ done, 15); // finding
 run({ timeout: /* wait */ 250 }); // finding
 setTimeout(run, 5 * 60 * 1000); // finding
+setInterval(poll, 5000); // finding

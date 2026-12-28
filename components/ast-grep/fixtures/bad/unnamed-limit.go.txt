@@ -6,4 +6,5 @@ func connect() {
     client.Timeout = 250 * time.Millisecond // finding
     client.Timeout = 500 * time.Microsecond // finding
     client.Timeout = 5 * time.Minute // finding
+    client.Timeout = 2 * time.Hour // finding
 }

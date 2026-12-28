@@ -4,3 +4,4 @@ const response = fetch(url, { signal: AbortSignal.timeout(5_000) }); // finding
 setTimeout(done, 50); // finding
 run({ "timeoutMs": 1_500 }); // finding
 setTimeout(run, 5 * 60 * 1000); // finding
+setInterval(poll, 5000); // finding

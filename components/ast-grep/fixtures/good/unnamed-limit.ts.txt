@@ -9,3 +9,4 @@ type Limits = { timeout: 30 };
 const DEFAULT_SIGNALS = { signal: AbortSignal.timeout(500) };
 const RUN_DELAY_MS = 5 * 60 * 1000;
 setTimeout(run, RUN_DELAY_MS);
+setInterval(poll, POLL_INTERVAL_MS);
