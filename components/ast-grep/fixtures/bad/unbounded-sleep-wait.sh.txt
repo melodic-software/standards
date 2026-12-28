@@ -70,3 +70,19 @@ while (((i += -1) < 5)); do sleep 1; done # finding
 while ((5 > (i += 0))); do sleep 1; done # finding
 while [ "$((i += 0))" -lt 5 ]; do sleep 1; done # finding
 until ready || (((i += 0) >= 5)); do sleep 1; done # finding
+until ((attempts == 3)); do sleep 1; done # finding
+while ((attempts != 3)); do sleep 1; done # finding
+until ((++i == i + 1)); do sleep 1; done # finding
+while ((i++ != i)); do sleep 1; done # finding
+while ((i + 1 != ++i)); do sleep 1; done # finding
+until (((i += 0) == 3)); do sleep 1; done # finding
+while (((i -= 0) != 3)); do sleep 1; done # finding
+until (((++i * 0) == 3)); do sleep 1; done # finding
+until ((i += 1 == 3)); do sleep 1; done # finding
+until ((++i == j++)); do sleep 1; done # finding
+until ((SECONDS == deadline)); do sleep 1; done # finding
+while ((SECONDS != deadline)); do sleep 1; done # finding
+until ready && ((++i == 3)); do sleep 1; done # finding
+until ready || ((++i != i)); do sleep 1; done # finding
+while ! ready || ((++i != 3)); do sleep 1; done # finding
+while [ "$((i += 0))" -ne 5 ]; do sleep 1; done # finding

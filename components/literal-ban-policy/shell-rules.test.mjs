@@ -225,6 +225,30 @@ test("a subshell or a pipeline stage changes the runner folders only for itself"
   assert.equal(runBash(`{ unset RUNNER_TEMP; }; ${SHOW}`, env), "ran:/x");
 });
 
+test("a function definition changes the runner folders only for its own body", () => {
+  const remove = 'rm -rf "$RUNNER_TEMP/cache"';
+  const headers = ["cleanup() {", "cleanup ( )\n{", "function cleanup {", "function cleanup() {"];
+  const define = (body) =>
+    headers.flatMap((header) => [`${header} ${body}; }`, `${header}\n${body}\n}`]);
+  const banned = [
+    ...define(`unset RUNNER_TEMP; ${remove}`),
+    ...define("true").map((definition) => `unset RUNNER_TEMP\n${definition}\n${remove}`),
+    ...define(remove).map((definition) => `unset RUNNER_TEMP\n${definition}`),
+  ];
+  const allowed = [
+    ...define("unset RUNNER_TEMP").map((definition) => `${definition}\n${remove}`),
+    ...define(remove),
+  ];
+  assertJudged("rm-unguarded-variable-path", { banned, allowed }, WORKFLOW);
+  const env = { RUNNER_TEMP: "/r" };
+  for (const definition of define("unset RUNNER_TEMP")) {
+    assert.equal(runBash(`${definition}\n${SHOW}`, env), "ran:/r/x", definition);
+  }
+  for (const definition of define(`unset RUNNER_TEMP; ${SHOW}`)) {
+    assert.equal(runBash(`${definition}\ncleanup`, env), "ran:/x", definition);
+  }
+});
+
 test("a child shell sees a runner folder only while the step exports it", () => {
   const remove = 'rm -rf "$RUNNER_TEMP/cache"';
   const unexported = ["export -n RUNNER_TEMP", "declare +x RUNNER_TEMP", "typeset +x RUNNER_TEMP"];

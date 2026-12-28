@@ -17,6 +17,7 @@ const BACKTICK_RE = /`(?<text>[^`\\]*(?:\\.[^`\\]*)*)`/sy;
 const HEREDOC_PLAIN_RE = /[^\\`$]+/y;
 const SUBSTITUTION_RE = /\$\(|`|\$\{/u;
 const LEADING_ZEROS_RE = /^0+(?=\d+$)/u;
+const FUNCTION_PARENTHESES_RE = /[^\S\n]*\([^\S\n]*\)/y;
 const NAMED_DESCRIPTOR_RE = /^\{\w+\}$/u;
 const STANDARD_INPUT = "0";
 const STANDARD_OUTPUT = "1";
@@ -151,7 +152,8 @@ class ShellParser {
   addStage(state, stage) {
     const { isPiped } = state;
     if (!isPiped) this.endPipeline(state);
-    Object.assign(state, { stage, isPiped: false });
+    if (state.isFunctionNamed) stage.isFunctionBody = true;
+    Object.assign(state, { stage, isPiped: false, isFunctionNamed: false });
     state.pipeline.push(stage);
     return stage;
   }
@@ -211,6 +213,11 @@ class ShellParser {
   }
 
   readGroup(state) {
+    if (!this.isPowerShell && state.stage?.words?.length === 1 && this.skipFunctionParentheses()) {
+      this.endPipeline(state);
+      state.isFunctionNamed = true;
+      return;
+    }
     if (this.startsWith("((") && !isCommand(state.stage)) {
       this.at += 2;
       const parts = this.readArithmetic();
@@ -220,6 +227,10 @@ class ShellParser {
     this.at += 1;
     if (this.nesting >= MAX_NESTING) return;
     this.addStage(state, { list: this.readParenthesizedList(), isSubshell: true });
+  }
+
+  skipFunctionParentheses() {
+    return this.take(FUNCTION_PARENTHESES_RE) !== "";
   }
 
   closeParenthesis(state) {
@@ -345,6 +356,13 @@ class ShellParser {
       return true;
     }
     if (SKIPPED_WORDS.has(text)) return true;
+    if (text === "function") {
+      this.skipBlanks();
+      this.readWord();
+      this.skipFunctionParentheses();
+      state.isFunctionNamed = true;
+      return true;
+    }
     const closer = text === "case" ? "esac" : BLOCK_ENDS[text];
     if (closer === undefined || this.nesting >= MAX_NESTING) return false;
     if (text === "case") this.skipCaseSubject();

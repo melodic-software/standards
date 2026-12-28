@@ -10,7 +10,7 @@ export const SCRIPT = "scripts/sample.sh";
 export const WORKFLOW = ".github/workflows/sample.yml";
 export const ACTION = ".github/actions/sample/action.yml";
 export const RULES = compileRules(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
-export const scan = (rel, content) => scanFileContent(content, rel, selectRules(rel, RULES));
+const scan = (rel, content) => scanFileContent(content, rel, selectRules(rel, RULES));
 export const findRules = (rel, content) => scan(rel, content).map(({ rule }) => rule);
 export const linesOf = (ruleId, content, rel = SCRIPT) =>
   scan(rel, content).flatMap(({ rule, line }) => (rule === ruleId ? [line] : []));

@@ -414,8 +414,9 @@ function sendTexts(texts, { inputUse, isForwarded, writtenTexts }, { outputs }, 
 
 function collectStage(stage, pipedTexts, context, collected) {
   collectNested(stage, context, collected);
+  const isIsolated = stage.isSubshell || stage.isFunctionBody;
   const flow = stage.list
-    ? collectList(stage.list, stage.isSubshell ? { ...context } : context, collected)
+    ? collectList(stage.list, isIsolated ? { ...context } : context, collected)
     : collectCommand(stage, context, collected);
   const input = stage.inputs?.get("0");
   const texts = input ? readInputTexts(input, context) : pipedTexts;

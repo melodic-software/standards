@@ -80,3 +80,19 @@ while (((i += step) < limit)); do sleep 1; done
 while (((i -= 2) > 0)); do sleep 1; done
 while [ "$((i += 1))" -lt "$limit" ]; do sleep 1; done
 until ready || (((i += 1) >= limit)); do sleep 1; done
+until ((++attempts == 3)); do sleep 1; done
+until ((attempts++ == 3)); do sleep 1; done
+until (((attempts += 1) == 3)); do sleep 1; done
+until ((--attempts == 0)); do sleep 1; done
+until ((attempts-- == 0)); do sleep 1; done
+until (((attempts -= 1) == 0)); do sleep 1; done
+until ((3 == ++attempts)); do sleep 1; done
+until ready || ((++attempts == limit)); do sleep 1; done
+until [ "$((++attempts))" -eq 3 ]; do sleep 1; done
+until [[ $((attempts += 1)) == 3 ]]; do sleep 1; done
+until test "$((attempts++))" -eq 3; do sleep 1; done
+while ((++attempts != 3)); do sleep 1; done
+while ((attempts++ != 3)); do sleep 1; done
+while (((attempts += 1) != 3)); do sleep 1; done
+while ! ready && ((--attempts != 0)); do sleep 1; done
+while [ $((attempts++)) -ne 3 ]; do sleep 1; done

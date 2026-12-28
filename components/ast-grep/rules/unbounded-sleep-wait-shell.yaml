@@ -51,6 +51,17 @@ utils:
           - has: { field: left, kind: variable_name, pattern: $COUNTER }
   changes-counter:
     any: [{ matches: counter }, { has: { matches: counter, stopBy: end } }]
+  steps-counter:
+    any:
+      - all:
+          - matches: counter
+          - regex: '^(\+\+|--)|(\+\+|--)$|[-+]=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)$'
+      - any: [{ kind: parenthesized_expression }, { kind: arithmetic_expansion }, { kind: string }]
+        has:
+          all:
+            - nthChild: 1
+            - nthChild: { position: 1, reverse: true }
+            - matches: steps-counter
   holds-counter:
     any:
       - { kind: variable_name, pattern: $COUNTER }
@@ -104,6 +115,26 @@ utils:
     any:
       - { kind: binary_expression, has: { field: operator, regex: '^(>=?|-g[te])$' } }
       - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(>=?|-g[te])$' } }] }
+  equal:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(==?|-eq)$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(==?|-eq)$' } }] }
+  unequal:
+    any:
+      - { kind: binary_expression, has: { field: operator, regex: '^(!=|-ne)$' } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 3, regex: '^(!=|-ne)$' } }] }
+  left-steps-counter:
+    any:
+      - { kind: binary_expression, has: { field: left, matches: steps-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 2, matches: steps-counter } }] }
+  right-steps-counter:
+    any:
+      - { kind: binary_expression, has: { field: right, matches: steps-counter } }
+      - { all: [{ matches: test-builtin }, { has: { nthChild: 4, matches: steps-counter } }] }
+  steps-to-fixed:
+    any:
+      - all: [{ matches: left-steps-counter }, { matches: right-is-fixed }]
+      - all: [{ matches: right-steps-counter }, { matches: left-is-fixed }]
   counts-against-itself:
     any:
       - all: [{ matches: left-changes-counter }, { matches: right-holds-counter }]
@@ -115,6 +146,7 @@ utils:
           - all: [{ matches: left-falls }, { matches: right-is-fixed }, { matches: greater }]
           - all: [{ matches: right-rises }, { matches: left-is-fixed }, { matches: greater }]
           - all: [{ matches: right-falls }, { matches: left-is-fixed }, { matches: less }]
+          - all: [{ matches: steps-to-fixed }, { matches: unequal }]
       - not: { matches: counts-against-itself }
   turns-true:
     all:
@@ -123,6 +155,7 @@ utils:
           - all: [{ matches: left-falls }, { matches: right-is-fixed }, { matches: less }]
           - all: [{ matches: right-rises }, { matches: left-is-fixed }, { matches: less }]
           - all: [{ matches: right-falls }, { matches: left-is-fixed }, { matches: greater }]
+          - all: [{ matches: steps-to-fixed }, { matches: equal }]
       - not: { matches: counts-against-itself }
   deciding-command:
     nthChild:
