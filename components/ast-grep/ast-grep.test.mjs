@@ -255,23 +255,28 @@ test("turning off the Go error-check rule allows the error case first and nothin
   assert.equal(rule.severity, "warning");
 });
 
-test("unbounded-sleep-wait-shell reports each marked loop as an error and no bounded wait", async () => {
-  const topic = "unbounded-sleep-wait";
-  const bad = await scanFixture("bad", "sh", { topic, args: ["--include-metadata"] });
-  const expected = markedLines(bad.source, "finding", "unbounded-sleep-wait-shell").sort(byText);
-  assert.notEqual(expected.length, 0);
-  assert.deepEqual(bad.found, expected);
-  assert.ok(
-    bad.parsed.every(
-      ({ severity, metadata }) => severity === "error" && metadata.gate === "new-only",
-    ),
-  );
-  assert.equal(bad.status, 1);
+for (const [topic, subject] of [
+  ["unbounded-sleep-wait", "loop as an error and no bounded wait"],
+  ["unwaitable-substitution-wait", "wait as an error and no wait for a background job"],
+]) {
+  const rule = `${topic}-shell`;
+  test(`${rule} reports each marked ${subject}`, async () => {
+    const bad = await scanFixture("bad", "sh", { topic, args: ["--include-metadata"] });
+    const expected = markedLines(bad.source, "finding", rule).sort(byText);
+    assert.notEqual(expected.length, 0);
+    assert.deepEqual(bad.found, expected);
+    assert.ok(
+      bad.parsed.every(
+        ({ severity, metadata }) => severity === "error" && metadata.gate === "new-only",
+      ),
+    );
+    assert.equal(bad.status, 1);
 
-  const good = await scanFixture("good", "sh", { topic });
-  assert.deepEqual(good.found, []);
-  assert.equal(good.status, 0);
-});
+    const good = await scanFixture("good", "sh", { topic });
+    assert.deepEqual(good.found, []);
+    assert.equal(good.status, 0);
+  });
+}
 
 const WAIT_LIMIT_MS = 5_000;
 const EXPIRED = "deadline passed\n";
