@@ -7,6 +7,6 @@ node components/adr-policy/check-adrs.mjs --repo .
 node components/adr-policy/check-adrs.mjs --help
 ```
 
-Apply overrides in `.github/adr-policy.json`, then `--config <path>`. Each baseline is a list of repository-relative file paths. See the [standards override](../../.github/adr-policy.json) for a single-file exception.
+Apply overrides in `.github/adr-policy.json`, then `--config <path>`. Each baseline is a list of repository-relative file paths.
 
 Use a full checkout for number history. A shallow or missing Git history produces a note. Warnings exit 0, blocking findings exit 1, and invalid input or execution failures exit 2.
