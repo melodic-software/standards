@@ -4,56 +4,6 @@
   "title": "Shared standards domain enums",
   "description": "Single-source closed enums and formats referenced by standards component schemas.",
   "$defs": {
-    "effort": {
-      "type": "string",
-      "enum": ["low", "medium", "high", "xhigh", "max"]
-    },
-    "remediationKind": {
-      "type": "string",
-      "enum": [
-        "deterministic-check",
-        "regression-test",
-        "harness-fix",
-        "skill-edit",
-        "human-policy"
-      ]
-    },
-    "authMode": {
-      "type": "string",
-      "enum": ["oauth-secret", "local-session", "metered-api-key", "self-hosted-none"]
-    },
-    "secretProvider": {
-      "type": "string",
-      "enum": ["oidc-token-broker", "vault-exec", "custom-command", "env"]
-    },
-    "allowedEffects": {
-      "type": "string",
-      "enum": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write",
-        "merge-queue"
-      ]
-    },
-    "stopReason": {
-      "type": "string",
-      "enum": [
-        "completed",
-        "max-turns",
-        "timeout",
-        "budget-exhausted",
-        "rate-limited",
-        "auth-failed",
-        "policy-blocked",
-        "schema-invalid",
-        "tool-error",
-        "cancelled",
-        "unknown-error"
-      ]
-    },
     "scope": {
       "type": "string",
       "enum": ["enterprise", "organization", "repository", "user"]
