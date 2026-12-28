@@ -213,6 +213,7 @@ function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
     const changed = new Set([
       ...diffPaths(repoRoot, compareRef),
       ...gitPaths(repoRoot, [...DIFF_PATHS, compareRef, "HEAD"], destPaths),
+      ...gitPaths(repoRoot, ["diff", "--cached", ...DIFF_PATHS.slice(1), compareRef], destPaths),
     ]);
     return [...changed].sort((a, b) => a.localeCompare(b));
   } catch (error) {

@@ -149,6 +149,18 @@ test("managed-files-guard finds a committed edit after staging the original copy
   );
 });
 
+test("managed-files-guard finds an edit that exists only in the index", async (t) => {
+  const repoRoot = usePullRequest(t, { base: COPY, head: {} });
+  writeFiles(repoRoot, INITIAL);
+  git(repoRoot, "add", MANAGED);
+  writeFiles(repoRoot, COPY);
+  const diagnostics = await runManagedFilesGuard({ repoRoot, baseRef: "main", env: TARGET_ENV });
+  assert.deepEqual(
+    diagnostics.map(({ file }) => file),
+    [MANAGED],
+  );
+});
+
 test("managed-files-guard refuses new source bytes committed with the wrong mode", async (t) => {
   const repo = usePullRequest(t, { base: INITIAL, head: {} });
   git(repo, "config", "core.fileMode", "false");
