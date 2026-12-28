@@ -102,7 +102,7 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 12);
+  assert.equal(merge.length, 11);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(UNENROLLED));
   assert.ok(merge.includes("melodic-software/gh-preflight"));

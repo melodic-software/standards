@@ -7,6 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import {
+  CI_WORKFLOWS_REPOSITORY,
+  DEFAULT_BRANCH_REF,
+} from "../components/github-actions-conventions/first-party-refs.mjs";
+import {
   renderCommandLabel,
   renderIssueTriage,
   renderPrMerge,
@@ -28,9 +32,10 @@ const PR_WORKFLOW_RUN_BRANCH_FILTER = 'branches-ignore: ["gh-readonly-queue/**"]
 const REVIEW_NAME = "On Pull Request Review";
 
 const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
+const HOSTED_LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
 
 function ciUses(relativePath) {
-  return `melodic-software/ci-workflows/${relativePath}@${DEFAULT_BRANCH}`;
+  return `${CI_WORKFLOWS_REPOSITORY}/${relativePath}@${DEFAULT_BRANCH_REF}`;
 }
 
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
@@ -109,7 +114,7 @@ jobs:
 `;
 }
 
-function renderPrCheckContract() {
+function renderPrCheckContract(runner) {
   return `name: PR Check Contract
 
 on:
@@ -127,7 +132,7 @@ concurrency:
 jobs:
   pr-check-contract:
     name: PR Check Contract
-    runs-on: ${LIGHT_RUNNER}
+    runs-on: ${runner}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -396,7 +401,7 @@ ${VERIFY_TRIGGER_JOB}
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
   const gardeningSchedule = renderGardeningSchedule(ciUses);
-  const prCheckContract = renderPrCheckContract();
+  const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
@@ -416,6 +421,8 @@ export function renderAllCallers() {
     "components/issue-triage/on-issue-triage.yml": issueTriage,
     ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
+    "components/pr-check-contract/pr-check-contract-hosted.yml":
+      renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-merge/on-pull-request-merge.yml": prMerge,
     ".github/workflows/on-pull-request-merge.yml": prMerge,
