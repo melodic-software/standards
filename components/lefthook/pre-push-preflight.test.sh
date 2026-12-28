@@ -225,4 +225,21 @@ assert_exit 'STANDARDS_PRE_PUSH_PREFLIGHT_SKIP="" disables default pre-commit sk
 assert_not_contains 'empty STANDARDS_PRE_PUSH_PREFLIGHT_SKIP omits --skip' \
   "$(cat "$log_file")" "--skip"
 
+linked="$work/linked"
+git -C "$repo" worktree add -q --detach "$linked" "$ff_sha"
+init_bin="$work/init-bin"
+mkdir -p "$init_bin"
+printf '#!/bin/sh\n[ "$2" = --help ] || git init -q "%s"\n' "$work/elsewhere" >"$init_bin/gh"
+chmod +x "$init_bin/gh"
+out="$(cd "$linked" && printf 'refs/heads/linked %s refs/heads/linked %s\n' "$ff_sha" "$rebased_on_main_sha" | GIT_DIR="$(git rev-parse --absolute-git-dir)" PATH="$init_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'push from a linked worktree passes when a check creates a repository' 0 "$rc"
+assert_eq 'a check that creates a repository leaves the main clone usable' \
+  false "$(git config --file "$repo/.git/config" core.bare)"
+assert_exit 'the repository of the check is created where the check asked for it' 0 \
+  "$(
+    [[ -d "$work/elsewhere/.git" ]]
+    echo $?
+  )"
+
 [[ $FAILED -eq 0 ]] || exit 1
