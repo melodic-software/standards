@@ -58,13 +58,40 @@ describe("update", () => {
     assert.equal(it.has(PARTS_FOLDER), false);
   });
 
-  test("leaves a home with a digest alone", (t) => {
+  test("reports a home with a digest that is behind, and leaves it alone", (t) => {
     const it = setUp(t);
     it.record({ digest: `sha256:${"0".repeat(64)}` });
     const before = it.read("shared-files.json");
-    commit(it.parts, { "ui/button.js": "second" });
-    assertSucceeds(it.run(["update"]));
+    commit(it.parts, { elsewhere: "unlisted" });
+    assert.equal(it.run(["update"]).stdout, "No recorded commit changes.\n");
+    const latest = commit(it.parts, { "ui/button.js": "second" });
+    const result = it.run(["update"]);
+    assertSucceeds(result);
+    assert.match(result.stdout, new RegExp(`Behind, not updated: .*-> ${latest}`, "u"));
     assert.equal(it.read("shared-files.json"), before);
+  });
+
+  test("updates the other homes when a home with a digest cannot be compared", (t) => {
+    const it = setUp(t);
+    const list = JSON.parse(it.read("shared-files.json"));
+    const [home] = list.homes;
+    const reviewed = {
+      ...home,
+      to: "reviewed",
+      commit: "f".repeat(40),
+      digest: `sha256:${"0".repeat(64)}`,
+    };
+    write(it.consumer, {
+      "shared-files.json": JSON.stringify({ ...list, homes: [reviewed, home] }),
+    });
+    const latest = commit(it.parts, { "ui/button.js": "second" });
+    const result = it.run(["update"]);
+    assertSucceeds(result);
+    assert.match(result.stdout, /Not compared: reviewed: /u);
+    assert.deepEqual(
+      JSON.parse(it.read("shared-files.json")).homes.map(({ commit: recorded }) => recorded),
+      [reviewed.commit, latest],
+    );
   });
 
   test("records no commit that lost a listed path", (t) => {

@@ -11,7 +11,7 @@ Full rules: https://github.com/melodic-software/standards/blob/main/standards/pr
 
 ## Fix
 
-<!-- The concrete change and how it addresses the problem. -->
+<!-- The concrete change and how it addresses the problem. Accepted alias: ## Changes. -->
 
 ## Verification
 

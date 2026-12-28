@@ -14,7 +14,7 @@ utils:
   wait-for-last:
     kind: command
     all:
-      - has: { field: name, regex: '^wait$' }
+      - has: { field: name, regex: "^wait$" }
       - has:
           field: argument
           nthChild: { position: 1, reverse: true }
@@ -39,4 +39,4 @@ rule:
   matches: begins-with-wait
   follows:
     matches: reads-substitution
-    stopBy: { not: { any: [{ kind: comment }, { regex: '^;$' }] } }
+    stopBy: { not: { any: [{ kind: comment }, { regex: "^;$" }] } }

@@ -6,11 +6,11 @@ rule:
       has:
         nthChild: 2
         has:
-          nthChild: { position: 1, ofRule: { not: { regex: '^/[*/]' } } }
+          nthChild: { position: 1, ofRule: { not: { regex: "^/[*/]" } } }
           matches: literal-limit
     - regex: '^set(Timeout|Interval)\s*\('
       has:
         nthChild: 2
         has:
-          nthChild: { position: 2, ofRule: { not: { regex: '^/[*/]' } } }
+          nthChild: { position: 2, ofRule: { not: { regex: "^/[*/]" } } }
           matches: literal-limit

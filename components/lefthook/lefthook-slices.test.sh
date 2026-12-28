@@ -98,8 +98,7 @@ pre_commit_job_names() {
 
 jobs_without_format_tag="$(cd "$work/validate-pipeline" && lefthook dump --format json |
   jq -r '.. | objects | select(.name? == "standards-format") | .group.jobs[] | select(.tags | index("format") | not) | .name')"
-assert_eq 'exclude_tags: [format] skips every formatter and leaves yamllint, which formats nothing' \
-  'standards-yamllint' "$jobs_without_format_tag"
+assert_eq 'exclude_tags: [format] skips every job of standards-format' '' "$jobs_without_format_tag"
 assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named here in one of the slices that default.yaml extends. Not a fix: exclude_tags in a repository' \
   '' "$(pre_commit_job_names "$work/validate-default" | sort | uniq -d)"
 

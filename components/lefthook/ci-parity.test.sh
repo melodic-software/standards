@@ -47,7 +47,7 @@ check_yamllint() {
   expect_stated_fix_passes 'true instead of yes' "$job" config.yml
 
   assert_contains "$job says where a template is excluded" "$text" \
-    'add { \"glob\": \"<path>\", \"reason\": \"<why>\" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json'
+    'add { "glob": "<path>", "reason": "<why>" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json'
   mkdir -p "$consumer/deep/folder" "$consumer/fixtures"
   printf '{{ if .work -}}\none: 1\n{{ end -}}\n' |
     tee "$consumer/deep/folder/modify_a b.yml" >"$consumer/fixtures/broken.yml"

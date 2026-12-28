@@ -41,7 +41,7 @@ jobs:
         timeout-minutes: 5
         uses: melodic-software/ci-workflows/.github/actions/repin-actions-lock@main
         with:
-          advance-own: 'true'
+          advance-own: "true"
           official-policy: ${{ github.workspace }}/components/dependabot-policy/policy.json
           path: .
           token: ${{ github.token }}

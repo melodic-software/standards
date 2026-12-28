@@ -44,12 +44,10 @@ test("policy fixture agreement: every good fixture matches policy.json", () => {
 });
 
 test("parsers extract the narrow surfaces", () => {
-  assert.deepEqual(parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"), [
-    "Summary",
-    "Fix",
-    "Verification",
-    "Related",
-  ]);
+  assert.deepEqual(
+    parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"),
+    POLICY.body.requiredSections,
+  );
   assert.deepEqual(
     parseCompositeTypes(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.allowedTypes,
@@ -58,12 +56,7 @@ test("parsers extract the narrow surfaces", () => {
     parseCompositeRequireScope(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.requireScope,
   );
-  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), [
-    "Summary",
-    "Fix",
-    "Verification",
-    "Related",
-  ]);
+  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), POLICY.body.requiredSections);
 });
 
 test("mutated composite section list is reported", () => {
@@ -71,17 +64,21 @@ test("mutated composite section list is reported", () => {
   assert.equal(errors.filter((e) => e.startsWith("gate composite:")).length, 1, errors.join("; "));
   assert.match(errors[0], /Patch/);
 
-  const optionalErrors = mutate(
+  const legacyRelatedErrors = mutate(
     "gateRun",
-    'section_report("Related")',
-    'section_report("Follow-ups")',
+    'section_report("Verification")',
+    'section_report("Verification")\n  section_report("Related")',
   );
-  assert.equal(
-    optionalErrors.filter((e) => e.startsWith("gate composite:")).length,
-    1,
-    optionalErrors.join("; "),
+  assert.ok(
+    legacyRelatedErrors.some(
+      (e) =>
+        e.startsWith("gate composite:") &&
+        /section list \[Summary, Fix, Verification, Related\] != policy \[Summary, Fix, Verification\]/.test(
+          e,
+        ),
+    ),
+    legacyRelatedErrors.join("; "),
   );
-  assert.match(optionalErrors[0], /Follow-ups/);
 });
 
 test("dynamic PR-template SSOT composite sections parse fallback defaults and fail closed on drift", () => {
@@ -90,7 +87,7 @@ resolve_required_sections() {
   if [[ -n "$extracted" ]]; then
     printf '%s\\n' "$extracted"
   else
-    printf '%s\\n' Summary Fix Verification Related
+    printf '%s\\n' Summary Fix Verification
   fi
 }
 analyze_body() {
@@ -101,8 +98,7 @@ BEGIN {
     req_sections[1] = "Summary"
     req_sections[2] = "Fix"
     req_sections[3] = "Verification"
-    req_sections[4] = "Related"
-    req_count = 4
+    req_count = 3
   }
 }
 END {
@@ -113,12 +109,7 @@ END {
 '
 }
 `;
-  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), [
-    "Summary",
-    "Fix",
-    "Verification",
-    "Related",
-  ]);
+  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), POLICY.body.requiredSections);
   assert.throws(
     () =>
       parseCompositeSections(
@@ -131,8 +122,8 @@ END {
     () =>
       parseCompositeSections(
         dynamicRun.replace(
-          "printf '%s\\n' Summary Fix Verification Related",
-          "printf '%s\\n' Summary Patch Verification Related",
+          "printf '%s\\n' Summary Fix Verification",
+          "printf '%s\\n' Summary Patch Verification",
         ),
         "composite",
       ),
@@ -194,7 +185,7 @@ test("require-scope accepts either YAML spelling and refuses a non-boolean", () 
 });
 
 test("template missing a policy heading is reported", () => {
-  const errors = mutate("orgTemplate", "## Verification\n\n", "");
+  const errors = mutate("orgTemplate", "## Verification\n", "");
   assert.equal(errors.filter((e) => e.startsWith("org PR template:")).length, 1);
 });
 
@@ -528,8 +519,9 @@ test("sections drift at one composite consumer fails the fleet", () => {
     GOOD_COMPOSITE_RUN.replace('section_report("Verification")', 'section_report("Evidence")'),
   );
   const errors = checkFleet(POLICY, fleetResolutions({ provisioning: drifted }));
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 2, errors.join("; "));
   assert.match(errors[0], /caller provisioning pin 7777777: section list/);
+  assert.match(errors[1], /caller provisioning pin 7777777 \(behavior\):/);
 });
 
 test("a repository whose fetch already failed is not double-reported", () => {

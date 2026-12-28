@@ -108,6 +108,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `merge-group-push-duplicate` | error | `pr-require-checks.yml` declares both `merge_group` and `push` triggers |
 | `merge-group-missing-schedule` | error | `pr-require-checks.yml` declares `merge_group` but no `schedule` with a valid 5-field `cron` (workflows using `push:` on the default branch without `merge_group` do not require `schedule:`) |
 | `cache-key-missing-arch` | error | `actions/cache` or `actions/cache/restore` step `with.key` (including nested `parallel:` blocks) omits `${{ runner.arch }}` (excluding pure single-expression passthroughs) |
+| `parallel-event-reader` | error | A workflow or composite action runs an `event.json` reader from [`parallelEventReaders`](vocabulary.json) inside a `parallel:` block at any depth. Run it separately until [actions/runner#4641](https://github.com/actions/runner/issues/4641) is fixed. |
 | `job-id-kebab` | error | Non-kebab-case job id |
 | `job-id-lifecycle-phase` | warning | Job id starts with a lifecycle phase but is not a known slot |
 | `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |

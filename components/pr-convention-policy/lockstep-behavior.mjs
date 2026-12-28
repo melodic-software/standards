@@ -5,8 +5,9 @@ import { runPrPreflight } from "./pr-preflight.mjs";
 export const CLAUSE_DELIMITERS = [".", "!", "?", ";", ","];
 export const NON_DELIMITERS = [":", "-", "(", ")", '"', "/", "[", "]", "*", "&"];
 const SUFFIX_HOSTS = ["wo", "ca", "is", "should"];
+const htmlComment = (text) => `<!-- ${text} -->`;
 export const MASKINGS = [
-  ["an HTML comment", (text) => `<!-- ${text} -->`],
+  ["an HTML comment", htmlComment],
   ["a multi-line HTML comment", (text) => `<!--\n${text}\n-->`],
   ["a backtick fence", (text) => `\`\`\`\n${text}\n\`\`\``],
   ["a tilde fence with an info string", (text) => `~~~text\n${text}\n~~~`],
@@ -54,11 +55,11 @@ function fillers(count) {
 const capitalize = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 const capitalizeWords = (phrase) => phrase.split(" ").map(capitalize).join(" ");
 
-function sectionsTail(requiredSections) {
-  const sections = requiredSections.map(
-    (section) => `\n\n## ${section}\n${section[0].toLowerCase()}`,
+function sectionsTail(sections, target, content = "") {
+  const rendered = sections.map(
+    (section) => `\n\n## ${section}\n${section === target ? content : section[0].toLowerCase()}`,
   );
-  return `${sections.join("")}\n`;
+  return `${rendered.join("")}\n`;
 }
 
 export function linkageMatrix(policy) {
@@ -337,6 +338,73 @@ function readVerdict(report) {
   };
 }
 
+const ACCEPTED = "accepted";
+const SECTION_EMPTY = "section-empty";
+const SECTION_MISSING = "section-missing";
+
+function sectionAliasSamples({ requiredSections, closingKeywords, sectionAliases }) {
+  const renderBody = (sections, target, content) =>
+    `${closingKeywords[0]} #12${sectionsTail(sections, target, content)}`;
+  const samples = [];
+  for (const [canonical, aliases] of Object.entries(sectionAliases ?? {})) {
+    for (const alias of aliases) {
+      const heading = `## ${alias} (alias for ## ${canonical})`;
+      const aliasedSections = requiredSections.map((section) =>
+        section === canonical ? alias : section,
+      );
+      samples.push(
+        { line: heading, body: renderBody(aliasedSections), expected: ACCEPTED },
+        {
+          line: `empty ## ${canonical} + ${heading}`,
+          body: renderBody([...requiredSections, alias], canonical),
+          expected: ACCEPTED,
+        },
+        {
+          line: `empty ${heading}`,
+          body: renderBody(aliasedSections, alias),
+          expected: SECTION_EMPTY,
+        },
+        {
+          line: `comment-only ${heading}`,
+          body: renderBody(aliasedSections, alias, htmlComment("placeholder")),
+          expected: SECTION_EMPTY,
+        },
+        {
+          line: `missing ## ${canonical} / ## ${alias}`,
+          body: renderBody(requiredSections.filter((section) => section !== canonical)),
+          expected: SECTION_MISSING,
+        },
+      );
+    }
+  }
+  return samples;
+}
+
+function sectionOutcome(rules) {
+  const failures = rules.filter((rule) => rule === SECTION_MISSING || rule === SECTION_EMPTY);
+  return failures.join(", ") || ACCEPTED;
+}
+
+function serializeSectionAliases(sectionAliases) {
+  return Object.entries(sectionAliases)
+    .map(([canonical, aliases]) => `${canonical}=${aliases.join(",")}`)
+    .join("\n");
+}
+
+function sectionMismatches(samples, reports, source) {
+  const mismatches = [];
+  for (const [index, { line, expected }] of samples.entries()) {
+    const rules = reports[index]
+      .filter((row) => row.includes("\t"))
+      .map((row) => row.split("\t")[0]);
+    const actual = sectionOutcome(rules);
+    if (actual !== expected) {
+      mismatches.push({ line: `SECTION_ALIASES ${source}: ${line}`, expected, actual });
+    }
+  }
+  return mismatches;
+}
+
 const compositeMismatchCache = new Map();
 
 export function checkCompositeBehavior(runShText, policy, location, wiringLocation = location) {
@@ -344,11 +412,16 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
   const issueRef = parseCompositeIssueRef(runShText, wiringLocation);
   const key = `${JSON.stringify(policy.body)}\0${program}\0${issueRef}`;
   if (!compositeMismatchCache.has(key)) {
-    const samples = linkageMatrix(policy);
-    const bodies = samples.map(({ body }) => body);
     const env =
       issueRef === null ? {} : { ISSUE_REF_PATTERN: issueRef, DEFAULT_ISSUE_REF_PATTERN: issueRef };
-    const reports = analyzeBodies(program, bodies, env, location);
+    const analyze = (cases, aliases) => {
+      const bodies = cases.map(({ body }) => body);
+      const inputs = aliases ? { ...env, SECTION_ALIASES: serializeSectionAliases(aliases) } : env;
+      return analyzeBodies(program, bodies, inputs, location);
+    };
+    const samples = linkageMatrix(policy);
+    const aliasSamples = sectionAliasSamples(policy.body);
+    const reports = analyze([...samples, ...aliasSamples]);
     const mismatches = samples
       .map(({ line, expect }, index) => ({
         line,
@@ -356,6 +429,17 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
         actual: describe(readVerdict(reports[index])),
       }))
       .filter(({ expected, actual }) => expected !== actual);
+    if (aliasSamples.length > 0) {
+      const { sectionAliases } = policy.body;
+      const [canonical] = Object.keys(sectionAliases);
+      const override = { [canonical]: [`Custom ${canonical}`] };
+      const custom = sectionAliasSamples({ ...policy.body, sectionAliases: override });
+      mismatches.push(
+        ...sectionMismatches(aliasSamples, reports.slice(samples.length), "unset"),
+        ...sectionMismatches(aliasSamples, analyze(aliasSamples, sectionAliases), "policy"),
+        ...sectionMismatches(custom, analyze(custom, override), "override"),
+      );
+    }
     compositeMismatchCache.set(key, mismatches);
   }
   reportMismatches(compositeMismatchCache.get(key), location);
@@ -389,22 +473,13 @@ export function checkPreflightBehavior(policy, location = "pr-preflight (behavio
       mismatches.push({ line, expected: show(expected), actual: show(actual) });
     }
   }
-  for (const [canonical, aliases] of Object.entries(policy.body.sectionAliases ?? {})) {
-    for (const alias of aliases) {
-      const aliasedSections = policy.body.requiredSections.map((section) =>
-        section === canonical ? alias : section,
-      );
-      const body = `${policy.body.closingKeywords[0]} #12${sectionsTail(aliasedSections)}`;
-      const sectionErrors = runPrPreflight({ title: validTitle, body, policy }).filter(
-        (item) => item.rule === "section-missing" || item.rule === "section-empty",
-      );
-      if (sectionErrors.length > 0) {
-        mismatches.push({
-          line: `## ${alias} (alias for ## ${canonical})`,
-          expected: "accepted section alias",
-          actual: sectionErrors.map((item) => item.rule).join(", "),
-        });
-      }
+  for (const { line, body, expected } of sectionAliasSamples(policy.body)) {
+    const rules = runPrPreflight({ title: validTitle, body, policy })
+      .filter((item) => item.field === "body")
+      .map((item) => item.rule);
+    const actual = sectionOutcome(rules);
+    if (actual !== expected) {
+      mismatches.push({ line, expected, actual });
     }
   }
   reportMismatches(mismatches, location);

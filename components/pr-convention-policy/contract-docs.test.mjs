@@ -105,6 +105,41 @@ test("a section added to policy appears in the template with its guidance", () =
   );
 });
 
+const aliasedSections = withBody({
+  requiredSections: ["Summary", "Risk", "Notes"],
+  sectionGuidance: { Summary: "Describe it.", Risk: "Assess it.", Notes: "Add context." },
+  sectionAliases: { Summary: ["Overview"], Risk: ["Impact", "Trade-offs"], Notes: [] },
+});
+
+test("the template keeps section aliases inside their canonical headings' comments", () => {
+  const text = renderTemplate(aliasedSections);
+  assert.ok(text.includes("## Summary\n\n<!-- Describe it. Accepted alias: ## Overview. -->"));
+  assert.ok(
+    text.includes("## Risk\n\n<!-- Assess it. Accepted aliases: ## Impact, ## Trade-offs. -->"),
+  );
+  assert.ok(text.includes("## Notes\n\n<!-- Add context. -->"));
+  assert.doesNotMatch(text, /—/u);
+});
+
+test("the guide lists each section's accepted heading aliases as code", () => {
+  const text = renderGuide(aliasedSections, contract);
+  assert.ok(text.includes("### Summary\n\nDescribe it. Accepted heading alias: `## Overview`.\n"));
+  assert.ok(
+    text.includes(
+      "### Risk\n\nAssess it. Accepted heading aliases: `## Impact`, `## Trade-offs`.\n",
+    ),
+  );
+  assert.ok(text.includes("### Notes\n\nAdd context.\n"));
+  assert.doesNotMatch(text, /—/u);
+});
+
+test("omitting sectionAliases leaves the template and guide free of alias guidance", () => {
+  const withoutAliases = withBody({ sectionAliases: undefined });
+  for (const text of [renderTemplate(withoutAliases), renderGuide(withoutAliases, contract)]) {
+    assert.doesNotMatch(text, /Accepted (?:heading )?alias/u);
+  }
+});
+
 test("optionalSectionGuidance keys must equal optionalSections and stay disjoint from requiredSections", () => {
   const mismatch = validateInputs(
     withBody({

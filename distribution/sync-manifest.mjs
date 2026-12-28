@@ -280,6 +280,9 @@ function updateSharedFiles(targetRoot, target) {
         `did not update ${entry} in ${SHARED_FILES}. Its repository no longer has a listed path. Run 'node ${STARTER} update' there to see which.`,
       );
     }
+    for (const { entry, state } of updated.notices) {
+      warn(`${entry} in ${SHARED_FILES} ${state}. Run 'node ${STARTER} update' there for details.`);
+    }
   } catch {
     warn(
       `could not update ${SHARED_FILES}. Check the root files, recorded commits and read access, then retry the sync.`,

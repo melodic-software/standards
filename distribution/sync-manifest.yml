@@ -220,7 +220,6 @@ targets:
       - stateful-verify-caller
       - telemetry-schedule-caller
       - tsconfig
-      - vendor-module-purity
       - work-admission-caller
       - work-implement-caller
     dest-overrides:

@@ -215,8 +215,9 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
             vocabulary,
           }),
         );
-        findings.push(...stepFindings(file, job?.get("steps", true), lineCounter, vocabulary));
-        findings.push(...checkStepGuardrails(file, job?.get("steps", true), lineCounter));
+        const steps = job?.get("steps", true);
+        findings.push(...stepFindings(file, steps, lineCounter, vocabulary));
+        findings.push(...checkStepGuardrails(steps, { file, lineCounter, repository, vocabulary }));
       }
     }
     findings.push(
@@ -287,7 +288,7 @@ async function actionDirectories(root) {
   );
 }
 
-async function actionMetadataFindings(root, file, directory, vocabulary) {
+async function actionMetadataFindings(root, repository, file, directory, vocabulary) {
   const lineCounter = new LineCounter();
   const document = parseDocument(await readFile(path.join(root, file), "utf8"), { lineCounter });
   if (document.errors.length > 0 || !isMap(document.contents)) {
@@ -321,7 +322,7 @@ async function actionMetadataFindings(root, file, directory, vocabulary) {
   const runs = document.contents.get("runs", true);
   const runsSteps = isMap(runs) ? runs.get("steps", true) : undefined;
   findings.push(...stepFindings(file, runsSteps, lineCounter, vocabulary));
-  findings.push(...checkStepGuardrails(file, runsSteps, lineCounter));
+  findings.push(...checkStepGuardrails(runsSteps, { file, lineCounter, repository, vocabulary }));
   return findings;
 }
 
@@ -354,7 +355,9 @@ export async function lintRepository({
     if (problem !== undefined) {
       findings.push(finding("error", "action-directory", file, 1, problem));
     }
-    findings.push(...(await actionMetadataFindings(resolvedRoot, file, segments.at(-1), words)));
+    findings.push(
+      ...(await actionMetadataFindings(resolvedRoot, repository, file, segments.at(-1), words)),
+    );
   }
   if (mode === "advisory") {
     for (const item of findings) {

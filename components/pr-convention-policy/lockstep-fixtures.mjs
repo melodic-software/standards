@@ -52,8 +52,6 @@ export const GOOD_TEMPLATE = [
   "",
   "## Verification",
   "",
-  "## Related",
-  "",
 ].join("\n");
 export const BACKTICKED_TEMPLATE = GOOD_TEMPLATE.replace(
   "No related issue: <reason>",

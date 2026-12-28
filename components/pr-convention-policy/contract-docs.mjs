@@ -137,6 +137,18 @@ function htmlComment(text) {
   return text.includes("\n") ? `<!--\n${text}\n-->` : `<!-- ${text} -->`;
 }
 
+function sectionGuidance(body, name, format) {
+  const guidance = body.sectionGuidance[name];
+  const aliases = body.sectionAliases?.[name];
+  if (!aliases?.length) return guidance;
+
+  const headings = aliases.map((alias) => `## ${alias}`);
+  const noun = headings.length === 1 ? "alias" : "aliases";
+  return format === "guide"
+    ? `${guidance} Accepted heading ${noun}: ${codeList(headings)}.`
+    : `${guidance} Accepted ${noun}: ${headings.join(", ")}.`;
+}
+
 function renderOptionalTemplateBlock(body) {
   const optionalSections = body.optionalSections ?? [];
   if (optionalSections.length === 0) {
@@ -149,17 +161,16 @@ function renderOptionalTemplateBlock(body) {
 }
 
 export function renderTemplate(policy) {
-  const sections = policy.body.requiredSections
-    .map((name) => `## ${name}\n\n${htmlComment(policy.body.sectionGuidance[name])}\n`)
+  const { body } = policy;
+  const sections = body.requiredSections
+    .map((name) => `## ${name}\n\n${htmlComment(sectionGuidance(body, name, "template"))}\n`)
     .join("\n");
   const briefing =
-    policy.body.briefingMaxLines === undefined
-      ? ""
-      : ` (target <=${policy.body.briefingMaxLines} lines)`;
-  const optionalBlock = renderOptionalTemplateBlock(policy.body);
+    body.briefingMaxLines === undefined ? "" : ` (target <=${body.briefingMaxLines} lines)`;
+  const optionalBlock = renderOptionalTemplateBlock(body);
   return `<!--
 Linkage (first line, plain text, no backticks):
-${policy.body.closingKeywords[0]} #<issue> | ${NON_CLOSING_MARKER}: #<issue> | ${NO_ISSUE_MARKER}: <reason>
+${body.closingKeywords[0]} #<issue> | ${NON_CLOSING_MARKER}: #<issue> | ${NO_ISSUE_MARKER}: <reason>
 Fill every ## section below${briefing}.
 Full rules: ${STANDARDS_BLOB}/${OUTPUTS.guide}
 -->
@@ -236,7 +247,7 @@ export function renderGuide(policy, contract, issueFields) {
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const workStatusSummary = renderWorkStatusSummary(issueFields);
   const sections = body.requiredSections
-    .map((name) => `### ${name}\n\n${body.sectionGuidance[name].replaceAll("\n", " ")}\n`)
+    .map((name) => `### ${name}\n\n${sectionGuidance(body, name, "guide").replaceAll("\n", " ")}\n`)
     .join("\n");
   const optionalSectionsList = body.optionalSections ?? [];
   const optionalSectionsBlock =

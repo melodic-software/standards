@@ -411,6 +411,70 @@ ${steps.join("")}`,
   );
 });
 
+const versionedReaders = vocabulary.parallelEventReaders.map((reader) => `${reader}@v1`);
+const readerWorkflow = (steps) => `name: PR Run Checks
+on: pull_request
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+${steps}
+`;
+
+test("parallel-event-reader rejects each versioned reader in a workflow", async () => {
+  const steps = versionedReaders.map((uses) => `          - uses: ${uses}`);
+  const root = await makeTempRepo({
+    ".github/workflows/pr-run-checks.yml": readerWorkflow(`      - parallel:
+${steps.join("\n")}`),
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings.map(({ level, rule, line }) => ({ level, rule, line })),
+    steps.map((_, index) => ({ level: "error", rule: "parallel-event-reader", line: 9 + index })),
+  );
+  for (const { message } of findings) {
+    assert.match(message, /new Context.*event\.json/u);
+    assert.match(message, /move this step out of the parallel group.*runner\/issues\/4641/u);
+  }
+});
+
+test("parallel-event-reader rejects both local forms, only in the repository that owns the actions", async () => {
+  const readers = vocabulary.parallelEventReaders.flatMap((reader) => {
+    const local = reader.match(/\/\.github\/actions\/.+$/u)?.[0];
+    return local ? [`.${local}`, `$${local}`] : [];
+  });
+  assert.ok(readers.length > 0);
+  const root = await makeTempRepo({
+    ".github/actions/setup-tools/action.yml": `name: Setup Tools
+runs:
+  using: composite
+  steps:
+    - parallel:
+        - uses: actions/setup-go@v7
+        - parallel:
+${readers.map((uses) => `            - uses: ${uses}`).join("\n")}
+`,
+  });
+  const lint = (repository) => lintRepository({ root, repository, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    (await lint("melodic-software/ci-workflows")).map(({ rule, line }) => ({ rule, line })),
+    readers.map((_, index) => ({ rule: "parallel-event-reader", line: 8 + index })),
+  );
+  assert.deepEqual(await lint("melodic-software/games"), []);
+});
+
+test("parallel-event-reader allows sequential readers and parallel non-readers", async () => {
+  const steps = versionedReaders.map((uses) => `      - uses: ${uses}`);
+  const root = await makeTempRepo({
+    ".github/workflows/pr-run-checks.yml": readerWorkflow(`${steps.join("\n")}
+      - parallel:
+          - uses: actions/setup-go@v7
+          - uses: ${vocabulary.parallelEventReaders[0]}-helper@v1`),
+  });
+  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+});
+
 test("guardrail rules downgrade to warning in advisory mode and fail CLI in enforcing mode", async () => {
   const root = await makeTempRepo({
     ".github/workflows/pr-require-checks.yml": gateWorkflow(`on:

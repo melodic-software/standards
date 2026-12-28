@@ -22,7 +22,7 @@ A reference does not work for these:
 - **Small data files that a shared action, a build or a script reads beside its own code**, and the [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs). A fetch would add a network call to every job or machine that uses them, to save one file.
 - **The `pages-publish` command.** A machine needs it when its settings are applied, also without a network.
 
-The check for pure vendor modules is copied to `ci-workflows` and `azure-iac`, and to `automation-console` until that repository stops storing the settings parser.
+The check for pure vendor modules is copied to `ci-workflows` and `azure-iac`. The sync delivers it, so a pull request that changes the settings parser cannot also change the check that judges it.
 
 [`copied-files.mjs`](../../distribution/copied-files.mjs) lists every one by its path. CI refuses a copy of any other file, and an entry that is no longer copied.
 

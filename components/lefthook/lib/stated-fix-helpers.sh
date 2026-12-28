@@ -67,7 +67,15 @@ exit "$failed"
 stated_text() {
   awk -v job="$1" '
     $1 == "-" && $2 == "name:" { name = $3 }
-    name == job && sub(/^ *fail_text: "/, "") { sub(/"$/, ""); print; exit }
+    name == job && sub(/^ *fail_text: /, "") {
+      double_quoted = sub(/^"/, "")
+      sub(/^\047/, "")
+      sub(/["\047]$/, "")
+      if (double_quoted) gsub(/\\"/, "\"")
+      else gsub(/\047\047/, "\047")
+      print
+      exit
+    }
   ' "$root"/components/lefthook/{pipeline,lua,native-extras,pre-push-extras}.yaml
 }
 
