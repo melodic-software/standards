@@ -549,6 +549,38 @@ test("evaluateActionShaPins flags unpinned external workflows, mutable docker://
   );
 });
 
+test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows only, in strict mode too", () => {
+  const files = workflowFiles(
+    "canary-tag",
+    "name: Canary Tag",
+    "jobs:",
+    "  canary:",
+    "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1",
+    "  main:",
+    "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
+    "  other-tag:",
+    "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
+    "  other-repository:",
+    "    uses: melodic-software/standards/.github/workflows/run-checks.yml@v1",
+    "  build:",
+    "    runs-on: ubuntu-slim",
+    "    timeout-minutes: 5",
+    "    steps:",
+    "      - uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@v1",
+  );
+  for (const strict of [false, true]) {
+    assert.deepEqual(
+      evaluateActionShaPins(files, "error", { strict }).map(({ name }) => name),
+      [
+        "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
+        "melodic-software/standards/.github/workflows/run-checks.yml@v1",
+        "melodic-software/ci-workflows/.github/actions/setup-pinned-node@v1",
+      ],
+      `strict: ${strict}`,
+    );
+  }
+});
+
 test("evaluateIfFormatPacking flags multi-placeholder format() in if: while allowing single-placeholder and non-if keys", () => {
   const files = workflowFiles(
     "packing",

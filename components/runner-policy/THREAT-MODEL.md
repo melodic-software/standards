@@ -32,8 +32,9 @@ availability.
 - Standards maintainers review central policy, schema, and reusable-workflow
   contracts.
 - `melodic-software/ci-workflows` maintainers change the first-party reusable
-  workflows that callers at `@main` run on their next event. That repository's
-  review and branch protection, not this analyzer, govern what main contains.
+  workflows that callers at `@main` run on their next event, and callers at
+  `@v1` after a canary run passes. That repository's review, branch protection
+  and tag ruleset, not this analyzer, govern what both refs contain.
 
 Checked-in `.github/workflows/*.yml` and `.github/actions/**/action.yml` files
 are untrusted subjects of the audit. The central policy and schema are trusted
@@ -52,7 +53,7 @@ only at their reviewed Git revision.
    files, rejects symlinks, and parses with aliases and merge keys disabled,
    strict parsing, and unique keys required.
 4. Each cross-repository reusable call is matched to the contract keyed by its
-   workflow path. The ref must be `main` for a
+   workflow path. The ref must be `main` or `v1` for a
    `melodic-software/ci-workflows` workflow, or a full 40-character commit SHA
    listed in that contract's `approvedShas`; any other ref, an unlisted SHA
    included, is refused. The analyzer performs no network access.
@@ -72,7 +73,7 @@ only at their reviewed Git revision.
 | A caller hands a reusable workflow more than it was reviewed for: another secret, a wider token, or an undeclared input. | The secret map must equal a reviewed map exactly, and each value must be one whole `${{ secrets.NAME }}`. Write permissions must equal the reviewed map, and a contract without one admits no write. Inputs outside `allowedInputs` and `secrets: inherit` fail. | [`runner-policy-caller-contracts.test.mjs`](runner-policy-caller-contracts.test.mjs), [`runner-policy-config-locks-parallel.test.mjs`](runner-policy-config-locks-parallel.test.mjs) (every live contract). |
 | A role's secret reaches another role. | A contract with `role` or `roles` accepts only secrets with that role's prefix, and the caller must pass the role as a literal. | Role cases in [`runner-policy-caller-contracts.test.mjs`](runner-policy-caller-contracts.test.mjs) and [`wave-0a-3-contracts.test.mjs`](wave-0a-3-contracts.test.mjs). |
 | An impostor commit: anyone can fork the public ci-workflows repository and push a commit, and GitHub serves it as `melodic-software/ci-workflows/...@<sha>`, so a caller pinning that SHA would run unreviewed code with the secrets and permissions its contract admits. | A SHA passes only when its path contract lists it in `approvedShas`; any other 40-hex SHA is refused with a reason naming the path. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs). |
-| A moving reference or opaque wrapper changes reviewed execution. | A tag, another branch, or `@main` on any repository except `ci-workflows` is refused. A first-party `@main` deliberately moves with ci-workflows main (see residual risk). Local calls fail on traversal, missing files, cycles, and undeclared inputs or secrets. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs), [`runner-policy-local-reusables.test.mjs`](runner-policy-local-reusables.test.mjs). |
+| A moving reference or opaque wrapper changes reviewed execution. | Any tag or branch is refused, except `@main` and `@v1` on `ci-workflows`. Both deliberately move with ci-workflows main, `@v1` after a canary run (see residual risk). Local calls fail on traversal, missing files, cycles, and undeclared inputs or secrets. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs), [`runner-policy-local-reusables.test.mjs`](runner-policy-local-reusables.test.mjs). |
 | A pin comment names another commit than the one that runs. | `pin-provenance-drift` compares the two, inside `parallel:` blocks too. | [`runner-policy-pin-provenance.test.mjs`](runner-policy-pin-provenance.test.mjs). |
 | YAML ambiguity hides a different workflow graph. | The parser requires unique keys, disables aliases and merge keys, and records parse failures. Only regular top-level workflow files and a regular `.github/workflows/actions.lock` are indexed; symlinks fail closed (`workflow-parse` / `actions-lock-parse`). | Duplicate-key, workflow-symlink and `actions.lock` cases in the same files. |
 | Duplicate JSON member names make a policy or schema interpretation-dependent. | The central policy and its schema are preflighted with the pinned parser's strict unique-key mode before `JSON.parse`; diagnostics identify the affected path. This enforces the interoperability guidance in [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). | [`runner-policy.test.mjs`](runner-policy.test.mjs). |
@@ -88,7 +89,8 @@ not duplicate those changing inventories.
 - Standards maintainers review a reusable workflow before its path gets its
   first `approvedReusableWorkflowContracts` entry, and again whenever its
   caller-facing surface changes. Between those reviews a first-party caller at
-  `@main` runs whatever ci-workflows main holds: a change to a step body, a
+  `@main` runs whatever ci-workflows main holds, and one at `@v1` the newest
+  main commit that passed the canary: a change to a step body, a
   composite action, or a nested workflow inside ci-workflows reaches every such
   caller with no standards review, under the permissions and secrets its
   contract already admits. ci-workflows review and branch protection are the

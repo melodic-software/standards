@@ -162,6 +162,9 @@ components:
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
+  pr-check-contract-hosted-caller:
+    files:
+      components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract-hosted.yml
   pr-merge-caller:
     files:
       components/pr-merge/on-pull-request-merge.yml: .github/workflows/on-pull-request-merge.yml
@@ -332,7 +335,7 @@ targets:
       - editorconfig
       - lefthook-config
       - node-runtime
-      - pr-check-contract-caller
+      - pr-check-contract-hosted-caller
       - pr-review-caller
       - red-main-recovery-caller
       - repository-text
@@ -340,6 +343,8 @@ targets:
       - telemetry-schedule-caller
       - vendor-module-purity
     dest-overrides:
+      pr-check-contract-hosted-caller:
+        components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       vendor-module-purity:
         components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
   melodic-software/ci-workflows:
@@ -480,26 +485,6 @@ targets:
           Request) instead of PR Require Checks and CI Status.
       worktree-reap:
         reason: *frozen-plugin-copy
-  melodic-software/claude-code-proxy:
-    managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
-      - editorconfig
-      - issue-triage-caller
-      - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - psscriptanalyzer
-      - red-main-recovery-caller
-      - repository-text
-      - ruff
-      - security-scan-caller
-      - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
-    dest-overrides:
-      ruff:
-        ruff.toml: .ruff-standards.toml
   melodic-software/control-hub:
     managed:
       - ad-hoc-agent-caller
@@ -628,7 +613,7 @@ targets:
       - lefthook-config
       - node-runtime
       - npm-config
-      - pr-check-contract-caller
+      - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
       - red-main-recovery-caller
       - repository-text
@@ -638,6 +623,8 @@ targets:
     dest-overrides:
       configuration-switches:
         components/configuration-switches/switches.json: .github/governance-verify/switches.json
+      pr-check-contract-hosted-caller:
+        components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       trusted-actors:
@@ -717,7 +704,7 @@ targets:
       - issue-triage-caller
       - node-runtime
       - npm-config
-      - pr-check-contract-caller
+      - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
       - pr-unblock-caller
       - psscriptanalyzer
@@ -727,6 +714,8 @@ targets:
       - telemetry-schedule-caller
       - winget-exit-codes
     dest-overrides:
+      pr-check-contract-hosted-caller:
+        components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:

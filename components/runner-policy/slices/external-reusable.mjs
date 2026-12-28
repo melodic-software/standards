@@ -1,12 +1,17 @@
+import {
+  allowedFirstPartyRefs,
+  REUSABLE_WORKFLOW_REFS,
+} from "../../github-actions-conventions/first-party-refs.mjs";
 import { isMapping } from "../policy-input.mjs";
 import {
   effectivePermissions,
-  FIRST_PARTY_FLOAT_REF,
   FULL_SHA,
   MAIN_FLOAT_PREFIX,
   secretRolesForMap,
 } from "./constants.mjs";
 import { exactMapsError, minimumPermissionShortfall } from "./maps-and-permissions.mjs";
+
+const atRefs = (refs) => refs.map((ref) => `@${ref}`);
 
 function parseReusableWorkflowReference(value) {
   if (typeof value !== "string") {
@@ -25,7 +30,7 @@ function reusableWorkflowContract(uses, policy) {
   const parsed = parseReusableWorkflowReference(uses);
   if (!parsed) {
     return {
-      reason: `the reusable workflow call has no @ref. Fix: add @${FIRST_PARTY_FLOAT_REF} to a ${MAIN_FLOAT_PREFIX} workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository`,
+      reason: `the reusable workflow call has no @ref. Fix: add ${atRefs(REUSABLE_WORKFLOW_REFS).join(" or ")} to a ${MAIN_FLOAT_PREFIX} workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository`,
     };
   }
   const contract = policy.approvedReusableWorkflowContracts.get(parsed.workflow);
@@ -35,8 +40,8 @@ function reusableWorkflowContract(uses, policy) {
         "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/runner-policy/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
     };
   }
-  const floats = parsed.workflow.startsWith(MAIN_FLOAT_PREFIX);
-  if (floats && parsed.revision === FIRST_PARTY_FLOAT_REF) {
+  const allowedRefs = allowedFirstPartyRefs(parsed.workflow);
+  if (allowedRefs.includes(parsed.revision)) {
     return { contract };
   }
   if (FULL_SHA.test(parsed.revision)) {
@@ -44,11 +49,12 @@ function reusableWorkflowContract(uses, policy) {
       return { contract };
     }
     return {
-      reason: `the reusable workflow ref @${parsed.revision} is not an approved commit for ${parsed.workflow}; use ${floats ? "@main" : "a SHA listed in its approvedShas"}`,
+      reason: `the reusable workflow ref @${parsed.revision} is not an approved commit for ${parsed.workflow}; use ${atRefs(allowedRefs).join(" or ") || "a SHA listed in its approvedShas"}`,
     };
   }
+  const approvedRefs = atRefs(allowedRefs).join(", ");
   return {
-    reason: `the reusable workflow ref @${parsed.revision} is not approved; use ${floats ? "@main or " : ""}an approved full commit SHA`,
+    reason: `the reusable workflow ref @${parsed.revision} is not approved; use ${approvedRefs ? `${approvedRefs} or ` : ""}an approved full commit SHA`,
   };
 }
 

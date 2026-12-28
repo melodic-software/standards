@@ -182,12 +182,10 @@ claude-code-account-rotation src/ClaudeCodeAccountRotation.Core/Configuration/sw
 github-iac .github/governance-verify/switches.json
 TARGETS
 
-for target in claude-code-plugins claude-code-proxy; do
-  root_ruff_files="$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1 |
-    grep -E '^[^/]*ruff[^/]*$')"
-  assert_eq "$target keeps its own ruff.toml and receives the shared rules beside it" \
-    '.ruff-standards.toml' "$root_ruff_files"
-done
+root_ruff_files="$("$engine" dest-paths --source-root "$root" --target melodic-software/claude-code-plugins 2>&1 |
+  grep -E '^[^/]*ruff[^/]*$')"
+assert_eq 'claude-code-plugins keeps its own ruff.toml and receives the shared rules beside it' \
+  '.ruff-standards.toml' "$root_ruff_files"
 
 bad="${manifest/'    dest-overrides:'$'\n''      base:'$'\n''        policy.txt: dot_policy'$'\n''        scripts/check.sh: dot_local/bin/executable_check.sh'/'    dest-overrides: {}'}"
 invalid_case 'empty dest-overrides mapping' "$bad" \

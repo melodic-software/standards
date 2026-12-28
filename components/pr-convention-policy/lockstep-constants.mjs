@@ -6,7 +6,10 @@ import { parse as parseYaml } from "yaml";
 const ORGANIZATION = "melodic-software";
 const ORGANIZATION_PREFIX = `${ORGANIZATION}/`;
 const SELF_REPOSITORY = "standards";
-const PR_CHECK_CONTRACT_COMPONENT = "pr-check-contract-caller";
+const PR_CHECK_CONTRACT_COMPONENTS = [
+  "pr-check-contract-caller",
+  "pr-check-contract-hosted-caller",
+];
 const DEFAULT_SYNC_MANIFEST_PATH = path.resolve(
   import.meta.dirname,
   "../../distribution/sync-manifest.yml",
@@ -40,8 +43,9 @@ export function deriveConsumerRepositories(manifestPath = DEFAULT_SYNC_MANIFEST_
         ? config["locally-owned"]
         : {};
     if (
-      managed.includes(PR_CHECK_CONTRACT_COMPONENT) ||
-      Object.hasOwn(locallyOwned, PR_CHECK_CONTRACT_COMPONENT)
+      PR_CHECK_CONTRACT_COMPONENTS.some(
+        (component) => managed.includes(component) || Object.hasOwn(locallyOwned, component),
+      )
     ) {
       repos.add(slug.slice(ORGANIZATION_PREFIX.length));
     }
