@@ -79,12 +79,12 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@main` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. The contracts of the shared workflows live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. The contracts of the shared workflows live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact; workflow execution and tool pins live in `ci-workflows`.
 
 ## managed-files-guard
 
-Runs inline in `run-checks.yml@main` and gates `CI Status`. Details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
+Runs inline in `run-checks.yml@v1` and gates `CI Status`. Details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
 
 ## Online link-check caller components
 
@@ -92,11 +92,11 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## codeql-scan caller component
 
-`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
+`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@v1`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
 
 ## security-scan caller component
 
-`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@main` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
+`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@v1` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
 
 ## Dependabot merges
 
@@ -114,22 +114,22 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the daily 14:37
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` (the same plus downstream `pr-automerge-version-bump` for `melodic-ai`, mapped via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `pr-review-resolve-trigger.yml@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
+`pr-review-caller` and `pr-review-version-bump-caller` (the same plus downstream `pr-automerge-version-bump` for `melodic-ai`, mapped via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@v1`, `pr-review-resolve-trigger.yml@v1`, `review-pull-request.yml@v1`, and optionally `pr-automerge-version-bump.yml@v1`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
 
 ## pr-unblock caller component
 
-`pr-unblock-caller` materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Non-`failure` `workflow_run` completions of either upstream workflow short-circuit with zero runner allocation (manual `workflow_dispatch` remains available for edge cases), and private-repository enrollment is bounded to `tier-0-ghec` only (max 2 rounds). Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+`pr-unblock-caller` materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@v1` (on `workflow_dispatch`) and `unblock-pull-request.yml@v1` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Non-`failure` `workflow_run` completions of either upstream workflow short-circuit with zero runner allocation (manual `workflow_dispatch` remains available for edge cases), and private-repository enrollment is bounded to `tier-0-ghec` only (max 2 rounds). Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
 
 ## ad-hoc-agent and stateful-verify opt-in caller components
 
-- [`ad-hoc-agent-caller`](../components/ad-hoc-agent/README.md) materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`) for operator/console dispatch. Details live in [`components/ad-hoc-agent/README.md`](../components/ad-hoc-agent/README.md).
+- [`ad-hoc-agent-caller`](../components/ad-hoc-agent/README.md) materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1` (`actions.lock: []`) for operator/console dispatch. Details live in [`components/ad-hoc-agent/README.md`](../components/ad-hoc-agent/README.md).
 - [`gardening-schedule-caller`](../components/gardening-schedule/README.md) installs `.github/workflows/on-gardening-schedule.yml` for weekday and manual runs on public repositories only. Private repositories use `ad-hoc-agent-caller` for manual runs.
-- `preview-deploy-caller` (opt-in) materializes `.github/workflows/on-preview-deploy.yml` calling `melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@main` (`actions.lock: []`, `cloudflare-workers-assets`), triggered only on `workflow_dispatch` (`lifecycle` `ephemeral` | `persistent`, `project_name`, `build_dir`, `target_number` for Issue or PR, `preview_alias`) or same-repo pull requests carrying the `preview` label, with optional `PREVIEW_DEPLOY_TOKEN` and `PREVIEW_DEPLOY_ACCOUNT_ID` secrets that fail soft as `skipped-unconfigured` when absent. Details live in [`components/preview-deploy/README.md`](../components/preview-deploy/README.md).
-- `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@main` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
+- `preview-deploy-caller` (opt-in) materializes `.github/workflows/on-preview-deploy.yml` calling `melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@v1` (`actions.lock: []`, `cloudflare-workers-assets`), triggered only on `workflow_dispatch` (`lifecycle` `ephemeral` | `persistent`, `project_name`, `build_dir`, `target_number` for Issue or PR, `preview_alias`) or same-repo pull requests carrying the `preview` label, with optional `PREVIEW_DEPLOY_TOKEN` and `PREVIEW_DEPLOY_ACCOUNT_ID` secrets that fail soft as `skipped-unconfigured` when absent. Details live in [`components/preview-deploy/README.md`](../components/preview-deploy/README.md).
+- `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@v1` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
 
-## Wave 1 private repository cloud factory rollout contract
+## Wave 1 private repository cloud automation rollout contract
 
-Before enrolling private repositories into autonomous cloud factory callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
+Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
 
 | Private repository | CONWIP `highWater` | Required `excludePaths` | Branch-write note |
 | --- | --- | --- | --- |

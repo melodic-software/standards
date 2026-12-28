@@ -1,0 +1,28 @@
+id: unnamed-limit-typescript
+language: TypeScript
+severity: warning
+metadata: { gate: report }
+message: >-
+  Give this limit a named constant with its unit, such as FETCH_TIMEOUT_MS or MAX_OUTPUT_BYTES.
+  Not a fix: a comment beside the number.
+ignores:
+  - '**/{test,tests,Tests,__tests__,testdata,test-support,*-tests,integration,fixture,fixtures,__fixtures__,e2e,playwright,cypress}/**'
+  - '**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**'
+  - '**/{test,test_*,test-*,*_test,*-test,*.test,*.tests,*-test-helpers,*.spec,*.e2e,*Tests,*Test,*-testing,fake-*}.*'
+  - '**/{fixture-*,*-fixture,*.fixture,*-browser,*-browser-*,browser-*,*.browser,playwright*,verify-stateful}.*'
+  - '**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*'
+rule:
+  any:
+    - kind: pair
+      matches: limit-option
+    - kind: call_expression
+      matches: timer-call
+  not:
+    any:
+      - inside: { kind: formal_parameters, stopBy: end }
+      - inside:
+          kind: variable_declarator
+          matches: constant-table
+          stopBy: { any: [{ kind: arrow_function }, { kind: statement_block }] }
+      - matches: browser-driver
+      - matches: generated-source

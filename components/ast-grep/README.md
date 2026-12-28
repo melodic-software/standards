@@ -2,13 +2,18 @@
 
 Organization structural lint configuration ([`sgconfig.yaml`](sgconfig.yaml)). `ast-grep` picks the language by file extension, so it does not read a shell script without one.
 
-- `positive-condition-first-<language>` reports a negated condition with an else branch at `warning` severity (non-blocking) in [C#](rules/positive-condition-first-csharp.yaml), [Go](rules/positive-condition-first-go.yaml), [Python](rules/positive-condition-first-python.yaml) and [Shell](rules/positive-condition-first-shell.yaml).
-- [`unbounded-sleep-wait-shell`](rules/unbounded-sleep-wait-shell.yaml) reports a shell polling loop that only sleeps and has no limit, at `error` severity (blocking).
-- Explicit JS/TS/TSX `=== false` / `=== true` comparisons are intentionally not banned syntactically because `ast-grep` has no type checker and `value === false` is idiomatic for `boolean | undefined` and parsed JSON/YAML values.
+The [staged hook](../lefthook/lib/ast-grep-staged.mjs) reads `metadata.gate` from each [rule](rules/).
+`report` prints a warning when the count rises in a file. `new-only` also fails the hook.
+Use `--include-metadata` with JSON output to see the gate.
+
+## Unnamed limits
+
+Run the [usage command](#usage) with `--filter '^unnamed-limit-'` to review timeouts and buffer sizes.
+The [good examples](fixtures/good/) show how to name them. [PowerShell](../psscriptanalyzer/README.md#custom-rule) uses its own analyzer.
 
 ## Positive condition first
 
-The rule and the name that each tool gives it are in [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style). The rules report at `warning` severity so natural guard-first or error-first branches do not block commits or CI: a swap can change behavior, for example when a shell branch reads `$?`, so a person or an agent decides whether to rewrite it.
+The rule and the name that each tool gives it are in [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style). These are reports because swapping branches can change behavior, for example when a shell branch reads `$?`.
 
 **Go, error case first.** `if err != nil { … } else { … }` has a rule of its own, `positive-condition-first-go-error-check`, so that one setting decides it: `severity` in [`rules/positive-condition-first-go.yaml`](rules/positive-condition-first-go.yaml). It defaults to `warning` (advisory); `off` silences it everywhere. One run can silence it with `ast-grep scan --off=positive-condition-first-go-error-check`. An error is a name that is `err` or ends in `Err`.
 
@@ -33,6 +38,8 @@ Other languages have no such rule: a C# `CancellationToken` or a Python method s
 | Go | `golangci-lint` (`staticcheck`, enforced) | `S1002` ([`.golangci.yml`](../../.golangci.yml)) |
 | .NET / C# | Roslyn (review / optional analyzer) | `IDE0100` remove unnecessary equality operator (distinct from `IDE0075` conditional simplification) |
 
+A syntactic ban on `=== false` or `=== true` would flag idiomatic checks on optional booleans and parsed JSON.
+
 For general guidance on explaining booleans and positive ubiquitous-language antonyms, see [`standards/review/code-quality.md`](../../standards/review/code-quality.md).
 
 ## Usage
@@ -44,7 +51,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch, and ShellCheck has none for a wait without a limit. `ast-grep` fills that gap without custom plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.

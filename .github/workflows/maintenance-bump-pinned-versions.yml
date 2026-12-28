@@ -28,7 +28,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml@v1
     with:
       environment: standards-sync
       options-json: ${{ format('{{"tools":{0},"dry-run":{1},"permission-workflows":true}}', toJSON(inputs.tools), toJSON(inputs.dry-run)) }}

@@ -11,5 +11,5 @@ Sync-managed thin caller workflow (`.github/workflows/on-issue-triage.yml`) rend
 ## Contract
 
 - Triggers on `issues` (`opened`, `reopened`) and `workflow_dispatch` (`issue-number` required) with per-issue non-canceling concurrency.
-- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main` gated on `AUTOMATION_LANES_ENABLED == 'true'` and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
-- Calls `melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@main` with least-privilege permissions (`contents: read`, `id-token: write`, `issues: write`) and the `issue-lane` OAuth secrets.
+- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1` gated on `AUTOMATION_LANES_ENABLED == 'true'` and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
+- Calls `melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@v1` with least-privilege permissions (`contents: read`, `id-token: write`, `issues: write`) and the `issue-lane` OAuth secrets.

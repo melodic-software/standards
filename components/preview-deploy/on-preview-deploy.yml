@@ -50,7 +50,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@v1
     with:
       provider: cloudflare-workers-assets
       lifecycle: ${{ inputs.lifecycle || 'ephemeral' }}

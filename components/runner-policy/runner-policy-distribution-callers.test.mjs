@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { parse } from "yaml";
 
+import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import { auditRepository } from "./runner-policy.mjs";
 import {
@@ -209,14 +210,14 @@ const WORKFLOW_CALLERS = Object.entries(manifest.components).flatMap(([component
     .map(([source, destination]) => ({ component, source, destination })),
 );
 
-const CALLED_WORKFLOW_AT_MAIN =
-  /(uses: melodic-software\/ci-workflows\/\.github\/workflows\/\S+)@main$/gmu;
+const CALLED_WORKFLOW_AT_V1 =
+  /(uses: melodic-software\/ci-workflows\/\.github\/workflows\/\S+)@v1$/gmu;
 
-test("every synced workflow caller audits clean, and would after a move to @v1", async () => {
+test("every synced workflow caller audits clean at @v1 and before sync at @main", async () => {
   assert.ok(WORKFLOW_CALLERS.length > 0, "expected at least one synced workflow caller");
   for (const { source, destination } of WORKFLOW_CALLERS) {
     const text = await readStandards(source);
-    for (const caller of new Set([text, text.replace(CALLED_WORKFLOW_AT_MAIN, "$1@v1")])) {
+    for (const caller of new Set([text, text.replace(CALLED_WORKFLOW_AT_V1, "$1@main")])) {
       const root = await consumer({
         [destination.slice(destination.lastIndexOf("/") + 1)]: caller,
       });
@@ -241,16 +242,31 @@ function namesOnlyPlatforms(job) {
   return runners.every((name) => PLATFORM_LABELS.has(name));
 }
 
+const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
+const workflowFiles = [
+  ...WORKFLOW_CALLERS.map(({ source }) => source),
+  ...workflowEntries
+    .filter((name) => /\.ya?ml$/u.test(name))
+    .map((name) => `.github/workflows/${name}`),
+];
+
+test("synced callers and repository workflows call ci-workflows reusable workflows at @v1", async () => {
+  let checkedCalls = 0;
+  for (const file of workflowFiles) {
+    const workflow = parse(await readStandards(file));
+    for (const [jobId, { uses }] of Object.entries(workflow.jobs ?? {})) {
+      if (uses?.startsWith(REUSABLE_WORKFLOW_PREFIX)) {
+        assert.ok(uses.endsWith("@v1"), `${file}#${jobId}: ${uses}`);
+        checkedCalls += 1;
+      }
+    }
+  }
+  assert.ok(checkedCalls > 0, "expected at least one ci-workflows call");
+});
+
 test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
-  const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
-  const files = [
-    ...WORKFLOW_CALLERS.map(({ source }) => source),
-    ...workflowEntries
-      .filter((name) => /\.ya?ml$/u.test(name))
-      .map((name) => `.github/workflows/${name}`),
-  ];
   let checkedJobs = 0;
-  for (const file of files) {
+  for (const file of workflowFiles) {
     const workflow = parse(await readStandards(file));
     for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
       if (typeof job["runs-on"] !== "string") {

@@ -67,7 +67,7 @@ jobs:
     if: ${{ needs.select-repositories.outputs.merge != '' }}
     cache-mode: none
     permissions: {}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@v1
     with:
       repositories: ${{ needs.select-repositories.outputs.merge }}
       dry-run: false
@@ -82,7 +82,7 @@ jobs:
     if: ${{ needs.select-repositories.outputs.report != '' }}
     cache-mode: none
     permissions: {}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@v1
     with:
       repositories: ${{ needs.select-repositories.outputs.report }}
       dry-run: true

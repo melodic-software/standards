@@ -1,0 +1,4 @@
+Invoke-WebRequest -Uri $uri -TimeoutSec 30 # finding
+Wait-Process -Id $id -Timeout 5 # finding
+function Invoke-Fetch { $client.Timeout = [timespan]::FromSeconds(2.5) } # finding
+& { Wait-Process -Timeout:10 } # finding

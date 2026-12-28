@@ -1,0 +1,9 @@
+id: limit-option
+language: JavaScript
+rule:
+  all:
+    - has:
+        nthChild: 1
+        regex: >-
+          (?i)^["']?((\w+_?)?timeout(_?(ms|millis(econds)?|sec(onds)?|s))?|max_?buffer(_?(size|bytes))?|buffer_?size(_?bytes)?)["']?$
+    - has: { nthChild: { position: 1, reverse: true }, matches: literal-limit }

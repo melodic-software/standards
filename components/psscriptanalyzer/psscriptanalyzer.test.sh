@@ -43,25 +43,31 @@ assert_exit 'bad fixture has findings' 1 "$rc"
 assert_contains 'bad fixture flags the alias rule' "$out" 'PSAvoidUsingCmdletAliases'
 assert_contains 'bad fixture flags the params-kind rule' "$out" 'PSUseConsistentParametersKind'
 
-rule="$root/components/psscriptanalyzer/rules/PositiveConditionFirst.psm1"
+rules="$root/components/psscriptanalyzer/rules"
 
 run_rule() {
-  PSSA_FILE="$(to_native "$1")" PSSA_RULE="$(to_native "$rule")" \
+  PSSA_FILE="$(to_native "$1")" PSSA_RULE="$(to_native "$2")" \
     pwsh -NoProfile -NonInteractive -Command '
       Invoke-ScriptAnalyzer -Path $env:PSSA_FILE -CustomRulePath $env:PSSA_RULE -ErrorAction Stop |
-        ForEach-Object { "$($_.Line) $($_.RuleName)" }
+        ForEach-Object { "$($_.Line) $($_.RuleName) $($_.Severity)" }
     '
 }
 
-for kind in good bad; do
-  fixture="$root/components/psscriptanalyzer/fixtures/$kind/NegatedConditions.ps1.txt"
-  cp "$fixture" "$tmp/$kind.ps1"
-  expected="$(awk '/# finding$/ { print NR " PositiveConditionFirst" }' "$fixture")"
-  out="$(run_rule "$tmp/$kind.ps1")"
-  rc=$?
-  assert_exit "$kind examples of a negated condition are analyzed" 0 "$rc"
-  assert_eq "$kind examples give a PositiveConditionFirst finding on each marked line only" "$expected" "$out"
-done
+check_rule() {
+  local name="$1" module="$2" examples="$3" kind fixture expected
+  for kind in good bad; do
+    fixture="$root/components/psscriptanalyzer/fixtures/$kind/$examples.ps1.txt"
+    cp "$fixture" "$tmp/$kind.ps1"
+    expected="$(awk -v name="$name" '/# finding$/ { print NR, name, "Warning" }' "$fixture")"
+    out="$(run_rule "$tmp/$kind.ps1" "$rules/$module.psm1")"
+    rc=$?
+    assert_exit "$kind examples of $name are analyzed" 0 "$rc"
+    assert_eq "$kind examples give a $name warning on each marked line only" "$expected" "$out"
+  done
+}
+
+check_rule PositiveConditionFirst PositiveConditionFirst NegatedConditions
+check_rule UnnamedTimeout report/UnnamedTimeout UnnamedTimeout
 
 check_stated_fix() {
   local job=standards-psscriptanalyzer file=check.ps1 hook_work="$tmp/hook"

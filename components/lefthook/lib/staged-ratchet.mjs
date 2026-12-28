@@ -90,9 +90,13 @@ function explain({ group, allowed }) {
 export function refuseRisenFindings(tool, scan) {
   try {
     const risen = findRisenGroups(process.argv.slice(2), { tool, scan });
-    if (risen.length > 0) {
-      process.stderr.write(risen.map(explain).join(""));
-      process.exitCode = 1;
+    for (const entry of risen) {
+      if (entry.group[0].gate === "report") {
+        process.stdout.write(explain(entry));
+      } else {
+        process.stderr.write(explain(entry));
+        process.exitCode = 1;
+      }
     }
   } catch (error) {
     process.stderr.write(`standards-${tool}: ${error.message}\n`);

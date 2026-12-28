@@ -21,7 +21,11 @@ prose that remains after those decisions.
 
 Cut filler openings, empty intensifiers, reflexive hedges, unnecessary
 modifiers, repeated restatements, and multi-word phrases that a precise word
-can replace. Keep a hedge or qualifier when it communicates real uncertainty,
+can replace. Audit each multi-word phrase for one authoritative term that
+means the same (`because` for `due to the fact that`, or the field's
+established term for a phrase that describes it), and replace the phrase only
+when the term loses no meaning for the intended reader. Keep a hedge or
+qualifier when it communicates real uncertainty,
 confidence, or scope. The test is whether each word adds meaning or helps the
 reader act;
 [Digital.gov](https://digital.gov/guides/plain-language/principles/short-simple)
@@ -29,7 +33,8 @@ and the
 [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/word-choice/use-simple-words-concise-sentences)
 recommend removing words that add no substance.
 
-Use one term for one concept, even where varying it would avoid repetition.
+Keep [one word per concept](https://github.com/melodic-software/standards/blob/main/standards/engineering/naming.md#use-the-fields-established-word)
+even where varying it would avoid repetition.
 Repeat a word deliberately when the repetition prevents ambiguity or
 keeps parallel conditions explicit, as Google's
 [global-audience guidance](https://developers.google.com/style/translation#use-helper-words-and-optional-words)

@@ -1,6 +1,7 @@
 id: positive-condition-first-go
 language: Go
 severity: warning
+metadata: { gate: report }
 message: >-
   The condition is negated and has an else branch. Remove the negation and swap the branches.
   Not a fix: a double negation, or an `ast-grep-ignore` comment.
@@ -25,6 +26,7 @@ rule:
 id: positive-condition-first-go-error-check
 language: Go
 severity: warning
+metadata: { gate: report }
 message: >-
   The error case comes first and has an else branch. Test `== nil` and swap the branches, or return
   early from the error case and drop the else.

@@ -49,7 +49,7 @@ same hosts at once.
 
 ## Pin
 
-The caller references the first-party reusable at `@main`, and
+The caller references the first-party reusable at `@v1`, and
 `components/runner-policy/policy.json` carries its path-keyed
 `approvedReusableWorkflowContracts` entry, since `claude-code-plugins` runs the
 runner-policy gate. When the reusable's `workflow_call` inputs, secrets or

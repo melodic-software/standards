@@ -44,6 +44,9 @@ It needs Git and Node, and no packages.
 | `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there |
 | `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Fetches none of them, and needs a network only when the tool itself is not there yet |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
+| `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working list and the list at `<ref>` |
+
+Reviewers run `changes` on `main` so the trusted tool shows changes to the tool itself.
 
 To take a newer version, change `commit` and run the first command. In CI, a private home needs
 `GH_TOKEN` with read access to it.
@@ -70,10 +73,10 @@ copied file:
 | `git archive --remote` | GitHub refuses it with HTTP 422 |
 | `gh api` in a script line | Needs a login for public files and a network on every run |
 
-`check-commits` runs the tool at the recorded commit, so it cannot prove that commit honest. Review a
-change of `tool.commit` like a change of code, and do not run it with a token on code from outsiders.
-GitHub also serves commits that exist only in a fork under the address of the original repository, so
-open the commit on GitHub and confirm that it is on the default branch.
+A dishonest tool can report its own commit as merged, and GitHub serves the commits of a fork under
+the address of the original repository. So the shared checks of `ci-workflows`
+(`download-shared-files`) run `check-commits` on every pull request with the tool from `main`. Do not
+run the recorded tool with a token on code from outsiders.
 
 ## Ownership
 

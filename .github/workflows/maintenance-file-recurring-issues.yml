@@ -19,4 +19,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@v1

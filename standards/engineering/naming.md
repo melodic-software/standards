@@ -6,6 +6,8 @@ Names are read far more often than they are written. The few extra characters of
 
 Name an artifact for what it does, so a reader understands it without surrounding context. Prefer `dependency-hygiene` over `dep-hygiene`, `vulnerability-warning` over `vuln-warning`. This applies to every reader-facing identifier: file names, scripts, environment variables, configuration keys, log labels, task names.
 
+Verbose means as long as the name must be to stay unambiguous where it is read, and no longer. Prefer one exact word to a phrase that means the same, and do not repeat what the enclosing path, namespace or type already says: `billing/invoice.ts`, not `billing/billing-invoice.ts`; `Order.id`, not `Order.orderId`. A name read outside that container, such as in a public API, registration code or documentation, carries the qualification it needs there ([Disambiguate overloaded terms](#disambiguate-overloaded-terms)).
+
 Three escape hatches keep verbosity reasonable:
 
 - **Narrow scope earns a specific name.** A step that only packages one ecosystem's artifacts is named for that ecosystem, not given a broad generic name it does not earn.
@@ -16,15 +18,15 @@ An on/off switch (environment variable, CI variable, settings key) also follows 
 
 ## Name by current behavior, not current scope
 
-Pick a name that tracks what the artifact does today, not an assumption about how widely it is used. When a scope assumption ("this only checks one file") is baked into the name, later expansion forces a rename. Name by behavior; rename when behavior changes.
+Pick a name that tracks what the artifact does today, not an assumption about how widely it is used. When a scope assumption ("this only checks one file") is baked into the name, later expansion forces a rename. Name by behavior; when an identifier's behavior changes, rename it. A module is the exception: its capability is its identity, so a changed capability makes [another module](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#permanent-identifiers), not a rename.
 
 ## Use the field's established word
 
-Use the word the field already uses for exactly this meaning, checked in an [official or authoritative source](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md). If none exists, use plain English. Do not invent jargon, and do not rename a word that is already right. One thing has one word in code, files, screens and conversation.
+Use the word the field already uses for exactly this meaning, checked in an [official or authoritative source](https://github.com/melodic-software/standards/blob/main/standards/engineering/source-authority-tiers.md). If none exists, use plain English. Do not invent jargon, and do not rename a word that is already right. One thing has one word in code, files, screens and conversation. Inside a bounded context, [domain-driven-design.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/domain-driven-design.md#ubiquitous-language) decides between a domain expert's word and another field's.
 
 ## Keep changeable facts out of names
 
-A name or path holds nothing that can change while the thing stays the same, such as a title, person, date or status. What replaces it is in [identifiers-and-metadata.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md). An adapter is the exception for technology: its technology is its identity.
+Which facts stay out of names and paths, and what replaces them, is owned by [identifiers-and-metadata.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#metadata-is-data). An adapter is the exception for technology: its technology is its identity, so its name carries it.
 
 ## Name by responsibility, not a vague role-suffix
 

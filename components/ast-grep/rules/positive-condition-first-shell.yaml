@@ -1,6 +1,7 @@
 id: positive-condition-first-shell
 language: Bash
 severity: warning
+metadata: { gate: report }
 message: >-
   The condition is negated and has an else branch. Remove the negation and swap the branches,
   unless a branch reads `$?`: then save the status first.

@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@v1
     with:
       config-path: automation.json
       enforcement-mode: ${{ inputs['enforcement-mode'] || 'advisory' }}

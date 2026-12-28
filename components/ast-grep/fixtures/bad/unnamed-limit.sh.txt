@@ -1,0 +1,6 @@
+timeout 120 task # finding
+curl --max-time 60 "$url" # finding
+curl -fsS --connect-timeout 2.5 "$url" # finding
+curl --connect-timeout 5 --max-time 30 "$url" # both
+timeout "10" task # finding
+curl --max-time '30' "$url" # finding

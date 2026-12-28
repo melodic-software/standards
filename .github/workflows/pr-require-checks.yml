@@ -353,7 +353,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
     with:
       runner-role: BUILD
 
@@ -364,7 +364,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
     with:
       runner-role: BUILD
 
