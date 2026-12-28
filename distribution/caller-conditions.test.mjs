@@ -167,7 +167,7 @@ for (const { sources, conditions } of CONDITIONS_WITH_SWITCHES) {
     for (const [id, withSwitches] of Object.entries(conditions)) {
       test(`${source}: ${id} starts for the same inputs now that the called workflow tests the lane switches`, () => {
         const job = jobsOf(source)[id];
-        const calledWorkflow = job.uses.split("/").at(-1).replace("@main", "");
+        const calledWorkflow = job.uses.split("@")[0].split("/").at(-1);
         assert.ok(WORKFLOWS_THAT_TEST_THE_SWITCHES.includes(calledWorkflow), calledWorkflow);
 
         const startedBefore = compileExpression(withSwitches, CONTEXT_NAMES);

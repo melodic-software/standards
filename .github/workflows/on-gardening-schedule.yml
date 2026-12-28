@@ -54,7 +54,7 @@ jobs:
       id-token: write
       issues: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1
     with:
       capability: ${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
       mode: ${{ inputs.mode || (github.event.schedule == '17 6 * * 1' && 'draft-pr') || (github.event.schedule == '17 6 * * 2' && 'draft-pr') || 'readonly' }}

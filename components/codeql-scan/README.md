@@ -2,7 +2,7 @@
 
 Sync-managed thin caller for nightly activity-delta and rate-limit-budget-gated
 CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
-`.github/workflows/maintenance-scan-codeql.yml@main` reusable workflow.
+`.github/workflows/maintenance-scan-codeql.yml@v1` reusable workflow.
 
 ## Ownership and delivery
 

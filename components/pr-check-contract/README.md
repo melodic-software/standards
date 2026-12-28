@@ -31,5 +31,5 @@ jobs:
       contents: read
       pull-requests: write
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@v1
 ```

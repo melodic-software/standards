@@ -27,7 +27,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       options-json: ${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
 
@@ -40,7 +40,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@v1
     with:
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       options-json: ${{ format('{{"role":"issue-lane","skip-handoff-artifact":true,"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
@@ -60,7 +60,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@v1
     with:
       issue-number: ${{ needs.triage-work-item.outputs.issue-number }}
       options-json: ${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
@@ -80,7 +80,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/research.yml@v1
     with:
       issue-number: ${{ needs.triage-work-item.outputs.issue-number }}
       options-json: ${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}

@@ -13,5 +13,5 @@ Sync-managed thin caller workflow (`.github/workflows/on-pull-request-merge.yml`
 ## Contract
 
 - Triggers strictly on `workflow_dispatch` on the default branch (`pr-number` and `head-sha` required, optional `pipeline-outcome` and `base-ref`) with per-PR non-canceling concurrency.
-- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main` gated on default branch, `AUTOMATION_LANES_ENABLED == 'true'`, and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
-- Calls `melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml@main` with least-privilege permissions (`contents: read`, `id-token: write`) and zero model secrets.
+- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1` gated on default branch, `AUTOMATION_LANES_ENABLED == 'true'`, and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
+- Calls `melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml@v1` with least-privilege permissions (`contents: read`, `id-token: write`) and zero model secrets.

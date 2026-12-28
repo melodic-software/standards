@@ -93,7 +93,7 @@ const runChecksCaller = (inputLines) => `permissions:
   pull-requests: read
 jobs:
   checks:
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
     with:
 ${inputLines}`;
 
