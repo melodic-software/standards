@@ -347,7 +347,7 @@ targets:
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and this repository deploys that broker.
-          A session fixes a failed check here. Central automatic merge stays on.
+          A session fixes a failed check here.
   melodic-software/ci-workflows:
     managed:
       - biome
