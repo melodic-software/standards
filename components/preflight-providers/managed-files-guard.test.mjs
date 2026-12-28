@@ -6,7 +6,16 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
-import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
+import {
+  commitFiles,
+  GIT_ENV,
+  git,
+  removeObject,
+  useDirectory,
+  usePullRequest,
+  useRepository,
+  writeFiles,
+} from "../policy-ratchets/test-repository.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { main, SCHEMA_VERSION } from "./provider.mjs";
 
@@ -46,6 +55,122 @@ function initTempGitRepo(initialFiles) {
   execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir, env: GIT_ENV });
   return dir;
 }
+
+const TARGET_ENV = { PREFLIGHT_REPOSITORY: "melodic-software/.github" };
+const MANAGED = ".editorconfig";
+const FOREIGN = ".github/ISSUE_TEMPLATE/custom-form.yml";
+const INITIAL = { [MANAGED]: "root = true\n" };
+const SYNC = { [MANAGED]: "root = false\n", [FOREIGN]: "name: Custom\n" };
+const REMOTE_MAIN = "refs/remotes/origin/main";
+
+function branchBeforeSync(t) {
+  const repo = usePullRequest(t, { base: INITIAL, head: { "feature.txt": "feature\n" } });
+  const oldTip = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "main");
+  const sync = commitFiles(repo, SYNC);
+  git(repo, "update-ref", REMOTE_MAIN, sync);
+  git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", REMOTE_MAIN);
+  git(repo, "checkout", "-q", "feature");
+  return { repo, oldTip };
+}
+
+async function flaggedPaths(repoRoot, files = [MANAGED]) {
+  const diagnostics = await runManagedFilesGuard({ repoRoot, files, env: TARGET_ENV });
+  return diagnostics.map(({ file }) => file);
+}
+
+test("managed-files-guard accepts sync files merged from origin/main via --files-stdin", async (t) => {
+  const { repo, oldTip } = branchBeforeSync(t);
+  git(repo, "merge", "-q", "--no-edit", "origin/main");
+  const paths = git(repo, "diff", "--name-only", `${oldTip}...HEAD`);
+  assert.deepEqual(paths.split("\n"), [MANAGED, FOREIGN]);
+  const { io, read } = captureIo(paths, TARGET_ENV);
+  const code = await main(
+    ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+    io,
+  );
+  const { diagnostics } = JSON.parse(read().stdout);
+  assert.deepEqual(
+    diagnostics.map(({ rule }) => rule),
+    [],
+  );
+  assert.equal(code, 0);
+});
+
+test("managed-files-guard blocks staged, unstaged and committed edits after a sync merge", async (t) => {
+  const { repo } = branchBeforeSync(t);
+  git(repo, "merge", "-q", "--no-edit", "origin/main");
+  const candidates = [MANAGED, FOREIGN];
+  writeFiles(repo, INITIAL);
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+  git(repo, "add", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+  writeFiles(repo, SYNC);
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+  git(repo, "commit", "-qm", "edit managed file");
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+  git(repo, "restore", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+  writeFiles(repo, SYNC);
+  git(repo, "add", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo, candidates), [MANAGED]);
+});
+
+test("managed-files-guard blocks copying an unmerged sync even when content matches origin/main", async (t) => {
+  const { repo } = branchBeforeSync(t);
+  commitFiles(repo, SYNC);
+  assert.deepEqual(await flaggedPaths(repo, [MANAGED, FOREIGN]), [MANAGED, FOREIGN]);
+});
+
+test("managed-files-guard uses the merged sync when origin/main advances beyond it", async (t) => {
+  const { repo, oldTip } = branchBeforeSync(t);
+  git(repo, "merge", "-q", "--no-edit", "origin/main");
+  git(repo, "checkout", "-q", "main");
+  git(repo, "update-ref", REMOTE_MAIN, commitFiles(repo, INITIAL));
+  git(repo, "checkout", "-q", "feature");
+  const diagnostics = await runManagedFilesGuard({
+    repoRoot: repo,
+    baseRef: oldTip,
+    env: TARGET_ENV,
+  });
+  assert.deepEqual(diagnostics, []);
+});
+
+test("managed-files-guard keeps candidates without a repository, default base or readable tree", async (t) => {
+  assert.deepEqual(await flaggedPaths(useDirectory(t)), [MANAGED]);
+  const { rootDir } = useRepository(t);
+  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+  commitFiles(rootDir, INITIAL);
+  git(rootDir, "branch", "-m", "feature");
+  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+  git(rootDir, "update-ref", REMOTE_MAIN, "HEAD");
+  git(rootDir, "checkout", "-q", "--orphan", "unrelated");
+  commitFiles(rootDir, { "other.txt": "unrelated\n" });
+  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+  git(rootDir, "update-ref", REMOTE_MAIN, "HEAD");
+  removeObject(rootDir, "HEAD^{tree}");
+  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+});
+
+test("managed-files-guard keeps explicitly supplied untracked paths even when ignored", async (t) => {
+  const { rootDir } = useRepository(t);
+  const base = commitFiles(rootDir, { ".gitignore": `${MANAGED}\n` });
+  git(rootDir, "update-ref", REMOTE_MAIN, base);
+  writeFiles(rootDir, SYNC);
+  assert.deepEqual(await flaggedPaths(rootDir, [MANAGED, FOREIGN]), [MANAGED, FOREIGN]);
+});
+
+test("managed-files-guard blocks edits on main at and ahead of origin/main", async (t) => {
+  const { rootDir } = useRepository(t);
+  git(rootDir, "update-ref", REMOTE_MAIN, commitFiles(rootDir, INITIAL));
+  writeFiles(rootDir, SYNC);
+  const files = [MANAGED, FOREIGN];
+  assert.deepEqual(await flaggedPaths(rootDir, files), files);
+  git(rootDir, "add", "-A");
+  assert.deepEqual(await flaggedPaths(rootDir, files), files);
+  git(rootDir, "commit", "-qm", "edit directly on main");
+  assert.deepEqual(await flaggedPaths(rootDir, files), files);
+});
 
 test("managed-files-guard blocks hand-edits to managed paths, foreign issue forms, and broken standards links", async () => {
   const repo = initTempGitRepo({

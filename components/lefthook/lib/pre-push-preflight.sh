@@ -16,6 +16,9 @@ checks_init pre-push "$@" || exit 0
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
 repo_root="$PWD"
 
+# Why: with the hook's GIT_DIR, "git init" in a check marks this clone as bare.
+while IFS= read -r hook_variable; do unset "$hook_variable"; done < <(git rev-parse --local-env-vars)
+
 DEFAULT_PREFLIGHT_BUDGET_MS=3000
 DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"

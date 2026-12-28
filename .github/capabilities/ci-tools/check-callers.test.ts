@@ -30,15 +30,9 @@ after(() => {
 });
 
 function git(cwd: string, ...args: string[]): void {
-  const identity = [
-    "-c",
-    "user.name=fixture",
-    "-c",
-    "user.email=fixture@example.com",
-    "-c",
-    "commit.gpgsign=false",
-  ];
-  execFileSync("git", [...identity, ...args], { cwd, stdio: "pipe" });
+  const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"];
+  const settings = [...identity, "-c", "commit.gpgsign=false"];
+  execFileSync("git", [...settings, ...args], { cwd, stdio: "pipe" });
 }
 
 function commitFiles(directory: string, files: Readonly<Record<string, string>>): string {

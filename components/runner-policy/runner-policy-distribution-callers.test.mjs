@@ -33,7 +33,6 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/game-studio", "private"],
   ["melodic-software/knowledge-corpus", "private"],
   ["melodic-software/songwriting", "private"],
-  ["melodic-software/claude-code-proxy", "private"],
   ["melodic-software/control-hub", "private"],
   ["melodic-software/dotfiles", "private"],
   ["melodic-software/github-iac", "private"],
@@ -210,13 +209,19 @@ const WORKFLOW_CALLERS = Object.entries(manifest.components).flatMap(([component
     .map(([source, destination]) => ({ component, source, destination })),
 );
 
-test("every synced workflow caller audits clean", async () => {
+const CALLED_WORKFLOW_AT_MAIN =
+  /(uses: melodic-software\/ci-workflows\/\.github\/workflows\/\S+)@main$/gmu;
+
+test("every synced workflow caller audits clean, and would after a move to @v1", async () => {
   assert.ok(WORKFLOW_CALLERS.length > 0, "expected at least one synced workflow caller");
   for (const { source, destination } of WORKFLOW_CALLERS) {
-    const root = await consumer({
-      [destination.slice(destination.lastIndexOf("/") + 1)]: await readStandards(source),
-    });
-    assert.deepEqual(await auditRepository({ root }), [], source);
+    const text = await readStandards(source);
+    for (const caller of new Set([text, text.replace(CALLED_WORKFLOW_AT_MAIN, "$1@v1")])) {
+      const root = await consumer({
+        [destination.slice(destination.lastIndexOf("/") + 1)]: caller,
+      });
+      assert.deepEqual(await auditRepository({ root }), [], source);
+    }
   }
 });
 
@@ -266,6 +271,47 @@ test("every synced caller and repository workflow aligns its runner role fallbac
     }
   }
   assert.ok(checkedJobs > 0, "expected at least one job with a runner-role expression");
+});
+
+const TRUST_ROOTS = [
+  "melodic-software/azure-iac",
+  "melodic-software/github-iac",
+  "melodic-software/provisioning",
+];
+
+test("a trust root receives no job on a spillover runner", async () => {
+  const spilloverVariables = new Set(
+    runnerRoles.roles
+      .filter(({ spilloverEligible }) => spilloverEligible)
+      .map(({ variable }) => variable),
+  );
+  for (const target of TRUST_ROOTS) {
+    const { managed } = manifest.targets[target];
+    const sources = WORKFLOW_CALLERS.filter(({ component }) => managed.includes(component));
+    assert.ok(sources.length > 0, target);
+    for (const { source } of sources) {
+      for (const [jobId, job] of Object.entries(parse(await readStandards(source)).jobs)) {
+        const variable = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"] ?? "")?.[1];
+        assert.ok(!spilloverVariables.has(variable), `${target}: ${source}#${jobId}`);
+      }
+    }
+  }
+});
+
+test("the hosted contract check goes to exactly the trust roots, at the shared path", () => {
+  assert.deepEqual(targetsManaging("pr-check-contract-hosted-caller"), TRUST_ROOTS);
+  for (const target of TRUST_ROOTS) {
+    const { managed, "dest-overrides": overrides } = manifest.targets[target];
+    assert.ok(!managed.includes("pr-check-contract-caller"), target);
+    assert.deepEqual(
+      overrides["pr-check-contract-hosted-caller"],
+      {
+        "components/pr-check-contract/pr-check-contract-hosted.yml":
+          ".github/workflows/pr-check-contract.yml",
+      },
+      target,
+    );
+  }
 });
 
 test("every online link-check caller is managed for exactly the repository it names", () => {

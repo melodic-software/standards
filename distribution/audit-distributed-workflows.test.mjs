@@ -380,10 +380,10 @@ test("all manifest targets and the local source produce stable recovery rows", (
   const result = auditRecoveryContracts(fixture);
   assert.deepEqual(result.findings, []);
   const { rows } = result;
-  assert.equal(rows.length, 20);
-  assert.equal(rows.filter((row) => row.mode === "queue").length, 18);
+  assert.equal(rows.length, Object.keys(fixture.manifest.targets).length + 1);
+  assert.equal(rows.filter((row) => row.mode === "queue").length, 17);
   const byState = Object.groupBy(rows, (row) => row.state);
-  assert.equal(byState.enabled.length, 15);
+  assert.equal(byState.enabled.length, 14);
   assert.equal(byState.disabled.length, 3);
   assert.equal(byState.absent.length, 2);
   assert.deepEqual(
@@ -486,7 +486,7 @@ test("an incomplete snapshot cannot report an enabled listener or discard a repo
     GATE_FIXTURE.replace("47 7 * * 1", "missing").replace("  schedule:", "  push: {}\n  schedule:"),
   );
   const { rows, findings } = auditRecoveryContracts(fixture);
-  assert.equal(rows.length, 20);
+  assert.equal(rows.length, Object.keys(fixture.manifest.targets).length + 1);
   assert.equal(rows.find((row) => row.repository === MANAGED).state, "unknown");
   assert.match(findings.join("\n"), /melodic-software\/\.github:.*recover-red-main.enabled/u);
   assert.match(findings.join("\n"), /gh-preflight.*push/u);

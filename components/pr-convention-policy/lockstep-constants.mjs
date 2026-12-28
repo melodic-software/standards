@@ -6,7 +6,10 @@ import { parse as parseYaml } from "yaml";
 const ORGANIZATION = "melodic-software";
 const ORGANIZATION_PREFIX = `${ORGANIZATION}/`;
 const SELF_REPOSITORY = "standards";
-const PR_CHECK_CONTRACT_COMPONENT = "pr-check-contract-caller";
+const PR_CHECK_CONTRACT_COMPONENTS = [
+  "pr-check-contract-caller",
+  "pr-check-contract-hosted-caller",
+];
 const DEFAULT_SYNC_MANIFEST_PATH = path.resolve(
   import.meta.dirname,
   "../../distribution/sync-manifest.yml",
@@ -18,6 +21,7 @@ export const contentsUrl = (repo, ref, filePath) =>
 
 export const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-contract";
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
+export const PR_CONTRACT_DIRECTORY = ".github/actions/pr-require-checks/check-pr-contract";
 
 export const COPY_SOURCES = {
   orgTemplate: contentsUrl(".github", "main", ".github/PULL_REQUEST_TEMPLATE.md"),
@@ -40,8 +44,9 @@ export function deriveConsumerRepositories(manifestPath = DEFAULT_SYNC_MANIFEST_
         ? config["locally-owned"]
         : {};
     if (
-      managed.includes(PR_CHECK_CONTRACT_COMPONENT) ||
-      Object.hasOwn(locallyOwned, PR_CHECK_CONTRACT_COMPONENT)
+      PR_CHECK_CONTRACT_COMPONENTS.some(
+        (component) => managed.includes(component) || Object.hasOwn(locallyOwned, component),
+      )
     ) {
       repos.add(slug.slice(ORGANIZATION_PREFIX.length));
     }
@@ -51,7 +56,12 @@ export function deriveConsumerRepositories(manifestPath = DEFAULT_SYNC_MANIFEST_
 
 export const CONSUMER_REPOSITORIES = deriveConsumerRepositories();
 
-export const WORKFLOW_SCAN_PRIORITY = ["pr-require-checks.yml", "ci.yml", "ci-status.yml"];
+export const WORKFLOW_SCAN_PRIORITY = [
+  "pr-require-checks.yml",
+  "pr-check-contract.yml",
+  "ci.yml",
+  "ci-status.yml",
+];
 
 export const MODES = ["copies", "pins"];
 

@@ -523,18 +523,17 @@ expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$w
 # shellcheck source=hook-json.sh
 source "$HERE/hook-json.sh"
 content_fields() {
-  local rc=0 body
-  hook::_fast_fields "$1" .tool_name .tool_input.content || rc=$?
+  local body
   hook::jq_fields "$1" .tool_name .tool_input.content || return
   body="${HOOK_JQ_FIELDS[1]//$'\n'/}"
-  printf '%s|%s|%s' "$rc" "${HOOK_JQ_FIELDS[0]}" "${#body}"
+  printf '%s|%s' "${HOOK_JQ_FIELDS[0]}" "${#body}"
 }
 write_event() { printf '{"tool_name":"Write","tool_input":{"content":"%s"}}' "$1"; }
 printf -v LONG_TEXT '%*s' 5000 ''
 printf -v ESCAPES '\\n%.0s' {1..33}
-expect "hook-json: a short event is read without jq" "0|Write|1" "$(content_fields "$(write_event "${ESCAPES:2}x")")"
-expect "hook-json: an event over 4096 characters is left to jq" "2|Write|5000" "$(content_fields "$(write_event "$LONG_TEXT")")"
-expect "hook-json: a value with more than 32 escapes is left to jq" "2|Write|1" "$(content_fields "$(write_event "${ESCAPES}x")")"
+expect "hook-json: a short event is read" "Write|1" "$(content_fields "$(write_event "${ESCAPES:2}x")")"
+expect "hook-json: a long event is read whole" "Write|5000" "$(content_fields "$(write_event "$LONG_TEXT")")"
+expect "hook-json: a value with many escapes is read whole" "Write|1" "$(content_fields "$(write_event "${ESCAPES}x")")"
 
 echo "pre-commit-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

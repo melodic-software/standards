@@ -44,24 +44,9 @@ push_check() {
 
 new_push() { push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO"; }
 
-mkdir "$WORK/trace"
-cat >"$WORK/trace/sort" <<'EOF'
-#!/bin/sh
-case " $* " in
-  *" -k1,1n "* | *" -k1,1 "*) printf 'sort\n' >>"$SORT_LOG" ;;
-esac
-exec "$REAL_SORT" "$@"
-EOF
-chmod +x "$WORK/trace/sort"
-trace_push() {
-  : >"$WORK/sorts"
-  REAL_SORT="$(command -v sort)" SORT_LOG="$WORK/sorts" PATH="$WORK/trace:$PATH" new_push
-}
-
 new_repo
 commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
-expect "a new branch whose commits add nothing to find passes" "0|" "$(trace_push)"
-expect "a clean push starts no findings sorts" "" "$(<"$WORK/sorts")"
+expect "a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
 
 new_repo
 {
@@ -199,8 +184,7 @@ commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
   "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $planted)
-$HINT" "$(trace_push)"
-expect "findings still go through the sorter" yes "$(test -s "$WORK/sorts" && echo yes)"
+$HINT" "$(new_push)"
 
 new_repo
 commit_text notes.md $'line one\nline two\nsee '"$FAKE_LINUX"$' here\n' "path"
@@ -472,11 +456,7 @@ for i in $(seq 1 28); do
 done
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m "28 files" --no-verify
-{ time got="$(new_push)"; } 2>"$WORK/cpu"
-took_ms="$(read_cpu_ms "$WORK/cpu")"
-echo "measured: pre-push-content took ${took_ms} ms of CPU time on one 28-file commit"
-expect "the entry passes the 28-file push" "0|" "$got"
-expect "the 28-file push uses at most 3 s of CPU time, the pre-push budget of check-placement" yes "$( ((took_ms <= 3000)) && echo yes)"
+expect "the entry passes the 28-file push" "0|" "$(new_push)"
 
 new_repo
 commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"

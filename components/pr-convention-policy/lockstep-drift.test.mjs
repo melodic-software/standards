@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { renderTemplate } from "./contract-docs.mjs";
-import { deriveConsumerRepositories } from "./lockstep-constants.mjs";
+import { deriveConsumerRepositories, PR_CONTRACT_DIRECTORY } from "./lockstep-constants.mjs";
 import {
   CONSUMER_REPOSITORIES,
   checkCopies,
@@ -377,6 +377,27 @@ test("a local composite reference resolves to main, and a bare path does not", (
   );
 });
 
+test("a consumer calling check-pr-contract in pr-check-contract.yml is detected at main or pinned SHA", async () => {
+  assert.deepEqual(
+    detectArtifactPin(
+      `      - name: Check pull-request contract\n        uses: melodic-software/ci-workflows/${PR_CONTRACT_DIRECTORY}@main\n`,
+    ),
+    { kind: "composite", sha: "main" },
+  );
+  assert.deepEqual(detectArtifactPin(`      - uses: $/${PR_CONTRACT_DIRECTORY}\n`), {
+    kind: "composite",
+    sha: "main",
+    local: true,
+  });
+  const { found, reads } = await resolveWorkflows({
+    "pr-require-checks.yml": "jobs:\n  test:\n    runs-on: ubuntu-24.04\n",
+    "pr-check-contract.yml": `jobs:\n  pr-check-contract:\n    steps:\n      - uses: melodic-software/ci-workflows/${PR_CONTRACT_DIRECTORY}@main\n`,
+    "release.yml": "jobs:\n  release:\n    runs-on: ubuntu-24.04\n",
+  });
+  assert.deepEqual(found, { kind: "composite", sha: "main" });
+  assert.deepEqual(reads, ["pr-require-checks.yml", "pr-check-contract.yml"]);
+});
+
 test("a workflow without the composite detects nothing", () => {
   assert.equal(detectArtifactPin("jobs:\n  build:\n    runs-on: ubuntu-24.04\n"), null);
 });
@@ -472,12 +493,7 @@ test("a fleet on several composite pins passes", () => {
 });
 
 test("a repository without the composite fails the fleet, whichever repository it is", () => {
-  for (const repo of [
-    "dotfiles",
-    "claude-code-account-rotation",
-    "claude-code-proxy",
-    "songwriting",
-  ]) {
+  for (const repo of ["dotfiles", "claude-code-account-rotation", "songwriting"]) {
     const errors = checkFleet(POLICY, fleetResolutions({ [repo]: { kind: "none" } }));
     assert.equal(errors.length, 1, `${repo} produces exactly one finding`);
     assert.match(errors[0], new RegExp(`caller ${repo}: no check-contract composite step`));
@@ -529,19 +545,17 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
     "azure-iac",
     "ci-workflows",
     "claude-code-account-rotation",
-    "claude-code-proxy",
     "control-hub",
+    "gh-preflight",
+    "github-iac",
     "knowledge-corpus",
     "mcp-servers",
     "pr-pipeline-sandbox",
+    "provisioning",
     "songwriting",
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
   }
-  assert.ok(
-    !CONSUMER_REPOSITORIES.includes("gh-preflight"),
-    "gh-preflight self-bootstraps PR checks and does not consume pr-check-contract-caller",
-  );
   assert.deepEqual(
     CONSUMER_REPOSITORIES,
     [...CONSUMER_REPOSITORIES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
@@ -563,11 +577,18 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
         "        reason: Hosts composite itself.",
         "  melodic-software/gamma:",
         "    managed: [editorconfig]",
+        "  melodic-software/omega:",
+        "    managed: [pr-check-contract-hosted-caller]",
         "  other-org/delta:",
         "    managed: [pr-check-contract-caller]",
       ].join("\n"),
     );
-    assert.deepEqual(deriveConsumerRepositories(manifestPath), ["alpha", "beta", "standards"]);
+    assert.deepEqual(deriveConsumerRepositories(manifestPath), [
+      "alpha",
+      "beta",
+      "omega",
+      "standards",
+    ]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

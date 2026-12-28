@@ -15,7 +15,6 @@ import {
   stripRenderedHtmlComments,
   validateBody,
   validatePolicy,
-  validatePullRequest,
   validateTitle,
 } from "./pr-convention-policy.mjs";
 
@@ -62,11 +61,16 @@ test("policy schema accepts the canonical policy and rejects drift", () => {
   }
   const wide = { ...POLICY.body, negatedClosers: { ...negatedClosers, wordWindow: 51 } };
   assert.throws(() => validatePolicy({ ...POLICY, body: wide }), /wordWindow must be <= 50/);
-});
-
-test("canonical requiredSections mirror the enforced pr-issue-linkage contract", () => {
-  assert.deepEqual(POLICY.body.requiredSections, ["Summary", "Fix", "Verification"]);
-  assert.deepEqual(POLICY.body.sectionAliases, { Fix: ["Changes"] });
+  const unbriefed = { ...POLICY.body, briefingMaxLines: 0 };
+  assert.throws(
+    () => validatePolicy({ ...POLICY, body: unbriefed }),
+    /briefingMaxLines must be >= 1/,
+  );
+  const holdWithoutLabels = { ...POLICY.lifecycle, holdAtCreation: { preferDraft: true } };
+  assert.throws(
+    () => validatePolicy({ ...POLICY, lifecycle: holdWithoutLabels }),
+    /holdAtCreation must have required property/,
+  );
 });
 
 test("command-line parsing requires a title", () => {
@@ -228,19 +232,6 @@ test("a deeper heading stays inside a section and a peer or parent heading ends 
   ]);
 });
 
-test("validatePullRequest aggregates title and body findings", () => {
-  const findings = validatePullRequest(
-    {
-      title: "feat: land policy",
-      body: closing(
-        FULL_SECTIONS.replace("- standards#171", "- ci-workflows thin-runner follow-on"),
-      ),
-    },
-    POLICY,
-  );
-  assert.deepEqual(findings, []);
-});
-
 test("duplicate JSON object members fail closed", () => {
   assert.throws(
     () => parseUniqueJson('{"schemaVersion":1,"schemaVersion":1}', "policy at /tmp/policy.json"),
@@ -286,38 +277,6 @@ test("title validation follows policy-authored allowed types", () => {
   assert.deepEqual(rules(validateTitle("feat: add feature", customPolicy)), [
     "title:title-not-conventional",
   ]);
-});
-
-test("canonical policy declares briefing posture, optional conditional sections, and lifecycle rules", () => {
-  assert.equal(POLICY.body.briefingMaxLines, 40);
-  assert.deepEqual(POLICY.body.optionalSections, [
-    "Related",
-    "Loosened checks",
-    "Follow-ups",
-    "Not verified",
-  ]);
-  assert.equal(POLICY.lifecycle.holdAtCreation.preferDraft, true);
-  assert.deepEqual(POLICY.lifecycle.holdAtCreation.fallbackHoldLabels, [
-    "needs-human",
-    "do-not-merge",
-  ]);
-  assert.equal(POLICY.lifecycle.mergeQueuePushGuard.field, "isInMergeQueue");
-  assert.match(
-    POLICY.lifecycle.mergeQueuePushGuard.guidance,
-    /To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it/,
-  );
-  assert.throws(
-    () => validatePolicy({ ...POLICY, body: { ...POLICY.body, briefingMaxLines: 0 } }),
-    /briefingMaxLines must be >= 1/,
-  );
-  assert.throws(
-    () =>
-      validatePolicy({
-        ...POLICY,
-        lifecycle: { ...POLICY.lifecycle, holdAtCreation: { preferDraft: true } },
-      }),
-    /holdAtCreation must have required property/,
-  );
 });
 
 test("optional sections may be omitted or filled, and fail when present but empty", () => {

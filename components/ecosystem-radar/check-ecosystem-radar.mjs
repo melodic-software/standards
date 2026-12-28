@@ -194,7 +194,7 @@ function evaluateNewLtsCycle(runtime, cycles, nowMs) {
   ];
 }
 
-export function evaluateRuntimeCycles({ runtime, cycles, thresholds, nowMs }) {
+function evaluateRuntimeCycles({ runtime, cycles, thresholds, nowMs }) {
   if (!Array.isArray(cycles)) return [];
   const current = cycles.find((entry) => String(entry.cycle) === runtime.pinnedCycle);
   return [
@@ -267,7 +267,7 @@ function evaluateScorecard(tool, scorecard, thresholds) {
   ];
 }
 
-export function evaluateToolHealth({
+function evaluateToolHealth({
   tool,
   repoInfo,
   latestRelease,

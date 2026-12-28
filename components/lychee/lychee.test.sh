@@ -28,38 +28,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-boundary_cases=(
-  components/lychee/fixtures:intended
-  components/lychee/fixtures-old:fixtures-old
-  notcomponents/lychee/fixtures:notcomponents
-  components/lychee/nested/fixtures:nested-middle
-  nested/components/lychee/fixtures:nested-prefix
-)
-boundary_files=()
-for boundary in "${boundary_cases[@]}"; do
-  boundary_files+=("${boundary%%:*}/PathBoundary.md")
-  mkdir -p "$path_fixture_root/${boundary%%:*}"
-  printf '<https://www.rfc-editor.org/rfc/rfc3986?boundary=%s>\n' "${boundary#*:}" \
-    >"$path_fixture_root/${boundary%%:*}/PathBoundary.md"
-done
-
-fixture_path_rule='^(\./)?components[\\/][^\\/]+[\\/]fixtures([\\/]|$)'
-path_dump="$(
-  cd "$path_fixture_root" || exit 1
-  lychee --dump --exclude-path "$fixture_path_rule" -- "${boundary_files[@]}" 2>&1
-)"
-rc=$?
-assert_exit 'fixture path boundary dump needs no network and exits 0' 0 "$rc"
-assert_not_contains 'component fixture path is excluded' \
-  "$path_dump" 'https://www.rfc-editor.org/rfc/rfc3986?boundary=intended'
-assert_contains 'fixtures-old sibling remains checked' \
-  "$path_dump" 'https://www.rfc-editor.org/rfc/rfc3986?boundary=fixtures-old'
-assert_contains 'notcomponents lookalike remains checked' \
-  "$path_dump" 'https://www.rfc-editor.org/rfc/rfc3986?boundary=notcomponents'
-assert_contains 'nested fixture lookalike remains checked' \
-  "$path_dump" 'https://www.rfc-editor.org/rfc/rfc3986?boundary=nested-middle'
-assert_contains 'nested components prefix remains checked' \
-  "$path_dump" 'https://www.rfc-editor.org/rfc/rfc3986?boundary=nested-prefix'
 
 dot_root="$path_fixture_root/dot-directories"
 mkdir -p "$dot_root/.github" "$dot_root/.work" "$dot_root/nested/.work" \

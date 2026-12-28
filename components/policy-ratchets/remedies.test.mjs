@@ -12,6 +12,10 @@ const workflow = (...steps) => ({
   path: WORKFLOW,
   content: ["jobs:", "  build:", "    timeout-minutes: 5", "    steps:", ...steps, ""].join("\n"),
 });
+const calledWorkflow = (ref) => ({
+  path: WORKFLOW,
+  content: `jobs:\n  check:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@${ref}\n`,
+});
 const jsTest = (...body) => ({
   path: "src/sample.test.js",
   content: ['test("sample", () => {', ...body, "});", ""].join("\n"),
@@ -137,6 +141,12 @@ const REMEDIES = [
     violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
     fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
   },
+  ...["main", "v1"].map((ref) => ({
+    rule: "require-sha-pins",
+    name: `shared workflow @${ref} require-sha-pins`,
+    violation: calledWorkflow("stable"),
+    fixed: calledWorkflow(ref),
+  })),
   {
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
@@ -402,6 +412,10 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     `actions/checkout@${SHA.slice(0, 7)}`,
     "actions/checkout@develop",
     "melodic-software/ci-workflows/.github/actions/setup@develop",
+    "melodic-software/ci-workflows/.github/actions/setup@v1",
+    "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
+    "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1.0.0",
+    "melodic-software/standards/.github/workflows/run-checks.yml@v1",
     "third-party/action@v1",
   ];
   for (const reference of ruledOut) {
@@ -409,7 +423,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     assert.equal(finding?.rule, "require-sha-pins");
     assert.match(
       finding.message,
-      /Not a fix: a short SHA, a branch other than main, or a tag of a third-party action\.$/u,
+      /Not a fix: a short SHA, a branch other than main, or any other tag of a shared or third-party action or workflow\.$/u,
     );
   }
 });

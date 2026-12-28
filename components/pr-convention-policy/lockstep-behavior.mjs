@@ -1,17 +1,7 @@
-import { spawnSync } from "node:child_process";
-
+import { analyzeBodies } from "./lockstep-analyzer.mjs";
 import { DriftError } from "./lockstep-constants.mjs";
 import { runPrPreflight } from "./pr-preflight.mjs";
 
-class BehaviorToolError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "BehaviorToolError";
-  }
-}
-
-const SANDBOX_ENV = { PATH: "/usr/bin:/bin" };
-const TIMEOUT_MS = 30_000;
 export const CLAUSE_DELIMITERS = [".", "!", "?", ";", ","];
 export const NON_DELIMITERS = [":", "-", "(", ")", '"', "/", "[", "]", "*", "&"];
 const SUFFIX_HOSTS = ["wo", "ca", "is", "should"];
@@ -260,33 +250,6 @@ function reportMismatches(mismatches, location) {
   );
 }
 
-function run(command, args, options, location, what) {
-  const result = spawnSync(command, args, {
-    encoding: "utf8",
-    env: SANDBOX_ENV,
-    timeout: TIMEOUT_MS,
-    maxBuffer: 16 * 1024 * 1024,
-    ...options,
-  });
-  if (result.error) {
-    if (result.error.code === "ETIMEDOUT") {
-      throw new DriftError(
-        `${location}: the ${what} did not finish within ${TIMEOUT_MS / 1000}s on the sample bodies`,
-      );
-    }
-    if (result.error.code === "EPIPE" && result.status !== null) {
-      return result;
-    }
-    if (result.error.code === "ENOENT") {
-      throw new BehaviorToolError(
-        `${location}: behavioral lockstep needs \`${command}\` on PATH to run the ${what}; install it (the CI lane does)`,
-      );
-    }
-    throw new BehaviorToolError(`${location}: the ${what}: ${result.error.message}`);
-  }
-  return result;
-}
-
 export const unquoteAwk = (text) => text.replaceAll(`'"'"'`, "'");
 
 export function parseCompositeSections(runShText, location) {
@@ -364,28 +327,13 @@ export function parseCompositeIssueRef(runShText, location) {
   return declaration[1];
 }
 
-function runCompositeAnalyzer(program, body, location, issueRef = null) {
-  const refEnv =
-    issueRef === null ? {} : { ISSUE_REF_PATTERN: issueRef, DEFAULT_ISSUE_REF_PATTERN: issueRef };
-  const result = run(
-    "gawk",
-    ["--sandbox", "--", program],
-    { input: body, env: { ...SANDBOX_ENV, LC_ALL: "C.UTF-8", ...refEnv } },
-    location,
-    "analyzer",
-  );
-  if (result.status !== 0) {
-    throw new DriftError(
-      `${location}: the analyzer exited ${result.status ?? result.signal} on a sample body: ${result.stderr.trim()}`,
-    );
-  }
-  const lines = result.stdout.split("\n");
-  const negated = lines.filter((line) => line.startsWith("negated\t"));
+function readVerdict(report) {
+  const negated = report.find((line) => line.startsWith("negated\t"));
   return {
-    closing: lines.includes("closing"),
-    nonClosing: lines.includes("non-closing"),
-    noIssue: lines.includes("no-issue"),
-    negated: negated.length > 0 ? negated[0].split("\t")[2] : null,
+    closing: report.includes("closing"),
+    nonClosing: report.includes("non-closing"),
+    noIssue: report.includes("no-issue"),
+    negated: negated?.split("\t")[2] ?? null,
   };
 }
 
@@ -396,13 +344,18 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
   const issueRef = parseCompositeIssueRef(runShText, wiringLocation);
   const key = `${JSON.stringify(policy.body)}\0${program}\0${issueRef}`;
   if (!compositeMismatchCache.has(key)) {
-    const mismatches = [];
-    for (const { line, body, expect } of linkageMatrix(policy)) {
-      const actual = runCompositeAnalyzer(program, body, location, issueRef);
-      if (describe(actual) !== describe(expect)) {
-        mismatches.push({ line, expected: describe(expect), actual: describe(actual) });
-      }
-    }
+    const samples = linkageMatrix(policy);
+    const bodies = samples.map(({ body }) => body);
+    const env =
+      issueRef === null ? {} : { ISSUE_REF_PATTERN: issueRef, DEFAULT_ISSUE_REF_PATTERN: issueRef };
+    const reports = analyzeBodies(program, bodies, env, location);
+    const mismatches = samples
+      .map(({ line, expect }, index) => ({
+        line,
+        expected: describe(expect),
+        actual: describe(readVerdict(reports[index])),
+      }))
+      .filter(({ expected, actual }) => expected !== actual);
     compositeMismatchCache.set(key, mismatches);
   }
   reportMismatches(compositeMismatchCache.get(key), location);

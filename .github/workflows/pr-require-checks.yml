@@ -48,6 +48,7 @@ jobs:
             Check Languages
             Check Languages / Check Lua
             Check Languages / Check Toolchains
+            Check Languages / Check Hook Budget
             Check Policies
             Check Policies / Check Policy Suites
             Check Policies / Check Distribution And PR Convention
@@ -375,7 +376,6 @@ jobs:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
     with:
-      run-toolchains: ${{ !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
       run-lefthook: ${{ !contains(needs.detect-changes.outputs.results, '"lefthook":"false"') }}
       run-python: ${{ !contains(needs.detect-changes.outputs.results, '"python":"false"') }}
       run-dotnet: ${{ !contains(needs.detect-changes.outputs.results, '"dotnet":"false"') }}
