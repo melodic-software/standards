@@ -83,12 +83,13 @@ function hasContent(file) {
   return (statSync(path.join(ciWorkflows, file), { throwIfNoEntry: false })?.size ?? 0) > 0;
 }
 
-function isActionOf(tool, { file }) {
-  return path.basename(path.dirname(file)) === tool;
+function holdsPinOf(tool, { file, pins }) {
+  const isActionOfTool = path.basename(path.dirname(file)) === tool;
+  return isActionOfTool || pins.some(({ name }) => name === `${tool}-version`);
 }
 
 function hasPinnedUrl({ tool, url }, downloads) {
-  const { pins = [] } = downloads.find((download) => isActionOf(tool, download)) ?? {};
+  const { pins = [] } = downloads.find((download) => holdsPinOf(tool, download)) ?? {};
   return /^https:\/\/\S+$/u.test(url) && pins.some(({ value }) => value && url.includes(value));
 }
 
@@ -143,11 +144,11 @@ test("the cloud setup reads a version from every ci-workflows file that pins one
   );
   const absent = downloads.filter(({ file }) => !hasContent(file));
   const unpinned = releases
-    .filter(({ tool }) => !absent.some((download) => isActionOf(tool, download)))
+    .filter(({ tool }) => !absent.some((download) => holdsPinOf(tool, download)))
     .filter((release) => !hasPinnedUrl(release, downloads));
   assert.deepEqual(
     unpinned,
     [],
-    `${SETUP} starts the installer for ${unpinned.map(({ tool }) => tool).join(", ")} with a URL that is empty, incomplete or without the version that it read from action.yml of that tool in the ci-workflows checkout ${ciWorkflows}, so new cloud sessions lack the tool. Fix: if ci-workflows main has the URL in the form that ${SETUP} reads, update that checkout to main; otherwise change ${SETUP} so that it reads the URL as it stands on main now. If ${SETUP} reads the version with a new function, add it to the reader loop in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}. Not a fix: removing the tool, or writing the URL into ${SETUP}.`,
+    `${SETUP} starts the installer for ${unpinned.map(({ tool }) => tool).join(", ")} with a URL that is empty, incomplete or without the version that it read for that tool from an action.yml in the ci-workflows checkout ${ciWorkflows}, so new cloud sessions lack the tool. Fix: if ci-workflows main has the URL in the form that ${SETUP} reads, update that checkout to main; otherwise change ${SETUP} so that it reads the URL as it stands on main now. If ${SETUP} reads the version with a new function, add it to the reader loop in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}. Not a fix: removing the tool, or writing the URL into ${SETUP}.`,
   );
 });

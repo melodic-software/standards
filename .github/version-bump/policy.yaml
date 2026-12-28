@@ -88,6 +88,14 @@ tools:
         path: {regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
         template: '{version}'
 
+  gdtoolkit:
+    class: third-party
+    trustTier: community
+    line: major
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^GDTOOLKIT_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
+    source: {type: pypi, package: gdtoolkit}
+
   golangci-lint:
     class: third-party
     trustTier: ecosystem
