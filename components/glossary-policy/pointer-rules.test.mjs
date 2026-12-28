@@ -30,7 +30,6 @@ test("Also called: lines are flagged only when forbidAlsoCalledMarkers is on", (
 
 test("README without a glossary link fails requireReadmePointer and a link passes", () => {
   assert.equal(BASE_CONFIG.requireReadmePointer, true);
-  // GLOSSARY carries an "Also called:" line, so switch that rule off to isolate this one.
   const on = { forbidAlsoCalledMarkers: false };
   const off = { ...on, requireReadmePointer: false };
   assert.deepEqual(validate({ "GLOSSARY.md": GLOSSARY, "README.md": "# Repo\n" }, off), []);

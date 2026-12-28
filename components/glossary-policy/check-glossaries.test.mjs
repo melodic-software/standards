@@ -25,7 +25,6 @@ const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
 const FIXTURES_DIR = path.join(COMPONENT_DIR, "fixtures");
 const BASE_CONFIG = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
 
-// Gives each in-memory repository a README.md that links its map or root glossary.
 function validateGlossaries({ files, config }) {
   const target = "GLOSSARY-MAP.md" in files ? "GLOSSARY-MAP.md" : "GLOSSARY.md";
   return validateFiles({ config, files: { "README.md": `[Glossary](${target})\n`, ...files } });
