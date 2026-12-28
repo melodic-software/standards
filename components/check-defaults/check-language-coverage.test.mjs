@@ -7,10 +7,13 @@ import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import {
+  DEFAULT_PIPELINE_PATH,
   DEFAULT_REGISTRY_PATH,
+  evaluateHookCoverage,
   evaluateLanguageCoverage,
   extractNormalizedExtension,
   loadLanguageCoverageRegistry,
+  loadPipeline,
   main,
 } from "./check-language-coverage.mjs";
 
@@ -115,4 +118,81 @@ test("CLI supports --files-stdin and --json with deterministic exit codes", asyn
   const parsed = JSON.parse(out);
   assert.equal(parsed.ok, false);
   assert.equal(parsed.findings[0].extension, ".zig");
+});
+
+const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
+  evaluateHookCoverage({
+    registry: {
+      raw: {
+        hookJobs: hookJobs ?? { "lint-x": { linter: ["xlint"] } },
+        coveredLanguages: {
+          x: { extensions, noCommitHook, capabilities: { formatter: "none", linter: "xlint" } },
+        },
+      },
+    },
+    pipeline: {
+      "pre-commit": {
+        jobs: [{ group: { jobs: jobs ?? [{ name: "lint-x", glob: ["**/*.x"] }] } }],
+      },
+    },
+  }).map((finding) => finding.rule);
+
+test("a linter with no hook and no reason fails", () => {
+  assert.deepEqual(hookFindings({ jobs: [], hookJobs: {} }), ["language-hook-missing"]);
+});
+
+test("a linter with no hook passes with a reason", () => {
+  assert.deepEqual(
+    hookFindings({ jobs: [], hookJobs: {}, noCommitHook: { linter: { xlint: "Too slow." } } }),
+    [],
+  );
+});
+
+test("a reason for a tool that a hook runs, or that no capability names, is stale", () => {
+  assert.deepEqual(hookFindings({ noCommitHook: { linter: { xlint: "Too slow." } } }), [
+    "language-hook-reason-stale",
+  ]);
+  assert.deepEqual(hookFindings({ noCommitHook: { linter: { other: "Too slow." } } }), [
+    "language-hook-reason-stale",
+  ]);
+});
+
+test("a reason for the formatter does not excuse the same tool as a linter", () => {
+  const capabilities = { formatter: "xtool", linter: "xtool" };
+  const noCommitHook = { formatter: { xtool: "Lints only." } };
+  const registry = (hookJobs) => ({
+    raw: { hookJobs, coveredLanguages: { x: { extensions: [".x"], noCommitHook, capabilities } } },
+  });
+  const pipeline = { "pre-commit": { jobs: [{ name: "lint-x" }] } };
+  const rules = (hookJobs) =>
+    evaluateHookCoverage({ registry: registry(hookJobs), pipeline }).map(({ rule }) => rule);
+  assert.deepEqual(rules({ "lint-x": { linter: ["xtool"] } }), []);
+  assert.deepEqual(rules({}), ["language-hook-missing"]);
+});
+
+test("the glob of a hook job must cover every extension of the language", () => {
+  assert.deepEqual(hookFindings({}), []);
+  assert.deepEqual(hookFindings({ extensions: [".x", ".y"] }), ["language-hook-missing"]);
+  assert.deepEqual(
+    hookFindings({ extensions: [".x", ".y"], noCommitHook: { linter: { xlint: "Partly." } } }),
+    ["language-hook-missing", "language-hook-reason-stale"],
+  );
+  assert.deepEqual(hookFindings({ jobs: [{ name: "lint-x", exclude: ["**/*.*"] }] }), [
+    "language-hook-missing",
+  ]);
+});
+
+test("a hookJobs entry for a job that the pipeline does not have fails", () => {
+  assert.deepEqual(hookFindings({ jobs: [] }), [
+    "language-hook-job-unknown",
+    "language-hook-missing",
+  ]);
+});
+
+test("the real registry matches the real pipeline", async () => {
+  const findings = evaluateHookCoverage({
+    registry: loadLanguageCoverageRegistry(),
+    pipeline: await loadPipeline(DEFAULT_PIPELINE_PATH),
+  });
+  assert.deepEqual(findings, []);
 });
