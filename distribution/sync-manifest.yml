@@ -610,16 +610,15 @@ targets:
     locally-owned:
       pr-review-caller:
         reason: >-
-          Standalone public Go CLI with local CI and self-bootstrapped pr-check-contract.yml
-          instead of PR Require Checks; not enrolled in automated PR review lanes yet.
+          PR Require Checks runs local Go jobs. The CLI maintains its own pr-check-contract.yml
+          and has not enrolled in automated PR review.
       pr-unblock-caller:
         reason: >-
-          Uses local Go CI workflow instead of PR Require Checks and has no On Pull Request Review
-          workflow; pr-unblock expects those workflow_run triggers.
+          The CLI has no On Pull Request Review workflow to supply review completions to Unblock.
       red-main-recovery-caller:
         reason: >-
-          Uses local Go CI workflow instead of PR Require Checks; red-main recovery expects
-          PR Require Checks workflow_run events.
+          PR Require Checks runs local Go jobs. The CLI keeps recovery manual and opts out
+          of automated red-main issues and revert pull requests.
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller

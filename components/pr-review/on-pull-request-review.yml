@@ -4,6 +4,7 @@ run-name: ${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dep
 on:
   workflow_run:
     workflows: [PR Require Checks]
+    branches-ignore: [main, "gh-readonly-queue/**"]
     types: [completed]
   pull_request:
     types: [unlabeled, ready_for_review]

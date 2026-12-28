@@ -117,6 +117,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
       on.workflow_run,
       {
         workflows: ["PR Require Checks"],
+        "branches-ignore": ["main", "gh-readonly-queue/**"],
         types: ["completed"],
       },
       source,
@@ -431,10 +432,18 @@ test("only the version-bump variants merge, and only their own app's version bum
   }
 });
 
+test("Unblock keeps Review completions on main eligible while filtering merge groups", () => {
+  const { on } = parse(outputs["components/pr-unblock/on-pull-request-unblock.yml"]);
+  const ignored = on.workflow_run["branches-ignore"];
+  assert.equal(ignored?.includes("main"), false, "workflow_run reviews run on main");
+  assert.deepEqual(ignored, ["gh-readonly-queue/**"]);
+});
+
 test("the unblock caller reacts to finished checks with the automations role's secret", () => {
   const { on, jobs } = parse(outputs["components/pr-unblock/on-pull-request-unblock.yml"]);
   assert.deepEqual(on.workflow_run, {
     workflows: ["On Pull Request Review", "PR Require Checks"],
+    "branches-ignore": ["gh-readonly-queue/**"],
     types: ["completed"],
   });
   const { concurrency, permissions, secrets, with: inputs } = jobs["unblock-pull-request"];
