@@ -72,9 +72,6 @@ components:
   gardening-schedule-caller:
     files:
       components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
-  github-actions-vocabulary:
-    files:
-      components/github-actions-conventions/vocabulary.json: schemas/github-actions-conventions/vocabulary.json
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
@@ -306,7 +303,6 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
-      - github-actions-vocabulary
       - issue-triage-caller
       - lefthook-config-extras
       - node-runtime

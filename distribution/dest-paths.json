@@ -70,7 +70,6 @@
       ".node-version",
       ".npmrc",
       "lefthook.yml",
-      "schemas/github-actions-conventions/vocabulary.json",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/azure-iac": [
