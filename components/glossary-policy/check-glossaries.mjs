@@ -14,7 +14,12 @@ import {
 } from "./lib/config.mjs";
 import { discoverGlossaryTargets } from "./lib/discovery.mjs";
 import { createGitTreeSource } from "./lib/git-tree-source.mjs";
-import { listRepoFiles, loadReferencedFiles, readTextIfExists } from "./lib/markdown-files.mjs";
+import {
+  listRepoFiles,
+  loadReferencedFiles,
+  readRegularTextIfExists,
+  readTextIfExists,
+} from "./lib/markdown-files.mjs";
 import { findUnreferencedTerms } from "./lib/term-usage.mjs";
 import {
   compareFindings,
@@ -70,6 +75,7 @@ async function checkWithPorts({
   readFilePort,
   listFilesPort,
   readConfigPort = readFilePort,
+  readReferenceFilePort = readFilePort,
 }) {
   const config = await loadConfig({ repoRoot, configPath, readFile: readConfigPort });
   if (Array.isArray(changedFiles) && changedFiles.length === 0) {
@@ -99,7 +105,7 @@ async function checkWithPorts({
     const unused = await findUnreferencedTerms({
       terms: inScope(terms),
       referencePaths: targets.referencePaths,
-      readFilePort: (file) => files.get(file) ?? readFilePort(path.join(repoRoot, file)),
+      readFilePort: (file) => readReferenceFilePort(path.join(repoRoot, file)),
     });
     scoped.push(...unused);
     scoped.sort(compareFindings);
@@ -125,7 +131,9 @@ export async function checkRepository({
   }
   const options = { repoRoot: resolvedRoot, configPath, changedFiles };
   if (!ref) {
-    return checkWithPorts({ ...options, readFilePort, listFilesPort });
+    const readReferenceFilePort =
+      readFilePort === readTextIfExists ? readRegularTextIfExists : readFilePort;
+    return checkWithPorts({ ...options, readFilePort, listFilesPort, readReferenceFilePort });
   }
   const source = createGitTreeSource({ repoRoot: resolvedRoot, ref });
   try {

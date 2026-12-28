@@ -1,54 +1,78 @@
 import { MARKDOWN_EXT_RE } from "./links.mjs";
 
 const READ_BATCH_SIZE = 8;
+const WORD_RE = /[\p{L}\p{N}]+/gu;
 const CASE_BOUNDARY = /[\p{Ll}\p{N}](?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu;
 
-function tokens(text) {
-  return (
-    text
-      .replace(CASE_BOUNDARY, "$& ")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  );
+function flatTokens(text) {
+  return text.toLowerCase().match(WORD_RE) ?? [];
 }
 
-function recordUses(pending, text) {
-  if (!text || text.includes("\0")) return;
-  const words = tokens(text);
-  for (let index = 0; index < words.length && pending.size; index += 1) {
-    const first = words[index];
-    const candidates = pending.get(first);
-    if (!candidates) continue;
-    const remaining = candidates.filter(
-      ({ parts }) => !parts.every((part, offset) => words[index + offset] === part),
-    );
-    if (remaining.length) pending.set(first, remaining);
-    else pending.delete(first);
+function splitTokens(text) {
+  return text.replace(CASE_BOUNDARY, "$& ").toLowerCase().match(WORD_RE) ?? [];
+}
+
+function termPatterns(text) {
+  const split = splitTokens(text);
+  const flat = flatTokens(text);
+  const same = split.length === flat.length && split.every((part, i) => part === flat[i]);
+  return same ? [split] : [split, flat];
+}
+
+function buildPatternIndex(remaining) {
+  const patternsByFirst = new Map();
+  for (const [id, term] of remaining) {
+    for (const parts of termPatterns(term.text)) {
+      if (parts.length === 0) continue;
+      const bucket = patternsByFirst.get(parts[0]) ?? [];
+      bucket.push({ id, parts });
+      patternsByFirst.set(parts[0], bucket);
+    }
   }
+  return patternsByFirst;
+}
+
+function matchStream(words, patternsByFirst, remaining) {
+  for (let index = 0; index < words.length && remaining.size; index += 1) {
+    const first = words[index];
+    const candidates = patternsByFirst.get(first);
+    if (!candidates) continue;
+    const active = candidates.filter((candidate) => {
+      if (!remaining.has(candidate.id)) return false;
+      const matched = candidate.parts.every((part, offset) => words[index + offset] === part);
+      if (matched) remaining.delete(candidate.id);
+      return !matched;
+    });
+    if (active.length) patternsByFirst.set(first, active);
+    else patternsByFirst.delete(first);
+  }
+}
+
+function scanText(text, patternsByFirst, remaining) {
+  if (!text || text.includes("\0")) return;
+  matchStream(splitTokens(text), patternsByFirst, remaining);
+  if (remaining.size) matchStream(flatTokens(text), patternsByFirst, remaining);
 }
 
 export async function findUnreferencedTerms({ terms, referencePaths, readFilePort }) {
   if (terms.length === 0) return [];
-  const pending = Map.groupBy(
-    terms.map((term) => ({ ...term, parts: tokens(term.text) })),
-    (term) => term.parts[0],
-  );
+  const remaining = new Map(terms.map((term, id) => [id, term]));
+  const patternsByFirst = buildPatternIndex(remaining);
 
   // Why: prose often covers the entire glossary before any source files need reading.
   const paths = [
     ...referencePaths.filter((file) => MARKDOWN_EXT_RE.test(file)),
     ...referencePaths.filter((file) => !MARKDOWN_EXT_RE.test(file)),
   ];
-  for (let start = 0; start < paths.length && pending.size; start += READ_BATCH_SIZE) {
-    const batch = paths.slice(start, start + READ_BATCH_SIZE);
-    const texts = await Promise.all(batch.map(readFilePort));
+  for (let start = 0; start < paths.length && remaining.size; start += READ_BATCH_SIZE) {
+    const texts = await Promise.all(paths.slice(start, start + READ_BATCH_SIZE).map(readFilePort));
     for (const text of texts) {
-      recordUses(pending, text);
-      if (pending.size === 0) return [];
+      scanText(text, patternsByFirst, remaining);
+      if (remaining.size === 0) return [];
     }
   }
 
-  return [...pending.values()].flat().map(({ file, line, text }) => ({
+  return [...remaining.values()].map(({ file, line, text }) => ({
     rule: "unreferenced-term",
     file,
     line,

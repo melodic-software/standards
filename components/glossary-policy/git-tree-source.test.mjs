@@ -101,6 +101,30 @@ test("glossaries, the map, binaries and symlinks cannot supply a term's only use
   assert.deepEqual((await checkRepository({ repoRoot })).findings, []);
 });
 
+test("working-tree checks preserve links to tracked symlinks while skipping symlinks for term use", async (t) => {
+  const repoRoot = makeCommittedRepo(t, {
+    "docs/real.md": "# Spec\n\n## Details\n\nParcel details.\n",
+    "docs/link.md": { symlink: "real.md" },
+    "GLOSSARY.md": "# Glossary\n\n## Parcel\n\nSee [details](docs/link.md#details).\n",
+  });
+  assert.deepEqual((await checkRepository({ repoRoot })).findings, []);
+});
+
+test("internal-capital glossary terms match flat case-insensitive and split identifier uses", async (t) => {
+  const repoRoot = makeCommittedRepo(t, {
+    "GLOSSARY.md": "# Glossary\n\n## GitHub\n\nCode host.\n\n## OAuth\n\nDelegated auth.\n",
+    "notes.txt": "mygithub\n",
+  });
+  assert.deepEqual(
+    (await checkRepository({ repoRoot })).findings.map((f) => f.rule),
+    ["unreferenced-term", "unreferenced-term"],
+  );
+  for (const text of ["github and oauth", "GITHUB and OAUTH", "getGitHubToken OAuthClient"]) {
+    writeFiles(repoRoot, { "notes.txt": text });
+    assert.deepEqual((await checkRepository({ repoRoot })).findings, [], text);
+  }
+});
+
 test("--ref skips symlinks", async (t) => {
   const repo = makeCommittedRepo(t, { "docs/real.md": CLEAN_GLOSSARY });
   symlinkSync("docs/real.md", path.join(repo, "GLOSSARY.md"));

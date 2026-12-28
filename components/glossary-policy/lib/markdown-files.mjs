@@ -21,6 +21,10 @@ export async function readTextIfExists(absPath) {
   return existsSync(absPath) ? readFile(absPath, "utf8") : null;
 }
 
+export async function readRegularTextIfExists(absPath) {
+  return lstatSync(absPath, { throwIfNoEntry: false })?.isFile() ? readFile(absPath, "utf8") : null;
+}
+
 async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
   const absDir = currentRel ? path.join(rootDir, currentRel) : rootDir;
   for (const entry of await readdir(absDir, { withFileTypes: true })) {
@@ -42,7 +46,7 @@ export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
       .split("\0")
       .filter(Boolean)
       .map((entry) => entry.replaceAll("\\", "/"))
-      .filter((rel) => lstatSync(path.join(repoRoot, rel), { throwIfNoEntry: false })?.isFile());
+      .filter((rel) => existsSync(path.join(repoRoot, rel)));
     return [...new Set(files)].sort((a, b) => a.localeCompare(b));
   }
   const out = [];
