@@ -20,13 +20,20 @@ function reusableCaller(uses) {
   return `jobs:\n  scan:\n    uses: ${uses}\n`;
 }
 
-test("a first-party reusable call matches its path contract at @main, @v1 or an approved commit SHA", async () => {
-  for (const ref of ["main", "v1", SHA, SHA.toUpperCase()]) {
+test("a first-party reusable call matches its path contract at @v1 or an approved commit SHA and rejects @main", async () => {
+  for (const ref of ["v1", SHA, SHA.toUpperCase()]) {
     const root = await repository({
       workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@${ref}`) },
     });
     assert.deepEqual(await audit(root), [], ref);
   }
+  const mainRoot = await repository({
+    workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@main`) },
+  });
+  assert.deepEqual(
+    (await audit(mainRoot)).map(({ rule }) => rule),
+    ["runner-target-contract"],
+  );
 });
 
 test("a full commit SHA the contract does not list is refused", async () => {
@@ -41,11 +48,11 @@ test("a full commit SHA the contract does not list is refused", async () => {
   );
   assert.equal(
     findings[0].message,
-    `the reusable workflow ref @${unlisted} is not an approved commit for ${REUSABLE_PATH}; use @main or @v1`,
+    `the reusable workflow ref @${unlisted} is not an approved commit for ${REUSABLE_PATH}; use @v1`,
   );
 });
 
-test("the live policy floats first-party ci-workflows contracts on @main and @v1 with no approvedShas and refuses unlisted SHAs", async () => {
+test("the live policy floats first-party ci-workflows contracts on @v1 only with no approvedShas and refuses @main and unlisted SHAs", async () => {
   const firstParty = Object.entries(BASE_POLICY.approvedReusableWorkflowContracts).filter(
     ([reference]) => reference.startsWith(MAIN_FLOAT_PREFIX),
   );
@@ -61,8 +68,8 @@ test("the live policy floats first-party ci-workflows contracts on @main and @v1
   const caller = (ref) =>
     `permissions:\n  contents: read\njobs:\n  scan:\n    uses: ${workflow}@${ref}\n`;
   for (const [ref, expected] of [
-    ["main", []],
     ["v1", []],
+    ["main", ["runner-target-contract"]],
     [SHA, ["runner-target-contract"]],
   ]) {
     const root = await repository({
@@ -117,7 +124,7 @@ test("the live run-checks contract accepts the managed-files input", async () =>
 });
 
 test("a reusable call at another tag or branch is not approved", async () => {
-  for (const ref of ["v1.2.3", "v2", "some-branch", "stable"]) {
+  for (const ref of ["main", "v1.2.3", "v2", "some-branch", "stable"]) {
     const root = await repository({
       workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@${ref}`) },
     });
@@ -129,7 +136,7 @@ test("a reusable call at another tag or branch is not approved", async () => {
     );
     assert.equal(
       findings[0].message,
-      `the reusable workflow ref @${ref} is not approved; use @main, @v1 or an approved full commit SHA`,
+      `the reusable workflow ref @${ref} is not approved; use @v1 or an approved full commit SHA`,
     );
   }
 });
@@ -159,7 +166,7 @@ test("a third-party reusable call must pin an approved commit SHA, never @main o
   await assertRequiresApprovedSha("other-owner/workflows/.github/workflows/scan.yml");
 });
 
-test("only ci-workflows reusables float on @main and @v1; another melodic-software repository must pin an approved SHA", async () => {
+test("only ci-workflows reusables float on @v1; another melodic-software repository must pin an approved SHA", async () => {
   await assertRequiresApprovedSha("melodic-software/other-repo/.github/workflows/scan.yml");
 });
 
@@ -194,7 +201,7 @@ test("a reusable path without a contract is refused, and both fixes the finding 
     ],
   );
   const callsReviewed = await repository({
-    workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@main`) },
+    workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@v1`) },
   });
   assert.deepEqual(await audit(callsReviewed), []);
   const contractAdded = await repository({
@@ -211,7 +218,6 @@ test("a reusable call without an @ref is refused, and the ref the finding names 
     [thirdParty]: { allowedInputs: [], allowedSecrets: {}, approvedShas: [SHA] },
   };
   for (const [path, ref] of [
-    [REUSABLE_PATH, "main"],
     [REUSABLE_PATH, "v1"],
     [thirdParty, SHA],
   ]) {
@@ -225,7 +231,7 @@ test("a reusable call without an @ref is refused, and the ref the finding names 
         {
           rule: "runner-target-contract",
           message:
-            "the reusable workflow call has no @ref. Fix: add @main or @v1 to a melodic-software/ci-workflows/ workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository",
+            "the reusable workflow call has no @ref. Fix: add @v1 to a melodic-software/ci-workflows/ workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository",
         },
       ],
       path,

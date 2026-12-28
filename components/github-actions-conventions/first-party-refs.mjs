@@ -5,7 +5,7 @@ export const CANARY_TAG_REF = "v1";
 
 export const REUSABLE_WORKFLOW_PREFIX = `${CI_WORKFLOWS_REPOSITORY}/.github/workflows/`;
 const ACTION_PREFIX = `${CI_WORKFLOWS_REPOSITORY}/.github/actions/`;
-export const REUSABLE_WORKFLOW_REFS = Object.freeze([DEFAULT_BRANCH_REF, CANARY_TAG_REF]);
+export const REUSABLE_WORKFLOW_REFS = Object.freeze([CANARY_TAG_REF]);
 const ACTION_REFS = Object.freeze([DEFAULT_BRANCH_REF]);
 
 export function allowedFirstPartyRefs(usesPath) {

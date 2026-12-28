@@ -14,7 +14,7 @@ const ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const CALLER_WORKFLOW = `on: pull_request
 jobs:
   checks:
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

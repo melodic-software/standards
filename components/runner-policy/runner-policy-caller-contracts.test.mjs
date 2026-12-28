@@ -466,7 +466,7 @@ test("committed policy limits the review resolver to its declared inputs and rea
 jobs:
   resolve-review-trigger:
     permissions: ${JSON.stringify(permissions)}
-    uses: ${resolver}@main
+    uses: ${resolver}@v1
     with: ${JSON.stringify({ ...inputs, ...extraInputs })}
 `,
     });
@@ -490,7 +490,7 @@ jobs:
 
 test("committed policy admits pr-automerge-version-bump callers with exact inputs and permissions and rejects drift", async () => {
   const reference =
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main";
+    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@v1";
 
   const auditCaller = async (extra = "") =>
     auditRepository({

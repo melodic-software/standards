@@ -109,9 +109,9 @@ are trusted only at their reviewed Git revision.
   `autoMerge.reviewOnly` does not, no AI review.
 - Accepted risk: a `melodic-software/*` release below 1.0 takes the auto tier
   when only its second or third version component changes, so a compromised own
-  minor release that passes `CI Status` merges with no review. For `ci-workflows`
-  this adds no new exposure because callers already run its reusable workflows
-  at `@main`.
+  minor release that passes `CI Status` merges with no review. For `ci-workflows`,
+  reusable workflow callers run at the canary-promoted `@v1` tag while locked step
+  actions advance through standards sync.
 - Dependabot options can change after a passing audit. The standard tracks the
   reviewed option set and values, not all future service behavior.
 - Grouping and the pull-request cap bound bot-pull-request volume but not the
