@@ -28,6 +28,13 @@ test("committed dest-paths.json matches sync-manifest.yml byte for byte", async 
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
 });
 
+test("the version 1 index records each source's Git mode once", () => {
+  const index = readDestPathsIndex(ROOT);
+  const { sourceModes } = loadValidatedManifest({ sourceRoot: ROOT });
+  assert.equal(index.schemaVersion, 1);
+  assert.deepEqual(index.sourceModes, Object.fromEntries(sourceModes));
+});
+
 test("the same destination resolves to the source selected for each target", () => {
   const index = readDestPathsIndex(ROOT);
   const file = "lefthook.yml";

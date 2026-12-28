@@ -91,7 +91,8 @@ export async function buildDestPathsIndex(sourceRoot = ROOT) {
       .flatMap((component) => resolveManagedFiles(validated, slug, component));
     sources[slug] = Object.fromEntries(mappings.map(([source, dest]) => [dest, source]));
   }
-  return { schemaVersion: 1, targets, sources };
+  const sourceModes = Object.fromEntries(validated.sourceModes);
+  return { schemaVersion: 1, targets, sources, sourceModes };
 }
 
 async function buildAllowedIndex() {

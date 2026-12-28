@@ -34,6 +34,7 @@ function studioFixture({
   const links = STUDIO_PATHS.map((file, index) => `- [Area ${index}](${file})`).join("\n");
   const files = {
     "index.txt": STUDIO_PATHS.map((_, index) => `Term ${index}`).join("\n"),
+    "README.md": "[Glossary](GLOSSARY-MAP.md)\n",
     "GLOSSARY-MAP.md": sizedMarkdown(`# Café\n\n## Contexts\n\n${links}\n\n`, mapBytes),
   };
   const share = Math.floor(glossaryBytes / STUDIO_PATHS.length);
@@ -93,6 +94,7 @@ test("the staged total counts a custom map once and excludes undeclared glossari
   const result = validateGlossaries({
     files: {
       [mapPath]: map,
+      "README.md": "[Glossary](GLOSSARY.md)\n",
       "GLOSSARY.md": "## Root\n\nDefinition.",
       "docs/guide.md": "# Guide",
     },

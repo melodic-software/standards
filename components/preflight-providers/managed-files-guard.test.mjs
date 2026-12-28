@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { Readable } from "node:stream";
 import test from "node:test";
 
@@ -61,6 +70,7 @@ const TARGET_ENV = { PREFLIGHT_REPOSITORY: "melodic-software/.github" };
 const MANAGED = ".editorconfig";
 const FOREIGN = ".github/ISSUE_TEMPLATE/custom-form.yml";
 const INITIAL = { [MANAGED]: "root = true\n" };
+const COPY = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
 const SYNC = { [MANAGED]: "root = false\n", [FOREIGN]: "name: Custom\n" };
 const REMOTE_MAIN = "refs/remotes/origin/main";
 
@@ -93,6 +103,7 @@ test("managed-files-guard accepts an exact source copy at github-iac's overridde
   const env = { PREFLIGHT_REPOSITORY: "melodic-software/github-iac" };
   const files = [file, "value.txt"];
   assert.deepEqual(await runManagedFilesGuard({ repoRoot, files, env }), []);
+  assert.deepEqual(await runManagedFilesGuard({ repoRoot, baseRef: "   ", env }), []);
   assert.deepEqual(await runManagedFilesGuard({ repoRoot, baseRef: "main", env }), []);
   writeFiles(repoRoot, { [file]: source.replace("\n", " ") });
   const [edit] = await runManagedFilesGuard({ repoRoot, files, env });
@@ -102,23 +113,93 @@ test("managed-files-guard accepts an exact source copy at github-iac's overridde
 
 test("managed-files-guard accepts unstaged and staged copies but catches hidden edits", async (t) => {
   const repo = usePullRequest(t, { base: INITIAL, head: {} });
-  const copy = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
-  writeFiles(repo, copy);
+  writeFiles(repo, COPY);
   assert.deepEqual(await flaggedPaths(repo), []);
   git(repo, "add", MANAGED);
   assert.deepEqual(await flaggedPaths(repo), []);
   writeFiles(repo, SYNC);
   git(repo, "add", MANAGED);
-  writeFiles(repo, copy);
+  writeFiles(repo, COPY);
   assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard accepts a new copy before and after staging", async (t) => {
+  const repo = usePullRequest(t, { base: {}, head: {} });
+  writeFiles(repo, COPY);
+  assert.deepEqual(await flaggedPaths(repo), []);
+  git(repo, "add", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), []);
+});
+
+test("managed-files-guard refuses a local copy hiding a hand-edit in HEAD", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: SYNC });
+  writeFiles(repo, COPY);
+  git(repo, "add", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+  git(repo, "restore", "--staged", "--source=main", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard finds a committed edit after staging the original copy", async (t) => {
+  const repoRoot = usePullRequest(t, { base: COPY, head: INITIAL });
+  writeFiles(repoRoot, COPY);
+  git(repoRoot, "add", MANAGED);
+  const diagnostics = await runManagedFilesGuard({ repoRoot, baseRef: "main", env: TARGET_ENV });
+  assert.deepEqual(
+    diagnostics.map(({ file }) => file),
+    [MANAGED],
+  );
+});
+
+test("managed-files-guard finds an edit that exists only in the index", async (t) => {
+  const repoRoot = usePullRequest(t, { base: COPY, head: {} });
+  writeFiles(repoRoot, INITIAL);
+  git(repoRoot, "add", MANAGED);
+  writeFiles(repoRoot, COPY);
+  const diagnostics = await runManagedFilesGuard({ repoRoot, baseRef: "main", env: TARGET_ENV });
+  assert.deepEqual(
+    diagnostics.map(({ file }) => file),
+    [MANAGED],
+  );
+});
+
+test("managed-files-guard refuses new source bytes committed with the wrong mode", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: {} });
+  git(repo, "config", "core.fileMode", "false");
+  writeFiles(repo, COPY);
+  git(repo, "add", "--chmod=+x", MANAGED);
+  git(repo, "commit", "-qm", "executable copy");
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+  git(repo, "update-index", "--chmod=-x", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard uses the indexed mode when core.fileMode is false", async (t) => {
+  const file = "dot_local/bin/executable_pages-publish";
+  const source = path.join(ROOT, "components/cloud-environment/pages-publish");
+  const repoRoot = usePullRequest(t, { base: {}, head: {} });
+  const env = { PREFLIGHT_REPOSITORY: "melodic-software/dotfiles" };
+  const options = { repoRoot, files: [file], env };
+  git(repoRoot, "config", "core.fileMode", "false");
+  writeFiles(repoRoot, { [file]: readFileSync(source, "utf8") });
+  git(repoRoot, "add", "--chmod=-x", file);
+  assert.equal((await runManagedFilesGuard(options))[0]?.rule, "managed-file-edit");
+  git(repoRoot, "update-index", "--chmod=+x", file);
+  assert.deepEqual(await runManagedFilesGuard(options), []);
+});
+
+test("managed-files-guard checks the worktree executable bit when Git tracks it", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: COPY });
+  chmodSync(path.join(repo, MANAGED), 0o755);
+  const tracksMode = git(repo, "config", "--bool", "core.fileMode") === "true";
+  assert.deepEqual(await flaggedPaths(repo), tracksMode ? [MANAGED] : []);
+  git(repo, "config", "core.fileMode", "false");
+  assert.deepEqual(await flaggedPaths(repo), []);
 });
 
 test("managed-files-guard refuses deletion and a symlink to the source", async (t) => {
   const source = path.join(ROOT, MANAGED);
-  const repo = usePullRequest(t, {
-    base: INITIAL,
-    head: { [MANAGED]: readFileSync(source, "utf8") },
-  });
+  const repo = usePullRequest(t, { base: INITIAL, head: COPY });
   rmSync(path.join(repo, MANAGED));
   assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
   writeFiles(repo, { [MANAGED]: { symlink: source } });
@@ -126,15 +207,25 @@ test("managed-files-guard refuses deletion and a symlink to the source", async (
 });
 
 test("managed-files-guard refuses a mode-only change even when the bytes match", async (t) => {
-  const base = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
-  const repo = usePullRequest(t, { base, head: {} });
+  const repo = usePullRequest(t, { base: COPY, head: {} });
   git(repo, "update-index", "--chmod=+x", MANAGED);
   git(repo, "commit", "-qm", "mode only");
   git(repo, "checkout-index", "-f", MANAGED);
   assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
 });
 
-test("managed-files-guard refuses a copy when the source mapping or file is missing", async (t) => {
+test("managed-files-guard accepts a correction of only the wrong mode", async (t) => {
+  const repo = usePullRequest(t, { base: COPY, head: {} });
+  git(repo, "update-index", "--chmod=+x", MANAGED);
+  git(repo, "commit", "-qm", "wrong mode");
+  git(repo, "update-ref", REMOTE_MAIN, "HEAD");
+  git(repo, "update-index", "--chmod=-x", MANAGED);
+  git(repo, "commit", "-qm", "right mode");
+  git(repo, "checkout-index", "-f", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), []);
+});
+
+test("managed-files-guard refuses a copy without its source mapping, mode or file", async (t) => {
   const repoRoot = usePullRequest(t, { base: INITIAL, head: SYNC });
   const standardsRoot = useDirectory(t);
   const target = TARGET_ENV.PREFLIGHT_REPOSITORY;
@@ -145,6 +236,9 @@ test("managed-files-guard refuses a copy when the source mapping or file is miss
     [MANAGED]: SYNC[MANAGED],
   });
   assert.equal((await runManagedFilesGuard(options))[0].rule, "managed-file-edit");
+  const sources = { [target]: { [MANAGED]: MANAGED } };
+  writeFiles(standardsRoot, { [INDEX_RELATIVE_PATH]: JSON.stringify({ ...index, sources }) });
+  assert.equal((await runManagedFilesGuard(options))[0]?.rule, "managed-file-edit");
   writeFiles(standardsRoot, {
     [INDEX_RELATIVE_PATH]: readFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), "utf8"),
   });
@@ -225,12 +319,36 @@ test("managed-files-guard keeps candidates without a repository, default base or
   assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
 });
 
-test("managed-files-guard keeps explicitly supplied untracked paths even when ignored", async (t) => {
+test("managed-files-guard keeps both ignored and ordinary untracked paths", async (t) => {
   const { rootDir } = useRepository(t);
   const base = commitFiles(rootDir, { ".gitignore": `${MANAGED}\n` });
   git(rootDir, "update-ref", REMOTE_MAIN, base);
   writeFiles(rootDir, SYNC);
   assert.deepEqual(await flaggedPaths(rootDir, [MANAGED, FOREIGN]), [MANAGED, FOREIGN]);
+});
+
+test("managed-files-guard keeps both paths when a staged rename restores the base tree", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: {} });
+  const renamed = "lefthook.yml";
+  git(repo, "config", "status.renames", "copies");
+  git(repo, "mv", MANAGED, renamed);
+  git(repo, "commit", "-qm", "rename managed file");
+  git(repo, "mv", renamed, MANAGED);
+  const files = [MANAGED, renamed];
+  assert.deepEqual(await flaggedPaths(repo, files), files);
+});
+
+test("managed-files-guard aborts file discovery when git merge-base cannot start", async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  const originalPath = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = originalPath;
+  });
+  process.env.PATH = repoRoot;
+  await assert.rejects(
+    runManagedFilesGuard({ repoRoot, baseRef: "  main  ", env: TARGET_ENV }),
+    /failed to resolve merge-base against 'main'/u,
+  );
 });
 
 test("managed-files-guard blocks edits on main at and ahead of origin/main", async (t) => {

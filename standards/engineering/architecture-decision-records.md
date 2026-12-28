@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Where an architecture decision record (ADR) lives, what it contains, and what its presence means. The [`/architecture:adr` skill](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/adr/SKILL.md) owns when to write, rewrite and delete one.
+Where an architecture decision record (ADR) lives, what it contains, and what its presence means. Mechanical rules below (filename, unique/non-reused numbers, heading structure, forbidden metadata/dates, relative links, word ceiling) are enforced in CI and preflight by [`components/adr-policy/`](https://github.com/melodic-software/standards/blob/main/components/adr-policy/README.md). The [`/architecture:adr` skill](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/adr/SKILL.md) owns when to write, rewrite and delete one.
 
 ## Place and name
 

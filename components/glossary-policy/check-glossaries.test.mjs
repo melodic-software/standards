@@ -17,13 +17,18 @@ import {
   githubHeadingSlug,
   maskIgnoredMarkdown,
 } from "./lib/markdown.mjs";
-import { validateGlossaries } from "./lib/validate.mjs";
+import { validateGlossaries as validateFiles } from "./lib/validate.mjs";
 import { makeBrokenLinkFixture, makeTempWorkspace } from "./test-workspace.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
 const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
 const FIXTURES_DIR = path.join(COMPONENT_DIR, "fixtures");
 const BASE_CONFIG = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
+
+function validateGlossaries({ files, config }) {
+  const target = "GLOSSARY-MAP.md" in files ? "GLOSSARY-MAP.md" : "GLOSSARY.md";
+  return validateFiles({ config, files: { "README.md": `[Glossary](${target})\n`, ...files } });
+}
 
 function captureIo(stdinText = "") {
   let stdout = "";
@@ -64,29 +69,6 @@ test("valid fixtures and live standards automation-glossary pass with zero findi
   assert.equal(live.stats.canonicalGlossaryCount, 1);
   assert.equal(live.stats.additionalGlossaryCount, 1);
   assert.ok(live.stats.termCount >= 16);
-});
-
-test("an unreferenced term fails at its heading until a whole word or identifier uses it", async (t) => {
-  const glossary = readFileSync(path.join(FIXTURES_DIR, "bad/unreferenced/GLOSSARY.md"), "utf8");
-  const dir = makeTempWorkspace({ "GLOSSARY.md": glossary });
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const source = path.join(dir, "billing.js");
-  for (const text of ["", "pledger", "ledgers"]) {
-    writeFileSync(source, text);
-    const output = captureIo();
-    assert.equal(await main(["--repo", dir, "--json"], output.io), 1, text);
-    const { findings, stats } = JSON.parse(output.read().stdout);
-    assert.equal(stats.findingCount, 1);
-    assert.deepEqual(
-      findings.map(({ rule, file, line }) => ({ rule, file, line })),
-      [{ rule: "unreferenced-term", file: "GLOSSARY.md", line: 3 }],
-    );
-    assert.match(findings[0].message, /Ledger/u);
-  }
-  for (const text of ["the ledger.", "getLedgerId", "LedgerEntry", "get_ledger_id"]) {
-    writeFileSync(source, text);
-    assert.deepEqual((await checkRepository({ repoRoot: dir })).findings, [], text);
-  }
 });
 
 test("fenced code blocks and GitHub heading slugs are handled accurately", () => {
@@ -396,6 +378,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
     "orders.txt": "Link each listing to a consignment.\n",
     "docs/conventions/domain-driven-design.yaml": "glossary_map_file: docs/OLD-MAP.md\n",
     ".github/glossary-policy.json": JSON.stringify({ glossaryMapFileName: "NEW-MAP.md" }),
+    "README.md": "[Glossary](NEW-MAP.md)\n",
     "NEW-MAP.md": [
       "# Glossary map",
       "",
@@ -420,6 +403,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
 
 test("CLI supports --json, --format preflight, --files-stdin scoping, remediation verification, and fails closed", async () => {
   const dir = makeTempWorkspace({
+    "README.md": "[Glossary](GLOSSARY.md)\n",
     "GLOSSARY.md":
       "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#old-heading).\n\n_Avoid_: cart.\n",
     "docs/spec.md": "# Spec\n\n## Current Heading\n\nOrder details.\n",

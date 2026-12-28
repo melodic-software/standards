@@ -44,21 +44,22 @@ filters at all. The filters below narrow which targets a run then acts on:
   comma-separated allowlist; empty (or omitted) selects every target in
   manifest order. Use it to dry-run one repository's plan without walking the
   fleet.
-- `--target OWNER/REPO`, for `mappings`, `dest-paths`, `retired-paths`, and `apply`: the single
-  target the command operates on. `apply` additionally verifies the checkout's
-  `origin` URL actually identifies that repository before writing anything.
-- `--target-root DIR`, for `apply` only: the local, disposable target checkout
-  that receives the materialization. `apply` never commits, pushes, or merges,
+- `--target OWNER/REPO`, for `mappings`, `dest-paths`, `retired-paths`, `apply`, and
+  `update-shared-files`: the single target the command operates on. The last two also verify
+  that the checkout's `origin` URL identifies that repository before writing anything.
+- `--target-root DIR`, for `apply` and `update-shared-files`: the local, disposable target checkout
+  that receives the files. `apply` never commits, pushes, or merges,
   and deletes only tracked files listed under `previous-destinations`; a wrong
   result is discarded with the checkout.
 
 ## Skipping Lefthook lanes
 
-- **Durable, per-repository:** list the job's tag or name under `exclude_tags`
-  in the repository's own `lefthook.yml`, as the
+- **Durable, per-repository:** list the job's tag or name under the hook's `exclude_tags`
+  in the repository's `lefthook.yml`, as the
   [lefthook README](../components/lefthook/README.md#extensibility-and-overrides)
   describes. Durable exceptions belong in the committed config where review
-  sees them.
+  sees them. Where that file is `managed`, first
+  [opt the repository out](#opting-a-repository-out-of-a-managed-component) of its copy.
 - **One-off, human-only:** the `LEFTHOOK=0` environment variable skips every
   hook for a single command: `LEFTHOOK=0 git commit …` in a POSIX shell. In
   PowerShell the assignment is session-scoped, not command-scoped, so unset it
@@ -68,7 +69,6 @@ filters at all. The filters below narrow which targets a run then acts on:
   $env:LEFTHOOK = '0'; git commit …; Remove-Item Env:LEFTHOOK
   ```
 
-  Agent sessions must never bypass hooks (`LEFTHOOK=0` or `git --no-verify`): an agent that believes a hook is wrong fixes the
-  hook's cause or asks a human, never bypasses it. Humans remain trusted
-  to use either sparingly and to fix the underlying hook failure instead
+  Agent sessions [never bypass hooks](../standards/process/agent-safety.md#never-bypass-a-hook).
+  Humans remain trusted to do it sparingly and to fix the underlying hook failure instead
   of making bypass a habit.

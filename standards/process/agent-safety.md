@@ -1,9 +1,9 @@
 # Agent safety
 
 Read before an agent force-pushes, pushes to a default branch, comments on a pull request or issue,
-pushes or posts anything, or meets a denied command. These rules apply to every agent session and
-lane in melodic-software and kyle-sexton repositories; a repository's own instructions may add to
-them.
+pushes or posts anything, meets a denied command, or wants to skip a hook. These rules apply to
+every agent session and lane in melodic-software and kyle-sexton repositories; a repository's own
+instructions may add to them.
 
 ## Force-push with a pinned lease
 
@@ -36,6 +36,11 @@ data before its first push, and every comment before posting it. The
 [content scan](https://github.com/melodic-software/standards/blob/main/components/lefthook/guardrails/README.md#what-the-scan-leaves-out)
 is a second line of defense: it knows only some patterns and leaves out some files, so a pass never
 replaces the check.
+
+## Never bypass a hook
+
+Never use `LEFTHOOK=0`, `git --no-verify` or another switch that skips hooks. When a hook is wrong,
+fix its cause or ask a person.
 
 ## Never execute unpinned remote code
 

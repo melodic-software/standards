@@ -34,7 +34,7 @@ resolves relative to this directory.
 | Surface | Applies when | File |
 |---|---|---|
 | agent-prompt-overrides | loading the opt-in organization profile overrides for `melodic-software` or `kyle-sexton` agent sessions | process/agent-prompt-overrides.md |
-| agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
+| agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, meeting a denied command, or wanting to skip a hook | process/agent-safety.md |
 | architecture-and-design | choosing dependency direction, feature slices, composition or inheritance, how expected failures are returned, transaction boundaries, or what is configurable | engineering/architecture-and-design.md |
 | architecture-decision-records | writing, changing, deleting or citing an architecture decision record, or choosing its repository, file name or number | engineering/architecture-decision-records.md |
 | automation-glossary | naming or documenting an automation concept that several repositories share, such as a lane, harness, provider, effect, or checkpoint | process/automation-glossary.md |
