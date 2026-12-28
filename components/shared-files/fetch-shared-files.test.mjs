@@ -336,7 +336,14 @@ describe("fetch", () => {
     git(it.parts, "update-index", "--add", "--cacheinfo", `120000,${id},ui/link.js`);
     git(it.parts, "commit", "--quiet", "--message", "add a link");
     it.record({ commit: git(it.parts, "rev-parse", "HEAD") });
-    assertFails(it.run(), /links or submodules, which cannot be fetched:\n {2}ui\/link\.js/u);
+    assertFails(it.run(), /cannot be fetched:\n {2}ui\/link\.js/u);
+  });
+
+  test("refuses files that the home tracks in a folder that tools add", (t) => {
+    const repository = setUp(t);
+    const changed = commit(repository.parts, { "ui/node_modules/part/index.js": "part" });
+    repository.record({ commit: changed });
+    assertFails(repository.run(), /cannot be fetched:\n {2}ui\/node_modules\/part\/index\.js/u);
   });
 
   test("works from a Git hook, also in a subfolder", (t) => {

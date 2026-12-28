@@ -13,9 +13,15 @@ const { tool } = JSON.parse(readFileSync(path.join(root, "shared-files.json"), "
 const sources = path.join(root, ".shared-files", ".tool", "source");
 const unfinished = path.join(root, ".shared-files", ".tool", "unfinished");
 const store = path.join(sources, tool.commit);
+const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
 const git = (folder, ...args) =>
-  execFileSync("git", [`--git-dir=${folder}`, ...args], { encoding: "utf8", env, stdio: "pipe" });
+  execFileSync("git", [`--git-dir=${folder}`, ...args], {
+    encoding: "utf8",
+    env,
+    stdio: "pipe",
+    timeout: FETCH_TIMEOUT_MS,
+  });
 
 if (!existsSync(store)) {
   for (const folder of [sources, unfinished]) mkdirSync(folder, { recursive: true });

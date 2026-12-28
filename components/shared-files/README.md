@@ -34,7 +34,7 @@ It needs Git and Node, and no packages.
 | `repository` | Address of the home. A private home uses the login that Git or `gh` has; never put one here |
 | `commit` | Full commit ID on the home's default branch |
 | `to` | Folder for the files. They keep the paths they have in the home |
-| `paths` | Files and folders to fetch; `"."` is everything. Links and submodules are refused |
+| `paths` | Files and folders to fetch; `"."` is everything. Links, submodules and tracked `node_modules` or `__pycache__` files are refused |
 | `digest` | Optional. SHA-256 of the fetched files, as the tool prints it. When present, it must match |
 
 ## Commands
@@ -70,8 +70,8 @@ copied file:
 | `git archive --remote` | GitHub refuses it with HTTP 422 |
 | `gh api` in a script line | Needs a login for public files and a network on every run |
 
-`check-commits` runs the tool at the recorded commit, so a tool commit that nobody merged could leave
-the check out. Review a change of `tool.commit` like a change of code.
+`check-commits` runs the tool at the recorded commit, so it cannot prove that commit honest. Review a
+change of `tool.commit` like a change of code, and do not run it with a token on code from outsiders.
 
 ## Ownership
 

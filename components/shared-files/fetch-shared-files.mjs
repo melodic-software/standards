@@ -75,7 +75,7 @@ function fetchFromHome(store, repository, ...wanted) {
       return;
     } catch (error) {
       if (attempt === FETCH_ATTEMPTS) {
-        const answer = String(error.stderr || error.message).trim();
+        const answer = String(error.stderr ?? "").trim() || error.message;
         throw new Error(`Git could not fetch from ${repository}. Check the network and the recorded
 commit, and for a private home your login (gh auth status). Git said:
 ${answer}`);
@@ -242,12 +242,15 @@ function listWantedFiles(store, { repository, commit, paths }) {
   }
   const wantedFiles = files.filter(({ name }) => paths.some((wanted) => covers(wanted, name)));
   const unusable = wantedFiles.filter(
-    ({ mode, name }) => !Object.hasOwn(FILE_PERMISSIONS, mode) || !staysInside(name),
+    ({ mode, name }) =>
+      !Object.hasOwn(FILE_PERMISSIONS, mode) ||
+      !staysInside(name) ||
+      name.split("/").some((part) => FOLDERS_THAT_TOOLS_ADD.includes(part)),
   );
   if (unusable.length > 0) {
-    throw new Error(`${repository} at ${commit} has links or submodules, which cannot be fetched:
+    throw new Error(`${repository} at ${commit} has files that cannot be fetched:
 ${unusable.map(({ name }) => `  ${name}`).join("\n")}
-Name only plain files in the paths of ${MANIFEST}.`);
+Links, submodules and files in ${FOLDERS_THAT_TOOLS_ADD.join(" or ")} are refused. Name other paths in ${MANIFEST}.`);
   }
   return wantedFiles;
 }
