@@ -126,9 +126,10 @@ function requireSource(name, { repository, commit }) {
   if (!isText(repository) || !URL.canParse(repository)) {
     throw wrong("needs a full address as its repository");
   }
-  const { protocol, username, password } = new URL(repository);
+  const { protocol, username, password, href } = new URL(repository);
   if (!HOME_PROTOCOLS.includes(protocol)) throw wrong("needs a repository address with https");
   if (username || password) throw wrong("must not hold a login in its repository address");
+  if (href !== repository) throw wrong(`needs its repository address written as ${href}`);
   if (!isText(commit) || !COMMIT.test(commit)) {
     throw wrong("needs a full commit ID of 40 characters as its commit");
   }
@@ -558,13 +559,17 @@ export function run(root, [command = "fetch", ...rest]) {
   }
   let exitCode = ExitCode.OK;
   const manifest = readManifest(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
-  for (const step of COMMANDS[command](root, manifest, ...rest)) {
+  const report = (action) => {
     try {
-      process.stdout.write(printable(`${step()}\n`));
+      return action();
     } catch (error) {
       process.stderr.write(printable(`${error.message}\n`));
       exitCode = ExitCode.FAILED;
+      return [];
     }
+  };
+  for (const step of report(() => COMMANDS[command](root, manifest, ...rest))) {
+    report(() => process.stdout.write(printable(`${step()}\n`)));
   }
   return exitCode;
 }

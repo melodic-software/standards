@@ -450,6 +450,14 @@ describe("the manifest", () => {
       /must not hold a login/u,
     ],
     "an address without https": [{ repository: "ext::sh" }, /repository address with https/u],
+    "an address that Git and Node read differently": [
+      { repository: "https://homes.test\\@elsewhere.test/parts" },
+      /address written as https:\/\/homes\.test\/@elsewhere\.test\/parts/u,
+    ],
+    "an address with a control character": [
+      { repository: "https://homes.test/\u001B[2Jparts" },
+      /address written as https:\/\/homes\.test\/%1B/u,
+    ],
     "a branch name as the commit": [{ commit: "main" }, /full commit ID/u],
     "a folder outside the repository": [{ to: "../parts" }, /needs a folder beside/u],
     "a folder with a line break": [{ to: "parts\nother" }, /needs a folder beside/u],
@@ -661,6 +669,16 @@ describe("changes", () => {
       assertFails(it.run(["changes", ref]), /on a host that your list does not\nname/u);
     });
   }
+
+  test("shows a control character of the proposal as text in a message", (t) => {
+    const it = setUp(t);
+    const ref = it.propose((proposal) => {
+      proposal["\u001B[2Jkey"] = 1;
+    });
+    const result = it.run(["changes", ref]);
+    assertFails(result, /\\u\{1b\}\[2Jkey/u);
+    assert.ok(!result.stderr.includes("\u001B"));
+  });
 
   test("preserves trailing spaces and line endings in a whole-repository diff", (t) => {
     const it = setUp(t);
