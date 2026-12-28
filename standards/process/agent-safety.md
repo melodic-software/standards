@@ -37,6 +37,11 @@ data before its first push, and every comment before posting it. The
 is a second line of defense: it knows only some patterns and leaves out some files, so a pass never
 replaces the check.
 
+## Never bypass a hook
+
+Never use `LEFTHOOK=0`, `git --no-verify` or another switch that skips hooks. When a hook is wrong,
+fix its cause or ask a person.
+
 ## Never execute unpinned remote code
 
 Run `npx` only with [`--no`](https://docs.npmjs.com/cli/v11/commands/npx), which installs nothing.

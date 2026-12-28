@@ -123,29 +123,46 @@ function diffPaths(repoRoot, compareRef, files = []) {
   return gitPaths(repoRoot, [...DIFF_PATHS, compareRef], files);
 }
 
-function matchesChangedBlob(repoRoot, baseRef, file, bytes) {
+function matchesChange(change, file, mode, blob) {
+  const [entry, changedFile] = change;
+  if (change.length !== 2 || changedFile !== file) return false;
+  const [, actualMode, before, after, status] = entry.split(" ");
+  if (actualMode !== mode || (status !== "A" && status !== "M")) return false;
+  return blob === undefined || (blob !== before && blob === after);
+}
+
+function untrackedMode(repoRoot, file, stat) {
+  if (gitPaths(repoRoot, ["ls-files", "--others", "-z"], [file])[0] !== file) return null;
+  const args = ["-C", repoRoot, "config", "--bool", "--default=true", "core.fileMode"];
+  const tracksMode = execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+  return tracksMode === "true" && (stat.mode & 0o100) !== 0 ? "100755" : "100644";
+}
+
+function matchesGitCopy({ repoRoot, baseRef, file, mode }, bytes, stat) {
   const base = baseRef.trim() || resolveDefaultBaseRef(repoRoot);
   const mergeBase = mergeBaseWithHead(repoRoot, base);
   if (!mergeBase) return false;
 
-  // Why: a matching worktree can hide a different change in the index.
-  const args = ["--raw", "--no-abbrev", "--no-renames", "-z", mergeBase];
-  const staged = gitPaths(repoRoot, ["diff", "--cached", ...args], [file]);
-  const [entry, changedFile] =
-    staged.length > 0 ? staged : gitPaths(repoRoot, ["diff", ...args], [file]);
-  if (changedFile !== file) return false;
-  const [, mode, before, after, status] = entry.split(" ");
-  if (!isRegularMode(mode) || (status !== "A" && status !== "M")) return false;
   const blob = execFileSync("git", ["-C", repoRoot, "hash-object", "--stdin"], {
     input: bytes,
     encoding: "utf8",
     stdio: "pipe",
   }).trim();
-  return blob !== before && (staged.length === 0 || blob === after);
+  const diff = (...refs) =>
+    gitPaths(repoRoot, ["diff", "--raw", "--no-abbrev", "--no-renames", "-z", ...refs], [file]);
+  // Why: a local copy can hide a different blob or mode in HEAD or the index.
+  for (const change of [diff(mergeBase, "HEAD"), diff("--cached", mergeBase)]) {
+    if (change.length && !matchesChange(change, file, mode, blob)) return false;
+  }
+  const worktree = diff(mergeBase);
+  return worktree.length
+    ? matchesChange(worktree, file, mode)
+    : untrackedMode(repoRoot, file, stat) === mode;
 }
 
-function isSourceCopy({ repoRoot, file, standardsRoot, source, baseRef }) {
-  if (!source || !existsSync(path.join(repoRoot, ".git"))) return false;
+function isSourceCopy(copy) {
+  const { repoRoot, file, standardsRoot, source, mode } = copy;
+  if (!source || !isRegularMode(mode) || !existsSync(path.join(repoRoot, ".git"))) return false;
   const destination = path.resolve(repoRoot, file);
   const original = path.resolve(standardsRoot, source);
   const stat = lstatOrNull(destination);
@@ -155,7 +172,7 @@ function isSourceCopy({ repoRoot, file, standardsRoot, source, baseRef }) {
     return (
       stat.size === bytes.length &&
       bytes.equals(readFileSync(destination)) &&
-      matchesChangedBlob(repoRoot, baseRef, file, bytes)
+      matchesGitCopy(copy, bytes, stat)
     );
   } catch {
     return false;
@@ -170,12 +187,12 @@ function checkManagedFile({ target, ...copy }) {
       rule: "managed-file-edit",
       file,
       message: `File '${file}' is sync-managed by ${EXPECTED_STANDARDS_REPO} for ${target} and must not be hand-edited.`,
-      remediation: `Revert local edits and let the standards-sync PR deliver the change from ${EXPECTED_STANDARDS_REPO} (${source ?? "see distribution/sync-manifest.yml"}), or copy the merged source file byte for byte if both changes must land together.`,
+      remediation: `Revert local edits and let the standards-sync PR deliver the change from ${EXPECTED_STANDARDS_REPO} (${source ?? "see distribution/sync-manifest.yml"}), or copy the merged source file byte for byte with its Git mode if both changes must land together.`,
     }),
   ];
 }
 
-function resolveGitChangedFiles(repoRoot, baseRef) {
+function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
   if (!existsSync(path.join(repoRoot, ".git"))) {
     throw new Error(
       "managed-files-guard requires a git repository when no file list is provided (pass --files-stdin or --file).",
@@ -193,7 +210,11 @@ function resolveGitChangedFiles(repoRoot, baseRef) {
   }
   const compareRef = mergeBaseWithHead(repoRoot, effectiveBase) || effectiveBase;
   try {
-    return [...new Set(diffPaths(repoRoot, compareRef))].sort((a, b) => a.localeCompare(b));
+    const changed = new Set([
+      ...diffPaths(repoRoot, compareRef),
+      ...gitPaths(repoRoot, [...DIFF_PATHS, compareRef, "HEAD"], destPaths),
+    ]);
+    return [...changed].sort((a, b) => a.localeCompare(b));
   } catch (error) {
     throw new Error(
       `managed-files-guard git diff against '${effectiveBase}' failed: ${error.message}`,
@@ -629,7 +650,9 @@ export async function runManagedFilesGuard({
   if (destPaths.length === 0) {
     return [];
   }
-  const changedFiles = Array.isArray(files) ? files : resolveGitChangedFiles(repoRoot, baseRef);
+  const changedFiles = Array.isArray(files)
+    ? files
+    : resolveGitChangedFiles(repoRoot, baseRef, destPaths);
   if (changedFiles.length === 0) {
     return [];
   }
@@ -641,8 +664,9 @@ export async function runManagedFilesGuard({
   for (const file of changedFiles) {
     if (managedSet.has(file)) {
       const source = lookupSourcePath(index, target, file);
+      const mode = index.sourceModes?.[source];
       diagnostics.push(
-        ...checkManagedFile({ repoRoot, file, standardsRoot, source, baseRef, target }),
+        ...checkManagedFile({ repoRoot, file, standardsRoot, source, mode, baseRef, target }),
       );
       continue;
     }
