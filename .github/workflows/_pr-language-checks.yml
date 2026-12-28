@@ -73,6 +73,23 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Set up .NET
+        if: ${{ !cancelled() && inputs.run-dotnet }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+      - name: Check out the ci-workflows Ruff action
+        if: ${{ !cancelled() && inputs.run-python }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: .github/actions/ruff
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - parallel:
           - name: Set up uv
             if: ${{ !cancelled() && inputs.run-python }}
@@ -80,29 +97,12 @@ jobs:
             with:
               python-version: "3.14"
               save-cache: ${{ github.ref == 'refs/heads/main' }}
-          - name: Set up .NET
-            if: ${{ !cancelled() && inputs.run-dotnet }}
-            uses: actions/setup-dotnet@v6
-            with:
-              dotnet-version: ${{ env.DOTNET_VERSION }}
-              cache: true
-              cache-dependency-path: "**/packages.lock.json"
           - name: Set up Go
             if: ${{ !cancelled() && inputs.run-go }}
             uses: actions/setup-go@v7
             with:
               go-version: ${{ env.GO_VERSION }}
               cache: false
-          - name: Check out the ci-workflows Ruff action
-            if: ${{ !cancelled() && inputs.run-python }}
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/ci-workflows
-              ref: main
-              path: .work/ci-workflows
-              sparse-checkout: .github/actions/ruff
-              sparse-checkout-cone-mode: false
-              persist-credentials: false
       - parallel:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}
@@ -151,19 +151,19 @@ jobs:
           cache: npm
       - name: Load the API budget library
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      - name: Check out the git hook time budget gate
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/claude-code-plugins
+          ref: main
+          path: .work/claude-code-plugins
+          persist-credentials: false
       - parallel:
           - name: Set up uv
             uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
             with:
               python-version: "3.14"
               save-cache: ${{ github.ref == 'refs/heads/main' }}
-          - name: Check out the git hook time budget gate
-            uses: actions/checkout@v7
-            with:
-              repository: melodic-software/claude-code-plugins
-              ref: main
-              path: .work/claude-code-plugins
-              persist-credentials: false
           - name: Install the npm tools of the shared git hooks
             run: npm ci --no-audit --no-fund
           - name: Install ShellCheck

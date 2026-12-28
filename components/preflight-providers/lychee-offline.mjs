@@ -13,6 +13,7 @@ import { makeDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "lychee-offline";
 const STANDARDS_LYCHEE_CONFIG = path.join(getStandardsRoot(), "lychee.toml");
+const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 const MARKDOWN_EXT_RE = /\.md$/iu;
 const REMEDIATION = "Fix the broken local link or anchor. See https://lychee.cli.rs/ for details.";
 
@@ -147,6 +148,7 @@ export async function runLycheeOffline({ repoRoot, files, env }) {
     cwd: repoRoot,
     encoding: "utf8",
     env: { ...process.env, ...env },
+    maxBuffer: MAX_REPORT_BYTES,
   });
   if (res.error) {
     if (res.error.code === "ENOENT") {
