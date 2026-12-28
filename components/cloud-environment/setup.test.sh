@@ -411,6 +411,19 @@ assert_contains 'a failed lefthook install says what to run' "$hook_line" \
 rm "$hook_tmp/bin/lefthook"
 assert_eq 'a checkout adds no second line when lefthook itself is missing' '' \
   "$(PATH="$hook_tmp/bin:/usr/bin:/bin" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
+
+main_flow="${script_text##*MELODIC_SETUP_LIBONLY}"
+for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
+  assert_contains "the script runs $step" "$main_flow" "$step"
+done
+after_wait="${main_flow#*$'\nwait\n'}"
+if [[ "$after_wait" != "$main_flow" && "$after_wait" == *'>"$STAMP"'* && "${main_flow%%$'\nwait\n'*}" != *'>"$STAMP"'* ]]; then
+  pass 'completion stamp is written only after the wait barrier'
+else
+  fail 'completion stamp is written only after the wait barrier' \
+    "the main flow of setup.sh writes \$STAMP before 'wait', or lacks one of the two. Fix: write the stamp after 'wait'. Not a fix: removing 'wait'."
+fi
+
 status_tmp="$(mktemp -d "$TEST_TMPDIR/status_tmp.XXXXXX")" || exit 2
 status_ok="$status_tmp/ok.json"
 DEGRADED_EVENTS="$status_tmp/empty.tsv"

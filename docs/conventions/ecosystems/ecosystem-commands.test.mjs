@@ -324,13 +324,13 @@ const findUnsharedReads = (record, start = SHARED_START) =>
 
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
-function findOrgProblems(file, text) {
+function findOrgProblems(file, text, findUnreadable = findSubsetProblems) {
   const { record, problems } = readRecord(text, ORG_SCHEMA);
   if (!record) {
     return locate(file, problems);
   }
   return locate(file, [
-    ...findSubsetProblems(text),
+    ...findUnreadable(text),
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
@@ -345,7 +345,7 @@ function findOrgProblems(file, text) {
 
 const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
 
-function findTeamProblems(file, text) {
+function findTeamProblems(file, text, findUnreadable = findSubsetProblems) {
   const { record, problems } = readRecord(text, TEAM_SCHEMA);
   if (!record) {
     return locate(file, problems);
@@ -356,7 +356,7 @@ function findTeamProblems(file, text) {
     return locate(sharedFile, shared.problems);
   }
   return locate(file, [
-    ...findSubsetProblems(text),
+    ...findUnreadable(text),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
     ...findUnsharedReads(record, OWN_START),
@@ -397,6 +397,24 @@ test("the folder holds an org record for each language and nothing that no reade
   assert.deepEqual(problems, [], problems.join("\n"));
 });
 
+for (const ecosystem of ["dotnet", "go"]) {
+  test(`rejects a deleted org record of ${ecosystem}`, () => {
+    const problems = findFolderProblems(folder.filter((name) => name !== `${ecosystem}.org.yaml`));
+    assert.match(
+      problems.join("\n"),
+      new RegExp(`${ecosystem}\\.org\\.yaml: is missing.*Fix: `, "u"),
+    );
+  });
+}
+
+test("rejects a renamed org record", () => {
+  const renamed = folder.map((name) => name.replace("powershell.org.yaml", "powershell.org.yml"));
+  assert.match(
+    findFolderProblems(renamed).join("\n"),
+    /powershell\.org\.yml: no reader opens a file of this name\. Fix: /u,
+  );
+});
+
 test("every org record follows its owners", () => {
   const problems = orgRecords.flatMap((name) =>
     findOrgProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)),
@@ -409,6 +427,13 @@ test("this repository's own records name only what exists", () => {
     .filter((name) => folder.includes(name.replace(".yaml", ORG_SUFFIX)))
     .flatMap((name) => findTeamProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)));
   assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+test("rejects an empty org record", () => {
+  assert.match(
+    findOrgProblems("go.org.yaml", "").join("\n"),
+    /^go\.org\.yaml: is not a YAML mapping \(it holds no keys\)\. Fix: /u,
+  );
 });
 
 function runGateCheck(root) {
@@ -424,6 +449,279 @@ test("no record holds a gate that no skill runs", () => {
   const { status, output } = runGateCheck(ROOT);
   assert.equal(status, 0, output);
 });
+
+test("rejects a gate in an org record that no skill runs", () => {
+  const repository = mkdtempSync(path.join(scratch, "gates-"));
+  const file = `${RECORDS}/yaml${ORG_SUFFIX}`;
+  mkdirSync(path.join(repository, RECORDS), { recursive: true });
+  writeFileSync(
+    path.join(repository, file),
+    `${readRoot(file)}gates:\n  - name: planted\n    cmd: "true"\n`,
+  );
+  const { status, output } = runGateCheck(repository);
+  assert.equal(status, 1, output);
+  assert.match(output, /yaml\.org\.yaml: gate planted never runs\..*Fix: .*Not a fix: /u);
+});
+
+const skipSubsetReader = () => [];
+
+const FAULTS = [
+  {
+    name: "a dead path in this repository",
+    record: "yaml",
+    change: ["$std/.yamllint.yaml", "$std/.yamllint.yml"],
+    problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
+  },
+  {
+    name: "a dead path after a quoted variable",
+    record: "yaml",
+    change: ['$std/.yamllint.yaml"', '$std"/.yamllint.yml'],
+    problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
+  },
+  {
+    name: "a dead path after a variable in braces",
+    record: "yaml",
+    change: ["$std/.yamllint.yaml", `\${std}/.yamllint.yml`],
+    problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
+  },
+  {
+    name: "a checkout variable with no path that the test can read",
+    record: "yaml",
+    change: ["$std/.yamllint.yaml", "$std/$rules"],
+    problem: /\$std has no path directly after it.*Fix: /u,
+  },
+  {
+    name: "a dead path in ci-workflows",
+    record: "yaml",
+    change: ["$ciw/.github/actions/resolve-zizmor-config/", "$ciw/.github/actions/zizmor-config/"],
+    problem: /melodic-software\/ci-workflows has no \.github\/actions\/zizmor-config\//u,
+  },
+  {
+    name: "a dead path in a prerequisite",
+    record: "markdown",
+    change: ["HEAD:.markdownlint-cli2.jsonc", "HEAD:.markdownlint.jsonc"],
+    problem: /melodic-software\/standards has no \.markdownlint\.jsonc/u,
+  },
+  {
+    name: "a command that reads the checked-out files",
+    record: "python",
+    change: [' && std="$(cd "$merged" && pwd -P)"', ""],
+    problem: /fix-cmd reads a clone in its own way.*Fix: /u,
+  },
+  {
+    name: "a command that reads one file from the clone",
+    record: "cross-cutting",
+    change: ['typos --config "$std/', 'typos --config "$clone/'],
+    problem: /check-cmd reads a clone in its own way.*never from "\$clone"/u,
+  },
+  {
+    name: "a command that reads the checked-out files of ci-workflows",
+    record: "powershell",
+    change: [' && ciw="$(cd "$merged/ci-workflows" && pwd -P)"', ""],
+    problem: /check-cmd reads a clone in its own way.*Fix: /u,
+  },
+  {
+    name: "a dead owner",
+    record: "bash",
+    change: [".github/actions/shfmt/action.yml", ".github/actions/shfmt/pins.yml"],
+    problem: /melodic-software\/ci-workflows has no \.github\/actions\/shfmt\/pins\.yml/u,
+  },
+  {
+    name: "a tool with no owner",
+    record: "python",
+    change: ["ty check --force-exclude", "deadcode check --force-exclude"],
+    problem: /a command runs deadcode, but no install-hint line starts with "deadcode:"/u,
+  },
+  {
+    name: "an owner that does not use the tool",
+    record: "bash",
+    change: [".github/actions/shfmt/action.yml", ".github/actions/typos/action.yml"],
+    problem: /no file that the install-hint line of shfmt names holds the word shfmt/u,
+  },
+  {
+    name: "an owner that holds the tool only inside other words",
+    record: "python",
+    change: [
+      ".github/actions/check-static-analysis/tools/ty.mjs",
+      ".github/actions/shfmt/action.yml",
+    ],
+    problem: /no file that the install-hint line of ty names holds the word ty\./u,
+  },
+  {
+    name: "a lint-cmd tool with no owner",
+    record: "bash",
+    change: ["\nfix-cmd:", '\nlint-cmd: "nosuchtool -- <files>"\nfix-cmd:'],
+    problem: /a command runs nosuchtool, but no install-hint line starts with "nosuchtool:"/u,
+  },
+  {
+    name: "a check that no longer runs a tool",
+    record: "cross-cutting",
+    change: [" lychee --offline --no-progress ", " : "],
+    problem: /has a line for lychee, but none of its check commands runs lychee\. Fix: /u,
+  },
+  {
+    name: "a check that no longer runs the script of a tool",
+    record: "powershell",
+    change: [
+      '/.github/actions/psscriptanalyzer/Invoke-Pssa.ps1" -Settings',
+      '/gone.ps1" -Settings',
+    ],
+    problem: /has a line for PSScriptAnalyzer, but none of its check commands runs/u,
+  },
+  {
+    name: "a check that no longer runs a policy script",
+    record: "workflow-policies",
+    change: ["/concurrency-policy.mjs", "/THREAT-MODEL.md"],
+    problem: /has a line for concurrency-policy, but none of its check commands runs/u,
+  },
+  {
+    name: "a check that no longer runs the shared script of a tool",
+    record: "typescript",
+    change: ["/biome.sh", "/biome.json"],
+    problem: /has a line for biome, but none of its check commands runs biome\. Fix: /u,
+  },
+  {
+    name: "a tool that only a fix still runs",
+    record: "markdown",
+    change: ["\ncheck-cmd: ", "\ncheck-cmd: null # "],
+    problem: /has a line for markdownlint-cli2, but none of its check commands runs/u,
+  },
+  {
+    name: "a record with no check-cmd",
+    record: "dotnet",
+    change: ["\ncheck-cmd: ", "\ncheck-cmd: null # "],
+    problem: /sets no check-cmd.*Fix: /u,
+  },
+  {
+    name: "an owner that is a folder",
+    record: "bash",
+    change: [".github/actions/shfmt/action.yml", ".github/actions/shfmt"],
+    problem: /no file that the install-hint line of shfmt names holds the word shfmt/u,
+  },
+  {
+    name: "an exclusion",
+    record: "python",
+    change: ["ty check --force-exclude", "ty check --force-exclude --exclude vendor"],
+    problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
+  },
+  {
+    name: "an exclusion that extends the shared one",
+    record: "python",
+    change: ["--extend-select C901", "--extend-exclude vendor --extend-select C901"],
+    problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
+  },
+  {
+    name: "a record with a syntax error",
+    record: "go",
+    change: ["globs: [", "globs: x: ["],
+    problem: /go\.org\.yaml: is not a YAML mapping \(.*line 2.*\)\. Fix: /u,
+  },
+  {
+    name: "a record that leaves out enabled",
+    record: "bash",
+    change: ["enabled: true\n", ""],
+    problem: /does not hold "enabled: true".*Fix: /u,
+  },
+  {
+    name: "a copied version of two numbers",
+    record: "python",
+    change: ["ty==<PINNED_TY_VERSION in ", "ty==2.16 (from "],
+    problem: /holds the version 2\.16\. Fix: /u,
+  },
+  {
+    name: "a copied version",
+    record: "bash",
+    change: ["brew install shfmt", "brew install shfmt@3.0.0"],
+    problem: /holds the version 3\.0\.0\. Fix: /u,
+  },
+  {
+    name: "a value that code-metrics cannot read",
+    record: "bash",
+    change: ["test-cmd: null", "test-cmd: |\n  bats tests"],
+    findUnreadable: findSubsetProblems,
+    problem: /code-metrics cannot read it and ignores the file \(.*block scalars.*\)\. Fix: /u,
+  },
+  {
+    name: "a record outside the schema",
+    record: "bash",
+    change: ["test-cmd: null", "test-cmd: 1"],
+    problem: /\/test-cmd must be string,null\. Fix: /u,
+  },
+];
+
+function plant(file, [original, planted]) {
+  assert.ok(
+    existsSync(path.join(ROOT, file)),
+    `${file} is missing, so its commands reach no reader. Fix: restore it from Git. Not a fix: deleting the planted faults that use it.`,
+  );
+  const text = readRoot(file);
+  assert.ok(
+    text.includes(original),
+    `${file} no longer holds ${original}, so this planted fault changes nothing. Fix: plant the same fault in the current text. Not a fix: deleting the planted fault.`,
+  );
+  return text.replaceAll(original, () => planted);
+}
+
+for (const { name, record, change, problem, findUnreadable = skipSubsetReader } of FAULTS) {
+  test(`rejects ${name}`, () => {
+    const file = `${RECORDS}/${record}${ORG_SUFFIX}`;
+    const problems = findOrgProblems(file, plant(file, change), findUnreadable);
+    assert.match(problems.join("\n"), problem);
+  });
+}
+
+const OWN_FAULTS = [
+  {
+    name: "a value outside the schema",
+    record: "go",
+    change: ["check-cmd: null", "check-cmd: 1"],
+    problem: /\/check-cmd must be .*ecosystem-commands\/ecosystem-override\.schema\.json/u,
+  },
+  {
+    name: "a dead path",
+    record: "go",
+    change: ["go-analysis.test.sh", "gone.test.sh"],
+    problem: /standards has no components\/go-analysis\/gone\.test\.sh/u,
+  },
+  {
+    name: "a dead configuration file in the root folder",
+    record: "yaml",
+    change: ["--config-file .yamllint.yaml", "--config-file .yamllint.gone.yaml"],
+    problem: /standards has no \.yamllint\.gone\.yaml/u,
+  },
+  {
+    name: "a dead configuration file after an equals sign",
+    record: "typescript",
+    change: ["--config-path=biome.jsonc", "--config-path=gone.jsonc"],
+    problem: /standards has no gone\.jsonc/u,
+  },
+  {
+    name: "a dead configuration file after a single dash",
+    record: "cross-cutting",
+    change: ["-config .editorconfig-checker.json", "-config .editorconfig-gone.json"],
+    problem: /standards has no \.editorconfig-gone\.json/u,
+  },
+  {
+    name: "a tool with no owner",
+    record: "cross-cutting",
+    change: ["typos --config", "tyypos --config"],
+    problem: /a command runs tyypos, but no install-hint line starts with "tyypos:"/u,
+  },
+  {
+    name: "a script of whatever ci-workflows has checked out",
+    record: "yaml",
+    change: ['node "$ciw/', 'node "$ci_clone/'],
+    problem: /check-cmd reads a clone in its own way.* Fix: start and end it as OWN_START /u,
+  },
+];
+
+for (const { name, record, change, problem } of OWN_FAULTS) {
+  test(`rejects ${name} in this repository's own record`, () => {
+    const file = `${RECORDS}/${record}.yaml`;
+    const problems = findTeamProblems(file, plant(file, change), skipSubsetReader);
+    assert.match(problems.join("\n"), problem);
+  });
+}
 
 const PRINT_COMMAND = '#!/bin/sh\necho "$(basename "$0") $*"\n';
 

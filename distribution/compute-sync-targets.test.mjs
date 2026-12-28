@@ -410,3 +410,10 @@ test("a rerun of the nightly run compares with main, which the sync writes", () 
 
   assert.equal(checkout.with.ref, "main");
 });
+
+test("every sync that writes waits in one queue, whatever its targets", () => {
+  const { concurrency } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+
+  assert.doesNotMatch(concurrency.group, /targets/u);
+  assert.equal(concurrency.queue, "max");
+});
