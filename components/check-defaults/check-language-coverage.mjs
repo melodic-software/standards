@@ -185,17 +185,17 @@ function evaluateLanguageHooks(language, entry, hooks) {
     if (missed.length === samples.length) {
       unhooked.add(tool);
     }
-    if (missed.length > 0 && !(missed.length === samples.length && entry.ciOnly?.[tool])) {
+    if (missed.length > 0 && !(missed.length === samples.length && entry.noCommitHook?.[tool])) {
       findings.push({
         rule: "language-hook-missing",
-        message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in ciOnly.`,
+        message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,
       });
     }
   }
-  for (const tool of Object.keys(entry.ciOnly ?? {}).filter((name) => !unhooked.has(name))) {
+  for (const tool of Object.keys(entry.noCommitHook ?? {}).filter((name) => !unhooked.has(name))) {
     findings.push({
-      rule: "language-ci-only-stale",
-      message: `${language}: ciOnly names '${tool}', which a hook runs or which is not a formatter or linter of the language. Fix: delete the entry.`,
+      rule: "language-hook-reason-stale",
+      message: `${language}: noCommitHook names '${tool}', which a hook runs or which is not a formatter or linter of the language. Fix: delete the entry.`,
     });
   }
   return findings;
