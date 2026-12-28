@@ -307,17 +307,14 @@ class ShellParser {
   }
 
   readHeredocBody(heredoc, from, to) {
-    if (!heredoc.isExpanded) {
-      heredoc.script = sliceSource(this.origin, from, to);
-      return;
-    }
-    heredoc.script = unescapeSource(this.origin, { from, to, escapable: "$`\\" });
+    heredoc.body = sliceSource(this.origin, from, to);
+    if (!heredoc.isExpanded) return;
     const isTooDeep =
       this.nesting >= MAX_NESTING ||
       this.heredocNesting >= MAX_HEREDOC_NESTING ||
       this.isPowerShell;
-    if (isTooDeep || !SUBSTITUTION_RE.test(heredoc.script.text)) return;
-    heredoc.expansions = new ShellParser(sliceSource(this.origin, from, to), {
+    if (isTooDeep || !SUBSTITUTION_RE.test(heredoc.body.text)) return;
+    heredoc.expansions = new ShellParser(heredoc.body, {
       nesting: this.nesting + 1,
       heredocNesting: this.heredocNesting + 1,
     }).readExpansions();

@@ -96,3 +96,9 @@ while ((attempts++ != 3)); do sleep 1; done
 while (((attempts += 1) != 3)); do sleep 1; done
 while ! ready && ((--attempts != 0)); do sleep 1; done
 while [ $((attempts++)) -ne 3 ]; do sleep 1; done
+while ! ready && [ "$(date --utc +%s)" -lt "$deadline" ]; do sleep 1; done
+until ready || [ "$(date --utc +%s)" -ge "$deadline" ]; do sleep 1; done
+while ! ready && [ "$(date +%s --utc)" -lt "$deadline" ]; do sleep 1; done
+until ready || [ "$(date --date=now +%s)" -ge "$deadline" ]; do sleep 1; done
+while ((tries-- - 1 > 0)); do sleep 1; done
+while [ "$((5 + --tries))" -gt 0 ]; do sleep 1; done

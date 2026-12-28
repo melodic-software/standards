@@ -32,7 +32,7 @@ utils:
     kind: command
     has: { field: name, regex: '^test$' }
   falling:
-    regex: '-\s*\$?[({]*\s*(SECONDS|EPOCHSECONDS|EPOCHREALTIME|date)\b|--|-=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
+    regex: '(^|[^-])-\s*\$?[({]*\s*(SECONDS|EPOCHSECONDS|EPOCHREALTIME|date)\b|(^|[(\[,=<>&|?:!~+*/%-])\s*--\s*\$?\{?[A-Za-z_]|[\w\]}]--(\W|$)|\w\s+--\s*(\)|$)|-=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'
   rising:
     all:
       - regex: '\b(SECONDS|EPOCHSECONDS|EPOCHREALTIME)\b|\bdate\b[^)]*%s|\+\+|\+=\s*(\$?\{?[A-Za-z_]\w*\}?|0*[1-9]\d*)\s*(\)|$)'

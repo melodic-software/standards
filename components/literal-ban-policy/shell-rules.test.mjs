@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { assertLinearGrowth } from "../policy-ratchets/linear-growth.mjs";
 import { scanFileContent } from "./check-literal-bans.mjs";
+import { SHELL_ANALYZERS } from "./lib/shell-analyzers.mjs";
 import { SourceText } from "./lib/source-text.mjs";
 import {
   ACTION,
@@ -296,6 +297,41 @@ test("rm-unguarded-variable-path trusts the runner folders only in the commands 
     const banned = ['rm -rf "$RUNNER_TEMP/a"', `rm -rf "\${GITHUB_WORKSPACE}/b"`, ...elsewhere];
     assertJudged(rule, { banned, allowed: [] }, rel);
   }
+});
+
+test("a here-document holds the runner folders that the shell around it writes into its text", () => {
+  const heredoc = (command, body, delimiter = "EOF") => `${command} <<${delimiter}\n${body}\nEOF`;
+  const remove = 'rm -rf "$RUNNER_TEMP/cache"';
+  const escaped = remove.replace("$", "\\$");
+  const banned = [
+    heredoc("env -i bash", remove, "'EOF'"),
+    heredoc("env -i bash", escaped),
+    heredoc("env -i bash", `true \\\\\\\\; ${escaped}`),
+    heredoc("ssh host bash", remove, "'EOF'"),
+    heredoc("ssh host bash", escaped),
+    heredoc("env -i bash", 'rm -rf "$work/cache"'),
+    heredoc("env -i bash", 'rm -rf "$RUNNER_TEMP_OTHER/cache"'),
+    heredoc("env -i bash", 'rm -rf "$$RUNNER_TEMP" "$work/cache"'),
+    heredoc("env -i bash", `rm -rf "\\$work/$RUNNER_TEMP"`),
+    `unset RUNNER_TEMP\n${heredoc("env -i bash", remove)}`,
+  ];
+  const allowed = [
+    heredoc("env -i bash", remove),
+    heredoc("env -i bash", `rm -rf "\${RUNNER_TEMP}/cache" $GITHUB_WORKSPACE/*`),
+    heredoc("env -i bash", "rm -rf '$RUNNER_TEMP/cache'"),
+    heredoc("env -i bash", `rm -rf "\\\\$RUNNER_TEMP/cache"`),
+    heredoc("ssh host bash", remove),
+    heredoc("{ unset RUNNER_TEMP; bash; }", remove),
+    `cat <<EOF | env -i bash\n${remove}\nEOF`,
+  ];
+  assertJudged("rm-unguarded-variable-path", { banned, allowed }, WORKFLOW);
+  assertJudged("rm-unguarded-variable-path", { banned: allowed.slice(0, 1), allowed: [] });
+  const env = { RUNNER_TEMP: "/r" };
+  const shown = SHOW.replace("$", "\\$");
+  assert.equal(runBash(heredoc("env -i bash", SHOW), env), "ran:/r/x");
+  assert.equal(runBash(heredoc("env -i bash", SHOW, "'EOF'"), env), "ran:/x");
+  assert.equal(runBash(heredoc("env -i bash", shown), env), "ran:/x");
+  assert.equal(runBash(heredoc("{ unset RUNNER_TEMP; bash; }", SHOW), env), "ran:/r/x");
 });
 
 const linesOfSteps = (steps, rel = WORKFLOW) => {
@@ -683,12 +719,12 @@ const LONG_LINES = {
     ["    - run: rm -rf $x/y #\n        z\n", STEPS[WORKFLOW], WORKFLOW],
     ["        x #\n", `${STEPS[WORKFLOW]}    - run: rm\n`, WORKFLOW],
     ["- ", "rm: ", WORKFLOW],
-    ["- ", `${STEPS[WORKFLOW]}    `, WORKFLOW],
+    ["- ", `${STEPS[WORKFLOW]}    - run: rm\n    `, WORKFLOW],
     ["- ", `${STEPS[WORKFLOW]}    `, WORKFLOW, "run: rm -rf $x/y"],
     ["a: b, ", `${STEPS[WORKFLOW]}    - run: rm\n      x: [`, WORKFLOW],
     ["\n", `${STEPS[WORKFLOW]}    - { run: rm`, WORKFLOW, " x }"],
     ["a\n\n", `${STEPS[WORKFLOW]}    - { run: rm `, WORKFLOW, "}"],
-    ["- a: |\n", STEPS[WORKFLOW], WORKFLOW],
+    ["- a: |\n", `${STEPS[WORKFLOW]}    - run: rm\n`, WORKFLOW],
     ["[", "rm: ", WORKFLOW],
     ["{a: ", "rm: ", WORKFLOW],
     ["a, ", "rm: [", WORKFLOW],
@@ -706,13 +742,18 @@ const LONG_LINES = {
     [`\${a:-`, "rm -rf "],
     [`\${a:+$a`, "rm -rf "],
     ["$(", "rm -rf "],
-    ["`"],
-    ['"$('],
-    ["eval "],
-    ["sudo "],
-    ["( "],
-    ["<<a "],
-    ["<<a\n"],
+    ["`", "rm "],
+    ['"$(', "rm "],
+    ["eval ", "rm x; "],
+    ["sudo ", "rm x; "],
+    ["( ", "rm x; "],
+    ["<<a ", "rm "],
+    ["<<a\n", "rm "],
+    [
+      "        \\$RUNNER_TEMP $RUNNER_TEMP $x\n",
+      `${STEPS[WORKFLOW]}    - run: |\n        rm x; bash <<a\n`,
+      WORKFLOW,
+    ],
     ["{ bash; cat <<a; } | ", "rm | "],
     ["{ cat; cat <<<a; } | ", "rm | "],
     ["cat <<<a; ", "{ rm; ", SCRIPT, "} | bash"],
@@ -720,17 +761,17 @@ const LONG_LINES = {
     ["cat >&1 | ", "rm | "],
     ["{ 3>&1 cat; } 2>&1 | ", "rm | "],
     [" 3>&1", "rm; { cat; "],
-    ["case x in "],
-    ["if x; "],
-    ["[[ a "],
-    ["'"],
-    ['"'],
-    ["\\\n"],
-    [`\${{ `],
+    ["case x in ", "rm x; "],
+    ["if x; ", "rm x; "],
+    ["[[ a ", "rm x; "],
+    ["'", "rm "],
+    ['"', "rm "],
+    ["\\\n", "rm "],
+    [`\${{ `, "rm "],
   ],
   "git-push-unpinned-force": [
     ["git push origin topic "],
-    ["git "],
+    ["git ", "git push "],
     ["git push \\\n"],
     [`\${a}`, LEASE],
     ["$", LEASE],
@@ -746,7 +787,7 @@ const LONG_LINES = {
     ['curl x -a "'],
     ["curl x | sudo -"],
     ["(curl x | "],
-    ["x |"],
+    ["x |", "curl x | "],
     ["$a = ", "irm x | ", "scripts/a.ps1"],
     ["$a=", "irm x | ", "scripts/a.ps1"],
     ["$a ", "irm x | ", "scripts/a.ps1"],
@@ -760,10 +801,14 @@ for (const [ruleId, repeated] of Object.entries(LONG_LINES)) {
   const rules = RULES.filter(({ id }) => id === ruleId);
   test(`${ruleId} reads long lines in linear time`, () => {
     for (const [text, start = "", rel = SCRIPT, end = ""] of repeated) {
-      assertLinearGrowth(`${ruleId} on ${JSON.stringify(start + text + end)}`, {
+      const contentOfSize = (size) => start + text.repeat(Math.ceil(size / text.length)) + end;
+      const label = `${ruleId} on ${JSON.stringify(start + text + end)}`;
+      const { mention } = SHELL_ANALYZERS[ruleId];
+      assert.match(contentOfSize(GROWTH_BYTES / 4), mention, `${label} never reaches the parser`);
+      assertLinearGrowth(label, {
         scanner: scanFileContent,
         scan: (content) => scanFileContent(content, rel, rules),
-        contentOfSize: (size) => start + text.repeat(Math.ceil(size / text.length)) + end,
+        contentOfSize,
         size: GROWTH_BYTES,
       });
     }

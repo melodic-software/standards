@@ -11,6 +11,8 @@ import { SourceTextBuilder } from "./source-text.mjs";
 
 const MAX_SCRIPT_NESTING = 5;
 const RUNNER_FOLDERS = ["GITHUB_WORKSPACE", "RUNNER_TEMP"];
+const HEREDOC_EXPANSION_RE =
+  /\\(?<escaped>[$`\\])|\$\$|\$(?:(?<name>[A-Za-z_]\w*)|\{(?<braced>[A-Za-z_]\w*)\})/gu;
 const ASSIGNMENT_RE = /^(?<name>\w+)(?:\[[^\]]*\])?\+?=/u;
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash"]);
 const POWERSHELLS = new Set(["pwsh", "powershell"]);
@@ -395,9 +397,23 @@ function collectCommand(stage, context, collected) {
   };
 }
 
-function readInputTexts({ word, script }, { depth }) {
-  const source = word ? joinWords([word]) : script;
-  return source ? [{ source, depth }] : [];
+function expandHeredoc(body, trusted) {
+  const built = new SourceTextBuilder();
+  let start = 0;
+  for (const { 0: found, index, groups } of body.text.matchAll(HEREDOC_EXPANSION_RE)) {
+    const name = groups.name ?? groups.braced;
+    const written = trusted.includes(name) ? name : groups.escaped;
+    if (written === undefined) continue;
+    built.addFrom(body, body.text.slice(start, index), start).addFrom(body, written, index);
+    start = index + found.length;
+  }
+  return built.addFrom(body, body.text.slice(start), start).build();
+}
+
+function readInputTexts({ word, body, isExpanded }, { depth }, trusted) {
+  if (word) return [{ source: joinWords([word]), depth }];
+  if (!body) return [];
+  return [{ source: isExpanded ? expandHeredoc(body, trusted) : body, depth }];
 }
 
 function sendTexts(texts, { inputUse, isForwarded, writtenTexts }, { outputs }, collected) {
@@ -414,12 +430,13 @@ function sendTexts(texts, { inputUse, isForwarded, writtenTexts }, { outputs }, 
 
 function collectStage(stage, pipedTexts, context, collected) {
   collectNested(stage, context, collected);
+  const { trusted } = context.environment;
   const isIsolated = stage.isSubshell || stage.isFunctionBody;
   const flow = stage.list
     ? collectList(stage.list, isIsolated ? { ...context } : context, collected)
     : collectCommand(stage, context, collected);
   const input = stage.inputs?.get("0");
-  const texts = input ? readInputTexts(input, context) : pipedTexts;
+  const texts = input ? readInputTexts(input, context, trusted) : pipedTexts;
   const writtenTexts = sendTexts(texts, flow, context, collected);
   if (!input) return { ...flow, writtenTexts };
   const outputSource = canWriteDownload(flow) ? OUTPUT_SOURCES.any : OUTPUT_SOURCES.none;
