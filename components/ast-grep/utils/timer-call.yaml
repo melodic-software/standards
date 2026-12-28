@@ -7,10 +7,10 @@ rule:
         nthChild: 2
         has:
           nthChild: { position: 1, ofRule: { not: { regex: '^/[*/]' } } }
-          matches: nonzero-number
-    - regex: '^setTimeout\s*\('
+          matches: literal-limit
+    - regex: '^set(Timeout|Interval)\s*\('
       has:
         nthChild: 2
         has:
           nthChild: { position: 2, ofRule: { not: { regex: '^/[*/]' } } }
-          matches: nonzero-number
+          matches: literal-limit

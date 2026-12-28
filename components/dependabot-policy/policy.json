@@ -310,6 +310,15 @@
         "control": "distribution/THREAT-MODEL.md#npm-supply-chain-production-engine"
       },
       {
+        "repository": "melodic-software/standards",
+        "ecosystem": "npm",
+        "directory": "/",
+        "dependency": "yaml",
+        "reviewed": "2026-12-28",
+        "basis": "The root updates and the grouped updates of several folders carry the parser that the credentialed sync loads.",
+        "control": "distribution/THREAT-MODEL.md#npm-supply-chain-production-engine"
+      },
+      {
         "repository": "melodic-software/claude-code-plugins",
         "ecosystem": "npm",
         "directory": "/plugins/harness-ops/skills/control-claude-code/driver",

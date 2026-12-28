@@ -334,6 +334,16 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
     "policy.json",
   );
   assert.equal(policy.schemaVersion, 3);
+  assert.ok(
+    policy.autoMerge.reviewOnly.some(
+      (entry) =>
+        entry.repository === "melodic-software/standards" &&
+        entry.ecosystem === "npm" &&
+        entry.dependency === "yaml" &&
+        entry.directory === "/",
+    ),
+    "the fleet must require review for yaml throughout standards",
+  );
   assert.deepEqual(policy.cooldownDays, { own: 0, patch: 7, minor: 7, major: 7 });
   assert.equal(policy.cooldownMinimumDays, 7, "the analyzer floor stays the patch class");
   assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
