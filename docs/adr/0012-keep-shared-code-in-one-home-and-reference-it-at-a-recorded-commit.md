@@ -18,6 +18,7 @@ These stay only until a reference is proven for them:
 - The [.NET analysis files](../../components/dotnet-analysis/README.md).
 - The lint configs of Biome, TypeScript, Ruff, golangci-lint and PSScriptAnalyzer.
 - The [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs).
+- Files that ship inside a published plugin of `claude-code-plugins`.
 
 Not counted as copies: code that only [looks alike by coincidence](../../standards/engineering/reference-dont-duplicate.md#consolidation-doctrine-key-tests), and a safety rule of one or two sentences that must hold even if nobody opens a link.
 
