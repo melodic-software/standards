@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
+import { MANIFEST as SHARED_FILES } from "../components/shared-files/fetch-shared-files.mjs";
+
 const OWNER = "melodic-software";
 const SYNC_BRANCH = "chore/standards-sync";
 const SKIPPED_TARGET_LABEL = "standards-sync";
@@ -139,13 +141,15 @@ function hasSyncedContent(cwd, target, { tree, truncated }, sourceObjects) {
 function readOutdatedTargets(cwd, targets, pullRequests) {
   const sourceObjects = readSourceObjects(cwd);
   return targets.filter((target) => {
-    const ref = pullRequests.find((pullRequest) => pullRequest.target === target)?.sha ?? "HEAD";
-    return !hasSyncedContent(
-      cwd,
-      target,
-      readTargetTreeOrAssumeOutdated(target, ref),
-      sourceObjects,
-    );
+    const pullRequest = pullRequests.find((request) => request.target === target);
+    const snapshot = readTargetTreeOrAssumeOutdated(target, pullRequest?.sha ?? "HEAD");
+    if (
+      snapshot.tree.some(({ path }) => path === SHARED_FILES) &&
+      !hasFailingWorkflow(pullRequest?.runs ?? [])
+    ) {
+      return true;
+    }
+    return !hasSyncedContent(cwd, target, snapshot, sourceObjects);
   });
 }
 
