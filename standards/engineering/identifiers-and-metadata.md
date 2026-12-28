@@ -7,8 +7,12 @@ What something is called, who owns it and what state it is in all change. What r
 - Everything that can be renamed has an identifier that carries no meaning, as a surrogate key does in a database. It never changes and is never reused, even after the thing is deleted.
 - **People or agents type it** (a product, a character, a place): a short, neutral word. It must not hint at the title.
 - **Programs create it** (a recording, a comment, a run): a UUID, version 7 where creation order helps ([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html)).
+- Content that can be renamed or redesigned, such as a product, character or place, gets a folder named with its identifier. A description is no safer than a title: its kind, role or idea can change too.
+- Reading is the job of a view, not of the path: a page, command or list generated from the metadata shows each identifier with its current title. Nobody maintains a map by hand.
 - Refer to a thing by its identifier only. Look its title up when showing it; never store a copy.
 - An earlier identifier is kept only where saved data needs it to load, in one list beside the current one.
+
+A module is different from content: its capability is its identity, so it is [named for what it does](https://github.com/melodic-software/standards/blob/main/standards/engineering/naming.md). If the capability changes, it is another module.
 
 A name that is already the public contract, such as a package, a command or a repository, is its own identifier: change it only as a [breaking change](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md#breaking-versus-non-breaking-change).
 
