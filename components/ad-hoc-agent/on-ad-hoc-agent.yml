@@ -16,10 +16,10 @@ on:
           - perf-hill-climb
           - custom
       mode:
-        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR; pr opens a ready PR on verified diff).
+        description: Execution mode (readonly emits artifacts only; verify runs sandboxed tests and emits artifacts only; draft-pr opens a draft PR; pr opens a ready PR on verified diff).
         required: false
         type: choice
-        options: [readonly, draft-pr, pr]
+        options: [readonly, verify, draft-pr, pr]
         default: readonly
       hold:
         description: Apply needs-human hold label on ready PR so CI and AI review run while auto-merge stays blocked.

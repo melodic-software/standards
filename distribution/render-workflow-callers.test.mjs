@@ -363,7 +363,14 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     "prefetch_urls",
     "base_branch",
   ]);
-  assert.deepEqual(adHoc.on.workflow_dispatch.inputs.mode.options, ["readonly", "draft-pr", "pr"]);
+  assert.deepEqual(adHoc.on.workflow_dispatch.inputs.mode.options, [
+    "readonly",
+    "verify",
+    "draft-pr",
+    "pr",
+  ]);
+  assert.equal(adHoc.on.workflow_dispatch.inputs.mode.default, "readonly");
+  assert.match(adHoc.on.workflow_dispatch.inputs.mode.description, /\bverify\b/u);
   assert.equal(adHoc.on.workflow_dispatch.inputs.hold.type, "boolean");
   assert.equal(adHoc.on.workflow_dispatch.inputs.hold.default, false);
   assert.ok(adHoc.jobs["run-ad-hoc-agent"].with["options-json"].includes('"hold":{5}'));

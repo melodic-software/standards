@@ -367,6 +367,10 @@ targets:
       path-detection:
         components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
+      ad-hoc-agent-caller:
+        reason: >-
+          Hosts the ad-hoc-agent.yml reusable itself and calls it with `$/` from
+          on-ad-hoc-agent.yml.
       codeql-scan:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from

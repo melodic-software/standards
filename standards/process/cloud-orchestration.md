@@ -5,7 +5,7 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 ## Local vs cloud boundary
 
 - **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, GPU- or host-bound hardware tasks, and research on the live web, which the [cloud agent's tool profiles](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/agent-execution/tool-policy.ts) deny.
-- **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell.
+- **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell (`mode: readonly`). Pass `runTests: true` to `start_readonly_cloud_run` (`mode: verify`) for safe report-only test runs in the cloud sandbox with no repository writes or pull request.
 - **Offload to cloud, draft pull request:** scoped changes with acceptance criteria that the run can check itself.
 
 ## What may start without asking
@@ -20,13 +20,15 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 
 1. Check local host headroom and peer overlap (`gh preflight peers -R <owner>/<repo>`) before queuing heavy local work.
 2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the budget and any pull request limit the repository declares.
-3. On a [refusal](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#refusals) or a missing tool, work locally and report the reason verbatim. Never widen an allowlist or start the run another way.
+3. On a [refusal](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#refusals), distinguish transient capacity limits from permanent policy refusals:
+   - **Transient capacity refusals:** on `RUN_LIMIT_REACHED`, wait via `await_cloud_event` on the returned `activeRunIds` and retry once a slot opens; on `API_RESERVE_REACHED`, wait until `retryAt` and retry. Do not fall back to local work just because cloud slots are full.
+   - **Permanent policy refusals or missing tools** (`CHANGES_NOT_ALLOWED`, `NOT_INSTALLED`, `USAGE_ALLOWANCE_EXHAUSTED`, `NOT_ENABLED`, or an unavailable tool): work locally and report the reason verbatim. Never widen an allowlist or start the run another way.
 4. Done when: target repositories, permitted workflows, peer overlap, and local vs. cloud placement for each slice are confirmed.
 
 ## Step 2: Decompose and dispatch
 
 1. Pick the narrowest execution shape for each cloud slice:
-   - **One read-only run:** `start_readonly_cloud_run`.
+   - **One read-only run:** `start_readonly_cloud_run` (set `runTests: true` for `mode: verify` when the run needs sandboxed test execution and a report-only result).
    - **One draft pull request run:** `start_draft_pr_cloud_run`.
    - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Give every issue path exclusions and acceptance criteria per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
 2. Attach same-owner sibling repositories with `contextRepos` only when needed. The start tools take no documentation URLs, so put the facts the run needs into the task.
