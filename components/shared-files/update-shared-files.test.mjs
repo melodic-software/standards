@@ -58,12 +58,16 @@ describe("update", () => {
     assert.equal(it.has(PARTS_FOLDER), false);
   });
 
-  test("leaves a home with a digest alone", (t) => {
+  test("reports a home with a digest that is behind, and leaves it alone", (t) => {
     const it = setUp(t);
     it.record({ digest: `sha256:${"0".repeat(64)}` });
     const before = it.read("shared-files.json");
-    commit(it.parts, { "ui/button.js": "second" });
-    assertSucceeds(it.run(["update"]));
+    commit(it.parts, { elsewhere: "unlisted" });
+    assert.equal(it.run(["update"]).stdout, "No recorded commit changes.\n");
+    const latest = commit(it.parts, { "ui/button.js": "second" });
+    const result = it.run(["update"]);
+    assertSucceeds(result);
+    assert.match(result.stdout, new RegExp(`Behind, not updated: .*-> ${latest}`, "u"));
     assert.equal(it.read("shared-files.json"), before);
   });
 

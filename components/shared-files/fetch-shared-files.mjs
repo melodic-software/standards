@@ -58,7 +58,7 @@ const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | ch
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
   update         records the newest default branch commit where the listed files differ;
-                 leaves a home with a digest alone, because its files need a review
+                 only reports a home with a digest, because its files need a review
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
 `;
@@ -653,6 +653,10 @@ function* changedSources(folder, sources, deadline) {
   }
 }
 
+const behindNotice = (source, latest) =>
+  `Behind, not updated: ${sourceHeading(source, latest)}
+Review the changed files, then record the commit and the new digest in ${MANIFEST}.`;
+
 export function update(
   root,
   {
@@ -666,14 +670,14 @@ export function update(
   const entries = new Map(
     everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
   );
-  const sources = everySource.filter(
-    ([folder, source]) =>
-      source.digest === undefined && mayFetch(source.repository, entries.get(folder)),
+  const sources = everySource.filter(([folder, { repository }]) =>
+    mayFetch(repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
     const commits = new Map();
     const summary = [];
     const problems = [];
+    const behind = [];
     let starter;
     for (const change of changedSources(folder, sources, deadline)) {
       const { destination, source, latest, store, problem } = change;
@@ -681,23 +685,26 @@ export function update(
         problems.push({ entry: entries.get(destination), message: `${destination}: ${problem}` });
         continue;
       }
+      if (source.digest !== undefined) {
+        behind.push({ entry: entries.get(destination), message: behindNotice(source, latest) });
+        continue;
+      }
       commits.set(destination, latest.commit);
       summary.push(sourceHeading(source, latest));
       if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
     }
-    if (!commits.size) return { files: [], summary: NO_CHANGES, problems };
+    if (!commits.size) return { files: [], summary: NO_CHANGES, problems, behind };
     replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
     const files = starter ? [MANIFEST, STARTER] : [MANIFEST];
-    return { files, summary: summary.join("\n"), problems };
+    return { files, summary: summary.join("\n"), problems, behind };
   });
 }
 
 function reportUpdate(root, list) {
-  const { summary, problems } = update(root, { list });
-  if (problems.length > 0) {
-    throw new Error([summary, ...problems.map(({ message }) => message)].join("\n"));
-  }
-  return summary;
+  const { summary, problems, behind } = update(root, { list });
+  const report = [summary, ...[...behind, ...problems].map(({ message }) => message)].join("\n");
+  if (problems.length > 0) throw new Error(report);
+  return report;
 }
 
 const COMMANDS = {

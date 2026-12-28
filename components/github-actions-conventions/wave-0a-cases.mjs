@@ -672,8 +672,8 @@ ${steps}`;
   ]);
 });
 
-test("maintenance vocabulary accepts discover-gh-extensions, run-mutation-dotnet, and sync-config-resolver", async () => {
-  for (const fn of ["discover-gh-extensions", "run-mutation-dotnet", "sync-config-resolver"]) {
+test("maintenance vocabulary accepts discover-gh-extensions and run-mutation-dotnet", async () => {
+  for (const fn of ["discover-gh-extensions", "run-mutation-dotnet"]) {
     assert.deepEqual(parseSlotName(`maintenance-${fn}`, vocabulary), {
       lifecyclePhase: "maintenance",
       function: fn,
@@ -704,11 +704,6 @@ jobs:
       "Maintenance Run Mutation .NET",
       "run-mutation-dotnet",
       "Run Mutation .NET",
-    ),
-    ".github/workflows/maintenance-sync-config-resolver.yml": maintenanceDoc(
-      "Maintenance Sync Config Resolver",
-      "sync",
-      "Sync Config Resolver",
     ),
   });
   assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
