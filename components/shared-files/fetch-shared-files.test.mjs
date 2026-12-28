@@ -333,6 +333,14 @@ describe("fetch", () => {
     assertFails(it.run(), /Git must ignore \.shared-files\/\.tool/u);
   });
 
+  test("says that Git is missing instead of asking for a line in .gitignore", (t) => {
+    const it = setUp(t);
+    const { status, stderr } = it.run([], { PATH: "", Path: "" });
+    assert.equal(status, 1);
+    assert.match(stderr, /spawnSync git ENOENT/u);
+    assert.doesNotMatch(stderr, /\.gitignore/u);
+  });
+
   test("does not run a tool that was committed to the repository", (t) => {
     const repository = setUp(t);
     assertSucceeds(repository.run());
@@ -516,7 +524,7 @@ describe("check-commits", () => {
           "--input-type=module",
           "--eval",
           "process.exitCode = (await import(process.argv[1])).run(process.argv[2], [process.argv[3]]);",
-          path.join(import.meta.dirname, "fetch-shared-files.mjs"),
+          import.meta.resolve("./fetch-shared-files.mjs"),
           it.consumer,
           "check-commits",
         ],
