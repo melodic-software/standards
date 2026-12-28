@@ -1,7 +1,12 @@
 import { parse as parseYaml } from "yaml";
 
 import { parseCompositeIssueRef, unquoteAwk } from "./lockstep-behavior.mjs";
-import { COMPOSITE_DIRECTORY, DriftError, REPORT_DIRECTORY } from "./lockstep-constants.mjs";
+import {
+  COMPOSITE_DIRECTORY,
+  DriftError,
+  PR_CONTRACT_DIRECTORY,
+  REPORT_DIRECTORY,
+} from "./lockstep-constants.mjs";
 
 function compositeKeywordPattern(runShText, location) {
   const literal = runShText.match(/match\(chunk, \/(.+)\/\)\) break/);
@@ -252,7 +257,11 @@ export function parseCompositeNegation(runShText, location) {
 }
 
 const USES_PREFIX = String.raw`^[^#\n]*\buses:\s*`;
-const COMPOSITE_DIRECTORY_PATTERN = `(?:${[COMPOSITE_DIRECTORY, REPORT_DIRECTORY]
+const COMPOSITE_DIRECTORY_PATTERN = `(?:${[
+  COMPOSITE_DIRECTORY,
+  REPORT_DIRECTORY,
+  PR_CONTRACT_DIRECTORY,
+]
   .map((directory) => directory.replaceAll(".", "\\."))
   .join("|")})`;
 const COMPOSITE_PIN_PATTERN = new RegExp(

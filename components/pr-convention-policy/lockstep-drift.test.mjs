@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { renderTemplate } from "./contract-docs.mjs";
-import { deriveConsumerRepositories } from "./lockstep-constants.mjs";
+import { deriveConsumerRepositories, PR_CONTRACT_DIRECTORY } from "./lockstep-constants.mjs";
 import {
   CONSUMER_REPOSITORIES,
   checkCopies,
@@ -377,6 +377,27 @@ test("a local composite reference resolves to main, and a bare path does not", (
   );
 });
 
+test("a consumer calling check-pr-contract in pr-check-contract.yml is detected at main or pinned SHA", async () => {
+  assert.deepEqual(
+    detectArtifactPin(
+      `      - name: Check pull-request contract\n        uses: melodic-software/ci-workflows/${PR_CONTRACT_DIRECTORY}@main\n`,
+    ),
+    { kind: "composite", sha: "main" },
+  );
+  assert.deepEqual(detectArtifactPin(`      - uses: $/${PR_CONTRACT_DIRECTORY}\n`), {
+    kind: "composite",
+    sha: "main",
+    local: true,
+  });
+  const { found, reads } = await resolveWorkflows({
+    "pr-require-checks.yml": "jobs:\n  test:\n    runs-on: ubuntu-24.04\n",
+    "pr-check-contract.yml": `jobs:\n  pr-check-contract:\n    steps:\n      - uses: melodic-software/ci-workflows/${PR_CONTRACT_DIRECTORY}@main\n`,
+    "release.yml": "jobs:\n  release:\n    runs-on: ubuntu-24.04\n",
+  });
+  assert.deepEqual(found, { kind: "composite", sha: "main" });
+  assert.deepEqual(reads, ["pr-require-checks.yml", "pr-check-contract.yml"]);
+});
+
 test("a workflow without the composite detects nothing", () => {
   assert.equal(detectArtifactPin("jobs:\n  build:\n    runs-on: ubuntu-24.04\n"), null);
 });
@@ -525,6 +546,7 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
     "ci-workflows",
     "claude-code-account-rotation",
     "control-hub",
+    "gh-preflight",
     "github-iac",
     "knowledge-corpus",
     "mcp-servers",
@@ -534,10 +556,6 @@ test("consumer roster derives dynamically from distribution/sync-manifest.yml", 
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
   }
-  assert.ok(
-    !CONSUMER_REPOSITORIES.includes("gh-preflight"),
-    "gh-preflight self-bootstraps PR checks and does not consume pr-check-contract-caller",
-  );
   assert.deepEqual(
     CONSUMER_REPOSITORIES,
     [...CONSUMER_REPOSITORIES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
