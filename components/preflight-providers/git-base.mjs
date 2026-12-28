@@ -40,12 +40,13 @@ export function resolveGitSha(repoRoot, ref) {
   return res.status === 0 ? res.stdout.trim() : "";
 }
 
-export function resolveMergeBase(repoRoot, headSha, baseRef) {
+export function resolveMergeBase(repoRoot, headSha, baseRef, onSpawnError) {
   if (!headSha || !baseRef) {
     return "";
   }
-  const res = spawnSync("git", ["-C", repoRoot, "merge-base", headSha, baseRef], {
+  const res = spawnSync("git", ["-C", repoRoot, "merge-base", "--", headSha, baseRef], {
     encoding: "utf8",
   });
+  if (res.error) onSpawnError?.(res.error);
   return res.status === 0 ? res.stdout.trim() : "";
 }

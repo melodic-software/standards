@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { Readable } from "node:stream";
 import test from "node:test";
 
@@ -93,6 +94,7 @@ test("managed-files-guard accepts an exact source copy at github-iac's overridde
   const env = { PREFLIGHT_REPOSITORY: "melodic-software/github-iac" };
   const files = [file, "value.txt"];
   assert.deepEqual(await runManagedFilesGuard({ repoRoot, files, env }), []);
+  assert.deepEqual(await runManagedFilesGuard({ repoRoot, baseRef: "   ", env }), []);
   assert.deepEqual(await runManagedFilesGuard({ repoRoot, baseRef: "main", env }), []);
   writeFiles(repoRoot, { [file]: source.replace("\n", " ") });
   const [edit] = await runManagedFilesGuard({ repoRoot, files, env });
@@ -225,12 +227,36 @@ test("managed-files-guard keeps candidates without a repository, default base or
   assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
 });
 
-test("managed-files-guard keeps explicitly supplied untracked paths even when ignored", async (t) => {
+test("managed-files-guard keeps both ignored and ordinary untracked paths", async (t) => {
   const { rootDir } = useRepository(t);
   const base = commitFiles(rootDir, { ".gitignore": `${MANAGED}\n` });
   git(rootDir, "update-ref", REMOTE_MAIN, base);
   writeFiles(rootDir, SYNC);
   assert.deepEqual(await flaggedPaths(rootDir, [MANAGED, FOREIGN]), [MANAGED, FOREIGN]);
+});
+
+test("managed-files-guard keeps both paths when a staged rename restores the base tree", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: {} });
+  const renamed = "lefthook.yml";
+  git(repo, "config", "status.renames", "copies");
+  git(repo, "mv", MANAGED, renamed);
+  git(repo, "commit", "-qm", "rename managed file");
+  git(repo, "mv", renamed, MANAGED);
+  const files = [MANAGED, renamed];
+  assert.deepEqual(await flaggedPaths(repo, files), files);
+});
+
+test("managed-files-guard aborts file discovery when git merge-base cannot start", async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  const originalPath = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = originalPath;
+  });
+  process.env.PATH = repoRoot;
+  await assert.rejects(
+    runManagedFilesGuard({ repoRoot, baseRef: "  main  ", env: TARGET_ENV }),
+    /failed to resolve merge-base against 'main'/u,
+  );
 });
 
 test("managed-files-guard blocks edits on main at and ahead of origin/main", async (t) => {
