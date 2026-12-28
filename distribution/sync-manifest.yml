@@ -160,10 +160,10 @@ components:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
   lychee-online-game-studio:
     files:
-      components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
+      components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online-game-studio.yml
   lychee-online-games:
     files:
-      components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online.yml
+      components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online-games.yml
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
@@ -613,6 +613,9 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+    dest-overrides:
+      lychee-online-game-studio:
+        components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
   melodic-software/games:
     managed:
       - ad-hoc-agent-caller
@@ -630,6 +633,9 @@ targets:
       - stateful-verify-caller
       - tsconfig
       - work-implement-caller
+    dest-overrides:
+      lychee-online-games:
+        components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online.yml
     locally-owned:
       editorconfig:
         reason: >-
