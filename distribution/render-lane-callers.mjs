@@ -1,3 +1,12 @@
+import {
+  COMMAND_LABELS,
+  changedLabelIsOneOf,
+  EXPLORE_LABEL,
+  RESEARCH_LABEL,
+} from "./caller-labels.mjs";
+
+const READY_STATUS = "agent-ready";
+
 export function renderIssueTriage(ciUses) {
   return `name: On Issue Triage
 
@@ -55,7 +64,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == 'needs-exploration'
+      needs.triage-work-item.outputs.investigation-command == '${EXPLORE_LABEL}'
     cache-mode: none
     permissions:
       contents: read
@@ -64,7 +73,7 @@ jobs:
     uses: ${ciUses(".github/workflows/explore.yml")}
     with:
       issue-number: \${{ needs.triage-work-item.outputs.issue-number }}
-      options-json: \${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"command-label":"${EXPLORE_LABEL}","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -75,7 +84,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == 'needs-research'
+      needs.triage-work-item.outputs.investigation-command == '${RESEARCH_LABEL}'
     cache-mode: none
     permissions:
       contents: read
@@ -84,7 +93,7 @@ jobs:
     uses: ${ciUses(".github/workflows/research.yml")}
     with:
       issue-number: \${{ needs.triage-work-item.outputs.issue-number }}
-      options-json: \${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"command-label":"${RESEARCH_LABEL}","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -104,11 +113,11 @@ on:
         required: true
         type: string
       command-label:
-        description: Command label to run (needs-exploration or needs-research).
+        description: Command label to run (${COMMAND_LABELS.join(" or ")}).
         required: false
         type: choice
-        options: [needs-exploration, needs-research]
-        default: needs-exploration
+        options: [${COMMAND_LABELS.join(", ")}]
+        default: ${EXPLORE_LABEL}
 
 permissions: {}
 
@@ -116,10 +125,8 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       github.event.sender.type != 'Bot' &&
-      (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
+      (github.event_name != 'issues' || ${changedLabelIsOneOf(COMMAND_LABELS)})
     cache-mode: none
     permissions:
       actions: read
@@ -127,14 +134,15 @@ jobs:
       issues: read
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}
     with:
-      options-json: '{"app-label":"needs-exploration,needs-research"}'
+      options-json: '{"app-label":"${COMMAND_LABELS.join(",")}"}'
+      run-when-disabled: false
 
   explore:
     name: Explore
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (inputs['command-label'] || github.event.label.name) == 'needs-exploration'
+      (inputs['command-label'] || github.event.label.name) == '${EXPLORE_LABEL}'
     concurrency:
       group: on-command-label-\${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-explore
       cancel-in-progress: false
@@ -146,7 +154,7 @@ jobs:
     uses: ${ciUses(".github/workflows/explore.yml")}
     with:
       issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
-      options-json: \${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"command-label":"${EXPLORE_LABEL}","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -156,7 +164,7 @@ jobs:
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (inputs['command-label'] || github.event.label.name) == 'needs-research'
+      (inputs['command-label'] || github.event.label.name) == '${RESEARCH_LABEL}'
     concurrency:
       group: on-command-label-\${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-research
       cancel-in-progress: false
@@ -168,7 +176,7 @@ jobs:
     uses: ${ciUses(".github/workflows/research.yml")}
     with:
       issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
-      options-json: \${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"command-label":"${RESEARCH_LABEL}","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -203,8 +211,6 @@ ${verifyTriggerJob}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     concurrency:
@@ -223,9 +229,7 @@ ${verifyTriggerJob}
   admit-work-items-reactive:
     name: Admit Work Items Reactive
     if: >-
-      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && github.event.workflow_run.conclusion == 'success'
+      \${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))
       && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
@@ -268,12 +272,10 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'workflow_dispatch'
-        || github.event.issue_field_value.option.name == 'agent-ready'
-        || (github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event != 'pull_request'))
+      github.event_name == 'workflow_dispatch'
+      || github.event.issue_field_value.option.name == '${READY_STATUS}'
+      || (github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event != 'pull_request')
     cache-mode: none
     permissions:
       actions: read
@@ -281,14 +283,15 @@ jobs:
       issues: read
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}
     with:
-      options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+      options-json: '{"app-field-name":"Work status","app-field-option-name":"${READY_STATUS}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+      run-when-disabled: false
 
   implement-work-item:
     name: Implement Work Item
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (github.event_name != 'issues' || github.event.issue_field_value.option.name == 'agent-ready')
+      (github.event_name != 'issues' || github.event.issue_field_value.option.name == '${READY_STATUS}')
     concurrency:
       group: on-work-implement-\${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
       cancel-in-progress: false
