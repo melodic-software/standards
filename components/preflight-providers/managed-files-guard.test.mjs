@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
+import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths.mjs";
 import {
   commitFiles,
   GIT_ENV,
@@ -78,6 +79,78 @@ async function flaggedPaths(repoRoot, files = [MANAGED]) {
   const diagnostics = await runManagedFilesGuard({ repoRoot, files, env: TARGET_ENV });
   return diagnostics.map(({ file }) => file);
 }
+
+test("managed-files-guard accepts an exact source copy at github-iac's overridden destination", async (t) => {
+  const file = ".github/governance-verify/switches.json";
+  const source = readFileSync(
+    path.join(ROOT, "components/configuration-switches/switches.json"),
+    "utf8",
+  );
+  const repoRoot = usePullRequest(t, {
+    base: { [file]: "{}\n" },
+    head: { [file]: source, "value.txt": "first value\n" },
+  });
+  const env = { PREFLIGHT_REPOSITORY: "melodic-software/github-iac" };
+  const files = [file, "value.txt"];
+  assert.deepEqual(await runManagedFilesGuard({ repoRoot, files, env }), []);
+  assert.deepEqual(await runManagedFilesGuard({ repoRoot, baseRef: "main", env }), []);
+  writeFiles(repoRoot, { [file]: source.replace("\n", " ") });
+  const [edit] = await runManagedFilesGuard({ repoRoot, files, env });
+  assert.equal(edit?.file, file);
+  assert.match(edit.remediation, /copy the merged source file byte for byte/u);
+});
+
+test("managed-files-guard accepts unstaged and staged copies but catches hidden edits", async (t) => {
+  const repo = usePullRequest(t, { base: INITIAL, head: {} });
+  const copy = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
+  writeFiles(repo, copy);
+  assert.deepEqual(await flaggedPaths(repo), []);
+  git(repo, "add", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), []);
+  writeFiles(repo, SYNC);
+  git(repo, "add", MANAGED);
+  writeFiles(repo, copy);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard refuses deletion and a symlink to the source", async (t) => {
+  const source = path.join(ROOT, MANAGED);
+  const repo = usePullRequest(t, {
+    base: INITIAL,
+    head: { [MANAGED]: readFileSync(source, "utf8") },
+  });
+  rmSync(path.join(repo, MANAGED));
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+  writeFiles(repo, { [MANAGED]: { symlink: source } });
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard refuses a mode-only change even when the bytes match", async (t) => {
+  const base = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
+  const repo = usePullRequest(t, { base, head: {} });
+  git(repo, "update-index", "--chmod=+x", MANAGED);
+  git(repo, "commit", "-qm", "mode only");
+  git(repo, "checkout-index", "-f", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+});
+
+test("managed-files-guard refuses a copy when the source mapping or file is missing", async (t) => {
+  const repoRoot = usePullRequest(t, { base: INITIAL, head: SYNC });
+  const standardsRoot = useDirectory(t);
+  const target = TARGET_ENV.PREFLIGHT_REPOSITORY;
+  const index = { schemaVersion: 1, targets: { [target]: [MANAGED] } };
+  const options = { repoRoot, standardsRoot, files: [MANAGED], env: TARGET_ENV };
+  writeFiles(standardsRoot, {
+    [INDEX_RELATIVE_PATH]: JSON.stringify(index),
+    [MANAGED]: SYNC[MANAGED],
+  });
+  assert.equal((await runManagedFilesGuard(options))[0].rule, "managed-file-edit");
+  writeFiles(standardsRoot, {
+    [INDEX_RELATIVE_PATH]: readFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), "utf8"),
+  });
+  rmSync(path.join(standardsRoot, MANAGED));
+  assert.equal((await runManagedFilesGuard(options))[0].rule, "managed-file-edit");
+});
 
 test("managed-files-guard accepts sync files merged from origin/main via --files-stdin", async (t) => {
   const { repo, oldTip } = branchBeforeSync(t);

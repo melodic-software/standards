@@ -12,7 +12,8 @@ next sync, and a pull request there that edits one by hand fails `CI Status`
 ([managed-files-guard](../components/managed-files-guard/README.md)). When a
 managed copy is wrong, fix the cause upstream in `melodic-software/standards`
 and let the sync carry the correction back. Never patch the materialized copy
-downstream.
+downstream. A pull request that needs the merged correction together with its own
+change may carry an exact copy of the source file, with the same file mode.
 
 To opt a repository out of a managed component, or to customize its copy,
 propose a `melodic-software/standards` pull request moving the component from
