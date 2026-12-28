@@ -297,6 +297,13 @@ out="$(update_shared 2>&1)"
 assert_exit 'a second update succeeds' 0 "$?"
 assert_eq 'no change adds nothing to the pull request' '' "$(<"$tmp_root/sync-env")"
 
+node -e 'const fs = require("node:fs"), [, list, first] = process.argv, value = JSON.parse(fs.readFileSync(list));
+  Object.assign(value.homes[0], { commit: first, paths: ["no-such-file"] }); fs.writeFileSync(list, JSON.stringify(value));' "$list" "$first"
+out="$(update_shared 2>&1)"
+assert_exit 'a home that lost a path does not fail the sync' 0 "$?"
+assert_contains 'the warning names the home and the lost path' "$out" 'did not update'
+assert_contains 'the warning names the lost path' "$out" 'no-such-file'
+
 before="$(<"$list")"
 git -C "$target_repo" remote set-url origin https://github.com/alpha/one.git
 out="$(update_shared 2>&1)"

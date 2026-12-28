@@ -273,7 +273,9 @@ function updateSharedFiles(targetRoot, target) {
   try {
     preflightDestination(targetRoot, SHARED_FILES);
     preflightDestination(targetRoot, STARTER);
-    files = update(targetRoot, { mayFetch }).files;
+    const updated = update(targetRoot, { mayFetch });
+    files = updated.files;
+    for (const problem of updated.problems) warn(`did not update ${problem}`);
   } catch {
     warn(
       `could not update ${SHARED_FILES}. Check the root files, recorded commits and read access, then retry the sync.`,

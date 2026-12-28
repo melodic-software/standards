@@ -18,9 +18,12 @@ One more file is copied because nothing can be fetched without it: `shared-files
 These stay only until a reference is proven for them:
 
 - The [.NET analysis files](../../components/dotnet-analysis/README.md).
-- The lint configs of Biome, TypeScript, Ruff, golangci-lint and PSScriptAnalyzer.
+- The lint configs of Biome, TypeScript, Ruff, golangci-lint, markdownlint and PSScriptAnalyzer.
+- The issue forms, and small data files that a build or a script reads.
 - The [workflow YAML reader](../../components/github-actions-conventions/workflow-yaml.mjs).
 - Files that ship inside a published plugin of `claude-code-plugins`.
+
+[`copied-files.mjs`](../../distribution/copied-files.mjs) lists every one by its path. CI refuses a copy of any other file, and an entry that is no longer copied.
 
 Not counted as copies: code that only [looks alike by coincidence](../../standards/engineering/reference-dont-duplicate.md#consolidation-doctrine-key-tests), and a safety rule of one or two sentences that must hold even if nobody opens a link.
 
