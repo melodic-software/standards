@@ -444,6 +444,8 @@ describe("the manifest", () => {
     "an address without https": [{ repository: "ext::sh" }, /repository address with https/u],
     "a branch name as the commit": [{ commit: "main" }, /full commit ID/u],
     "a folder outside the repository": [{ to: "../parts" }, /needs a folder beside/u],
+    "a folder with a line break": [{ to: "parts\nother" }, /needs a folder beside/u],
+    "a path that shows in another order": [{ paths: ["ui/\u202Esj.txt"] }, /without a slash/u],
     "the folder of the tool": [{ to: ".shared-files" }, /inside the folder of another home/u],
     "a path outside the home": [{ paths: ["../x"] }, /files or folders of the home/u],
     "an unknown key": [{ digests: "sha256:0" }, /unknown keys: digests/u],
@@ -711,7 +713,7 @@ describe("changes", () => {
 
   test("ignores external diffs, text conversion, pagers and color", (t) => {
     const it = setUp(t);
-    const after = commit(it.parts, { "ui/button.js": "second\u001b[31m\n" });
+    const after = commit(it.parts, { "ui/button.js": "second\u001b[31m\u202Eorder\u2028line\n" });
     const ref = it.propose(({ homes }) => {
       homes[0].commit = after;
     });
@@ -727,7 +729,10 @@ describe("changes", () => {
     });
     assertSucceeds(result);
     assert.match(result.stdout, /\+second/u);
-    assert.equal(result.stdout.includes("\u001b"), false);
+    assert.ok(
+      result.stdout.includes("+second\\u{1b}[31m\\u{202e}order\\u{2028}line\n"),
+      result.stdout,
+    );
   });
 });
 

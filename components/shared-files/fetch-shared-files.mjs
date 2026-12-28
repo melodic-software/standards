@@ -57,10 +57,13 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 const isText = (value) => typeof value === "string" && value !== "";
 const samePaths = (left, right) => JSON.stringify(left.paths) === JSON.stringify(right.paths);
 
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const INVISIBLE_IN_TEXT = new RegExp(`(?![\\t\\n]|\\r\\n)${INVISIBLE.source}`, "gu");
+
 function printable(text) {
   return text.replace(
-    /(?![\t\n]|\r\n)\p{Cc}/gu,
-    (character) => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`,
+    INVISIBLE_IN_TEXT,
+    (character) => `\\u{${character.codePointAt(0).toString(16)}}`,
   );
 }
 
@@ -133,7 +136,10 @@ function requireSource(name, { repository, commit }) {
 }
 
 const isCleanPath = (value) =>
-  isText(value) && staysInside(value) && path.posix.join(value, WHOLE_REPOSITORY) === value;
+  isText(value) &&
+  !INVISIBLE.test(value) &&
+  staysInside(value) &&
+  path.posix.join(value, WHOLE_REPOSITORY) === value;
 
 function requireHome(name, home) {
   const wrong = (problem) => new Error(`${MANIFEST}: ${name} ${problem}`);
