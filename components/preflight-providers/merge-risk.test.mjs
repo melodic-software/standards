@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   formatMergeRiskDiagnostics,
   resolveCiWorkflowsModules,
@@ -17,16 +18,16 @@ function makeTempDir(prefix) {
 
 function initTempGitRepo(initialFiles) {
   const dir = makeTempDir("merge-risk-git-");
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
-  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir, env: GIT_ENV });
   for (const [relPath, content] of Object.entries(initialFiles)) {
     const full = path.join(dir, relPath);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, content, "utf8");
   }
-  execFileSync("git", ["add", "."], { cwd: dir });
-  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir });
+  execFileSync("git", ["add", "."], { cwd: dir, env: GIT_ENV });
+  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir, env: GIT_ENV });
   return dir;
 }
 
@@ -511,11 +512,14 @@ test("runMergeRisk handles files: null via default git base, readTextFile, unkno
     assert.equal(nonGitDiags[0].rule, "git-repository-required");
     assert.equal(nonGitDiags[0].severity, "info");
 
-    execFileSync("git", ["checkout", "-q", "-b", "feat/workflow-change"], { cwd: repo });
+    execFileSync("git", ["checkout", "-q", "-b", "feat/workflow-change"], {
+      cwd: repo,
+      env: GIT_ENV,
+    });
     mkdirSync(path.join(repo, ".github/workflows"), { recursive: true });
     writeFileSync(path.join(repo, ".github/workflows/ci.yml"), "name: CI\n", "utf8");
-    execFileSync("git", ["add", "."], { cwd: repo });
-    execFileSync("git", ["commit", "-q", "-m", "ci: add workflow"], { cwd: repo });
+    execFileSync("git", ["add", "."], { cwd: repo, env: GIT_ENV });
+    execFileSync("git", ["commit", "-q", "-m", "ci: add workflow"], { cwd: repo, env: GIT_ENV });
 
     let capturedDiff = "";
     let capturedAutomation = null;

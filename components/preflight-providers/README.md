@@ -27,6 +27,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `ruff` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
 | `knip` | [`knip-check.mjs`](knip-check.mjs) |
 | `language-coverage` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
+| `filter-coverage` | [`filter-coverage.mjs`](filter-coverage.mjs) (delegates to `ci-workflows` `check-filter-coverage`, with the inputs that the repository's own workflow passes) |
 
 ## PR contract policy
 
@@ -61,7 +62,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `merge-risk` and `automation-schema` read their rules from it. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, both skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
+- **`ci-workflows` checkout:** `merge-risk`, `automation-schema` and `filter-coverage` read their rules from it. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, they skip with an `info` diagnostic. `merge-risk` is advisory and never blocks.
 
 A check whose tool is not on `PATH` reports a `warning` and skips the work that needs it, so read the warnings before you call a run clean. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
