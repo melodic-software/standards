@@ -3,7 +3,7 @@
 Sync-managed callers for the weekly online link check, targeting the `ci-workflows`
 reusable `.github/workflows/check-links-online.yml`. The reusable
 runs lychee with the network on over the
-target's Markdown with this repository's root
+target's Markdown, and other files a caller names in `globs`, with this repository's root
 [`lychee.toml`](../lychee/README.md#defaults-extensions-and-overrides), the
 target's own `lychee.toml` merged over it when it has one, plus the
 target's own `.lycheeignore`, writes the report to the job summary, fails red on a
@@ -17,10 +17,11 @@ It opens no issue and posts no comment, and it is not part of any `ci-status`.
 Two switches, each with one job:
 
 - **Delivery**: a target gets a caller only when it manages its own
-  `lychee-online-<repo>` component. The cron is the one value that differs
-  per target, and the manifest has no per-target values or transforms
+  `lychee-online-<repo>` component. The cron differs per target, and `globs` and
+  `extra-args` may. The manifest has no per-target values or transforms
   (`distribution/README.md`), so each target has its own source file under
-  `targets/`. The destination is
+  `targets/`. `games` and `game-studio` also check `**/*.made.json`: these files
+  record where a picture or a sound comes from and under which license. The destination is
   `.github/workflows/maintenance-check-links-online.yml`, whose
   [stem in Title Case](../github-actions-conventions/README.md#workflow-files)
   is the workflow `name:`. A destination has one owning component
