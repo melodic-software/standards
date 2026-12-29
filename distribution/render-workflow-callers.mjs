@@ -240,7 +240,7 @@ const REPORT_STATUS_JOB = `
   report-review-status:
     name: Report Review Status
     needs: [resolve-review-trigger, review-pull-request]
-    if: \${{ !cancelled() }}
+    if: \${{ !cancelled() && (needs.review-pull-request.outputs.pipeline-outcome != '' || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
 ${REPORT_STATUS_CALL}
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}

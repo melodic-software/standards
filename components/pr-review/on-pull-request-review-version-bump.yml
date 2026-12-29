@@ -71,7 +71,7 @@ jobs:
   report-review-status:
     name: Report Review Status
     needs: [resolve-review-trigger, review-pull-request]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (needs.review-pull-request.outputs.pipeline-outcome != '' || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
     cache-mode: none
     permissions:
       contents: read
