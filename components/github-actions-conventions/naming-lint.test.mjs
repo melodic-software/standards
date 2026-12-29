@@ -953,6 +953,27 @@ test("ci-workflows ad-hoc-agent.yml workflow-filename exemption applies only in 
   ]);
 });
 
+test("the ad hoc agent must also stop manual runs, which other shared workflows let through", async () => {
+  const switchAlone = "vars.WORKFLOWS_DISABLED != 'true'";
+  const manualRunsPass = `(${switchAlone} || github.event_name == 'workflow_dispatch')`;
+  const missingSwitch = async (file, name, condition) => {
+    const source = oneJobDoc(name, "on: workflow_call\n").replace(
+      "    runs-on:",
+      () => `    if: ${condition}\n    runs-on:`,
+    );
+    const findings = await lintRepository({
+      root: await repository({ workflows: { [file]: source } }),
+      vocabulary: await loadVocabulary(),
+      mode: "enforcing",
+      repository: "melodic-software/ci-workflows",
+    });
+    return findings.filter(({ rule }) => rule === "workflows-switch-missing").length;
+  };
+  assert.equal(await missingSwitch("ad-hoc-agent.yml", "Ad Hoc Agent", manualRunsPass), 1);
+  assert.equal(await missingSwitch("ad-hoc-agent.yml", "Ad Hoc Agent", switchAlone), 0);
+  assert.equal(await missingSwitch("sync-standards.yml", "Sync Standards", manualRunsPass), 0);
+});
+
 await import("./local-clone-cases.mjs");
 await import("./partition-naming-cases.mjs");
 await import("./wave-0a-cases.mjs");
