@@ -479,7 +479,7 @@
       "allowedInputs": ["exclude"]
     },
     "melodic-software/ci-workflows/.github/actions/check-filter-coverage": {
-      "allowedInputs": ["documentation-roots"]
+      "allowedInputs": ["documentation-roots", "workflow"]
     },
     "melodic-software/ci-workflows/.github/actions/check-graphql-operations": {
       "allowedInputs": ["allowlist", "paths"]
