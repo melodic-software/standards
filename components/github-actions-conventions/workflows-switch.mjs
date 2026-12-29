@@ -19,6 +19,8 @@ const STATUS_FUNCTION = /(?<![.\w])(?:always|cancelled|failure|success)\s*\(\s*\
 
 const textOf = (node) => (isScalar(node) && node.value !== null ? String(node.value) : undefined);
 
+const idOf = (pair) => String(textOf(pair.key));
+
 function conditionOf(job) {
   const text = textOf(job.get("if", true))?.trim() ?? "";
   const [expression] = extractExpressions(text);
@@ -86,27 +88,22 @@ const isFalseWhenManual = (term) => {
   return operator !== undefined && (operator === "==") !== (event === MANUAL_EVENT);
 };
 
-function blocksManualRun(job) {
-  const condition = conditionOf(job);
-  return (
-    isAlwaysFalse(condition, (term) => SWITCH_TERM.test(term) || isFalseWhenManual(term)) &&
-    !isAlwaysFalse(condition, isFalseWhenManual)
-  );
-}
+const whileSwitchIsOn = (isFalse) => (term) => SWITCH_TERM.test(term) || isFalse(term);
 
-function findStoppedJobs(jobs) {
+function findStoppedJobs(pairs, isFalse) {
+  const jobs = new Map(pairs.map((pair) => [idOf(pair), pair.value]));
   const stopped = new Map();
   const stops = (id) => {
     if (!stopped.has(id)) {
       stopped.set(id, false);
-      stopped.set(id, jobs.has(id) && stopsJob(jobs.get(id), stops));
+      stopped.set(id, jobs.has(id) && stopsJob(jobs.get(id), stops, isFalse));
     }
     return stopped.get(id);
   };
-  return stops;
+  return (pair) => stops(idOf(pair));
 }
 
-function stopsJob(job, stops) {
+function stopsJob(job, stops, isFalse) {
   const condition = conditionOf(job);
   const needs = neededJobs(job);
   const aNeedStops = needs.some(stops);
@@ -116,8 +113,7 @@ function stopsJob(job, stops) {
   return isAlwaysFalse(condition, (term) => {
     const mustHaveRun = NEEDED_JOB_RAN_TERM.exec(term)?.[1];
     return (
-      SWITCH_TERM.test(term) ||
-      isFalseWhenAutomatic(term) ||
+      isFalse(term) ||
       (aNeedStops && SUCCESS_TERM.test(term)) ||
       (needs.includes(mustHaveRun) && stops(mustHaveRun))
     );
@@ -130,12 +126,19 @@ function mustStop(file, triggers) {
 }
 
 function findJobsWithoutSwitch(pairs) {
-  const stops = findStoppedJobs(
-    new Map(pairs.map((pair) => [String(textOf(pair.key)), pair.value])),
+  const stops = findStoppedJobs(pairs, whileSwitchIsOn(isFalseWhenAutomatic));
+  return pairs.filter(
+    (pair) => !SHARED_WORKFLOW.test(textOf(pair.value.get("uses", true)) ?? "") && !stops(pair),
   );
-  return pairs
-    .filter((pair) => !SHARED_WORKFLOW.test(textOf(pair.value.get("uses", true)) ?? ""))
-    .filter((pair) => !stops(String(textOf(pair.key))));
+}
+
+function findJobsBlockingManualRun(pairs) {
+  const stops = findStoppedJobs(pairs, whileSwitchIsOn(isFalseWhenManual));
+  const stopsAnyway = findStoppedJobs(pairs, isFalseWhenManual);
+  return pairs.filter(
+    (pair) =>
+      conditionOf(pair.value).includes(WORKFLOWS_SWITCH) && stops(pair) && !stopsAnyway(pair),
+  );
 }
 
 export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter }) {
@@ -158,13 +161,14 @@ export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter 
         `ignores the switch \`${WORKFLOWS_SWITCH}\`. Fix: add \`${SWITCH_CONDITION}\` to its \`if:\` with \`&&\`, or need a job that has it`,
       ),
     ),
-    ...(triggers.some((trigger) => STARTED_ON_PURPOSE.has(trigger)) ? pairs : [])
-      .filter((pair) => blocksManualRun(pair.value))
-      .map(
-        report(
-          "workflows-switch-blocks-manual-run",
-          `cannot be started by hand while the switch \`${WORKFLOWS_SWITCH}\` is on. Fix: write the switch as \`${SWITCH_CONDITION}\``,
-        ),
+    ...(triggers.some((trigger) => STARTED_ON_PURPOSE.has(trigger))
+      ? findJobsBlockingManualRun(pairs)
+      : []
+    ).map(
+      report(
+        "workflows-switch-blocks-manual-run",
+        `cannot be started by hand while the switch \`${WORKFLOWS_SWITCH}\` is on. Fix: write the switch as \`${SWITCH_CONDITION}\``,
       ),
+    ),
   ];
 }

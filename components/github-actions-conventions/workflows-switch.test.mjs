@@ -104,6 +104,22 @@ test("the switch lets a run started by hand through", () => {
   assert.deepEqual(jobsBlockingManualRun(job("build", { condition: SWITCH }), ["schedule"]), []);
 });
 
+test("a manual run is blocked where only a job for automatic runs could let it through", () => {
+  const first = job("resolve", { condition: `github.event_name == 'workflow_run' && ${SWITCH}` });
+  const next = (switchTerm) =>
+    job("unblock", {
+      needs: ["resolve"],
+      condition: `!cancelled() && (needs.resolve.outputs.pr != '' || (inputs.pr != '' && ${switchTerm}))`,
+    });
+  const triggers = ["workflow_call"];
+  assert.deepEqual(jobsBlockingManualRun(first + next(SWITCH), triggers), ["unblock"]);
+  assert.deepEqual(jobsBlockingManualRun(first + next(SWITCH_OR_MANUAL), triggers), []);
+  assert.deepEqual(
+    jobsBlockingManualRun(job("a", { condition: SWITCH }) + job("b", { needs: ["a"] }), triggers),
+    ["a"],
+  );
+});
+
 test("a skip passes to jobs that need the skipped job, unless a status function stops it", () => {
   const first = job("first", { condition: SWITCH });
   assert.deepEqual(jobsWithoutSwitch(first + job("next", { needs: ["first"] })), []);
