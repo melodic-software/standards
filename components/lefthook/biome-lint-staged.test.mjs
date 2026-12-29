@@ -242,17 +242,17 @@ for (const mode of ["enforcing", "auto"]) {
         "node_modules/@example/biome-config/package.json": '{ "name": "@example/biome-config" }',
         "node_modules/@example/biome-config/biome.json": JSON.stringify({
           root: false,
-          ...turnOff("noEmptyBlock"),
+          ...turnOff("noGlobalIsNan"),
         }),
       });
       const { status, stdout, stderr } = commitHook(rootDir, {
-        [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2;\nif (b) {}\n`,
+        [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2 || isNaN(1);\n`,
         "generated/app.js": "debugger;\n",
       });
       const output = stdout + stderr;
       assert.equal(status, 1, output);
       assert.match(output, /src\/app\.js:2.*noDebugger/u);
-      assert.doesNotMatch(output, /noConsole|noEmptyBlock|noDoubleEquals|generated/u);
+      assert.doesNotMatch(output, /noConsole|noGlobalIsNan|noDoubleEquals|generated/u);
     });
   }
 }
