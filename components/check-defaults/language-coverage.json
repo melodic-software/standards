@@ -259,7 +259,7 @@
       }
     },
     "systemd": {
-      "extensions": [".service", ".timer"],
+      "extensions": [".service", ".socket", ".timer"],
       "noCommitHook": {
         "linter": {
           "systemd-analyze": "Only Linux with systemd has it. CI runs it in check-estate-extras."
@@ -377,6 +377,7 @@
     ".excalidraw",
     ".exit",
     ".fixture",
+    ".fleet",
     ".fragments",
     ".glb",
     ".globalconfig",

@@ -109,6 +109,21 @@ test("interpreterOf names the program that runs a script", () => {
   }
 });
 
+test("a template is judged by the type that it renders", () => {
+  const files = [
+    "bin/setup.sh.tmpl",
+    "config/app.JSON.tmpl",
+    "images/Dockerfile.tmpl",
+    "dot_gitconfig.tmpl",
+    "src/engine.unknowntype.tmpl",
+  ];
+  const findings = evaluateLanguageCoverage({ files });
+  assert.deepEqual(
+    findings.map(({ rule, file, extension }) => [rule, file, extension]),
+    [["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"]],
+  );
+});
+
 test("a file without an extension passes only with a covered interpreter or a known name", (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
