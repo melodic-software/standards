@@ -243,6 +243,36 @@
         "suppressionRatchet": "none"
       }
     },
+    "awk": {
+      "extensions": [".awk"],
+      "noCommitHook": {
+        "linter": {
+          "gawk": "No commit hook runs it. CI does, in check-estate-extras."
+        }
+      },
+      "capabilities": {
+        "formatter": "none",
+        "linter": "gawk",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "none"
+      }
+    },
+    "systemd": {
+      "extensions": [".service", ".timer"],
+      "noCommitHook": {
+        "linter": {
+          "systemd-analyze": "Only Linux with systemd has it. CI runs it in check-estate-extras."
+        }
+      },
+      "capabilities": {
+        "formatter": "none",
+        "linter": "systemd-analyze",
+        "typecheck": "none",
+        "deadCode": "none",
+        "suppressionRatchet": "none"
+      }
+    },
     "gdscript": {
       "extensions": [".gd"],
       "capabilities": {
@@ -305,10 +335,6 @@
     }
   },
   "advisoryLanguages": {
-    "awk": {
-      "extensions": [".awk"],
-      "reason": "Neither shfmt nor ShellCheck reads awk, in a hook or in CI."
-    },
     "godot-shader": {
       "extensions": [".gdshader"],
       "reason": "Compiled by the engine checks of the repositories with Godot games."
@@ -383,7 +409,6 @@
     ".pem",
     ".png",
     ".props",
-    ".service",
     ".sha256",
     ".sln",
     ".slnx",
@@ -393,7 +418,6 @@
     ".svg",
     ".targets",
     ".template",
-    ".timer",
     ".tla",
     ".tmpl",
     ".tscn",
