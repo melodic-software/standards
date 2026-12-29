@@ -31,8 +31,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` plus
 - `dotnet.tests.globalconfig` (`global_level = 150`) turns off `CA1515`,
   `CA1707` and `CA2007` for test projects, above `dotnet.globalconfig`.
 - `BannedSymbols.txt` provides shared banned-API defaults.
-- `SonarLint.xml` sets the parameters of the Sonar rules, which the analyzer reads
-  [only from a file of this name](https://github.com/SonarSource/sonar-dotnet/blob/master/README.md#configuring-rules).
+- `SonarLint.xml` sets the parameters of the Sonar rules. The analyzer package reads them
+  [from an additional file of this name](https://github.com/SonarSource/sonar-dotnet/blob/master/README.md#configuring-rules).
 - `nuget.config` makes nuget.org the only package and audit source, whatever the
   machine configures. NuGet reads it only
   [in the solution folder or above it](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior#config-file-locations-and-uses).
