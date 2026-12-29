@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import { writeFiles } from "../policy-ratchets/test-repository.mjs";
+import {
+  commitFiles,
+  git,
+  useRepository,
+  writeFiles,
+} from "../policy-ratchets/test-repository.mjs";
 import { runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
@@ -83,7 +87,7 @@ test("the engine's findings keep their level, file, line and text", async (t) =>
 
 function repository(t, files) {
   const repoRoot = temporaryFolder(t, { "src/a b.ts": "", ...files });
-  execFileSync("git", ["init", "--quiet"], { cwd: repoRoot });
+  git(repoRoot, "init", "--quiet");
   return repoRoot;
 }
 
@@ -122,11 +126,8 @@ test("knip does not run where no package exists or where it is switched off", as
 });
 
 test("another base branch does not become the default branch", async (t) => {
-  const repoRoot = repository(t, {});
-  const author = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"];
-  const commit = ["commit", "--quiet", "--allow-empty", "--no-verify", "--message", "first"];
-  execFileSync("git", ["checkout", "--quiet", "-b", "main"], { cwd: repoRoot });
-  execFileSync("git", [...author, "-c", "commit.gpgsign=false", ...commit], { cwd: repoRoot });
+  const { rootDir: repoRoot } = useRepository(t);
+  commitFiles(repoRoot, { "src/a b.ts": "" });
   const found = await check(t, {
     repoRoot,
     baseRef: "origin/feat/parent",
@@ -141,21 +142,19 @@ test("another base branch does not become the default branch", async (t) => {
 });
 
 test("the engine keeps its results in the Git folder of the worktree that it checks", async (t) => {
-  const repoRoot = realpathSync(temporaryFolder(t, { "repo/a.ts": "" }));
-  const git = (...args) => execFileSync("git", args, { cwd: path.join(repoRoot, "repo") });
-  git("init", "--quiet");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-mt");
-  git("worktree", "add", "--quiet", "../other");
+  const { parent, rootDir } = useRepository(t);
+  commitFiles(rootDir, { "a.ts": "" });
+  git(rootDir, "worktree", "add", "--quiet", "../other");
   const shown = async (folder) => {
     const [{ message }] = await check(t, {
-      repoRoot: path.join(repoRoot, folder),
+      repoRoot: path.join(parent, folder),
       shows: ["AUTOMATION_SA_RESULTS_CACHE_DIR"],
       outcomes: ["knip-outcome=success"],
     });
-    return path.relative(repoRoot, message);
+    return path.relative(realpathSync(parent), message);
   };
-  assert.equal(await shown("repo"), "repo/.git/static-analysis-cache");
-  assert.equal(await shown("other"), "repo/.git/worktrees/other/static-analysis-cache");
+  assert.equal(await shown("upstream"), "upstream/.git/static-analysis-cache");
+  assert.equal(await shown("other"), "upstream/.git/worktrees/other/static-analysis-cache");
 });
 
 test("the name of a tool is not taken for a file", async (t) => {

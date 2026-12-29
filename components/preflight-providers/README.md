@@ -72,7 +72,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `static-analysis` runs its code. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first three fail. Keep it up to date: `static-analysis` judges as CI did at that commit.
+- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `knip` and `static-analysis` run its code. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first four fail. Keep it up to date: `knip` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
 
 A check that a changed file needs fails when its tool is missing, and says how to install it. A missing tool that no changed file needs has no effect. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 

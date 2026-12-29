@@ -101,11 +101,11 @@ function speedUpLaterRuns(repoRoot, env) {
     encoding: "utf8",
     env,
   });
+  if (status !== 0) return {};
+  const inGitFolder = (name) => path.join(stdout.trim(), name);
   return {
-    NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? path.join(os.tmpdir(), "node-compile-cache"),
-    ...(status === 0
-      ? { AUTOMATION_SA_RESULTS_CACHE_DIR: path.join(stdout.trim(), "static-analysis-cache") }
-      : {}),
+    NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? inGitFolder("node-compile-cache"),
+    AUTOMATION_SA_RESULTS_CACHE_DIR: inGitFolder("static-analysis-cache"),
   };
 }
 
