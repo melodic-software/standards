@@ -450,6 +450,30 @@
       "reason": "Hold labels such as needs-human must block a merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
     },
     {
+      "path": ".github/workflows/pr-check-contract-private-callers.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Checks that every caller enforces the hold labels, which must also hold while the WORKFLOWS_DISABLED switch is on."
+    },
+    {
+      "path": ".github/workflows/pr-check-contract-reusable.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Hold labels such as needs-human must block a merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
+    },
+    {
+      "path": ".github/workflows/pr-require-checks-queue-holds.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Hold labels must also block a queued merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
+    },
+    {
+      "path": ".github/workflows/on-ci-budget-failover.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Only a person starts it, to change where CI runs, so it must work while the WORKFLOWS_DISABLED switch is on."
+    },
+    {
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],
