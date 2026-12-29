@@ -256,7 +256,7 @@ for (const mode of ["enforcing", "auto"]) {
 }
 
 for (const [description, sharedIncludes, status] of [
-  ["does not repeat is accepted", ["src/**"], 0],
+  ["does not repeat is accepted", ["!out"], 0],
   ["repeats is reported", ["**"], 1],
 ]) {
   test(`a catch-all scope that an extended file ${description}`, (t) => {
@@ -272,10 +272,60 @@ for (const [description, sharedIncludes, status] of [
   });
 }
 
-const OWN_RULES = "config/own.json";
 const turnOff = (...names) => ({
   linter: { rules: { suspicious: Object.fromEntries(names.map((name) => [name, "off"])) } },
 });
+
+const ALLOWLIST =
+  /^biome\.json: files\.includes lists what to check \((.+)\), .* Fix: .* Not a fix: /u;
+
+for (const mode of ["enforcing", "auto"]) {
+  for (const [description, own, inherited, named] of [
+    ["names folders", ["src/**", "test/**", "!dist"], [], "src/**, test/**"],
+    ["names file types", ["**/*.{js,ts}"], [], "**/*.{js,ts}"],
+    ["adds a folder to the catch-all", ["**", "src/**"], [], "src/**"],
+    ["extends a file that names folders", ["**"], ["src/**"], "src/**"],
+  ]) {
+    test(`${mode} mode refuses a scope that ${description}, and names the patterns in one line`, (t) => {
+      const rootDir = useConsumer(t, {
+        ...settings(mode),
+        "biome.json": JSON.stringify({
+          extends: ["./shared.json"],
+          files: { includes: own },
+        }),
+        "shared.json": JSON.stringify({ root: false, files: { includes: inherited } }),
+      });
+      const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
+      assert.equal(status, 1);
+      assert.equal(stderr.trimEnd().split("\n").length, 1, stderr);
+      assert.equal(ALLOWLIST.exec(stderr)?.[1], named, stderr);
+    });
+  }
+
+  for (const catchAll of ["**", "**/*"]) {
+    test(`${mode} mode checks a new folder when the scope is ${catchAll} with exclusions, also next to an override for some files`, (t) => {
+      const rootDir = useConsumer(t, {
+        ...settings(mode),
+        "biome.json": JSON.stringify({
+          files: { includes: [catchAll, "!**/{dist,out}", "!!vendor/**"] },
+          overrides: [{ includes: ["src/**"], ...turnOff("noConsole") }],
+        }),
+      });
+      const { status, stdout, stderr } = commitHook(rootDir, {
+        [FILE]: log(1),
+        "new/app.js": log(1),
+        "dist/app.js": log(1),
+        "vendor/app.js": log(1),
+      });
+      const output = stdout + stderr;
+      assert.equal(status, 1, output);
+      assert.match(output, /new\/app\.js:1.*noConsole/u);
+      assert.doesNotMatch(output, /(?:src|dist|vendor)\/app\.js/u);
+    });
+  }
+}
+
+const OWN_RULES = "config/own.json";
 
 for (const mode of ["enforcing", "auto"]) {
   for (const prefix of ["./", ""]) {

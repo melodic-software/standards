@@ -9,9 +9,15 @@ repository holds only its scope and the rules it changes:
 ```json
 {
   "root": true,
-  "files": { "includes": ["src/**", "tests/**"] }
+  "files": { "includes": ["**", "!vendor/generated.js"] }
 }
 ```
+
+`files.includes` starts with `**` and then names what stays unchecked, each with its
+reason. A list of what to check, such as `["src/**", "tests/**"]`, would leave a new
+file in any other folder unchecked without a message, so `biome-layers.mjs` refuses it,
+also in a file that the repository file extends. Leave `files` out to check everything
+that Git does not ignore. An override may name its files.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
 Project scope belongs in the target's root config and is intentionally absent

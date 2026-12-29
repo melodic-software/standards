@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 
 import { CATCH_ALL, readIncludes } from "./biome-includes.mjs";
 
+const WHOLE_REPOSITORY = new Set([CATCH_ALL, "**/*"]);
+
 const COMPONENTS = path.resolve(import.meta.dirname, "../..");
 const WITH_COMPLEXITY = "with-complexity";
 
@@ -21,9 +23,22 @@ export function findRepositoryFile(repositoryRoot) {
     .find((file) => fs.existsSync(file));
 }
 
+class AllowlistError extends Error {}
+
+function refuseAllowlist(repositoryFile, includes) {
+  const chosen = includes
+    .filter((pattern) => typeof pattern === "string")
+    .filter((pattern) => !pattern.startsWith("!") && !WHOLE_REPOSITORY.has(pattern));
+  if (chosen.length === 0) return;
+  throw new AllowlistError(
+    `${path.basename(repositoryFile)}: files.includes lists what to check (${chosen.join(", ")}), so Biome skips a new file anywhere else without a word. Fix: start the list with "${CATCH_ALL}" and add an exclusion such as "!dist" for each path that must stay unchecked, with its reason. An override may still name its files. Not a fix: turning Biome off.`,
+  );
+}
+
 function describeRepositoryLayer(repositoryFile) {
   if (!repositoryFile) return { layers: [], includes: [CATCH_ALL], overrides: [] };
   const { inherited, own } = readIncludes(repositoryFile);
+  refuseAllowlist(repositoryFile, [...inherited, ...own]);
   const isOnlyCatchAll = own[0] === CATCH_ALL && !inherited.includes(CATCH_ALL);
   const rules = { suspicious: { noBiomeFirstException: "off" } };
   return {
@@ -78,9 +93,15 @@ export function writeLayeredConfig({ repositoryRoot, configPath, withComplexity 
 
 if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const [configPath, extraLayer] = process.argv.slice(2);
-  writeLayeredConfig({
-    repositoryRoot: process.cwd(),
-    configPath,
-    withComplexity: extraLayer === WITH_COMPLEXITY,
-  });
+  try {
+    writeLayeredConfig({
+      repositoryRoot: process.cwd(),
+      configPath,
+      withComplexity: extraLayer === WITH_COMPLEXITY,
+    });
+  } catch (error) {
+    if (!(error instanceof AllowlistError)) throw error;
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
 }
