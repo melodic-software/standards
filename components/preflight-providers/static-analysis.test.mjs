@@ -87,6 +87,16 @@ test("a tool that did not judge the change blocks, also when the engine exits wi
   assert.match(finding.message, /golangci did not judge this change \(not-judged\).*parallel/u);
 });
 
+test("the reason for an unjudged tool comes from its own lines, else from the end of the output", async (t) => {
+  const reasonFor = async (prints) => {
+    const [finding] = await check(t, { prints, outcomes: ["ty-outcome=not-judged"] });
+    return finding.message;
+  };
+  const own = await reasonFor(["ty: uv is missing", "typos: using 1 from PATH"]);
+  assert.match(own, /uv is missing$/u);
+  assert.match(await reasonFor(["uv is missing"]), /uv is missing$/u);
+});
+
 test("an engine that fails without a finding blocks and shows its output", async (t) => {
   const [finding, ...others] = await check(t, { prints: ["it broke"], exits: 2 });
   assert.deepEqual(others, []);

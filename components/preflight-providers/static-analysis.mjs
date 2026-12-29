@@ -15,6 +15,7 @@ const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const OPTIONS_OUTPUT = "repo-code-static-analysis-options-json";
 const JUDGED_OUTCOMES = new Set(["success", "failure", "skipped"]);
 const FINDING_RE = /^\[(?<level>error|warning)\] (?<text>.+)$/u;
+const LEVEL_RE = /^\[[a-z]+\] /u;
 const LOCATION_RE = /^(?<file>[^:]+)(?::(?<line>\d+))?: (?<message>.+)$/u;
 const OUTCOME_RE = /^(?<tool>[a-z-]+)-outcome=(?<outcome>.+)$/u;
 const OUTPUT_LINES_SHOWN = 5;
@@ -54,6 +55,13 @@ function toFinding({ level, text }, repoRoot) {
   return makeDiagnostic({ checkId: CHECK_ID, severity: level, file, line: Number(line), message });
 }
 
+function explainNotJudged(tool, lines) {
+  const ofTool = lines.filter((line) =>
+    [`${tool}:`, `${tool} (`].some((prefix) => line.replace(LEVEL_RE, "").startsWith(prefix)),
+  );
+  return lastLines(ofTool.length > 0 ? ofTool : lines);
+}
+
 function toDiagnostics({ status, lines }, outcomes, repoRoot) {
   const findings = lines
     .map((line) => FINDING_RE.exec(line)?.groups)
@@ -64,7 +72,7 @@ function toDiagnostics({ status, lines }, outcomes, repoRoot) {
     .map(({ tool, outcome }) =>
       makeNotCheckedDiagnostic({
         checkId: CHECK_ID,
-        message: `${tool} did not judge this change (${outcome}): ${lastLines(lines.filter((line) => line.includes(tool)))}`,
+        message: `${tool} did not judge this change (${outcome}): ${explainNotJudged(tool, lines)}`,
         remediation: "Correct the cause that the message names, then run the check again.",
       }),
     );
