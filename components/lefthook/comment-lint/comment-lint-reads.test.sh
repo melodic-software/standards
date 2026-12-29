@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 python3 -c 'import pygments' >/dev/null 2>&1 || skip_suite 'python3 on PATH does not import pygments'
 
 mkdir -p "$work/bin"
-for tool in git grep; do
+for tool in git grep jq; do
   cat >"$work/bin/$tool" <<SH
 #!/bin/sh
 echo $tool >>"$work/calls"
@@ -53,6 +53,12 @@ assert_exit 'a comment in a staged file fails the lint' 1 "$rc"
 assert_eq 'every staged script is judged when all are read together' \
   $'a.sh:2\nb.sh:2\nbashrc:3\nc.sh:2\nd d.sh:2' "$found"
 assert_eq 'nine staged files start as many git and grep processes as two' "$calls_for_two" "$calls"
+
+printf '{"conventions":{"commentPolicy":{"lint":"block","docMaxLines":5,"allow":["^# a note"],"exclude":["a.sh"]}}}\n' >automation.json
+lint
+assert_eq 'the allow list and the exclusion in automation.json apply' $'b.sh:3\nc.sh:3\nd d.sh:3' "$found"
+assert_eq 'one start of jq reads all of them' 1 "$(grep -c '^jq$' "$work/calls")"
+rm automation.json
 
 printf 'x=1\n\0\n# a note\n' >a.sh
 git add a.sh

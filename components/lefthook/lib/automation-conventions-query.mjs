@@ -3,19 +3,15 @@
 import fs from "node:fs";
 import process from "node:process";
 
-const ABSENT = 4;
-const MALFORMED = 5;
-const UNUSABLE = 6;
-const MISPLACED = 7;
+const ABSENT = 1;
+const MALFORMED = 2;
+const UNUSABLE = 4;
+const MISPLACED = 5;
+const READERS = new Set(["get", "list", "get_line", "list_lines"]);
 const BYTE_ORDER_MARK = /^\uFEFF/;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
-const [file, keyPath, mode] = process.argv.slice(2);
-if (!file || !keyPath || !["get", "list", "line", "lines"].includes(mode)) {
-  process.exit(MALFORMED);
-}
-const strict = mode === "line" || mode === "lines";
-const wantsList = mode === "list" || mode === "lines";
+const [file, queries] = process.argv.slice(2);
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -29,64 +25,64 @@ function isOneLine(value) {
   return isNumberOrBoolean(value) || (typeof value === "string" && !CONTROL_CHARACTER.test(value));
 }
 
-let raw;
-try {
-  raw = fs.readFileSync(file === "-" ? 0 : file, "utf8").replace(BYTE_ORDER_MARK, "");
-} catch {
-  process.exit(ABSENT);
-}
-
-if (raw.trim() === "") {
-  process.exit(strict ? MALFORMED : ABSENT);
-}
-
-let cur;
-try {
-  cur = JSON.parse(raw);
-} catch {
-  process.exit(MALFORMED);
-}
-
-if (!isObject(cur)) {
-  process.exit(strict ? MALFORMED : ABSENT);
-}
-
-for (const seg of keyPath.split(".")) {
-  if (strict && cur !== null && !isObject(cur)) {
-    process.exit(MISPLACED);
+function readRoot() {
+  let raw;
+  try {
+    raw = fs.readFileSync(file === "-" ? 0 : file, "utf8").replace(BYTE_ORDER_MARK, "");
+  } catch {
+    return { status: ABSENT };
   }
-  if (!isObject(cur) || !Object.hasOwn(cur, seg)) {
-    process.exit(ABSENT);
-  }
-  cur = cur[seg];
-}
-
-if (strict && cur !== null) {
-  const usable = wantsList
-    ? Array.isArray(cur) && cur.every(isOneLine)
-    : isOneLine(cur) && cur !== "";
-  if (!usable) {
-    process.exit(UNUSABLE);
+  if (raw.trim() === "") return {};
+  try {
+    return { value: JSON.parse(raw) };
+  } catch {
+    return { status: MALFORMED };
   }
 }
 
-if (!wantsList) {
-  if (!isNumberOrBoolean(cur) && (typeof cur !== "string" || cur === "")) {
-    process.exit(ABSENT);
+function findValue(root, { keyPath, isStrict }) {
+  if (root.status) return root;
+  if (!isObject(root.value)) return { status: isStrict ? MALFORMED : ABSENT };
+  let { value } = root;
+  for (const key of keyPath.split(".")) {
+    if (isStrict && value !== null && !isObject(value)) return { status: MISPLACED };
+    if (!isObject(value) || !Object.hasOwn(value, key)) return { status: ABSENT };
+    value = value[key];
   }
-  process.stdout.write(`${String(cur)}\n`);
-  process.exit(0);
+  return { value };
 }
 
-if (!Array.isArray(cur)) {
-  process.exit(ABSENT);
+function readList(value, isStrict) {
+  if (isStrict && value !== null && !(Array.isArray(value) && value.every(isOneLine))) {
+    return { status: UNUSABLE };
+  }
+  if (!Array.isArray(value)) return { status: ABSENT };
+  const isPlain = value.every((item) => typeof item === "string" || isNumberOrBoolean(item));
+  return isPlain
+    ? { lines: value.map(String).filter((item) => item !== "") }
+    : { status: MALFORMED };
 }
 
-if (!cur.every((item) => typeof item === "string" || isNumberOrBoolean(item))) {
-  process.exit(MALFORMED);
+function readScalar(value, isStrict) {
+  if (isStrict && value !== null && !(isOneLine(value) && value !== "")) {
+    return { status: UNUSABLE };
+  }
+  const isText = typeof value === "string" && value !== "";
+  return isText || isNumberOrBoolean(value) ? { lines: [String(value)] } : { status: ABSENT };
 }
 
-const out = cur.map(String).filter((item) => item !== "");
-if (out.length > 0) {
-  process.stdout.write(`${out.join("\n")}\n`);
+function answer(root, query) {
+  const [reader, keyPath] = query.split(":");
+  if (!READERS.has(reader) || !keyPath) return { status: MALFORMED };
+  const isStrict = reader.includes("_");
+  const { status, value } = findValue(root, { keyPath, isStrict });
+  if (status) return { status };
+  return reader.startsWith("list") ? readList(value, isStrict) : readScalar(value, isStrict);
+}
+
+const root = readRoot();
+for (const query of queries.split(" ")) {
+  const { status = 0, lines = [] } = answer(root, query);
+  const printed = lines.flatMap((line) => line.split("\n"));
+  process.stdout.write([`${String(status)} ${String(printed.length)}`, ...printed, ""].join("\n"));
 }

@@ -207,6 +207,13 @@ CASES
       assert_prints_nothing "$tag: get_line from $not_an_object.json" 2
     done
 
+    out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$bpath" "$sh_bin" -c '. "$1" && shift && automation_conventions_answers "$@"' _ "$helper" "$work/automation.json" \
+      get_line:conventions.missingKey get_line:conventions.standardsRepository list_lines:conventions.sourceControl.worktreeRegenerableFolders \
+      list_lines:conventions.commentPolicy.exclude get:conventions.forged get_line:conventions.forged get_line:conventions.scalarBranch.lint list:conventions.badArray 2>&1)"
+    assert_exit "$tag: several questions about one file exit 0" 0 "$?"
+    assert_eq "$tag: each answer has its status, its number of lines and its text" \
+      $'1 0\n0 1\nmelodic-software/standards\n0 3\ndist\nnode_modules\nbin/Debug\n0 0\n0 2\na\nb\n4 0\n5 0\n2 0' "$out"
+
     for bad_path in "" ".conventions" "conventions." "conventions..x" "conventions[0]" "conventions;id"; do
       run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" "$bad_path"
       assert_prints_nothing "$tag: invalid path '$bad_path'" 2
