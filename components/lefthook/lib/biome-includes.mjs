@@ -17,21 +17,24 @@ function parseJsonc(source) {
 
 export const CATCH_ALL = "**";
 
-export const readConfig = (configPath) => parseJsonc(fs.readFileSync(configPath, "utf8"));
+function locateExtended(configPath, entry) {
+  const file = path.resolve(path.dirname(configPath), entry);
+  return fs.existsSync(file) ? file : createRequire(path.resolve(configPath)).resolve(entry);
+}
 
-function collectIncludes(configPath, config = readConfig(configPath)) {
-  const { resolve } = createRequire(path.resolve(configPath));
+function collectIncludes(configPath) {
+  const config = parseJsonc(fs.readFileSync(configPath, "utf8"));
   const inherited = [config?.extends ?? []]
     .flat()
     .filter((entry) => entry !== "//")
-    .flatMap((entry) => Object.values(collectIncludes(resolve(entry))).flat());
+    .flatMap((entry) => Object.values(collectIncludes(locateExtended(configPath, entry))).flat());
   return { inherited, own: config?.files?.includes ?? [] };
 }
 
-export function readIncludes(configPath, config) {
+export function readIncludes(configPath) {
   if (!configPath) return { inherited: [], own: [] };
   try {
-    return collectIncludes(configPath, config);
+    return collectIncludes(configPath);
   } catch {
     return { inherited: [], own: [] };
   }
