@@ -223,53 +223,46 @@ test("enforcing mode still refuses an old error", (t) => {
   assert.doesNotMatch(stderr, LEFT_OUT);
 });
 
-const SYNCED_COPY = ".github/standards/biome/biome.json";
+const OWN_RULES = "config/own.json";
 const turnOff = (...names) => ({
   linter: { rules: { suspicious: Object.fromEntries(names.map((name) => [name, "off"])) } },
 });
-const OLDER_COPY = JSON.stringify({ root: false, ...turnOff("noConsole", "noDebugger") });
 
 for (const mode of ["enforcing", "auto"]) {
   for (const prefix of ["./", ""]) {
-    test(`${mode} mode: the live rules win over an older synced copy that biome.json extends as ${prefix}${SYNCED_COPY}`, (t) => {
-      const retired = ".github/standards/biome/retired.json";
+    test(`${mode} mode: the repository changes the shared rules in biome.json and in what it extends as ${prefix}${OWN_RULES}`, (t) => {
       const rootDir = useConsumer(t, {
         ...settings(mode),
         "biome.json": JSON.stringify({
-          extends: [
-            ...[SYNCED_COPY, retired, "config/own.json"].map((file) => prefix + file),
-            "@example/biome-config/biome.json",
-          ],
+          extends: [prefix + OWN_RULES, "@example/biome-config/biome.json"],
           files: { includes: ["**", "!generated"] },
           ...turnOff("noConsole"),
         }),
-        "config/own.json": JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
+        [OWN_RULES]: JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
         "node_modules/@example/biome-config/package.json": '{ "name": "@example/biome-config" }',
         "node_modules/@example/biome-config/biome.json": JSON.stringify({
           root: false,
-          ...turnOff("noEmptyBlock"),
+          ...turnOff("noGlobalIsNan"),
         }),
-        [SYNCED_COPY]: OLDER_COPY,
-        [retired]: JSON.stringify({ root: false, ...turnOff("noVar") }),
       });
       const { status, stdout, stderr } = commitHook(rootDir, {
-        [FILE]: `${log(1)}debugger;\nvar a = 1;\nexport const b = a == 2;\n`,
+        [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2 || isNaN(1);\n`,
         "generated/app.js": "debugger;\n",
       });
       const output = stdout + stderr;
       assert.equal(status, 1, output);
       assert.match(output, /src\/app\.js:2.*noDebugger/u);
-      assert.doesNotMatch(output, /noConsole|noVar|noDoubleEquals|generated/u);
+      assert.doesNotMatch(output, /noConsole|noGlobalIsNan|noDoubleEquals|generated/u);
     });
   }
 }
 
 test("Biome itself reports an extends that is not a list of texts", (t) => {
-  for (const malformed of [SYNCED_COPY, [5, `./${SYNCED_COPY}`]]) {
+  for (const malformed of [OWN_RULES, [5, `./${OWN_RULES}`]]) {
     const rootDir = useConsumer(t, {
       ...settings("enforcing"),
       "biome.json": JSON.stringify({ extends: malformed }),
-      [SYNCED_COPY]: OLDER_COPY,
+      [OWN_RULES]: '{ "root": false }',
     });
     const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
     assert.equal(status, 1);

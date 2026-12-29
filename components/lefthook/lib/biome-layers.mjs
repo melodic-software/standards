@@ -6,7 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { CATCH_ALL, readConfig, readIncludes } from "./biome-includes.mjs";
+import { CATCH_ALL, readIncludes } from "./biome-includes.mjs";
 
 const COMPONENTS = path.resolve(import.meta.dirname, "../..");
 const WITH_COMPLEXITY = "with-complexity";
@@ -21,46 +21,13 @@ export function findRepositoryFile(repositoryRoot) {
     .find((file) => fs.existsSync(file));
 }
 
-function resolveExtended(repositoryRoot, entry) {
-  const file = path.resolve(repositoryRoot, entry);
-  const isFile = entry.startsWith(".") || (/\.jsonc?$/u.test(entry) && fs.existsSync(file));
-  return isFile ? file : entry;
-}
-
-function readTextExtends(configPath) {
-  try {
-    const config = readConfig(configPath);
-    const entries = Array.isArray(config?.extends) ? config.extends : [];
-    return { config, entries: entries.every((entry) => typeof entry === "string") ? entries : [] };
-  } catch {
-    return { entries: [] };
-  }
-}
-
-function extendLiveRules(repositoryFile) {
-  const repositoryRoot = path.dirname(repositoryFile);
-  const synced = path.join(repositoryRoot, ".github", "standards", path.sep);
-  const findLive = (file) => {
-    const live = path.join(COMPONENTS, path.relative(synced, file));
-    return file.startsWith(synced) && fs.existsSync(live) ? live : undefined;
-  };
-  const { config, entries } = readTextExtends(repositoryFile);
-  const extended = entries.map((entry) => resolveExtended(repositoryRoot, entry));
-  return extended.some(findLive)
-    ? { ...config, extends: extended.map((file) => withSlashes(findLive(file) ?? file)) }
-    : undefined;
-}
-
-function describeRepositoryLayer(repositoryFile, layerDir) {
+function describeRepositoryLayer(repositoryFile) {
   if (!repositoryFile) return { layers: [], includes: [CATCH_ALL], overrides: [] };
-  const liveConfig = extendLiveRules(repositoryFile);
-  const layer = liveConfig ? path.resolve(layerDir, "biome-repository.json") : repositoryFile;
-  if (liveConfig) fs.writeFileSync(layer, JSON.stringify(liveConfig));
-  const { inherited, own } = readIncludes(repositoryFile, liveConfig);
+  const { inherited, own } = readIncludes(repositoryFile);
   const isOnlyCatchAll = own[0] === CATCH_ALL && !inherited.includes(CATCH_ALL);
   const rules = { suspicious: { noBiomeFirstException: "off" } };
   return {
-    layers: [withSlashes(layer)],
+    layers: [withSlashes(repositoryFile)],
     includes: inherited.length + own.length > 0 ? [] : [CATCH_ALL],
     overrides: isOnlyCatchAll
       ? [{ includes: [`**/${path.basename(repositoryFile)}`], linter: { rules } }]
@@ -87,7 +54,6 @@ function excludeNeighboringWorktrees(repositoryRoot) {
 export function writeLayeredConfig({ repositoryRoot, configPath, withComplexity = false }) {
   const { layers, includes, overrides } = describeRepositoryLayer(
     findRepositoryFile(repositoryRoot),
-    path.dirname(configPath),
   );
   const config = {
     root: true,
