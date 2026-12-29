@@ -181,6 +181,10 @@ archived submodules
 mkdir -p "$CLONES/submodules/.git/modules/sub"
 archived unreachable
 rm -rf "$GITHUB/acme/unreachable.git"
+ARCHIVES="$XDG_STATE_HOME/worktree-reap/reaped/$(tr -c 'A-Za-z0-9._\n-' - <<<"${CLONES#/}")"
+archived reaped
+mkdir -p "$ARCHIVES-reaped" "$ARCHIVES-old-name"
+printf 'archive\n' | tee "$ARCHIVES-reaped/a.tar.gz" >"$ARCHIVES-old-name/a.tar.gz"
 archived late
 archived late-commit
 archived late-worktree
@@ -266,6 +270,8 @@ assert_kept fork-ref unpublished refs/remotes/fork/topic
 assert_kept linked linked-worktree
 assert_kept used process-entered
 assert_kept merging operation-in-progress
+assert_kept reaped recovery-archive
+assert_file_exists "reaped: the recovery archive stays" "$ARCHIVES-reaped/a.tar.gz"
 assert_kept submodules submodules-initialized
 assert_kept unreachable github-fetch-failed
 assert_kept late untracked "it changed during the check"
@@ -281,6 +287,7 @@ assert_dir_absent "renamed: the old folder name is gone" "$CLONES/old-name"
 assert_eq "renamed: origin has the new name" "git@github.com:acme/new-name.git" \
   "$(git -C "$CLONES/new-name" config remote.origin.url)"
 assert_contains "renamed: uncommitted work moves along" "$(cat "$CLONES/new-name/file.txt")" edit
+assert_file_exists "renamed: the recovery archives follow the new name" "$ARCHIVES-new-name/a.tar.gz"
 assert_kept old-dirty changed
 assert_kept old-used process-entered
 assert_kept old-linked linked-worktree

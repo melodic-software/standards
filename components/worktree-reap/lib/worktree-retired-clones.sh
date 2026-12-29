@@ -25,6 +25,7 @@ retired_fix() {
     changed) printf 'it has uncommitted changes. Fix: save them elsewhere or discard them' ;;
     untracked) printf 'it has an untracked file. Fix: save it elsewhere or delete it' ;;
     ignored-file) printf 'Git ignores this file and nothing can rebuild it. Fix: save it elsewhere or delete it' ;;
+    recovery-archive) printf 'the recovery archive of a removed worktree needs this clone to expire. Fix: wait 30 days, or save what you need and delete the archive' ;;
     unpublished) printf 'GitHub lacks its commits. Fix: push them to a repository that takes them, or delete the ref' ;;
     github-fetch-failed) printf 'its commits could not be compared with GitHub. Fix: check the network and gh auth status; for a shallow clone run git fetch --unshallow' ;;
     process-entered) printf 'a process uses the folder. Fix: close the terminal, editor or agent that has it open' ;;
@@ -82,6 +83,12 @@ retired_files_clean() {
   while IFS= read -r rel; do
     [[ -z "$rel" || "$rel" == .claude/settings.local.json ]] || retired_block ignored-file "$rel" || return
   done <<<"$out"
+}
+
+retired_no_archive() {
+  local archives
+  archives="$(recovery_dir "$1" "$state_dir")"
+  [[ -z "$(compgen -G "$archives/*.tar.gz")" ]] || retired_block recovery-archive "$archives"
 }
 
 retired_tips() {
@@ -143,7 +150,7 @@ retired_remove() {
   aside="${dir%/*}/$RETIRED_ASIDE_PREFIX${dir##*/}"
   doomed="${dir%/*}/$RETIRED_DELETING_PREFIX${dir##*/}"
   before="$(retired_local_state "$dir")"
-  if ! { retired_no_worktree "$dir" && retired_files_clean "$dir" && retired_unused "$dir" && retired_all_published "$dir" "$slug"; }; then
+  if ! { retired_no_worktree "$dir" && retired_files_clean "$dir" && retired_no_archive "$dir" && retired_unused "$dir" && retired_all_published "$dir" "$slug"; }; then
     retired_skip "$RETIRED_REASON" "$dir" "$RETIRED_DETAIL"
     return 0
   fi
@@ -195,7 +202,7 @@ retired_set_origin() {
 }
 
 retired_rename() {
-  local dir="$1" old="$2" new="$3" target="$4"
+  local dir="$1" old="$2" new="$3" target="$4" archives moved
   if ! { retired_no_worktree "$dir" && retired_unused "$dir"; }; then
     retired_skip "$RETIRED_REASON" "$dir" "$RETIRED_DETAIL"
     return 0
@@ -204,6 +211,7 @@ retired_rename() {
     printf '  would rename clone %s to %s\n' "$dir" "$target"
     return 0
   fi
+  archives="$(recovery_dir "$dir" "$state_dir")"
   mkdir -p -- "${target%/*}" || return 1
   if [[ -e "$target" ]] || ! mv -- "$dir" "$target" 2>/dev/null; then
     retired_skip process-entered "$dir" "it cannot be renamed"
@@ -211,6 +219,10 @@ retired_rename() {
   fi
   printf '  renamed clone %s to %s\n' "$dir" "$target"
   rmdir -- "${dir%/*}" 2>/dev/null || true
+  moved="$(recovery_dir "$target" "$state_dir")"
+  if [[ "$archives" != "$dir"/* && -d "$archives" && ! -e "$moved" ]]; then
+    mv -- "$archives" "$moved" || return 1
+  fi
   [[ "${old,,}" == "${new,,}" ]] || retired_set_origin "$target" "$old" "$new"
 }
 
