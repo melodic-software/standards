@@ -4,6 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const CONFIGURED_DIR_ENV = "GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR";
+const OWN_ROOT_URL = pathToFileURL(path.join(import.meta.dirname, "../..", path.sep)).href;
 
 export function configuredStandardsRoot(env = process.env) {
   const configured = String(env?.[CONFIGURED_DIR_ENV] ?? "").trim();
@@ -18,15 +19,13 @@ export function resolvePackagesFromConfiguredCheckout(env = process.env) {
   const parentURL = pathToFileURL(path.join(root, "package.json")).href;
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      try {
-        return nextResolve(specifier, context);
-      } catch (error) {
-        const isPackage = /^(?:@|\w)/u.test(specifier) && !URL.canParse(specifier);
-        if (!isPackage || error.code !== "ERR_MODULE_NOT_FOUND") {
-          throw error;
-        }
-        return nextResolve(specifier, { ...context, parentURL });
-      }
+      const isPackage = /^(?:@|\w)/u.test(specifier) && !URL.canParse(specifier);
+      // Why: the normal lookup from a hook checkout reaches the node_modules of the checked repository.
+      const isImportedHere = context.parentURL?.startsWith(OWN_ROOT_URL);
+      return nextResolve(
+        specifier,
+        isPackage && isImportedHere ? { ...context, parentURL } : context,
+      );
     },
   });
 }
