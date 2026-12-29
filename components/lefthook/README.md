@@ -53,7 +53,7 @@ Where `package.json` has a `prepare` script, run `npm ci && npm run prepare`: `i
 
 Every job except `standards-gitleaks` follows [`lib/missing-tool.sh`](lib/missing-tool.sh). An agent session (`CLAUDECODE=1` or `AI_AGENT` set) fails with what to install. At a commit, a person gets one notice and the job passes, because the push and CI check again. A push fails for everyone. `git -c checks.skipmissing=<tool>[,<tool>] commit` (or `push`) skips the jobs of a tool that is missing.
 
-`standards-pre-push-preflight` also fails when a check of `gh-preflight` lacks a tool that a pushed file needs. `STANDARDS_PRE_PUSH_PREFLIGHT_SKIP` names the checks to leave out.
+`standards-pre-push-preflight` also fails when a check of `gh-preflight` lacks a tool that a pushed file needs. `STANDARDS_PRE_PUSH_PREFLIGHT_SKIP` replaces the list of checks to leave out, so it must repeat the default list in [`lib/pre-push-preflight.sh`](lib/pre-push-preflight.sh).
 
 The secret scans are stricter:
 

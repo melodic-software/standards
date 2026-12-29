@@ -372,8 +372,7 @@ export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
           makeNotCheckedDiagnostic({
             checkId: CHECK_ID,
             message: "biome is not installed on PATH; skipped JS/TS/JSON lint and format check.",
-            remediation:
-              "Install it: npm ci if package.json lists @biomejs/biome, otherwise mise use -g biome",
+            remediation: "Install it: mise use -g biome",
           }),
         ];
       }
