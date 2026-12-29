@@ -8,7 +8,7 @@ A change of direction stays cheap: it cascades no breakage and edits no more tha
 
 ## Protect what is painful to change later
 
-Before building, name what would be hard to undo: [identifiers](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#permanent-identifiers) and what refers to them, including [paths](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#paths-are-points-of-coupling), saved data and file formats, event names, public contracts, module boundaries, data ownership, dependency direction, and what is public or private. For each, check evidence, try the riskiest part first, and plan how it will change. Decide everything else quickly.
+Before building, name what would be hard to undo: [identifiers](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#permanent-identifiers) and what refers to them, including [paths](https://github.com/melodic-software/standards/blob/main/standards/engineering/identifiers-and-metadata.md#paths-are-points-of-coupling), saved data and file formats, event names, public contracts, module boundaries, data ownership, dependency direction, and what is public or private. For each, check evidence, try the riskiest part first, and plan how it will change. Only a choice that is [hard to reverse](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md#qualification) goes to the owner. Decide everything else quickly.
 
 ## Rules
 
@@ -39,4 +39,4 @@ Each rule gives the check, why it holds, and its source.
 
 ## Related
 
-- When work stops for the owner, the stop rule: [claude-code-plugins loop-lane contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner).
+- When work stops for the owner, the stop rule: [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).

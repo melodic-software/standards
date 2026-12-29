@@ -112,9 +112,6 @@ components:
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
-  preview-deploy-caller:
-    files:
-      components/preview-deploy/on-preview-deploy.yml: .github/workflows/on-preview-deploy.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
@@ -191,7 +188,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -212,7 +208,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - stateful-verify-caller
@@ -288,9 +283,6 @@ targets:
       pr-unblock-caller:
         reason: >-
           Hosts verify-trigger.yml and unblock-pull-request.yml. Its caller must use `$/`.
-      preview-deploy-caller:
-        reason: >-
-          Hosts the release-deploy-preview.yml reusable itself and has no workflow that calls it.
       red-main-recovery-caller:
         reason: >-
           Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
@@ -314,7 +306,6 @@ targets:
       - pr-review-caller
       - pr-review-queue-status-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -421,7 +412,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
@@ -526,7 +516,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -584,7 +573,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - stateful-verify-caller
       - tsconfig

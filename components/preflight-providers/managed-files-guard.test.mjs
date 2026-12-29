@@ -15,7 +15,7 @@ import process from "node:process";
 import { Readable } from "node:stream";
 import test from "node:test";
 
-import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths.mjs";
+import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths-index.mjs";
 import {
   commitFiles,
   GIT_ENV,

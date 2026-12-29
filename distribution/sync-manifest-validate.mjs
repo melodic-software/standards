@@ -26,7 +26,7 @@ const ROOT_KEYS = ["version", "components", "targets"];
 const COMPONENT_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TARGET_REPO_RE = /^[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+$/;
 
-function isSafeRepoPath(p) {
+export function isSafeRepoPath(p) {
   if (!p) return false;
   return p
     .split("/")
@@ -118,22 +118,6 @@ function registerComponentFiles(component, filesNode, yaml, destinationOwner) {
   return fileRows;
 }
 
-function parseComponentPrevious(component, node, keys, yaml) {
-  if (!keys.includes("previous-destinations")) return [];
-  const previous = yaml.stringSeq(
-    yaml.findMapValue(node, "previous-destinations"),
-    `component '${component}' previous-destinations must be a non-empty sequence when present`,
-    `component '${component}' previous-destinations entries`,
-    `component '${component}' previous-destinations`,
-  );
-  for (const previousPath of previous) {
-    if (!isSafeRepoPath(previousPath)) {
-      die(`component '${component}' has unsafe previous destination '${previousPath}'`);
-    }
-  }
-  return previous;
-}
-
 function parseComponentRequires(component, node, keys, yaml, componentExists) {
   if (!keys.includes("requires")) return [];
   const dependencies = yaml.stringSeq(
@@ -166,24 +150,17 @@ function validateComponents(componentsNode, yaml) {
 
   const destinationOwner = new Map();
   const filesByComponent = new Map();
-  const previousByComponent = new Map();
   const requiresByComponent = new Map();
 
   for (const item of componentsNode.items) {
     const component = yaml.deref(item.key).value;
     const { node, keys } = yaml.checkRecordShell("component", component, item.value);
-    validateRecordKeys(
-      `component '${component}'`,
-      "files",
-      ["previous-destinations", "requires"],
-      keys,
-    );
+    validateRecordKeys(`component '${component}'`, "files", ["requires"], keys);
     const filesNode = yaml.deref(yaml.findMapValue(node, "files"));
     filesByComponent.set(
       component,
       registerComponentFiles(component, filesNode, yaml, destinationOwner),
     );
-    previousByComponent.set(component, parseComponentPrevious(component, node, keys, yaml));
     requiresByComponent.set(
       component,
       parseComponentRequires(component, node, keys, yaml, componentExists),
@@ -195,30 +172,8 @@ function validateComponents(componentsNode, yaml) {
     componentExists,
     destinationOwner,
     filesByComponent,
-    previousByComponent,
     requiresByComponent,
   };
-}
-
-function validatePreviousDestinations(componentNames, previousByComponent, destinationOwner) {
-  const previousOwner = new Map();
-  for (const component of componentNames) {
-    for (const previousPath of previousByComponent.get(component)) {
-      if (previousOwner.has(previousPath)) {
-        die(
-          `previous destination '${previousPath}' is listed by both '${previousOwner.get(previousPath)}' and '${component}'`,
-        );
-      }
-      previousOwner.set(previousPath, component);
-      for (const [destination, owner] of destinationOwner) {
-        if (pathsOverlap(destination, previousPath)) {
-          die(
-            `previous destination '${previousPath}' in '${component}' overlaps current destination '${destination}' in '${owner}'`,
-          );
-        }
-      }
-    }
-  }
 }
 
 function validateTrackedSources(sourceRoot, manifest, componentNames, filesByComponent) {
@@ -319,7 +274,7 @@ function assertTargetDependenciesSelected(target, managed, selected, requiresByC
 }
 
 function validateTargets(targetsNode, yaml, catalog) {
-  const { componentExists, filesByComponent, previousByComponent, requiresByComponent } = catalog;
+  const { componentExists, filesByComponent, requiresByComponent } = catalog;
   const targetNames = yaml.mapKeyValues("target names", targetsNode);
   const targetExists = new Set();
   assertSortedUnique("target names", targetNames);
@@ -385,7 +340,6 @@ function validateTargets(targetsNode, yaml, catalog) {
       managedComponents: managed,
       locallyOwnedComponents: locallyOwned,
       filesByComponent,
-      previousByComponent,
       destOverridesByTarget,
     });
     assertTargetDependenciesSelected(target, managed, selected, requiresByComponent);
@@ -431,11 +385,6 @@ function assertAllComponentsReachable({
 function validateManifest(sourceRoot, manifest, manifestAbs) {
   const { yaml, componentsNode, targetsNode } = parseManifestRoot(manifest, manifestAbs);
   const catalog = validateComponents(componentsNode, yaml);
-  validatePreviousDestinations(
-    catalog.componentNames,
-    catalog.previousByComponent,
-    catalog.destinationOwner,
-  );
   const sourceModes = validateTrackedSources(
     sourceRoot,
     manifest,
@@ -460,7 +409,6 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
     componentExists: catalog.componentExists,
     targetExists: targets.targetExists,
     filesByComponent: catalog.filesByComponent,
-    previousByComponent: catalog.previousByComponent,
     sourceModes,
     requiresByComponent: catalog.requiresByComponent,
     managedByTarget: targets.managedByTarget,

@@ -33,7 +33,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -52,7 +51,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -113,7 +111,6 @@
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-merge-group-review-status.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -196,7 +193,6 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -290,7 +286,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -340,7 +335,6 @@
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -387,7 +381,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -408,7 +401,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
@@ -479,7 +471,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -548,7 +539,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
@@ -642,7 +632,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -693,7 +682,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
@@ -745,7 +733,6 @@
     "components/pr-review/on-pull-request-review-version-bump.yml": "100644",
     "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md": "100644",
     "components/pr-unblock/on-pull-request-unblock.yml": "100644",
-    "components/preview-deploy/on-preview-deploy.yml": "100644",
     "PSScriptAnalyzerSettings.psd1": "100644",
     "components/red-main-recovery/on-red-main-recovery.yml": "100644",
     ".gitattributes": "100644",
@@ -759,5 +746,34 @@
     "components/winget-exit-codes/WinGetExitCodes.json": "100644",
     "components/work-admission/on-work-admission.yml": "100644",
     "components/work-implement/on-work-implement.yml": "100644"
+  },
+  "retired": {
+    "melodic-software/agent-prompts": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/automation-console": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/claude-code-account-rotation": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/game-studio": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/pr-pipeline-sandbox": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/tools": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    }
+  },
+  "retiredVersions": {
+    "components/preview-deploy/on-preview-deploy.yml": [
+      "74bbddf68d582d07cc33850f1c6ba5b0e2abfa13",
+      "d390390ec5fe6463320b07bc0973dfc25ea95b1b",
+      "40bfe34d3c6a4a2233d8da978c2619b3b8762d3c",
+      "92458ccaa9394e5899b3e6045f66c4f951dee2ce",
+      "3cd424135171acb04a9d5c156eadd7e04bde548d"
+    ]
   }
 }

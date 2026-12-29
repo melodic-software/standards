@@ -26,8 +26,6 @@ components:
     files:
       policy.txt: .policy
       scripts/check.sh: tools/check.sh
-    previous-destinations:
-      - legacy/policy
   consumer:
     files:
       consumer.txt: consumer.txt
@@ -219,10 +217,6 @@ invalid_case 'dest-overrides collides with another managed component destination
 bad="${manifest/'        policy.txt: dot_policy'/'        policy.txt: consumer.txt/nested'}"
 invalid_case 'dest-overrides file/directory prefix conflict' "$bad" \
   "target 'alpha/one' destination 'consumer.txt' in 'consumer' has a file/directory conflict with 'consumer.txt/nested' in 'base'" engine-only
-
-bad="${manifest/'        policy.txt: dot_policy'/'        policy.txt: legacy/policy'}"
-invalid_case 'dest-overrides overlaps previous-destinations' "$bad" \
-  "target 'alpha/one' previous destination 'legacy/policy' in 'base' overlaps effective destination 'legacy/policy' in 'base'" engine-only
 
 bad="${manifest/'        policy.txt: dot_policy'$'\n''        scripts/check.sh: dot_local/bin/executable_check.sh'/'        scripts/check.sh: dot_local/bin/executable_check.sh'$'\n''        policy.txt: dot_policy'}"
 invalid_case 'dest-overrides unsorted source keys' "$bad" \
