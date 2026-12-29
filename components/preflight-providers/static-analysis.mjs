@@ -76,6 +76,15 @@ function toDiagnostics({ status, lines }, outcomes, repoRoot) {
         remediation: "Correct the cause that the message names, then run the check again.",
       }),
     );
+  if (status === 0 && outcomes.length === 0) {
+    const silent = makeNotCheckedDiagnostic({
+      checkId: CHECK_ID,
+      message:
+        "check-static-analysis passed but named no tool, so nothing shows that it judged this change.",
+      remediation: "Update the ci-workflows and standards checkouts, then run the check again.",
+    });
+    return [...findings, silent];
+  }
   const diagnostics = [...findings, ...notJudged];
   if (status === 0 || diagnostics.some(({ severity }) => severity === "error")) return diagnostics;
   const unexplained = makeDiagnostic({

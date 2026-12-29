@@ -97,6 +97,13 @@ test("the reason for an unjudged tool comes from its own lines, else from the en
   assert.match(await reasonFor(["uv is missing"]), /uv is missing$/u);
 });
 
+test("an engine that passes without naming a tool blocks", async (t) => {
+  const [finding, ...others] = await check(t, {});
+  assert.deepEqual(others, []);
+  assert.equal(finding.severity, "error");
+  assert.match(finding.message, /named no tool/u);
+});
+
 test("an engine that fails without a finding blocks and shows its output", async (t) => {
   const [finding, ...others] = await check(t, { prints: ["it broke"], exits: 2 });
   assert.deepEqual(others, []);
