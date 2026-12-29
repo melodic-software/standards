@@ -11,6 +11,10 @@ public sealed class Calculator
     /// <summary>Returns the sum of all amounts.</summary>
     public int Total() => _amounts.Sum();
 
+    /// <summary>Sums the amounts of one working week.</summary>
+    public static int Week(int monday, int tuesday, int wednesday, int thursday, int friday) =>
+        monday + tuesday + wednesday + thursday + friday;
+
     /// <summary>Describes a total relative to zero.</summary>
     public static string Describe(int total) => total switch
     {

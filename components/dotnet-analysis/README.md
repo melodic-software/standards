@@ -21,8 +21,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` plus
   When `ManagePackageVersionsCentrally=true`, it adds the analyzer packages
   (`SonarAnalyzer.CSharp`, `Microsoft.CodeAnalysis.BannedApiAnalyzers`,
   `Microsoft.VisualStudio.Threading.Analyzers`) without a version, plus
-  `BannedSymbols.txt` and any repository-local `BannedSymbols.txt`, and avoids
-  duplicates.
+  `SonarLint.xml`, `BannedSymbols.txt` and any repository-local `BannedSymbols.txt`,
+  and avoids duplicates.
 - `dotnet.globalconfig` (`global_level = 50`) owns analyzer and code-style
   severities and leaves whitespace to `dotnet format`. It turns off
   [`S1075`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S1075.html)
@@ -31,6 +31,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` plus
 - `dotnet.tests.globalconfig` (`global_level = 150`) turns off `CA1515`,
   `CA1707` and `CA2007` for test projects, above `dotnet.globalconfig`.
 - `BannedSymbols.txt` provides shared banned-API defaults.
+- `SonarLint.xml` sets the parameters of the Sonar rules, which the analyzer reads
+  [only from a file of this name](https://github.com/SonarSource/sonar-dotnet/blob/master/README.md#configuring-rules).
 - `nuget.config` makes nuget.org the only package and audit source, whatever the
   machine configures. NuGet reads it only
   [in the solution folder or above it](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior#config-file-locations-and-uses).
@@ -43,8 +45,9 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` plus
   higher limit, a suppression, or a split into parts that make sense only together is not
   a fix.
 - [`S107`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S107.html) fails the build for a method,
-  constructor, delegate, lambda, or local function with more than 7 parameters, the
-  default limit of the rule. To fix one, group the parameters that travel together into a
+  constructor, delegate, lambda, or local function with more than 5 parameters. The
+  constructor of a record and the arguments passed on to a base constructor do not
+  count. `SonarLint.xml` holds the limit. To fix one, group the parameters that travel together into a
   record, or split a method or class that does two things. A higher limit, a suppression,
   or a record that holds unrelated values is not a fix.
 - `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),

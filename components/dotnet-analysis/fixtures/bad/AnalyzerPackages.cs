@@ -24,8 +24,8 @@ public static class AnalyzerPackages
         return value;
     }
 
-    public static int TooManyParameters(int a, int b, int c, int d, int e, int f, int g, int h) =>
-        a + b + c + d + e + f + g + h;
+    public static int TooManyParameters(int a, int b, int c, int d, int e, int f) =>
+        a + b + c + d + e + f;
 
     public static int LongestSideOverComplexityLimit(int limit, int position)
     {

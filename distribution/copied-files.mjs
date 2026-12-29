@@ -38,6 +38,7 @@ const READ_WITHOUT_A_FETCH = [
   "eng/dotnet-analysis/Directory.Build.props",
   "eng/dotnet-analysis/Directory.Build.targets",
   "eng/dotnet-analysis/Directory.Packages.props",
+  "eng/dotnet-analysis/SonarLint.xml",
   "eng/dotnet-analysis/dotnet.globalconfig",
   "eng/dotnet-analysis/dotnet.tests.globalconfig",
   "ruff.toml",
