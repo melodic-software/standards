@@ -52,6 +52,34 @@ assert_exit 'the layout that NuGet restore writes passes' 0 "$?"
 lint biome.json settings.json >/dev/null
 assert_exit 'the same layout fails in any other JSON file' 1 "$?"
 
+assert_reported() {
+  printf '%s\n' "$3" >"$consumer/planted.ts"
+  out="$(biome lint --config-path="$consumer/biome.json" "$consumer/planted.ts" 2>&1)"
+  assert_exit "$1 fails without --error-on-warnings" 1 "$?"
+  assert_contains "$1 is reported by $2" "$out" "$2"
+}
+assert_reported 'the any type' noExplicitAny 'export function id(value: any): unknown {
+  return value;
+}'
+assert_reported 'an unused import' noUnusedImports 'import { greet } from "./good.ts";
+
+export const answer = 42;'
+assert_reported 'an unused variable' noUnusedVariables 'const left = 1;
+export const answer = 42;'
+assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export class Counter {
+  #left = 1;
+  value = 2;
+}'
+
+printf 'import { two } from "./cycle-b.ts";\n\nexport const one = (): number => two();\n' >"$consumer/cycle-a.ts"
+printf 'import { one } from "./cycle-a.ts";\n\nexport const two = (): number => one();\n' >"$consumer/cycle-b.ts"
+out="$(lint biome.json cycle-a.ts)"
+assert_exit 'an import cycle fails' 1 "$?"
+assert_contains 'an import cycle is reported by noImportCycles' "$out" 'noImportCycles'
+printf 'export const two = (): number => 2;\n' >"$consumer/cycle-b.ts"
+lint biome.json cycle-a.ts >/dev/null
+assert_exit 'the same import without a way back passes' 0 "$?"
+
 mkdir -p "$consumer/src/client"
 cp "$consumer/diagnostics.ts" "$consumer/src/client/"
 awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; next } { block = block $0 "\n" }' \

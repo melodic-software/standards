@@ -6,6 +6,11 @@
     "rules": {
       "preset": "recommended",
       "complexity": { "useArrayFind": "error" },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedPrivateClassMembers": "error",
+        "noUnusedVariables": "error"
+      },
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
@@ -25,6 +30,8 @@
       },
       "suspicious": {
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
+        "noExplicitAny": "error",
+        "noImportCycles": "error",
         "noSkippedTests": "error",
         "useArraySortCompare": "error"
       }
