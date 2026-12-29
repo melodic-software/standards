@@ -42,18 +42,21 @@ export function parseDestPathsArgs(argv) {
 }
 
 function everyVersion(sourceRoot, source) {
-  const history = execFileSync(
-    "git",
-    ["log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--", source],
-    { cwd: sourceRoot, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY },
-  );
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd: sourceRoot,
+      encoding: "utf8",
+      maxBuffer: Number.POSITIVE_INFINITY,
+    });
+  const isShallow = git("rev-parse", "--is-shallow-repository").trim() === "true";
+  const history = git("log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--", source);
   const versions = history
     .split("\n")
     .flatMap((line) => line.split(" ").slice(2, 4))
     .filter((blob) => BLOB_SHA.test(blob) && !/^0+$/u.test(blob));
-  if (versions.length === 0) {
+  if (isShallow || versions.length === 0) {
     throw new Error(
-      `Git has no history of ${source}, so its copies cannot be recognized. Fix: run \`node distribution/dest-paths.mjs write\` in a full clone.`,
+      `This clone lacks the full history of ${source}, so older copies of it cannot be recognized. Fix: run \`node distribution/dest-paths.mjs write\` in a full clone.`,
     );
   }
   return [...new Set(versions)];

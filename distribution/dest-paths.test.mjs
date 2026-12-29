@@ -5,10 +5,16 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
-import { commitFiles, git, useRepository } from "../components/policy-ratchets/test-repository.mjs";
+import {
+  commitFiles,
+  git,
+  useDirectory,
+  useRepository,
+} from "../components/policy-ratchets/test-repository.mjs";
 import { copiedFilesProblems } from "./copied-files.mjs";
 import { buildDestPathsIndex, formatDestPathsIndex, parseDestPathsArgs } from "./dest-paths.mjs";
 import {
@@ -52,6 +58,14 @@ test("a copy that leaves the manifest is retired with every version it had, unle
   const oneLeft = await buildDestPathsIndex(root, before);
   assert.deepEqual(oneLeft.retired, { "owner/alpha": { "config/rules.txt": "rules.txt" } });
   assert.deepEqual(new Set(oneLeft.retiredVersions["rules.txt"]), blobs);
+
+  const shallow = path.join(useDirectory(t), "shallow");
+  git(root, "clone", "-q", "--depth=1", pathToFileURL(root).href, shallow);
+  await assert.rejects(
+    buildDestPathsIndex(shallow, before),
+    /lacks the full history of rules\.txt/u,
+  );
+  assert.deepEqual(await buildDestPathsIndex(shallow, oneLeft), oneLeft);
 
   const owned = "managed: [base], locally-owned: { rules: { reason: Own rules. } }";
   commitFiles(root, { [manifest]: sharedManifest({ alpha: owned }) });
