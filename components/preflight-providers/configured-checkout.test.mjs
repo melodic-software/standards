@@ -20,15 +20,15 @@ function temporaryFolder(t) {
   return dir;
 }
 
-test("a checkout without packages takes them from the configured clone", (t) => {
-  const hookCheckout = temporaryFolder(t);
+test("packages come from the configured clone, never from the checked repository", (t) => {
+  const repoRoot = temporaryFolder(t);
+  const hookCheckout = path.join(repoRoot, ".git/info/lefthook-remotes/standards-main");
   for (const folder of FOLDERS_OF_THE_PROVIDERS) {
     cpSync(path.join(STANDARDS_ROOT, folder), path.join(hookCheckout, folder), {
       recursive: true,
       filter: (source) => path.basename(source) !== "node_modules",
     });
   }
-  const repoRoot = temporaryFolder(t);
   writeFiles(repoRoot, { [WORKFLOW]: "on: push\njobs: {}\n", "automation.json": "{}" });
   const ciWorkflows = temporaryFolder(t);
   writeFiles(ciWorkflows, {
@@ -61,6 +61,11 @@ test("a checkout without packages takes them from the configured clone", (t) => 
   assert.equal(alone.status, 2);
   assert.match(alone.stderr, /Missing standards dependency/u);
 
+  const planted = 'throw new Error("loaded from the checked repository");';
+  writeFiles(repoRoot, {
+    "node_modules/yaml/index.js": planted,
+    "node_modules/ajv/dist/2020.js": planted,
+  });
   const yaml = check("naming-lint", WORKFLOW, import.meta.dirname);
   assert.equal(yaml.stderr, "");
   assert.notEqual(yaml.status, 2);
