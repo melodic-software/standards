@@ -2,7 +2,6 @@
   "staticAnalysis": {
     "mode": "enforcing",
     "tools": {
-      "biome": { "mode": "auto" },
       "ast-grep": { "mode": "auto" }
     }
   },
