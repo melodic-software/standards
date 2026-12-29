@@ -591,6 +591,7 @@ test("naming-lint blocks invalid workflow/action naming, scopes to changed files
       "jobs:",
       "  run-lint:",
       "    name: Run Lint",
+      "    if: vars.WORKFLOWS_DISABLED != 'true'",
       "    runs-on: ubuntu-slim",
       "    steps:",
       "      - name: Run lint",

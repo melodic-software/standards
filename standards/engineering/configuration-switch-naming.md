@@ -11,7 +11,8 @@ owns names in general; this file owns only on/off switches.
 - **A switch that turns off a default-on behavior is named `<THING>_DISABLED`.**
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
-  (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
+  (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
+  Actions (`WORKFLOWS_DISABLED`) and per-provider circuit
   breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
   this rule. The one exception is
@@ -87,11 +88,12 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (`disabled`) | Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review. |
 | `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group. |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`disabled`) | Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution. |
+| `WORKFLOWS_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Master switch for GitHub Actions: jobs of workflows that start by themselves are skipped, and a skipped required check counts as passed. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on. |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated pull request code review; unset leaves code review enabled. |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated security review; unset leaves security review enabled. |
-| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
-| `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
-| `GOOGLE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled. |
+| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
+| `OPENAI_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
+| `GOOGLE_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled. |
 
 <!-- configuration-switches-table:end -->
 
