@@ -37,5 +37,6 @@
     "gdscript": true,
     "sqruff": true,
     "jq": true
-  }
+  },
+  "gitHookBudgetMs": 3000
 }

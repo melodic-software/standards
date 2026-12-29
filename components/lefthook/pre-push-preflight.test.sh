@@ -5,6 +5,8 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/real-tool.sh
 source "$root/components/lefthook/lib/real-tool.sh"
+# shellcheck source=components/lefthook/lib/check-defaults-fixture.sh
+source "$root/components/lefthook/lib/check-defaults-fixture.sh"
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
@@ -44,7 +46,7 @@ if [[ "\${1:-}" == "preflight" && "\${2:-}" == "--help" ]]; then
   exit "\${FAKE_GH_PREFLIGHT_HELP_RC:-0}"
 fi
 printf 'cwd=%s head=%s args=%s\n' "\$PWD" "\$(git rev-parse HEAD)" "\$*" >>"$log_file"
-printf 'rules=%s\n' "\$STANDARDS_DIR"
+printf 'rules=%s budget=%s\n' "\$STANDARDS_DIR" "\$GH_PREFLIGHT_BUDGET_MS"
 if [[ "\${FAKE_GH_PREFLIGHT_RC:-0}" != "0" ]]; then
   printf '[error] (runner-roles) banned runner label\n' >&2
 fi
@@ -295,5 +297,24 @@ assert_exit 'the repository of the check is created where the check asked for it
     [[ -d "$work/elsewhere/.git" ]]
     echo $?
   )"
+
+other_standards="$work/other-standards"
+write_check_defaults "$other_standards" 1234
+mkdir -p "$other_standards/components/lefthook"
+cp -R "$root/components/lefthook/lib" "$other_standards/components/lefthook/"
+push_with_other_standards() {
+  out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$ff_sha" "$rebased_on_main_sha" | PATH="$fake_bin:$clean_path" sh "$other_standards/components/lefthook/lib/pre-push-preflight.sh" origin 2>&1)"
+  rc=$?
+}
+push_with_other_standards
+assert_exit 'push with another shared budget passes' 0 "$rc"
+assert_contains 'gh preflight gets the budget from check-defaults.json' "$out" 'budget=1234'
+
+for unusable in '{}' '{ "gitHookBudgetMs": "1234" }' '{ "gitHookBudgetMs": 0 }' '{ "gitHookBudgetMs": 1.5 }' ''; do
+  printf '%s' "$unusable" >"$other_standards/components/check-defaults/check-defaults.json"
+  push_with_other_standards
+  assert_exit "check-defaults.json with the content '$unusable' stops the push" 1 "$rc"
+  assert_contains "check-defaults.json with the content '$unusable' is named with its fix" "$out" 'has no whole number above 0 as gitHookBudgetMs'
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

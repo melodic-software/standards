@@ -9,8 +9,13 @@
       "enum": ["auto", "enforcing", "advisory"]
     }
   },
-  "required": ["staticAnalysis", "runChecks"],
+  "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs"],
   "properties": {
+    "gitHookBudgetMs": {
+      "description": "Longest time in milliseconds that all jobs of one Git hook may take together, in every repository.",
+      "type": "integer",
+      "minimum": 1
+    },
     "staticAnalysis": {
       "type": "object",
       "additionalProperties": false,
