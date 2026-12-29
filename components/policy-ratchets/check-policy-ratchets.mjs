@@ -25,6 +25,7 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
+import { collectReachableHelpers } from "./lib/test-commit-helpers.mjs";
 import { needsHermeticHelperResolution } from "./lib/test-commits.mjs";
 
 export {
@@ -600,47 +601,58 @@ function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
   return { ...evaluation, ok: blockingFindings.length === 0, blockingFindings };
 }
 
-function readStagedHelperEntries(rootDir, entriesByPath) {
-  const regular = [...entriesByPath]
-    .filter(
-      ([filePath, { mode }]) =>
-        REGULAR_FILE_MODES.has(mode) && !isBinaryPath(filePath) && !SKIPPED_PATH_RE.test(filePath),
-    )
-    .map(([filePath, { oid }]) => [filePath, oid]);
-  const blobs = readBlobs(
-    rootDir,
-    regular.map(([, oid]) => oid),
-  );
-  return regular
-    .map(([filePath], at) => ({ filePath, raw: blobs[at] }))
-    .filter(({ raw }) => raw.byteLength <= MAX_FILE_BYTES)
-    .map(({ filePath, raw }) => toScanEntry(filePath, raw));
-}
-
-function collectStagedHelperFiles(rootDir, comparisonCommit, stagedEntries) {
-  const indexMap = new Map();
-  for (const record of readGit(rootDir, ["ls-files", "--stage", "-z"])
-    .split("\0")
-    .filter(Boolean)) {
+function listIndex(rootDir) {
+  const entries = new Map();
+  for (const record of readGit(rootDir, ["ls-files", "--stage", "-z"]).split("\0")) {
     const tab = record.indexOf("\t");
     if (tab < 0) continue;
     const [mode, oid] = record.slice(0, tab).split(" ");
-    const filePath = record.slice(tab + 1).replaceAll("\\", "/");
-    if (!stagedEntries.has(filePath)) indexMap.set(filePath, { mode, oid });
+    entries.set(record.slice(tab + 1), { mode, oid });
   }
-  const staged = [...stagedEntries.values()].filter(
-    ({ path: filePath }) => !SKIPPED_PATH_RE.test(filePath),
-  );
-  const helperFiles = [...staged, ...readStagedHelperEntries(rootDir, indexMap)];
-  if (!comparisonCommit) return { helperFiles };
-  const baseHelperFiles = readStagedHelperEntries(
-    rootDir,
-    listTree(rootDir, ["-r", comparisonCommit]),
-  );
-  return { helperFiles, baseHelperFiles };
+  return entries;
 }
 
-function selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers) {
+function readHelpers(rootDir, tests, entriesByPath) {
+  const oidByPath = new Map(
+    [...entriesByPath]
+      .filter(
+        ([filePath, { mode }]) =>
+          REGULAR_FILE_MODES.has(mode) &&
+          !isBinaryPath(filePath) &&
+          !SKIPPED_PATH_RE.test(filePath),
+      )
+      .map(([filePath, { oid }]) => [filePath.replaceAll("\\", "/"), oid]),
+  );
+  return collectReachableHelpers(tests, oidByPath, (paths) => {
+    const contents = readBlobs(
+      rootDir,
+      paths.map((filePath) => oidByPath.get(filePath)),
+    );
+    return paths
+      .map((filePath, at) => ({ filePath, raw: contents[at] }))
+      .filter(({ raw }) => raw.byteLength <= MAX_FILE_BYTES)
+      .map(({ filePath, raw }) => toScanEntry(filePath, raw));
+  });
+}
+
+function collectStagedHelpers(rootDir, files, sources, baseSnapshots) {
+  const tests = files.filter(needsHermeticHelperResolution);
+  if (tests.length === 0) return { baseSnapshots };
+  return {
+    helperFiles: readHelpers(rootDir, tests, listIndex(rootDir)),
+    baseSnapshots: baseSnapshots.map(
+      (snapshot, at) => snapshot && addBaseHelpers(rootDir, snapshot, sources[at].comparisonCommit),
+    ),
+  };
+}
+
+function addBaseHelpers(rootDir, snapshot, comparisonCommit) {
+  const tests = snapshot.baseFiles.filter(needsHermeticHelperResolution);
+  const tree = listTree(rootDir, ["-r", comparisonCommit]);
+  return { ...snapshot, baseHelperFiles: readHelpers(rootDir, tests, tree) };
+}
+
+function selectStagedFiles(rootDir, comparisonCommit) {
   const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
   const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
     openIndex(rootDir, commit),
@@ -648,24 +660,7 @@ function selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers) {
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
-  const scanHasUnresolvedTestCommit =
-    needsTestCommitHelpers &&
-    trackedFiles.some((filePath) => {
-      const entry = sources[0].entryByPath.get(filePath);
-      return entry && needsHermeticHelperResolution(entry);
-    });
-  const { helperFiles, baseHelperFiles } = scanHasUnresolvedTestCommit
-    ? collectStagedHelperFiles(rootDir, comparisonCommit, sources[0].entryByPath)
-    : {};
-  return {
-    trackedFiles,
-    sources,
-    wholeTree: {
-      repositoryFiles: [],
-      ...(helperFiles ? { helperFiles } : {}),
-      ...(baseHelperFiles ? { baseHelperFiles } : {}),
-    },
-  };
+  return { trackedFiles, sources, wholeTree: { repositoryFiles: [] } };
 }
 
 function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {
@@ -708,12 +703,12 @@ export function runPolicyRatchets(options = {}) {
   const comparisonCommit =
     baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
   const { trackedFiles, sources, wholeTree } = options.staged
-    ? selectStagedFiles(rootDir, comparisonCommit, needsTestCommitHelpers)
+    ? selectStagedFiles(rootDir, comparisonCommit)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
   const comparedFiles = [...files, ...fixtureFiles];
-  const baseSnapshots = sources.map((source) =>
+  const comparedSnapshots = sources.map((source) =>
     comparisonCommit
       ? {
           ...collectBaseSnapshot(rootDir, source.comparisonCommit, comparedFiles, source),
@@ -721,6 +716,10 @@ export function runPolicyRatchets(options = {}) {
         }
       : undefined,
   );
+  const { baseSnapshots, ...helpers } =
+    options.staged && needsTestCommitHelpers
+      ? collectStagedHelpers(rootDir, files, sources, comparedSnapshots)
+      : { baseSnapshots: comparedSnapshots };
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
@@ -732,6 +731,7 @@ export function runPolicyRatchets(options = {}) {
           bidiFiles,
           fixtureFiles,
           ...wholeTree,
+          ...helpers,
           gitBinaryPaths,
           ...baseSnapshot,
           ...(mutationReport ? { mutationReport } : {}),

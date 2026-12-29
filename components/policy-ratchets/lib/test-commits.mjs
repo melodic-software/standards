@@ -100,15 +100,19 @@ function isCommitLine(line, isShell) {
     : CODE_GIT_LINE_RE.test(line) && CODE_COMMIT_ARGUMENT_RE.test(line);
 }
 
+export function isHermeticContent(content) {
+  return SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(content));
+}
+
 export function needsHermeticHelperResolution(file) {
   const normalized = normalizePath(file.path);
   if (!isTestCommitScanPath(normalized)) return false;
-  if (SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(file.content))) return false;
+  if (isHermeticContent(file.content)) return false;
   const isShell = SHELL_FILE_RE.test(normalized);
   return file.content.split(/\r?\n/u).some((line) => isCommitLine(line, isShell));
 }
 
-function referencedPaths(filePath, content, contentByPath) {
+export function referencedPaths(filePath, content, candidates) {
   const dir = posix.dirname(filePath);
   const jsPaths = [...content.matchAll(JS_RELATIVE_SPECIFIER_RE)].flatMap(([, , specifier]) => {
     const joined = posix.join(dir, specifier);
@@ -123,11 +127,11 @@ function referencedPaths(filePath, content, contentByPath) {
   const resolved = [...jsPaths, ...shellPaths];
   // Why: Go test files of one package share helpers without importing them.
   const goSiblings = GO_TEST_FILE_RE.test(filePath)
-    ? [...contentByPath.keys()].filter(
+    ? [...candidates.keys()].filter(
         (path) => GO_TEST_FILE_RE.test(path) && posix.dirname(path) === dir,
       )
     : [];
-  return [...resolved, ...goSiblings].filter((path) => contentByPath.has(path));
+  return [...resolved, ...goSiblings].filter((path) => candidates.has(path));
 }
 
 function createHermeticReader(repositoryFiles) {
@@ -140,7 +144,7 @@ function createHermeticReader(repositoryFiles) {
     if (memo.has(filePath)) return memo.get(filePath);
     if (visited.has(filePath)) return false;
     visited.add(filePath);
-    if (SIGNING_OFF_OR_ISOLATED_CONFIG_RES.some((marker) => marker.test(content))) {
+    if (isHermeticContent(content)) {
       memo.set(filePath, true);
       return true;
     }
