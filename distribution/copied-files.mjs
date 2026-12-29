@@ -23,7 +23,6 @@ const READ_WITHOUT_A_FETCH = [
   ".github/actions/run-automation-core/levels.json",
   ".github/governance-verify/switches.json",
   ".github/governance-verify/trusted-actors.json",
-  ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
   ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
   ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
   ".github/standards/tsconfig/tsconfig.json",

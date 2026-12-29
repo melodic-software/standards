@@ -138,8 +138,6 @@
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
       ".gitattributes",
-      ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -219,7 +217,6 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".golangci.yml",
       "lefthook.yml"
     ],
     "melodic-software/github-iac": [
@@ -499,9 +496,7 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".ruff-standards.toml": "ruff.toml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json": "components/trusted-actors/trusted-actors.json",
-      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -563,7 +558,6 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".golangci.yml": ".golangci.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
