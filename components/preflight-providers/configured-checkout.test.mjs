@@ -61,7 +61,6 @@ test("packages come from the configured clone, never from the checked repository
   const alone = check("naming-lint", WORKFLOW, "");
   assert.equal(alone.status, 2);
   assert.match(alone.stderr, /Missing standards dependency/u);
-  assert.match(alone.stderr, /Run 'lefthook install --force'/u);
 
   const planted = 'throw new Error("loaded from the checked repository");';
   writeFiles(repoRoot, {
@@ -78,8 +77,12 @@ test("packages come from the configured clone, never from the checked repository
   assert.match(ajv.stdout, /must have required property 'schemaVersion'/u);
 });
 
-test("outside a hook checkout the advice for a missing package is to install the packages", () => {
+test("the advice for a missing package names the clone that holds the packages", () => {
   assert.equal(adviseOnMissingDependency({}), "Run 'npm ci' inside melodic-software/standards.");
+  assert.equal(
+    adviseOnMissingDependency({ GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: import.meta.dirname }),
+    `Run 'npm ci' inside ${STANDARDS_ROOT}.`,
+  );
 });
 
 test("ci-workflows is also found beside the configured clone", (t) => {

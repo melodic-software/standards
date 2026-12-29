@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 
 const CONFIGURED_DIR_ENV = "GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR";
 const OWN_ROOT_URL = pathToFileURL(path.join(import.meta.dirname, "../..", path.sep)).href;
-const HOOK_CHECKOUTS = "/info/lefthook-remotes/";
 
 export function configuredStandardsRoot(env = process.env) {
   const configured = String(env?.[CONFIGURED_DIR_ENV] ?? "").trim();
@@ -13,10 +12,7 @@ export function configuredStandardsRoot(env = process.env) {
 }
 
 export function adviseOnMissingDependency(env = process.env) {
-  const installPackages = `'npm ci' inside ${configuredStandardsRoot(env) || "melodic-software/standards"}`;
-  return OWN_ROOT_URL.includes(HOOK_CHECKOUTS)
-    ? `Run 'lefthook install --force' in the checked repository to fetch the shared rules again. If that does not help, run ${installPackages}.`
-    : `Run ${installPackages}.`;
+  return `Run 'npm ci' inside ${configuredStandardsRoot(env) || "melodic-software/standards"}.`;
 }
 
 export function resolvePackagesFromConfiguredCheckout(env = process.env) {
