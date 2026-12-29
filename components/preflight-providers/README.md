@@ -56,7 +56,7 @@ gh preflight describe
 gh preflight check --changed
 ```
 
-A `gh-preflight` newer than `v0.12.0` runs these files from the checkout that the commit hooks keep in the repository, `.git/info/lefthook-remotes/standards-main`, so both apply the same rules. The registered clone then only supplies what that checkout lacks: the installed packages and the `ci-workflows` checkout beside it ([`configured-checkout.mjs`](configured-checkout.mjs)).
+`gh-preflight` runs these files from the checkout that the commit hooks keep in the repository, `.git/info/lefthook-remotes/standards-main`, so both apply the same rules. The registered clone then only supplies what that checkout lacks: the installed packages and the `ci-workflows` checkout beside it ([`configured-checkout.mjs`](configured-checkout.mjs)).
 
 Direct wire-protocol invocation:
 
