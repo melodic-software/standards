@@ -49,7 +49,7 @@ holders_proc_hold() {
   return 1
 }
 
-HOLDERS_WIN_QUERY='$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath; $_.CommandLine }'
+HOLDERS_WIN_QUERY='$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath; $_.CommandLine }; Get-Process | ForEach-Object { try { $_.Modules.FileName } catch { } } | Sort-Object -Unique'
 
 holders_win_listing() {
   local line listing

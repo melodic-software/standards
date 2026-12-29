@@ -34,9 +34,7 @@ class ExitDuringScan(unittest.TestCase):
         return (proc_root, os.getuid(), False, lambda found, path: found.add(path))
 
     def scan_process(self, entry: Path, proc_root: str) -> tuple:
-        return scan._scan_one_proc(
-            entry, self.context(proc_root), self.paths, set(), []
-        )
+        return scan._scan_one_proc(entry, self.context(proc_root), self.paths, [])
 
     def scan_fds(self, entry: Path, proc_root: str) -> str | None:
         return scan._scan_proc_fds(entry, self.context(proc_root), True, self.paths)
@@ -58,6 +56,19 @@ class ExitDuringScan(unittest.TestCase):
         entry = self.process("42426", "S")
         with mock.patch.object(Path, "iterdir", side_effect=UNREADABLE):
             self.assertIn("unreadable fd dir", self.scan_fds(entry, "/proc") or "")
+
+    def test_a_live_process_with_unreadable_maps_fails_the_scan(self) -> None:
+        entry = self.process("42426", "S")
+        with mock.patch.object(Path, "open", side_effect=UNREADABLE):
+            error = scan._scan_proc_maps(entry, self.context("/proc"), True, self.paths)
+        self.assertIn("unreadable maps for pid", error or "")
+
+    def test_a_process_that_exits_before_its_maps_are_read_is_skipped(self) -> None:
+        entry = self.process("42426", "S")
+        with mock.patch.object(Path, "open", side_effect=GONE):
+            self.assertIsNone(
+                scan._scan_proc_maps(entry, self.context("/proc"), True, self.paths)
+            )
 
     def test_a_process_that_exits_at_one_open_file_is_skipped(self) -> None:
         entry = self.process("42426", "S")

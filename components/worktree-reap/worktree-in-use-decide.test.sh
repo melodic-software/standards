@@ -28,9 +28,6 @@ MATCH_TARGET="$(physical_dir "$TEST_TMPDIR")/match-target"
 mkdir -p "$MATCH_TARGET/sub"
 printf '{"sources":{"processes":{"paths":["%s/sub"]},"claude_code":{"paths":["%s"]}}}\n' \
   "$MATCH_TARGET" "$MATCH_TARGET" >"$TEST_TMPDIR/both.json"
-printf '{"sources":{"processes":{"paths":[]},"claude_code":{"paths":["%s"]}},"inotify_inodes":["%s"]}\n' "$MATCH_TARGET" \
-  "$(python3 -I -c 'import os, sys; s = os.stat(sys.argv[1]); print(f"{os.major(s.st_dev)}:{os.minor(s.st_dev)}:{s.st_ino}" if hasattr(os, "major") else "")' "$MATCH_TARGET/sub")" \
-  >"$TEST_TMPDIR/watched.json"
 printf '{"sources":{"claude_code":{"paths":["%s"]}}}\n' "$MATCH_TARGET" >"$TEST_TMPDIR/session.json"
 assert_eq "in-use matcher: a process path is named before a session path" "processes" \
   "$(in_use_match_source "$TEST_TMPDIR/both.json" "$MATCH_TARGET")"
@@ -47,8 +44,6 @@ assert_eq "in-use collect: an active Antigravity workspace is in use" "antigravi
   "$(in_use_match_source "$AGY_RPT" "$MATCH_TARGET")"
 
 if [[ $(uname -s) == Linux ]]; then
-  assert_eq "in-use matcher: a watched folder below the target reads as a process" "processes" \
-    "$(in_use_match_source "$TEST_TMPDIR/watched.json" "$MATCH_TARGET")"
   UNDUMP_DIR="$TEST_TMPDIR/non-dumpable"
   UNDUMP_ARG="$TEST_TMPDIR/non-dumpable-arg"
   mkdir -p "$UNDUMP_DIR" "$UNDUMP_ARG"
@@ -76,6 +71,92 @@ if [[ $(uname -s) == Linux ]]; then
   proc_race_rc=0
   python3 -I "$SCRIPT_DIR/test_worktree_in_use_proc.py" || proc_race_rc=$?
   assert_exit "live /proc scan skips processes that exit during it while keeping fail-closed guards" 0 "$proc_race_rc"
+fi
+
+if [[ $(uname -s) == Linux ]]; then
+  IFS=$'\t' read -r REPO_USE _ORIGIN_USE < <(mkrepo_with_origin) || exit 2
+  printf 'node_modules/\n' >"$REPO_USE/.gitignore"
+  mkdir "$REPO_USE/sub"
+  printf 'data\n' >"$REPO_USE/sub/data"
+  commit_paths_at_old "$REPO_USE" files .gitignore sub/data
+  ROOT_USE="$(physical_dir "$TEST_TMPDIR")/root-use"
+  mkdir -p "$ROOT_USE" "$CFG/sessions"
+  for n in watched cwd open mapped program terminal session claimed; do
+    aged_wt "$REPO_USE" "$ROOT_USE/wt-$n" "feat/use-$n"
+  done
+  # Invariant: the holder reads its path from the environment, because a path among its arguments holds the folder too.
+  cat >"$TEST_TMPDIR/hold.py" <<'EOF'
+import ctypes, os, pty, sys, time
+kind, ready, path = sys.argv[1], os.environ["READY"], os.environ["HOLD"]
+libc = ctypes.CDLL(None, use_errno=True)
+libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+libc.mmap.restype = ctypes.c_void_p
+keep = None
+if kind == "watched":
+    fd = libc.inotify_init()
+    for folder in (path, path + "/sub"):
+        assert libc.inotify_add_watch(fd, folder.encode(), 0xFFF) >= 0
+elif kind == "open":
+    keep = open(path + "/sub/data")
+elif kind == "mapped":
+    fd = os.open(path + "/sub/data", os.O_RDONLY)
+    assert libc.mmap(None, 5, 1, 2, fd, 0) not in (None, ctypes.c_void_p(-1).value)
+    os.close(fd)
+elif kind == "terminal":
+    child, keep = pty.fork()
+    if child == 0:
+        os.chdir(path)
+        os.execvp("sh", ["sh"])
+    while os.readlink(f"/proc/{child}/cwd") != path:
+        time.sleep(0.05)
+with open(ready, "w") as out:
+    out.write("ready")
+while kind == "watched":
+    with open(ready, "a") as out:
+        out.write(f" {len(os.read(fd, 65536))}")
+time.sleep(600)
+EOF
+  HOLDERS=()
+  start_holder() {
+    HOLD="$ROOT_USE/wt-$1" READY="$TEST_TMPDIR/ready-$1" python3 -I "$TEST_TMPDIR/hold.py" "$1" &
+    HOLDERS+=("$!")
+  }
+  for n in watched open mapped terminal; do start_holder "$n"; done
+  WATCHER="${HOLDERS[0]}"
+  (cd "$ROOT_USE/wt-cwd" && exec sleep 600) &
+  HOLDERS+=("$!")
+  mkdir -p "$ROOT_USE/wt-program/node_modules"
+  cp "$(command -v sleep)" "$ROOT_USE/wt-program/node_modules/sleep"
+  (exec -a sleep "$ROOT_USE/wt-program/node_modules/sleep" 600) &
+  HOLDERS+=("$!")
+  for n in watched open mapped terminal; do
+    for _ in $(seq 600); do
+      [[ -s "$TEST_TMPDIR/ready-$n" ]] && break
+      sleep 0.1
+    done
+    assert_eq "holders: the $n holder is ready" ready "$(head -c 5 "$TEST_TMPDIR/ready-$n" 2>/dev/null)"
+  done
+  printf '{"pid":%s,"sessionId":"inside","cwd":"%s"}\n' "$$" "$ROOT_USE/wt-session" >"$CFG/sessions/inside.json"
+  printf '{"pid":%s,"sessionId":"claimant","cwd":"/"}\n' "$$" >"$CFG/sessions/claimant.json"
+  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" bash "$SCRIPT_DIR/worktree-claim.sh" claim "$ROOT_USE/wt-claimed" \
+    --repo-dir "$REPO_USE" --session-id claimant >/dev/null 2>&1
+  assert_exit "holders: a live session claims a worktree" 0 "$?"
+
+  RUN_USE="$(PROC_OK=/proc WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    run_reap --root "$ROOT_USE" --no-cache)"
+  assert_eq "holders: a worktree that a program only watches is removed" "remove landed removed" "$(row "$RUN_USE" /wt-watched)"
+  assert_dir_absent "holders: the watched worktree is gone" "$ROOT_USE/wt-watched"
+  sleep 1
+  assert_eq "holders: the watching program lives on and saw the removal" yes \
+    "$(kill -0 "$WATCHER" 2>/dev/null && [[ "$(<"$TEST_TMPDIR/ready-watched")" == "ready "* ]] && echo yes)"
+  for n in cwd open mapped program terminal; do
+    assert_eq "holders: $n keeps the worktree" "keep process-holds kept" "$(row "$RUN_USE" "/wt-$n")"
+  done
+  assert_eq "holders: an agent session keeps the worktree" "keep in-use kept" "$(row "$RUN_USE" /wt-session)"
+  assert_eq "holders: the claim of a live session keeps the worktree" "keep live-lock kept" "$(row "$RUN_USE" /wt-claimed)"
+  kill "${HOLDERS[@]}" 2>/dev/null
+  wait "${HOLDERS[@]}" 2>/dev/null
+  rm -f "$CFG/sessions/inside.json" "$CFG/sessions/claimant.json"
 fi
 
 decide_with() {
