@@ -4,7 +4,6 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const CONFIGURED_DIR_ENV = "GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR";
-const NOT_FOUND_CODES = new Set(["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"]);
 
 export function configuredStandardsRoot(env = process.env) {
   const configured = String(env?.[CONFIGURED_DIR_ENV] ?? "").trim();
@@ -23,7 +22,7 @@ export function resolvePackagesFromConfiguredCheckout(env = process.env) {
         return nextResolve(specifier, context);
       } catch (error) {
         const isPackage = /^(?:@|\w)/u.test(specifier) && !URL.canParse(specifier);
-        if (!isPackage || !NOT_FOUND_CODES.has(error.code)) {
+        if (!isPackage || error.code !== "ERR_MODULE_NOT_FOUND") {
           throw error;
         }
         return nextResolve(specifier, { ...context, parentURL });

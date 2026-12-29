@@ -121,11 +121,11 @@ export function buildLayeredBiomeConfig(repoRoot, standardsBiomeConfig = STANDAR
   const { repositoryLayer, overrides, scannedIncludes } = hasDistinctRepoConfig
     ? resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir)
     : { repositoryLayer: "", overrides: [], scannedIncludes: ["**"] };
-  const sharedLayers = [
+  const extendsList = [
     standardsBiomeConfig,
+    repositoryLayer,
     path.join(path.dirname(standardsBiomeConfig), "biome-complexity.json"),
-  ];
-  const extendsList = repositoryLayer ? [...sharedLayers, repositoryLayer] : sharedLayers;
+  ].filter(Boolean);
   const layeredConfigPath = path.join(tempDir, "biome.json");
   const payload = {
     root: true,

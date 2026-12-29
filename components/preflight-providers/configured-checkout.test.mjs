@@ -29,8 +29,12 @@ test("a checkout without packages takes them from the configured clone", (t) => 
     });
   }
   const repoRoot = temporaryFolder(t);
-  writeFiles(repoRoot, { [WORKFLOW]: "on: push\njobs: {}\n" });
-  const check = (env) =>
+  writeFiles(repoRoot, { [WORKFLOW]: "on: push\njobs: {}\n", "automation.json": "{}" });
+  const ciWorkflows = temporaryFolder(t);
+  writeFiles(ciWorkflows, {
+    "schemas/v1/automation.schema.json": JSON.stringify({ required: ["schemaVersion"] }),
+  });
+  const check = (checkId, file, configuredDir) =>
     spawnSync(
       process.execPath,
       [
@@ -39,20 +43,32 @@ test("a checkout without packages takes them from the configured clone", (t) => 
         "--repo",
         repoRoot,
         "--check",
-        "naming-lint",
+        checkId,
         "--files-stdin",
       ],
-      { input: `${WORKFLOW}\n`, encoding: "utf8", env: { ...process.env, ...env } },
+      {
+        input: `${file}\n`,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows,
+          GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: configuredDir,
+        },
+      },
     );
 
-  const alone = check({ GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: "" });
+  const alone = check("naming-lint", WORKFLOW, "");
   assert.equal(alone.status, 2);
   assert.match(alone.stderr, /Missing standards dependency/u);
 
-  const configured = check({ GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: import.meta.dirname });
-  assert.equal(configured.stderr, "");
-  assert.notEqual(configured.status, 2);
-  assert.ok(Array.isArray(JSON.parse(configured.stdout).diagnostics));
+  const yaml = check("naming-lint", WORKFLOW, import.meta.dirname);
+  assert.equal(yaml.stderr, "");
+  assert.notEqual(yaml.status, 2);
+
+  const ajv = check("automation-schema", "automation.json", import.meta.dirname);
+  assert.equal(ajv.stderr, "");
+  assert.equal(ajv.status, 1);
+  assert.match(ajv.stdout, /must have required property 'schemaVersion'/u);
 });
 
 test("ci-workflows is also found beside the configured clone", (t) => {

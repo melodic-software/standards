@@ -1,5 +1,4 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
@@ -16,7 +15,6 @@ const SCHEMA_FILE_SUFFIX = ".schema.json";
 const REMEDIATION =
   "Align automation.json with melodic-software/ci-workflows schemas/v1/automation.schema.json.";
 
-const require = createRequire(import.meta.url);
 const validatorCache = new Map();
 
 function registerSiblingSchema(ajv, schemaDir, entry, baseId) {
@@ -33,12 +31,11 @@ function registerSiblingSchema(ajv, schemaDir, entry, baseId) {
   }
 }
 
-function getValidator(schemaPath) {
+async function getValidator(schemaPath) {
   if (validatorCache.has(schemaPath)) {
     return validatorCache.get(schemaPath);
   }
-  const Ajv2020Module = require("ajv/dist/2020.js");
-  const Ajv2020 = Ajv2020Module.default ?? Ajv2020Module;
+  const { default: Ajv2020 } = await import("ajv/dist/2020.js");
   const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
   const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
   const schemaDir = path.dirname(schemaPath);
@@ -112,6 +109,6 @@ export async function runAutomationSchema({ repoRoot, files, env }) {
     ];
   }
 
-  const validate = getValidator(schemaPath);
+  const validate = await getValidator(schemaPath);
   return existing.flatMap((relPath) => validateAutomationFile(repoRoot, relPath, validate));
 }

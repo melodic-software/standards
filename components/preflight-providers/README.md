@@ -23,7 +23,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `ty` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
 | `max-file-lines` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
-| `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
+| `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` with [the same layers as the hooks and CI](../biome/README.md) + `automation.json`) |
 | `ruff` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
 | `knip` | [`knip-check.mjs`](knip-check.mjs) |
 | `language-coverage` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
