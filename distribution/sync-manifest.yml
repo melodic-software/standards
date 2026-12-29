@@ -67,9 +67,9 @@ components:
   lychee-online-game-studio:
     files:
       components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online-game-studio.yml
-  lychee-online-games:
+  lychee-online-tools:
     files:
-      components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online-games.yml
+      components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online-tools.yml
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
@@ -427,35 +427,6 @@ targets:
     dest-overrides:
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
-  melodic-software/games:
-    managed:
-      - ad-hoc-agent-caller
-      - codeql-scan
-      - command-label-caller
-      - gardening-schedule-caller
-      - lychee-online-games
-      - node-runtime
-      - npm-config
-      - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - preview-deploy-caller
-      - red-main-recovery-caller
-      - stateful-verify-caller
-      - tsconfig
-      - work-implement-caller
-    dest-overrides:
-      lychee-online-games:
-        components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online.yml
-    locally-owned:
-      editorconfig:
-        reason: >-
-          Generates part of its .editorconfig from its engine files, so the canonical copy would
-          drop the engine rules.
-      repository-text:
-        reason: >-
-          Generates part of its .gitattributes from its engine files, so the canonical copy would
-          drop the art, sound and engine rules.
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
@@ -602,3 +573,32 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
+  melodic-software/tools:
+    managed:
+      - ad-hoc-agent-caller
+      - codeql-scan
+      - command-label-caller
+      - gardening-schedule-caller
+      - lychee-online-tools
+      - node-runtime
+      - npm-config
+      - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - preview-deploy-caller
+      - red-main-recovery-caller
+      - stateful-verify-caller
+      - tsconfig
+      - work-implement-caller
+    dest-overrides:
+      lychee-online-tools:
+        components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml
+    locally-owned:
+      editorconfig:
+        reason: >-
+          Generates part of its .editorconfig from its engine files, so the canonical copy would
+          drop the engine rules.
+      repository-text:
+        reason: >-
+          Generates part of its .gitattributes from its engine files, so the canonical copy would
+          drop the art, sound and engine rules.
