@@ -27,6 +27,8 @@ elif [[ -n "$only" ]]; then
 else
   skip_checks="$DEFAULT_PRE_COMMIT_SKIP"
 fi
+# Why: without a user config, gh-preflight reads the yamllint and hadolint rules from this folder.
+export STANDARDS_DIR="${STANDARDS_DIR:-${here%/components/lefthook/lib}}"
 export GH_PREFLIGHT_BUDGET_MS="${STANDARDS_PRE_PUSH_PREFLIGHT_BUDGET_MS:-$DEFAULT_PREFLIGHT_BUDGET_MS}"
 
 preflight_cmd=()

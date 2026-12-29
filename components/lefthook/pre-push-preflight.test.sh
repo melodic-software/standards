@@ -10,7 +10,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"
 export XDG_DATA_HOME="$work/xdg-data"
-unset LOCALAPPDATA CLAUDECODE AI_AGENT
+unset LOCALAPPDATA CLAUDECODE AI_AGENT STANDARDS_DIR
 mkdir -p "$HOME" "$XDG_DATA_HOME"
 
 base_bin="$work/base-bin"
@@ -44,6 +44,7 @@ if [[ "\${1:-}" == "preflight" && "\${2:-}" == "--help" ]]; then
   exit "\${FAKE_GH_PREFLIGHT_HELP_RC:-0}"
 fi
 printf 'cwd=%s head=%s args=%s\n' "\$PWD" "\$(git rev-parse HEAD)" "\$*" >>"$log_file"
+printf 'rules=%s\n' "\$STANDARDS_DIR"
 if [[ "\${FAKE_GH_PREFLIGHT_RC:-0}" != "0" ]]; then
   printf '[error] (runner-roles) banned runner label\n' >&2
 fi
@@ -54,6 +55,7 @@ chmod +x "$fake_bin/gh"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'clean workflow change passes pre-push-preflight' 0 "$rc"
+assert_contains 'the checks read the shared rules beside the hook' "$out" "rules=$root"
 assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=fast with --base and pre-commit --skip' \
   "$(cat "$log_file")" "cwd=$repo head=$clean_sha args=preflight check --changed --profile=fast --base $base_sha --skip "
 assert_not_contains 'file length is checked before a push, because a rebase does not run pre-commit' \

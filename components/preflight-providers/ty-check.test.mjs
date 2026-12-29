@@ -27,12 +27,16 @@ if (files.includes("pkg/app.py")) {
 }
 process.exit(files.includes("pkg/app.py") ? 1 : 0);
 `;
-const FAKE_UV = `#!${process.execPath}\n`;
-const installerThat = (body) => `export const createPackageFolders = (installRoot) => () => {
+const installerThat = (body) => `import { spawnSync } from "node:child_process";
+export const createPackageFolders = (installRoot, options) => () => {
   ${body}
 };
 `;
 const INSTALLS = installerThat("return installRoot;");
+const NEEDS_UV = installerThat(
+  `const { error } = spawnSync("uv", [], { env: options });
+  throw new Error("uv did not start: " + error.message);`,
+);
 const CANNOT_DOWNLOAD = installerThat(`throw new Error("${DOWNLOAD_FAILED}");`);
 
 function temporaryFolder(t, files) {
@@ -42,17 +46,14 @@ function temporaryFolder(t, files) {
   return dir;
 }
 
-async function checkApp(t, installer, uv = { uv: FAKE_UV }) {
+async function checkApp(t, installer) {
   const repoRoot = temporaryFolder(t, {
     "automation.json": JSON.stringify({ checks: { languages: ["python"] } }),
     "pkg/app.py": "",
     [PINS]: "",
   });
-  const programs = { ty: FAKE_TY, ...uv };
-  const tools = temporaryFolder(t, programs);
-  for (const name of Object.keys(programs)) {
-    chmodSync(path.join(tools, name), 0o755);
-  }
+  const tools = temporaryFolder(t, { ty: FAKE_TY });
+  chmodSync(path.join(tools, "ty"), 0o755);
   const ciWorkflows = temporaryFolder(t, { [INSTALLER]: installer });
   const env = { PATH: tools, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
   const findings = await runTyCheck({ repoRoot, files: ["pkg/app.py"], env });
@@ -77,7 +78,7 @@ test("an import is not checked when its packages cannot be installed", async (t)
 });
 
 test("an import that cannot be checked because uv is missing blocks", async (t) => {
-  const { error, warning } = Object.fromEntries(await checkApp(t, CANNOT_DOWNLOAD, {}));
+  const { error, warning } = Object.fromEntries(await checkApp(t, NEEDS_UV));
   assert.deepEqual(messages(warning), []);
   assert.ok(error[0].message.startsWith(`Not checked: ${PACKAGE_IMPORT}`));
   assert.match(error[0].remediation, /install uv/u);
