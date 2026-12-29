@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { getStandardsRoot } from "./automation-config.mjs";
+import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
@@ -115,10 +115,11 @@ function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, w
     writeFileSync(file, "");
     return file;
   };
+  const defaultBranch = resolveDefaultBaseRef(repoRoot);
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
-    BASE_REF: (baseRef || resolveDefaultBaseRef(repoRoot)).replace(/^origin\//u, ""),
+    BASE_REF: branchName(baseRef || defaultBranch),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
@@ -144,7 +145,7 @@ function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, w
       GITHUB_OUTPUT: outcomes,
       OPTIONS_JSON: optionsJson,
       STANDARDS_DIR: getStandardsRoot(),
-      STATIC_ANALYSIS_DEFAULT_BRANCH: shared.BASE_REF,
+      STATIC_ANALYSIS_DEFAULT_BRANCH: branchName(defaultBranch),
     },
     repoRoot,
   );
@@ -154,6 +155,18 @@ function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, w
     .filter(Boolean);
   return toDiagnostics(run, judged, { checkId, repoRoot });
 }
+
+function hasPackageJson(repoRoot) {
+  const known = ["--cached", "--others", "--exclude-standard"];
+  const { status, stdout } = spawnSync(
+    "git",
+    ["-C", repoRoot, "ls-files", ...known, ":(glob)**/package.json"],
+    { encoding: "utf8" },
+  );
+  return status !== 0 || stdout !== "";
+}
+
+const branchName = (ref) => ref.replace(/^origin\//u, "");
 
 async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = process.env }) {
   if (Array.isArray(files) && files.length === 0) {
@@ -180,4 +193,9 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
 
 export const runStaticAnalysis = (options) => runCheck({ checkId: "static-analysis" }, options);
 
-export const runKnip = (options) => runCheck({ checkId: "knip", tools: ["knip"] }, options);
+export async function runKnip(options) {
+  const { repoRoot } = options;
+  const isWanted =
+    isRunCheckEnabled(loadRepoAutomation(repoRoot), "knip") && hasPackageJson(repoRoot);
+  return isWanted ? runCheck({ checkId: "knip", tools: ["knip"] }, options) : [];
+}

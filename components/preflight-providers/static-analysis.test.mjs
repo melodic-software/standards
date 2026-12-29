@@ -29,9 +29,10 @@ const engineThat = ({
   exits = 0,
   runsWith = "",
   shows = [],
+  base = "main",
 }) => `import { appendFileSync } from "node:fs";
 if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
-if (process.env.BASE_REF !== "main") throw new Error("not the base branch");
+if (process.env.BASE_REF !== ${JSON.stringify(base)}) throw new Error("not the base branch");
 if (process.argv.slice(2).join(" ") !== ${JSON.stringify(runsWith)}) throw new Error("not the tools");
 for (const line of ${JSON.stringify(prints)}) console.log(line);
 for (const name of ${JSON.stringify(shows)}) console.log("[warning] " + process.env[name]);
@@ -45,12 +46,13 @@ function check(
     run = runStaticAnalysis,
     resolver = RESOLVES,
     repoRoot = temporaryFolder(t, { "src/a b.ts": "" }),
+    baseRef = "origin/main",
     ...engine
   },
 ) {
   const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
   const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
-  return run({ repoRoot, files: ["src/a b.ts"], baseRef: "origin/main", env });
+  return run({ repoRoot, files: ["src/a b.ts"], baseRef, env });
 }
 
 test("a change that the engine accepts has no diagnostics", async (t) => {
@@ -79,8 +81,15 @@ test("the engine's findings keep their level, file, line and text", async (t) =>
   ]);
 });
 
+function repository(t, files) {
+  const repoRoot = temporaryFolder(t, { "src/a b.ts": "", ...files });
+  execFileSync("git", ["init", "--quiet"], { cwd: repoRoot });
+  return repoRoot;
+}
+
 test("knip runs alone and reports under its own name", async (t) => {
   const diagnostics = await check(t, {
+    repoRoot: repository(t, { "app/package.json": "{}" }),
     run: runKnip,
     runsWith: "--tools knip",
     prints: ["[error] src/a b.ts:3: [exports] a"],
@@ -90,6 +99,44 @@ test("knip runs alone and reports under its own name", async (t) => {
   assert.deepEqual(
     diagnostics.map(({ checkId, message }) => [checkId, message]),
     [["knip", "[exports] a"]],
+  );
+});
+
+test("knip does not run where no package exists or where it is switched off", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { knip: false } } });
+  for (const [files, findings] of [
+    [{}, 0],
+    [{ "package.json": "{}", "automation.json": off }, 0],
+    [{ "package.json": "{}" }, 1],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runKnip,
+      runsWith: "--tools knip",
+      prints: ["[error] unused"],
+      outcomes: ["knip-outcome=failure"],
+      exits: 1,
+    });
+    assert.equal(found.length, findings, Object.keys(files).join());
+  }
+});
+
+test("another base branch does not become the default branch", async (t) => {
+  const repoRoot = repository(t, {});
+  const author = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"];
+  const commit = ["commit", "--quiet", "--allow-empty", "--no-verify", "--message", "first"];
+  execFileSync("git", ["checkout", "--quiet", "-b", "main"], { cwd: repoRoot });
+  execFileSync("git", [...author, "-c", "commit.gpgsign=false", ...commit], { cwd: repoRoot });
+  const found = await check(t, {
+    repoRoot,
+    baseRef: "origin/feat/parent",
+    base: "feat/parent",
+    shows: ["BASE_REF", "STATIC_ANALYSIS_DEFAULT_BRANCH"],
+    outcomes: ["knip-outcome=success"],
+  });
+  assert.deepEqual(
+    found.map(({ message }) => message),
+    ["feat/parent", "main"],
   );
 });
 
