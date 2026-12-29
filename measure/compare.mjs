@@ -145,6 +145,7 @@ const FILES = {
   "[id].ts": "debugger\n",
 };
 const SETTINGS = {
+  "no settings": { "readme.txt": "x\n" },
   auto: { "automation.json": automation({ mode: "auto" }) },
   enforcing: { "automation.json": automation({ mode: "enforcing" }) },
   advisory: { "automation.json": automation({ mode: "advisory" }) },
@@ -237,7 +238,7 @@ function runCorpus(tree) {
   return rows;
 }
 compareRows(
-  "both hooks on planted mistakes in 15 files and 12 settings",
+  "both hooks on planted mistakes in 15 files and 13 settings",
   runCorpus(oldTree),
   runCorpus(newTree),
 );
