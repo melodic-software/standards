@@ -232,9 +232,13 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
       }),
     );
     findings.push(
-      ...checkWorkflowsSwitch({ file, jobsNode: jobs, triggerInfo, lineCounter }).filter(
-        ({ rule }) => !isWaived(exemptions, rule),
-      ),
+      ...checkWorkflowsSwitch({
+        file,
+        jobsNode: jobs,
+        triggerInfo,
+        lineCounter,
+        stopsManualRuns: isWaived(exemptions, "workflows-switch-blocks-manual-run"),
+      }).filter(({ rule }) => !isWaived(exemptions, rule)),
     );
     if (stem === GATE_STEM) {
       if (jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {

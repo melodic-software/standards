@@ -6,16 +6,20 @@ import { extractExpressions, lineOf } from "./workflow-guardrails.mjs";
 
 const WORKFLOWS_SWITCH = "WORKFLOWS_DISABLED";
 const MANUAL_EVENT = "workflow_dispatch";
-const SWITCH_CONDITION = `(vars.${WORKFLOWS_SWITCH} != 'true' || github.event_name == '${MANUAL_EVENT}')`;
+const SWITCH_ALONE = `vars.${WORKFLOWS_SWITCH} != 'true'`;
+const SWITCH_CONDITION = `(${SWITCH_ALONE} || github.event_name == '${MANUAL_EVENT}')`;
 
 const STARTED_ON_PURPOSE = new Set([MANUAL_EVENT, "workflow_call"]);
 const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows|[$.])\/\.github\/workflows\/(?!_)/u;
 const SWITCH_TERM = new RegExp(String.raw`^vars\.${WORKFLOWS_SWITCH}\s*!=\s*'true'$`, "u");
 const EVENT_TERM = /^github\.event_name\s*(?<operator>[!=]=)\s*'(?<event>\w+)'$/u;
 const NEEDED_JOB_RAN_TERM =
-  /^needs\.([\w-]+)\.(?:result\s*(?:!=\s*'skipped'|==\s*'(?:success|failure)')|outputs\.[\w-]+\s*(?:!=\s*''|==\s*'[^']+'))$/u;
+  /^needs\.(?<id>[\w-]+)\.(?:result\s*(?:!=\s*'skipped'|==\s*'(?:success|failure)')|outputs\.[\w-]+\s*(?:!=\s*''|==\s*'(?<output>[^']*)'))$/u;
 const SUCCESS_TERM = /^success\s*\(\s*\)$/iu;
 const STATUS_FUNCTION = /(?<![.\w])(?:always|cancelled|failure|success)\s*\(\s*\)/iu;
+
+// Invariant: a skipped job's output is null, and GitHub compares null and a string as numbers, so it equals '0'.
+const equalsNull = (text) => Number(text) === 0;
 
 const textOf = (node) => (isScalar(node) && node.value !== null ? String(node.value) : undefined);
 
@@ -103,6 +107,11 @@ function findStoppedJobs(pairs, isFalse) {
   return (pair) => stops(idOf(pair));
 }
 
+function jobThatMustHaveRun(term) {
+  const { id, output } = NEEDED_JOB_RAN_TERM.exec(term)?.groups ?? {};
+  return output !== undefined && equalsNull(output) ? undefined : id;
+}
+
 function stopsJob(job, stops, isFalse) {
   const condition = conditionOf(job);
   const needs = neededJobs(job);
@@ -111,7 +120,7 @@ function stopsJob(job, stops, isFalse) {
     return true;
   }
   return isAlwaysFalse(condition, (term) => {
-    const mustHaveRun = NEEDED_JOB_RAN_TERM.exec(term)?.[1];
+    const mustHaveRun = jobThatMustHaveRun(term);
     return (
       isFalse(term) ||
       (aNeedStops && SUCCESS_TERM.test(term)) ||
@@ -125,8 +134,8 @@ function mustStop(file, triggers) {
   return isShared || triggers.some((trigger) => !STARTED_ON_PURPOSE.has(trigger));
 }
 
-function findJobsWithoutSwitch(pairs) {
-  const stops = findStoppedJobs(pairs, whileSwitchIsOn(isFalseWhenAutomatic));
+function findJobsWithoutSwitch(pairs, isFalseBesidesSwitch) {
+  const stops = findStoppedJobs(pairs, whileSwitchIsOn(isFalseBesidesSwitch));
   return pairs.filter(
     (pair) => !SHARED_WORKFLOW.test(textOf(pair.value.get("uses", true)) ?? "") && !stops(pair),
   );
@@ -141,7 +150,13 @@ function findJobsBlockingManualRun(pairs) {
   );
 }
 
-export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter }) {
+export function checkWorkflowsSwitch({
+  file,
+  jobsNode,
+  triggerInfo,
+  lineCounter,
+  stopsManualRuns = false,
+}) {
   if (!isMap(jobsNode)) {
     return [];
   }
@@ -155,10 +170,13 @@ export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter 
     message: `job \`${textOf(pair.key)}\` ${problem}`,
   });
   return [
-    ...(mustStop(file, triggers) ? findJobsWithoutSwitch(pairs) : []).map(
+    ...(mustStop(file, triggers)
+      ? findJobsWithoutSwitch(pairs, stopsManualRuns ? () => false : isFalseWhenAutomatic)
+      : []
+    ).map(
       report(
         "workflows-switch-missing",
-        `ignores the switch \`${WORKFLOWS_SWITCH}\`. Fix: add \`${SWITCH_CONDITION}\` to its \`if:\` with \`&&\`, or need a job that has it`,
+        `ignores the switch \`${WORKFLOWS_SWITCH}\`. Fix: add \`${stopsManualRuns ? SWITCH_ALONE : SWITCH_CONDITION}\` to its \`if:\` with \`&&\`, or need a job that has it`,
       ),
     ),
     ...(triggers.some((trigger) => STARTED_ON_PURPOSE.has(trigger))

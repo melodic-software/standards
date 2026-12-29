@@ -9,7 +9,13 @@ import { checkWorkflowsSwitch, isAlwaysFalse } from "./workflows-switch.mjs";
 const SWITCH = "vars.WORKFLOWS_DISABLED != 'true'";
 const SWITCH_OR_MANUAL = `(${SWITCH} || github.event_name == 'workflow_dispatch')`;
 
-function jobsReportedBy(expectedRule, jobs, triggers = ["pull_request"], name = "x.yml") {
+function jobsReportedBy(
+  expectedRule,
+  jobs,
+  triggers = ["pull_request"],
+  name = "x.yml",
+  options = {},
+) {
   const lineCounter = new LineCounter();
   const document = parseDocument(`jobs:\n${jobs}`, { lineCounter });
   const jobsNode = document.contents.get("jobs", true);
@@ -19,6 +25,7 @@ function jobsReportedBy(expectedRule, jobs, triggers = ["pull_request"], name = 
     jobsNode,
     triggerInfo: { ok: true, triggers },
     lineCounter,
+    ...options,
   })
     .filter(({ rule }) => rule === expectedRule)
     .map(({ message }) => /job `([^`]+)`/u.exec(message)[1]);
@@ -104,6 +111,14 @@ test("the switch lets a run started by hand through", () => {
   assert.deepEqual(jobsBlockingManualRun(job("build", { condition: SWITCH }), ["schedule"]), []);
 });
 
+test("a workflow that must also stop manual runs needs the switch alone", () => {
+  const input = [["workflow_call"], "agent.yml", { stopsManualRuns: true }];
+  assert.deepEqual(jobsWithoutSwitch(job("run", { condition: SWITCH }), ...input), []);
+  assert.deepEqual(jobsWithoutSwitch(job("run", { condition: SWITCH_OR_MANUAL }), ...input), [
+    "run",
+  ]);
+});
+
 test("a manual run is blocked where only a job for automatic runs could let it through", () => {
   const first = job("resolve", { condition: `github.event_name == 'workflow_run' && ${SWITCH}` });
   const next = (switchTerm) =>
@@ -164,9 +179,13 @@ test("a status job stops when it requires that the skipped job ran", () => {
   assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.ok != 'true'")), [
     "ci-status",
   ]);
-  assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.ok == ''")), [
-    "ci-status",
-  ]);
+  for (const equalToNull of ["", "0", "0.0", " "]) {
+    assert.deepEqual(
+      jobsWithoutSwitch(status(`always() && needs.run-ci.outputs.ok == '${equalToNull}'`)),
+      ["ci-status"],
+      equalToNull,
+    );
+  }
   assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.result != 'failure'")), [
     "ci-status",
   ]);
