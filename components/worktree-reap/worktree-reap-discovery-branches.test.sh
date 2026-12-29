@@ -10,7 +10,7 @@ IFS=$'\t' read -r REPO_D2B _ORIGIN_D2B < <(mkrepo_with_origin) || exit 2
 IFS=$'\t' read -r REPO_D2OUT _ORIGIN_D2OUT < <(mkrepo_with_origin) || exit 2
 ROOT_D2="$TEST_TMPDIR/root-depth2"
 OUTSIDE_D2="$TEST_TMPDIR/outside-depth2"
-mkdir -p "$ROOT_D2/repo-a" "$ROOT_D2/repo-b" "$ROOT_D2/.hidden-repo" "$ROOT_D2/repo-sym" "$OUTSIDE_D2/ext-a"
+mkdir -p "$ROOT_D2/repo-a" "$ROOT_D2/repo-b" "$ROOT_D2/.hidden-repo" "$ROOT_D2/repo-sym" "$ROOT_D2/repo-empty" "$ROOT_D2/inner-root" "$OUTSIDE_D2/ext-a"
 git -C "$REPO_D2A" config worktree.useRelativePaths true
 aged_wt "$REPO_D2A" "$ROOT_D2/repo-a/wt-nested" feat/d2-nested
 aged_wt "$REPO_D2A" "$ROOT_D2/.hidden-repo/wt-hidden" feat/d2-hidden
@@ -32,15 +32,18 @@ assert_eq "depth-2: discovers nested sibling worktrees under second repo" \
   "remove landed would-remove|review stranded kept" \
   "$(row "$RUN_D2_DRY" /repo-b/wt-landed)|$(row "$RUN_D2_DRY" /repo-b/wt-stranded)"
 assert_eq "depth-2: does not traverse symlinked directories to discover outside repos" "4" "$(wt_lines "$RUN_D2_DRY")"
+assert_dir_exists "depth-2: preview keeps a folder that was already empty" "$ROOT_D2/repo-empty"
 
-RUN_D2_LIVE="$(run_reap --root "$ROOT_D2")"
+RUN_D2_LIVE="$(run_reap --root "$ROOT_D2/inner-root" --root "$ROOT_D2")"
 assert_eq "worktree expiry cleans gone refs with pruning off" "" "$(git -C "$REPO_D2A" for-each-ref --format=x "$old_ref")"
 assert_eq "depth-2: live reap removes nested worktree" "remove landed removed" "$(row "$RUN_D2_LIVE" /repo-a/wt-nested)"
 assert_dir_absent "depth-2: empty nested parent repo-a is swept after last worktree removal" "$ROOT_D2/repo-a"
 assert_dir_absent "depth-2: empty hidden parent is swept after last worktree removal" "$ROOT_D2/.hidden-repo"
+assert_dir_absent "depth-2: a folder emptied outside the reaper is swept" "$ROOT_D2/repo-empty"
 assert_dir_exists "depth-2: parent repo-b remains while sibling worktree stays" "$ROOT_D2/repo-b"
 assert_dir_exists "depth-2: stranded sibling remains" "$ROOT_D2/repo-b/wt-stranded"
 assert_dir_exists "depth-2: worktree root itself is never swept" "$ROOT_D2"
+assert_dir_exists "depth-2: an empty root inside another root is never swept" "$ROOT_D2/inner-root"
 assert_dir_exists "depth-2: symlinked outside worktree stays untouched" "$OUTSIDE_D2/ext-a/wt-ext"
 
 IFS=$'\t' read -r REPO_SQ ORIGIN_SQ < <(mkrepo_with_origin) || exit 2
