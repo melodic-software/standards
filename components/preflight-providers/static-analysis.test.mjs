@@ -6,7 +6,7 @@ import process from "node:process";
 import test from "node:test";
 
 import { writeFiles } from "../policy-ratchets/test-repository.mjs";
-import { runStaticAnalysis } from "./static-analysis.mjs";
+import { runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -26,19 +26,21 @@ const engineThat = ({
   prints = [],
   outcomes = [],
   exits = 0,
+  runsWith = "",
 }) => `import { appendFileSync } from "node:fs";
 if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
 if (process.env.BASE_REF !== "main") throw new Error("not the base branch");
+if (process.argv.slice(2).join(" ") !== ${JSON.stringify(runsWith)}) throw new Error("not the tools");
 for (const line of ${JSON.stringify(prints)}) console.log(line);
 appendFileSync(process.env.GITHUB_OUTPUT, ${JSON.stringify(outcomes.map((line) => `${line}\n`).join(""))});
 process.exit(${exits});
 `;
 
-function check(t, { resolver = RESOLVES, ...engine }) {
+function check(t, { run = runStaticAnalysis, resolver = RESOLVES, ...engine }) {
   const repoRoot = temporaryFolder(t, { "src/a b.ts": "" });
   const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
   const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
-  return runStaticAnalysis({ repoRoot, files: ["src/a b.ts"], baseRef: "origin/main", env });
+  return run({ repoRoot, files: ["src/a b.ts"], baseRef: "origin/main", env });
 }
 
 test("a change that the engine accepts has no diagnostics", async (t) => {
@@ -65,6 +67,20 @@ test("the engine's findings keep their level, file, line and text", async (t) =>
     },
     { checkId: "static-analysis", severity: "warning", file: "src/a b.ts", message: "[files] b" },
   ]);
+});
+
+test("knip runs alone and reports under its own name", async (t) => {
+  const diagnostics = await check(t, {
+    run: runKnip,
+    runsWith: "--tools knip",
+    prints: ["[error] src/a b.ts:3: [exports] a"],
+    outcomes: ["knip-outcome=failure"],
+    exits: 1,
+  });
+  assert.deepEqual(
+    diagnostics.map(({ checkId, message }) => [checkId, message]),
+    [["knip", "[exports] a"]],
+  );
 });
 
 test("the name of a tool is not taken for a file", async (t) => {

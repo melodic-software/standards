@@ -25,6 +25,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
 | `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` with [the same layers as the hooks and CI](../biome/README.md) + `automation.json`) |
 | `ruff` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
+| `knip` | [`static-analysis.mjs`](static-analysis.mjs) (the same code as `static-analysis`, for `knip` only, so that it fits the time budget of the pre-push hook) |
 | `static-analysis` | [`static-analysis.mjs`](static-analysis.mjs) (runs `resolve-run-checks-options` and `check-static-analysis` of `ci-workflows`, so a local run and CI use the same code and settings) |
 | `language-coverage` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
 | `filter-coverage` | [`filter-coverage.mjs`](filter-coverage.mjs) (delegates to `ci-workflows` `check-filter-coverage`, with the inputs that the repository's own workflow passes) |
