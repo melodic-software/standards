@@ -13,25 +13,17 @@ standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/biome-hook.sh
 . "$standards_root/components/lefthook/lib/biome-hook.sh" || exit 1
 
-find_complexity_config() {
-  complexity_config=""
-  [ "${HOOK_BIOME_COMPLEXITY_DISABLED:-false}" != "true" ] || return 0
-  if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-}" = "false" ]; then
-    echo "$hook: HOOK_BIOME_COMPLEXITY_ENABLED=false is deprecated; use HOOK_BIOME_COMPLEXITY_DISABLED=true instead." >&2
-    return 0
-  fi
-  complexity_config="$standards_root/components/biome/biome-complexity.json"
-}
+complexity_layer=with-complexity
+if [ "${HOOK_BIOME_COMPLEXITY_DISABLED:-false}" = "true" ]; then
+  complexity_layer=""
+elif [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-}" = "false" ]; then
+  echo "$hook: HOOK_BIOME_COMPLEXITY_ENABLED=false is deprecated; use HOOK_BIOME_COMPLEXITY_DISABLED=true instead." >&2
+  complexity_layer=""
+fi
 
-prepare_biome "$hook" "$standards_root"
+prepare_biome "$hook" "$standards_root" commit "$complexity_layer"
 if [ "$biome_policy" = new-errors ]; then
-  find_complexity_config
-  refuse_new_biome_errors "$complexity_config" "$@"
+  refuse_new_biome_errors "$@"
   exit
 fi
-run_biome lint "$@" || exit $?
-find_complexity_config
-[ -n "$complexity_config" ] || exit 0
-require_node 'the complexity check'
-BIOME_BIN="$biome_bin" BIOME_COMPLEXITY_CONFIG="$complexity_config" \
-  node "$standards_root/components/lefthook/lib/biome-complexity-staged.mjs" "$@"
+run_biome lint --max-diagnostics=none "$@"

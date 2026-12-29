@@ -13,6 +13,7 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
+import { lintFiles } from "./lib/biome-findings.mjs";
 
 const COMMAND = fileURLToPath(import.meta.resolve("./lib/biome-lint-staged.mjs"));
 const STANDARDS = path.resolve(import.meta.dirname, "../..");
@@ -216,12 +217,60 @@ test("a merge does not blame this branch for what the other side already had", (
   assert.equal(commitHook(rootDir, { [FILE]: log(1) + log(2) }).status, 1);
 });
 
-test("enforcing mode still refuses an old error", (t) => {
-  const rootDir = useConsumer(t, { ...settings("enforcing"), [FILE]: log(1) });
-  const { status, stderr } = commitHook(rootDir, { [FILE]: `${log(1)}export const a = 1;\n` });
-  assert.equal(status, 1);
-  assert.doesNotMatch(stderr, LEFT_OUT);
+test("in a repository without a commit every error is new", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  git(rootDir, "update-ref", "-d", "HEAD");
+  assert.equal(commitHook(rootDir, { [FILE]: log(1) }).status, 1);
 });
+
+for (const [name, old] of [
+  ["error", log(1)],
+  ["complexity finding", tooManyParameters("one")],
+]) {
+  test(`enforcing mode still refuses an old ${name}`, (t) => {
+    const rootDir = useConsumer(t, { ...settings("enforcing"), [FILE]: old });
+    const { status, stderr } = commitHook(rootDir, { [FILE]: `${old}export const a = 1;\n` });
+    assert.equal(status, 1);
+    assert.doesNotMatch(stderr, LEFT_OUT);
+  });
+}
+
+test("enforcing mode leaves the complexity limits out when they are switched off", (t) => {
+  const rootDir = useConsumer(t, settings("enforcing"));
+  const change = { [FILE]: tooManyParameters("one") };
+  const env = { HOOK_BIOME_COMPLEXITY_DISABLED: "true" };
+  assert.equal(commitHook(rootDir, change, { env }).status, 0);
+});
+
+for (const mode of ["enforcing", "auto"]) {
+  test(`${mode} mode: biome.json cannot turn the complexity limits off`, (t) => {
+    const rules = { complexity: { useMaxParams: "off" } };
+    const rootDir = useConsumer(t, {
+      ...settings(mode),
+      "biome.json": JSON.stringify({ linter: { rules } }),
+    });
+    const { status, stdout, stderr } = commitHook(rootDir, { [FILE]: tooManyParameters("one") });
+    assert.equal(status, 1);
+    assert.match(stdout + stderr, /useMaxParams/u);
+  });
+}
+
+for (const [description, sharedIncludes, status] of [
+  ["does not repeat is accepted", ["src/**"], 0],
+  ["repeats is reported", ["**"], 1],
+]) {
+  test(`a catch-all scope that an extended file ${description}`, (t) => {
+    const scope = (includes) => ({ files: { includes } });
+    const rootDir = useConsumer(t, {
+      "shared.json": JSON.stringify({ root: false, ...scope(sharedIncludes) }),
+    });
+    const run = commitHook(rootDir, {
+      "biome.json": JSON.stringify({ extends: ["./shared.json"], ...scope(["**", "!dist"]) }),
+    });
+    assert.equal(run.status, status);
+    assert.equal(run.stderr.includes("noBiomeFirstException"), status === 1);
+  });
+}
 
 const OWN_RULES = "config/own.json";
 const turnOff = (...names) => ({
@@ -286,6 +335,15 @@ test("a comparison that cannot start does not count as a clean file", (t) => {
   });
   assert.equal(status, 2);
   assert.match(stderr, /^standards-lint-js: .*missing\.json/u);
+});
+
+test("Biome that fails does not count as a clean lint", (t) => {
+  const { rootDir } = useRepository(t);
+  const biomeCmd = path.join(rootDir, "biome-shim");
+  fs.writeFileSync(biomeCmd, "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n", { mode: 0o755 });
+  assert.throws(() => lintFiles({ rootDir, configPath: "biome.json", files: ["a.ts"], biomeCmd }), {
+    message: "biome exited 2: broken rule",
+  });
 });
 
 test("nothing is left behind in the git directory", (t) => {

@@ -39,8 +39,3 @@ export function readIncludes(configPath) {
     return { inherited: [], own: [] };
   }
 }
-
-export function readRepoIncludes(configPath) {
-  const { inherited, own } = readIncludes(configPath);
-  return [...inherited, ...own];
-}

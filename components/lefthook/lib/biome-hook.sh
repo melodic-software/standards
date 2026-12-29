@@ -119,10 +119,8 @@ run_biome() {
 }
 
 refuse_new_biome_errors() {
-  complexity_layer=$1
-  shift
   require_node 'the comparison with the last commit'
-  BIOME_BIN="$biome_bin" BIOME_CONFIG="$layered_config" BIOME_COMPLEXITY_CONFIG="$complexity_layer" \
+  BIOME_BIN="$biome_bin" BIOME_CONFIG="$layered_config" \
     node "$standards_root/components/lefthook/lib/biome-lint-staged.mjs" "$@" && return 0
   biome_status=$?
   [ "$biome_status" -eq 1 ] || explain_biome_config_error
