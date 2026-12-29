@@ -3,10 +3,12 @@ import { existsSync, lstatSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { readWorktreeStatus } from "../../max-file-lines/git-changes.mjs";
 import { MARKDOWN_EXT_RE, resolveRelativeTarget } from "./links.mjs";
 import { extractRelativeLinks } from "./markdown.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+const CHECKED_OUT_REGULAR_FILE = /^H 100/u;
 
 export function runGit(repoRoot, args) {
   return execFileSync("git", args, {
@@ -39,15 +41,23 @@ async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
   }
 }
 
+function listGitFiles(repoRoot) {
+  const present = new Set();
+  const uncertain = new Set(readWorktreeStatus(repoRoot).map(({ fileFromTop }) => fileFromTop));
+  const tracked = runGit(repoRoot, ["ls-files", "-t", "--stage", "-z"]);
+  for (const entry of tracked.split("\0").filter(Boolean)) {
+    const file = entry.slice(entry.indexOf("\t") + 1);
+    (CHECKED_OUT_REGULAR_FILE.test(entry) ? present : uncertain).add(file);
+  }
+  const missing = [...uncertain].filter((file) => !existsSync(path.join(repoRoot, file)));
+  return [...present.union(uncertain).difference(new Set(missing))];
+}
+
 export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
   if (existsSync(path.join(repoRoot, ".git"))) {
-    const raw = runGit(repoRoot, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-    const files = raw
-      .split("\0")
-      .filter(Boolean)
-      .map((entry) => entry.replaceAll("\\", "/"))
-      .filter((rel) => existsSync(path.join(repoRoot, rel)));
-    return [...new Set(files)].sort((a, b) => a.localeCompare(b));
+    return listGitFiles(repoRoot)
+      .map((file) => file.replaceAll("\\", "/"))
+      .sort((a, b) => a.localeCompare(b));
   }
   const out = [];
   await walkDirectoryFiles(repoRoot, "", new Set(ignoreDirectories), out);
