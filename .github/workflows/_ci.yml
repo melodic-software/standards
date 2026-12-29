@@ -1,0 +1,400 @@
+name: CI
+
+on:
+  workflow_call:
+    outputs:
+      jobs:
+        description: Result and outputs of every job, as JSON in the shape of the `needs` context.
+        value: ${{ toJSON(jobs) }}
+
+permissions: {}
+
+jobs:
+  detect-changes:
+    name: Detect Changes
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      run-url: ${{ steps.earlier-pass.outputs.run-url }}
+      results: ${{ steps.detect.outputs.results }}
+    steps:
+      - name: Detect a pass of the same checks on the same files
+        id: earlier-pass
+        if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' }}
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
+        with:
+          live-repositories: |
+            melodic-software/.github
+            melodic-software/ci-workflows
+            melodic-software/claude-code-plugins
+          skippable-jobs: |
+            CI / PR Run Checks Queue
+            CI / Check Languages
+            CI / Check Languages / Check Lua
+            CI / Check Languages / Check Toolchains
+            CI / Check Languages / Check Hook Budget
+            CI / Check Policies
+            CI / Check Policies / Check Policy Suites
+            CI / Check Policies / Check Distribution And PR Convention
+            CI / Check Policies / Check Cloud And Actions
+            CI / Check Policies / Check Callers
+            CI / Check Policies / Check Core Languages
+            CI / Check Policies / Check Platforms
+      - name: Detect relevant jobs
+        id: detect
+        if: ${{ !cancelled() && steps.earlier-pass.outputs.run-url == '' }}
+        uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
+        with:
+          filters: |
+            lefthook:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              .node-version
+              package.json
+              package-lock.json
+              lefthook.yml
+              .lefthook/**
+              components/ast-grep/**
+              components/lefthook/**
+              components/lefthook-*/**
+              components/lua/**
+              .shellcheckrc
+            python:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              ruff.toml
+              .lefthook/pre-commit/standards-format-python.sh
+              .lefthook/pre-commit/standards-lint-python.sh
+              .gitignore
+              .gitattributes
+              components/comment-policy/**
+              components/lefthook/**
+              components/ruff/**
+              **/*.py
+              **/*.pyi
+              **/*.ipynb
+              **/pyproject.toml
+            dotnet:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              .editorconfig
+              .gitattributes
+              components/dotnet-analysis/**
+              Directory.Build.*
+              Directory.Packages.props
+              global.json
+              nuget.config
+              NuGet.config
+              NuGet.Config
+            go:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              .golangci.yml
+              .gitattributes
+              go.work
+              go.work.sum
+              components/go-analysis/**
+            lua:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              harness/shell/**
+              .gitattributes
+              .lefthook/pre-commit/standards-lua.sh
+              components/lefthook/lib/**
+              components/lefthook/lua.yaml
+              components/lua/**
+            hook-budget:
+              .github/workflows/_pr-language-checks.yml
+              .github/actionlint.yaml
+              .editorconfig-checker.json
+              .gitleaks.toml
+              .lefthook/**
+              .markdownlint-cli2.jsonc
+              .shellcheckrc
+              .yamllint.yaml
+              _typos.toml
+              package.json
+              package-lock.json
+              ruff.toml
+              components/ast-grep/**
+              components/bidi-unicode/**
+              components/biome/**
+              components/check-defaults/**
+              components/comment-policy/**
+              components/gitleaks/**
+              components/lefthook/**
+              components/literal-ban-policy/**
+              components/markdown-existence/**
+              components/max-file-lines/**
+              components/path-detection/**
+              components/policy-ratchets/**
+              components/psscriptanalyzer/**
+            shell:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-policy-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              .shellcheckrc
+              components/shellcheck/**
+              components/worktree-reap/**
+              **/*.sh
+              **/*.bash
+            languages:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-language-checks.yml
+              harness/shell/**
+              .node-version
+              package.json
+              package-lock.json
+              lefthook.yml
+              .lefthook/**
+              components/ast-grep/**
+              components/lefthook/**
+              components/lefthook-*/**
+              .shellcheckrc
+              ruff.toml
+              .gitignore
+              .gitattributes
+              components/comment-policy/**
+              components/ruff/**
+              **/*.py
+              **/*.pyi
+              **/*.ipynb
+              **/pyproject.toml
+              .editorconfig
+              components/dotnet-analysis/**
+              Directory.Build.*
+              Directory.Packages.props
+              global.json
+              nuget.config
+              NuGet.config
+              NuGet.Config
+              .golangci.yml
+              go.work
+              go.work.sum
+              components/go-analysis/**
+              .lefthook/pre-commit/standards-lua.sh
+              components/lefthook/lib/**
+              components/lefthook/lua.yaml
+              components/lua/**
+              .github/capabilities/ci-tools/**
+              .lefthook/pre-commit/standards-format-python.sh
+              .lefthook/pre-commit/standards-lint-python.sh
+              .github/actionlint.yaml
+              .editorconfig-checker.json
+              .gitleaks.toml
+              .markdownlint-cli2.jsonc
+              .yamllint.yaml
+              _typos.toml
+              components/ast-grep/**
+              components/bidi-unicode/**
+              components/biome/**
+              components/check-defaults/**
+              components/comment-policy/**
+              components/gitleaks/**
+              components/literal-ban-policy/**
+              components/markdown-existence/**
+              components/max-file-lines/**
+              components/path-detection/**
+              components/policy-ratchets/**
+              components/psscriptanalyzer/**
+            powershell:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-policy-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              PSScriptAnalyzerSettings.psd1
+              .lefthook/pre-commit/standards-psscriptanalyzer.sh
+              components/lefthook/lib/**
+              components/lefthook/pipeline.yaml
+              components/psscriptanalyzer/**
+              **/*.ps1
+              **/*.psm1
+              **/*.psd1
+            typescript:
+              .github/workflows/pr-require-checks.yml
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-policy-checks.yml
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              .node-version
+              package.json
+              package-lock.json
+              biome.jsonc
+              components/biome/**
+              components/lefthook/lib/biome-hook.sh
+              components/lefthook/lib/missing-tool.sh
+              components/lefthook/lib/repository-root.sh
+              components/tsconfig/**
+              **/*.js
+              **/*.jsx
+              **/*.mjs
+              **/*.cjs
+              **/*.ts
+              **/*.tsx
+              **/*.mts
+              **/*.cts
+              **/*.css
+              **/*.json
+              **/*.jsonc
+            markdown:
+              .github/capabilities/ci-tools/**
+              harness/shell/**
+              lychee.toml
+              package.json
+              package-lock.json
+              components/lychee/**
+              components/markdownlint/**
+            platforms:
+              .github/workflows/_pr-policy-checks.yml
+              .node-version
+              components/shared-files/**
+              harness/shell/with-test-git-settings.sh
+            policy:
+              .github/**
+              .lefthook/**
+              components/**
+              distribution/**
+              docs/conventions/**
+              harness/**
+              schemas/**
+              .editorconfig
+              .gitattributes
+              .gitignore
+              .node-version
+              .npmrc
+              .shellcheckrc
+              PSScriptAnalyzerSettings.psd1
+              automation.json
+              lychee.toml
+              package.json
+              package-lock.json
+              ruff.toml
+              **/*.yml
+              **/*.yaml
+            policies:
+              .github/**
+              .lefthook/**
+              .editorconfig
+              .editorconfig-checker.json
+              .gitattributes
+              .gitignore
+              .gitleaks.toml
+              .markdownlint-cli2.jsonc
+              .node-version
+              .npmrc
+              .shellcheckrc
+              .yamllint.yaml
+              PSScriptAnalyzerSettings.psd1
+              README.md
+              REVIEW.md
+              _typos.toml
+              automation.json
+              biome.jsonc
+              components/**
+              distribution/**
+              docs/**
+              guidance/**
+              harness/**
+              lefthook.yml
+              lychee.toml
+              package.json
+              package-lock.json
+              schemas/**
+              standards/**
+              **/*.md
+              **/*.markdown
+              **/*.mdx
+              **/*.sh
+              **/*.ps1
+              **/*.psm1
+              **/*.psd1
+              **/*.js
+              **/*.mjs
+              **/*.cjs
+              **/*.ts
+              **/*.json
+              **/*.jsonc
+              **/*.yml
+              **/*.yaml
+              ruff.toml
+              **/*.bash
+              **/*.css
+              **/*.jsx
+              **/*.tsx
+              **/*.mts
+              **/*.cts
+
+  pr-run-checks:
+    name: PR Run Checks
+    if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
+    with:
+      runner-role: BUILD
+
+  pr-run-checks-queue:
+    name: PR Run Checks Queue
+    needs: detect-changes
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && needs.detect-changes.outputs.run-url == '' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
+    with:
+      runner-role: BUILD
+
+  check-languages:
+    name: Check Languages
+    needs: detect-changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-language-checks.yml
+    with:
+      run-lefthook: ${{ !contains(needs.detect-changes.outputs.results, '"lefthook":"false"') }}
+      run-python: ${{ !contains(needs.detect-changes.outputs.results, '"python":"false"') }}
+      run-dotnet: ${{ !contains(needs.detect-changes.outputs.results, '"dotnet":"false"') }}
+      run-go: ${{ !contains(needs.detect-changes.outputs.results, '"go":"false"') }}
+      run-lua: ${{ !contains(needs.detect-changes.outputs.results, '"lua":"false"') }}
+      run-hook-budget: ${{ !contains(needs.detect-changes.outputs.results, '"hook-budget":"false"') }}
+
+  check-policies:
+    name: Check Policies
+    needs: detect-changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.detect-changes.outputs.run-url != '' || !contains(needs.detect-changes.outputs.results, '"policies":"false"')) }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-policy-checks.yml
+    with:
+      earlier-pass: ${{ needs.detect-changes.outputs.run-url != '' }}
+      run-shell: ${{ !contains(needs.detect-changes.outputs.results, '"shell":"false"') }}
+      run-powershell: ${{ !contains(needs.detect-changes.outputs.results, '"powershell":"false"') }}
+      run-typescript: ${{ !contains(needs.detect-changes.outputs.results, '"typescript":"false"') }}
+      run-markdown: ${{ !contains(needs.detect-changes.outputs.results, '"markdown":"false"') }}
+      run-platforms: ${{ !contains(needs.detect-changes.outputs.results, '"platforms":"false"') }}
+      run-policy: ${{ !contains(needs.detect-changes.outputs.results, '"policy":"false"') }}

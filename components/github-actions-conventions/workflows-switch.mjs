@@ -9,7 +9,7 @@ const STARTED_ON_PURPOSE = new Set(["workflow_dispatch", "workflow_call"]);
 const SHARED_WORKFLOW = /^melodic-software\/ci-workflows\/\.github\/workflows\//u;
 const SWITCH_TERM = new RegExp(String.raw`^vars\.${WORKFLOWS_SWITCH}\s*!=\s*'true'$`, "u");
 const NEEDED_JOB_RAN_TERM =
-  /^needs\.([\w-]+)\.result\s*(?:!=\s*'(?:skipped)'|==\s*'(?:success|failure)')$/u;
+  /^needs\.([\w-]+)\.(?:result\s*(?:!=\s*'skipped'|==\s*'(?:success|failure)')|outputs\.[\w-]+\s*(?:!=\s*''|==\s*'[^']+'))$/u;
 const SUCCESS_TERM = /^success\s*\(\s*\)$/iu;
 const STATUS_FUNCTION = /(?<![.\w])(?:always|cancelled|failure|success)\s*\(\s*\)/iu;
 

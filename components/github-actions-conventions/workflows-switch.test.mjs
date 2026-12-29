@@ -98,6 +98,14 @@ test("a status job stops when it requires that the skipped job ran", () => {
     jobsWithoutSwitch(status("!cancelled() && needs.run-ci.result == 'success'")),
     [],
   );
+  assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.jobs != ''")), []);
+  assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.ok == 'true'")), []);
+  assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.ok != 'true'")), [
+    "ci-status",
+  ]);
+  assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.outputs.ok == ''")), [
+    "ci-status",
+  ]);
   assert.deepEqual(jobsWithoutSwitch(status("always() && needs.run-ci.result != 'failure'")), [
     "ci-status",
   ]);

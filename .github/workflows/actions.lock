@@ -3,6 +3,8 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/_ci.yml':
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-language-checks.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-dotnet@v6'
@@ -117,7 +119,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-163922d0c37784f1c6f7f38b74e3b9b7148b687f'
+        commit: 'sha1-4017927258b7e091aaf5dbc3bb5b30356d01f377'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

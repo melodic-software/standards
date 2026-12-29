@@ -469,11 +469,12 @@ async function writeFixtureFiles(root, files) {
 }
 
 test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {
-  const jobs = await readWorkflowJobs("pr-require-checks.yml");
+  const jobs = await readWorkflowJobs("_ci.yml");
+  const { "ci-status": status } = await readWorkflowJobs("pr-require-checks.yml");
   const languageJobs = await readWorkflowJobs("_pr-language-checks.yml");
-  const report = jobs["ci-status"].steps.find((step) => step.id === "report");
+  const report = status.steps.find((step) => step.id === "report");
   const options = report.with["options-json"];
-  assert.ok(options.includes(`"needs-status": ${"$"}{{ toJSON(needs) }}`));
+  assert.ok(options.includes(`"needs-status": ${"$"}{{ needs.ci.outputs.jobs || toJSON(needs) }}`));
   assert.doesNotMatch(options, /treat-skipped-as/);
 
   const gatedJobs = Object.entries(jobs).flatMap(([id, job]) =>
@@ -504,12 +505,12 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
     .find((step) => step.with?.["skippable-jobs"])
     .with["skippable-jobs"].split("\n");
   for (const { name } of Object.values(languageJobs)) {
-    assert.ok(skippable.includes(`Check Languages / ${name}`), name);
+    assert.ok(skippable.includes(`CI / Check Languages / ${name}`), name);
   }
 });
 
 test("a skipped policy job or step means that no path of its filter group changed", async () => {
-  const jobs = await readWorkflowJobs("pr-require-checks.yml");
+  const jobs = await readWorkflowJobs("_ci.yml");
   const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
   const policyInputs = Object.fromEntries(
     Object.entries(jobs["check-policies"].with).filter(([key]) => key !== "earlier-pass"),

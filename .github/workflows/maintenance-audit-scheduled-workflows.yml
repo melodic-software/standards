@@ -17,6 +17,7 @@ concurrency:
 jobs:
   audit-scheduled-workflows:
     name: Audit Scheduled Workflows
+    if: vars.WORKFLOWS_DISABLED != 'true'
     permissions:
       actions: read
       contents: read
@@ -46,6 +47,7 @@ jobs:
 
   audit-private-repositories:
     name: Audit Private Repositories
+    if: vars.WORKFLOWS_DISABLED != 'true'
     permissions:
       contents: read
     environment:
