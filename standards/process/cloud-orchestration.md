@@ -5,7 +5,7 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 ## Automate first, keep runs fast
 
 - **Automation first:** a repeatable software-lifecycle step (triage, review, verification, release, upkeep) runs as a GitHub Actions workflow, built per [github-actions-workflows.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md), before a person or a local session repeats it by hand. A local session orchestrates and decides; it does not redo what a workflow can do.
-- **Run latency:** keep each run as short as its task allows: give it the narrowest scope and context, start it from an event rather than a poll, and treat a run that has grown slower as something to fix (narrow, cache or split it), not to wait out. Git hook budgets stay with [check-placement.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#implementation).
+- **Run latency:** keep each run as short as its task allows: give it the narrowest scope and context, start it from an event rather than a poll, and treat a run that has grown slower as something to fix (narrow, cache or split it), not to wait out. Git hook budgets stay with [check-placement.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#the-rules).
 
 ## Local vs cloud boundary
 
