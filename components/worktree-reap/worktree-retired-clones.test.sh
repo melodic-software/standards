@@ -58,6 +58,7 @@ cat >"$TEST_TMPDIR/bin/mv" <<EOF
 $(type -P mv) "\$@" || exit
 case "\${!#}" in
   */.retired-late) printf 'late\n' >"\${!#}/late.txt" ;;
+  */.retired-late-session) printf '{"cwd":"%s"}\n' "$CLONES/late-session" >"$CFG/projects/-proj/late.jsonl" ;;
   */.retired-late-commit) git -C "\${!#}" commit -q --allow-empty -m late ;;
 esac
 EOF
@@ -117,7 +118,8 @@ archived tagged
 git -C "$CLONES/tagged" checkout -q --detach
 commit tagged release
 git -C "$CLONES/tagged" tag v1
-git -C "$CLONES/tagged" push -q origin v1
+git -C "$CLONES/tagged" tag -a -m two v2
+git -C "$CLONES/tagged" push -q origin v1 v2
 archived remote-refs
 commit remote-refs dropped
 git -C "$CLONES/remote-refs" update-ref refs/remotes/origin/old HEAD
@@ -161,6 +163,8 @@ git -C "$CLONES/tag" checkout -q --detach
 commit tag own
 git -C "$CLONES/tag" tag -a -m mine mine
 git -C "$CLONES/tag" checkout -q main
+archived note-tag
+git -C "$CLONES/note-tag" tag -a -m note note
 archived blob-tag
 git -C "$CLONES/blob-tag" tag blob "$(printf 'own\n' | git -C "$CLONES/blob-tag" hash-object -w --stdin)"
 archived detached
@@ -188,6 +192,7 @@ printf 'archive\n' | tee "$ARCHIVES-reaped/a.tar.gz" >"$ARCHIVES-old-name/a.tar.
 archived late
 archived late-commit
 archived late-worktree
+archived late-session
 
 clone old-with-new new
 clone new
@@ -209,6 +214,9 @@ state "old-used active acme/new-used"
 clone old-linked
 git -C "$CLONES/old-linked" worktree add -q "$TEST_TMPDIR/old-linked-wt" -b linked
 state "old-linked active acme/new-linked"
+clone old-archives
+mkdir "$ARCHIVES-old-archives" "$ARCHIVES-new-archives"
+state "old-archives active acme/new-archives"
 clone old-taken
 mkdir "$CLONES/taken"
 state "old-taken active acme/taken"
@@ -263,6 +271,7 @@ assert_kept skipped hidden-changes file.txt
 assert_kept stashed stashed
 assert_kept branch unpublished refs/heads/work
 assert_kept tag unpublished refs/tags/mine
+assert_kept note-tag unpublished refs/tags/note
 assert_kept blob-tag unpublished refs/tags/blob
 assert_kept detached unpublished HEAD
 assert_kept recovery unpublished refs/reaped/gone
@@ -276,6 +285,7 @@ assert_kept submodules submodules-initialized
 assert_kept unreachable github-fetch-failed
 assert_kept late untracked "it changed during the check"
 assert_kept late-commit changed "it changed during the check"
+assert_kept late-session process-entered "it changed during the check"
 assert_kept late-worktree linked-worktree "it changed during the check"
 assert_eq "late-worktree: the new worktree still works" "$(git -C "$CLONES/late-worktree" rev-parse HEAD)" \
   "$(git -C "$TEST_TMPDIR/late-wt" rev-parse HEAD)"
@@ -291,6 +301,7 @@ assert_file_exists "renamed: the recovery archives follow the new name" "$ARCHIV
 assert_kept old-dirty changed
 assert_kept old-used process-entered
 assert_kept old-linked linked-worktree
+assert_kept old-archives archive-taken "$ARCHIVES-new-archives"
 assert_kept old-taken target-taken "$CLONES/taken"
 assert_eq "renamed: a folder with the new name gets the new origin" "ssh://git@github.com/acme/current" \
   "$(git -C "$CLONES/current" config remote.origin.url)"

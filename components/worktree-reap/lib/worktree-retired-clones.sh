@@ -18,6 +18,7 @@ retired_fix() {
     not-administered) printf 'the repository is archived or renamed, but this login does not administer it. Fix: delete or rename the folder by hand if you no longer need it' ;;
     not-a-clone) printf 'no clone, so GitHub cannot tell whether it is current. Fix: move a linked worktree to the worktree root with git worktree move; delete any other folder you do not need' ;;
     other-origin) printf 'the folder and its origin name different repositories. Fix: correct origin, or give the folder the name of the repository' ;;
+    archive-taken) printf 'recovery archives for the new name already exist. Fix: move that folder away' ;;
     target-taken) printf 'the folder of the new name is not a clone of the renamed repository. Fix: move that folder away' ;;
     linked-worktree) printf 'linked worktrees use this clone. Fix: finish and remove them; git worktree list shows them' ;;
     hidden-changes) printf 'the index hides changes to some files. Fix: git update-index --no-assume-unchanged --no-skip-worktree -- <file>' ;;
@@ -98,14 +99,16 @@ retired_tips() {
 }
 
 retired_unpublished_ref() {
-  local dir="$1" bare="$2" ref oid tips
+  local dir="$1" bare="$2" ref oid tips tags
   tips="$(retired_tips "$dir")" || {
     printf 'unreadable refs'
     return 0
   }
+  tags=$'\n'"$(git -C "$bare" for-each-ref --format='%(objectname)' refs/tags)"$'\n'
   while read -r ref oid; do
     [[ -n "$ref" && "$ref" != refs/remotes/origin/* && "$ref" != refs/prefetch/remotes/origin/* ]] || continue
-    if ! git -C "$dir" rev-parse -q --verify "$oid^{commit}" >/dev/null 2>&1 ||
+    if [[ "$(git -C "$dir" cat-file -t "$oid" 2>/dev/null)" == tag && "$tags" != *$'\n'"$oid"$'\n'* ]] ||
+      ! git -C "$dir" rev-parse -q --verify "$oid^{commit}" >/dev/null 2>&1 ||
       ! oid="$(git -C "$bare" rev-list --max-count=1 "$oid" --not --all 2>/dev/null)" || [[ -n "$oid" ]]; then
       printf '%s' "$ref"
       return 0
@@ -142,7 +145,14 @@ retired_unused() {
       in_use_verify_report "$in_use_report" || retired_block in-use-check-failed || return
   fi
   worktree_removal_guard "$repo" "$branch" "$head" || rc=$?
-  ((rc == 0)) || retired_block "$guard_reason"
+  ((rc == 0)) || retired_block "$guard_reason" || return
+  [[ -n "${2:-}" ]] || return 0
+  in_use_match_source "$in_use_report" "$2" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) retired_block process-entered ;;
+    1) ;;
+    *) retired_block in-use-check-failed ;;
+  esac
 }
 
 retired_remove() {
@@ -163,7 +173,7 @@ retired_remove() {
     retired_skip process-entered "$dir" "it cannot be renamed"
     return 0
   fi
-  if ! { retired_no_worktree "$aside" && retired_files_clean "$aside" && retired_unused "$aside" && [[ "$(retired_local_state "$aside")" == "$before" ]]; }; then
+  if ! { retired_no_worktree "$aside" && retired_files_clean "$aside" && retired_unused "$aside" "$dir" && [[ "$(retired_local_state "$aside")" == "$before" ]]; }; then
     mv -- "$aside" "$dir" || return 1
     retired_skip "${RETIRED_REASON:-changed}" "$dir" "it changed during the check"
     return 0
@@ -212,17 +222,21 @@ retired_rename() {
     return 0
   fi
   archives="$(recovery_dir "$dir" "$state_dir")"
+  moved="$(recovery_dir "$target" "$state_dir")"
+  [[ "$archives" != "$dir"/* && -d "$archives" ]] || archives=""
+  if [[ -n "$archives" && -e "$moved" ]]; then
+    retired_skip archive-taken "$dir" "$moved"
+    return 0
+  fi
   mkdir -p -- "${target%/*}" || return 1
+  [[ -z "$archives" ]] || mv -- "$archives" "$moved" || return 1
   if [[ -e "$target" ]] || ! mv -- "$dir" "$target" 2>/dev/null; then
+    [[ -z "$archives" ]] || mv -- "$moved" "$archives" || return 1
     retired_skip process-entered "$dir" "it cannot be renamed"
     return 0
   fi
   printf '  renamed clone %s to %s\n' "$dir" "$target"
   rmdir -- "${dir%/*}" 2>/dev/null || true
-  moved="$(recovery_dir "$target" "$state_dir")"
-  if [[ "$archives" != "$dir"/* && -d "$archives" && ! -e "$moved" ]]; then
-    mv -- "$archives" "$moved" || return 1
-  fi
   [[ "${old,,}" == "${new,,}" ]] || retired_set_origin "$target" "$old" "$new"
 }
 

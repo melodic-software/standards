@@ -118,7 +118,8 @@ It acts only on repositories that the `gh` login administers, so other people's 
 A clone goes only when GitHub can give all of it back. These keep it: a linked worktree, a file
 that is changed, untracked or hidden by an index flag, a stash, an ignored file outside the
 built-in regenerable folders of [`worktree-held-files.sh`](worktree-held-files.sh), a commit under
-any ref or `HEAD` that no branch, tag or pull request on GitHub contains, an operation in progress,
+any ref or `HEAD` that no branch, tag or pull request on GitHub contains, an annotated tag that
+GitHub lacks, an operation in progress,
 an initialized submodule, an unexpired recovery archive of one of its worktrees, and a process or
 agent session in the folder. Recovery refs and the branches of other remotes count as refs; the
 remote-tracking refs of `origin` do not, because they only repeat what GitHub had. The removal
