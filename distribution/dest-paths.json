@@ -27,8 +27,6 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -115,8 +113,6 @@
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -179,8 +175,6 @@
     "melodic-software/dotfiles": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -358,8 +352,6 @@
     "melodic-software/songwriting": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -400,8 +392,6 @@
     },
     "melodic-software/agent-prompts": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
@@ -488,8 +478,6 @@
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       "src/ClaudeCodeAccountRotation.Core/Configuration/switches.json": "components/configuration-switches/switches.json",
@@ -552,8 +540,6 @@
     },
     "melodic-software/dotfiles": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".golangci.yml": ".golangci.yml",
@@ -731,8 +717,6 @@
     },
     "melodic-software/songwriting": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
