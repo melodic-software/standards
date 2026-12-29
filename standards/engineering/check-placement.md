@@ -15,9 +15,13 @@ cover, what it costs, and what its output does to the person or agent reading it
 3. **Report findings in a git hook or CI, never per edit.** A report fired on every edit judges
    in-between states the author is about to change, and pulls an agent into fixes nobody asked for.
    Rule 4 picks which.
-4. **Choose the git hook by measured duration.** Measure each check; never guess. A check that fits
-   the commit budget runs at `pre-commit`; a slower one at `pre-push`; one too slow for that runs in
-   CI only. The budgets and measured durations live with the implementation, below.
+4. **Start at `pre-commit`, and move a check only when it cannot fit.** `pre-commit` checks only the
+   staged files and `pre-push` only the pushed changes. Each hook as a whole may take 3 seconds, in
+   every repository. Measure; never guess. When a hook is over its budget, work in this order:
+   1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
+      change unless its verdict needs it. Repeat until no further gain is left.
+   2. Only then move that check to `pre-push`, which has its own 3 seconds. This is rare.
+   3. If it does not fit there either, run it in CI only, and record the measurement.
 5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
    changed lines, so an old finding never stops an unrelated commit. A linter that can only judge
    whole files judges each staged file.
@@ -72,6 +76,6 @@ and see the check pass.
 
 ## Implementation
 
-The Claude Code implementation, with the commit and push budgets, per-hook measured durations and
-the git-hook registration contract:
+The Claude Code implementation, with per-hook measured durations and the git-hook registration
+contract:
 [check-placement contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md).

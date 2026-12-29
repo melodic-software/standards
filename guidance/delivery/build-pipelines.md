@@ -8,7 +8,7 @@
 
 - Run every change through one fixed pipeline shape built from a reusable, configurable skeleton that consumers extend rather than edit. Lanes are composable and in lifecycle order, and steps skip on metadata. Every code-changing step, including a simplification pass, runs before AI review, and final artifacts are produced only after checks pass. Cross-cutting concerns (resilience, credentials) go through one shared reusable workflow. Recurring local loops move into CI over time, and post-merge checks run when changes auto-merge.
 - Build every CI job to handle a pull request of any size; when volume breaks a job, fix the pipeline's cause instead of splitting the change. Size runner capacity from historical throughput and scale it with load, give jobs pre-built environments with cached dependencies, and size automated work items to finish inside the job time limit.
-- Keep git hooks few and under a 3-second ceiling. Pre-commit runs lint and format on staged files only, not in per-edit agent hooks. Be wary of pre-push hooks, and move anything over budget to CI. Prefer Lefthook over Husky. Choose between a git hook and a harness hook by a recorded rubric: git hooks cover humans and every agent, while harness hooks add noise to the model's context. Local and CI checks must not duplicate each other.
+- Keep git hooks few, and prefer Lefthook over Husky. [Check placement](../../standards/engineering/check-placement.md) says which hook or CI runs a check, how long a hook may take, and what to do when it takes longer.
 
 ## Design and review
 
