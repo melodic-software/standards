@@ -74,6 +74,8 @@ jobs:
     if: ${{ !cancelled() && (needs.review-pull-request.outputs.pipeline-outcome != '' || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
     cache-mode: none
     permissions:
+      actions: read
+      checks: read
       contents: read
       id-token: write
       pull-requests: read

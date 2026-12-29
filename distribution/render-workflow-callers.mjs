@@ -230,6 +230,8 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 const REPORT_STATUS_CALL = `    cache-mode: none
     permissions:
+      actions: read
+      checks: read
       contents: read
       id-token: write
       pull-requests: read

@@ -13,6 +13,8 @@ jobs:
     name: Report Review Status
     cache-mode: none
     permissions:
+      actions: read
+      checks: read
       contents: read
       id-token: write
       pull-requests: read

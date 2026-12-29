@@ -248,6 +248,8 @@
       "allowedInputs": ["review-outcome", "head-sha"],
       "allowedSecrets": {},
       "minimumCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
         "contents": "read",
         "id-token": "write",
         "pull-requests": "read",
