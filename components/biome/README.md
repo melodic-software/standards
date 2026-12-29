@@ -57,7 +57,9 @@ The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
 `biome-complexity.json`. The later file wins, so the repository's own file needs
-only its scope and the rules it changes. An editor or a direct `biome` run reads
+only its scope and the rules it changes. The hooks, `biome.sh` and
+`gh preflight check` build these layers with
+[`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs). An editor or a direct `biome` run reads
 only that file and what it extends. For the hooks, `automation.json`, or
 `.github/automation.json` without one in the root, decides the rest. They read it
 as staged and as committed in `HEAD`, and the stricter one applies:
