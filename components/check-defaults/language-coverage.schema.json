@@ -10,7 +10,8 @@
     "hookJobs",
     "coveredLanguages",
     "advisoryLanguages",
-    "nonCodeExtensions"
+    "nonCodeExtensions",
+    "nonCodeFilenames"
   ],
   "properties": {
     "$schema": { "type": "string" },
@@ -46,6 +47,13 @@
           "filenames": {
             "type": "array",
             "items": { "type": "string", "minLength": 1 }
+          },
+          "interpreters": {
+            "description": "Programs that a file without an extension may name in its first line.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9._-]*$" }
           },
           "noCommitHook": {
             "type": "object",
@@ -90,6 +98,12 @@
     "nonCodeExtensions": {
       "type": "array",
       "items": { "type": "string", "pattern": "^\\.[a-z0-9][a-z0-9._-]*$" }
+    },
+    "nonCodeFilenames": {
+      "description": "Names of files without an extension that hold no code.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(?:\\.?[^./]+)$" }
     }
   },
   "$defs": {
