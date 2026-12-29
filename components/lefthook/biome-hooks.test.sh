@@ -333,6 +333,29 @@ check_layered_biome_config() {
   assert_eq "$label: no layered config is left behind" '' "$(find "$git_dir" -maxdepth 1 -name 'biome-hook.*')"
 }
 check_layered_biome_config 'main clone' "$layered_repo"
+
+check_rules_of_each_step() {
+  local dir="$work/rules-of-each-step" job
+  make_repo "$dir"
+  cp "$no_biome_repo/lefthook.yml" "$layered_repo/automation.json" "$dir/"
+  mkdir -p "$dir/node_modules/.bin"
+  printf 'node_modules/\n' >"$dir/.gitignore"
+  printf 'export const answer = 42;\n' >"$dir/app.js"
+  cat >"$dir/node_modules/.bin/biome" <<'SH'
+#!/bin/sh
+for word in "$@"; do
+  case "$word" in --config-path=*) cp "${word#*=}" "$RECEIVED_CONFIG" ;; esac
+done
+SH
+  chmod +x "$dir/node_modules/.bin/biome"
+  (cd "$dir" && lefthook install >/dev/null 2>&1)
+  for job in standards-format-js standards-lint-js; do
+    RECEIVED_CONFIG="$work/received.json" run_biome_job "$dir" "$job" >/dev/null
+    node -p 'const { linter } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      [...new Set(Object.values(linter?.rules ?? { all: "kept" }))].join()' "$work/received.json"
+  done
+}
+assert_eq 'standards-format-js turns every lint rule off and standards-lint-js keeps them' $'off\nkept' "$(check_rules_of_each_step)"
 check_layered_biome_config 'linked worktree' "$layered_worktree"
 
 check_declared_includes() {
