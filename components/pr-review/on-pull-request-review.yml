@@ -78,7 +78,7 @@ jobs:
       id-token: write
       pull-requests: read
       statuses: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-report-review-status.yml@v1
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml@v1
     with:
       review-outcome: ${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}

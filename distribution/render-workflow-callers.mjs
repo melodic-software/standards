@@ -234,7 +234,7 @@ const REPORT_STATUS_CALL = `    cache-mode: none
       id-token: write
       pull-requests: read
       statuses: read
-    uses: ${ciUses(".github/workflows/pr-report-review-status.yml")}`;
+    uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}`;
 
 const REPORT_STATUS_JOB = `
   report-review-status:
@@ -265,7 +265,7 @@ ${REPORT_STATUS_CALL}
 `;
 }
 
-function renderPrReview({ versionBumpApp } = {}) {
+function renderPrReview({ versionBumpApp, reportsStatus = true } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
@@ -322,7 +322,7 @@ ${RESOLVE_JOB}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${REPORT_STATUS_JOB}${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
+${reportsStatus ? REPORT_STATUS_JOB : ""}${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
 }
 
 function renderTelemetrySchedule() {
@@ -466,6 +466,7 @@ export function renderAllCallers() {
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
+      reportsStatus: false,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
