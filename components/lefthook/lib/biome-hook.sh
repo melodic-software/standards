@@ -41,21 +41,7 @@ find_biome() {
   fi
 }
 
-neighboring_worktrees() {
-  git worktree list --porcelain | sed -n 's/^worktree //p' | {
-    read -r main_worktree || return 0
-    while read -r worktree; do
-      relative_path=${worktree#"$main_worktree"/}
-      case $repository_root/ in
-        "$worktree"/*) ;;
-        *) [ "$relative_path" = "$worktree" ] || printf ', "!!**/%s"' "$relative_path" ;;
-      esac
-    done
-  }
-}
-
 layer_biome_config() {
-  repository_root=$(git rev-parse --show-toplevel) || exit 1
   relative_git_dir=$(git rev-parse --path-format=relative --git-dir) || exit 1
   layered_config_dir=$(mktemp -d "$relative_git_dir/biome-hook.XXXXXX") || exit 1
   trap 'rm -rf "$layered_config_dir"' EXIT
@@ -63,35 +49,12 @@ layer_biome_config() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
   layered_config=$layered_config_dir/biome.json
-  repository_layer=""
-  scanned_paths='"**", '
-  layer_overrides='[]'
-  if [ -n "$repository_biome_file" ]; then
-    repository_layer=$repository_root/$repository_biome_file
-    if grep -qE '"(includes|extends)"' "$repository_biome_file" 2>/dev/null; then
-      require_node 'this check'
-      layer=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file" "$layered_config_dir") || exit 1
-      { read -r scanned_paths && read -r layer_overrides && read -r repository_layer; } <<LAYER || exit 1
-$layer
-LAYER
-    fi
-    repository_layer=", \"$repository_layer\""
-  fi
-  cat >"$layered_config" <<JSON || exit 1
-{
-  "root": true,
-  "extends": ["$standards_root/components/biome/biome.json"$repository_layer],
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": [$scanned_paths"!!.claude/worktrees"$(neighboring_worktrees)] },
-  "overrides": $layer_overrides
-}
-JSON
+  node "$standards_root/components/lefthook/lib/biome-layers.mjs" "$layered_config" "$1" || exit 1
 }
 
 prepare_biome() {
   hook=$1
-  # Why: Biome cannot open the /c/... paths of Git for Windows, whose pwd -W prints C:/...
-  standards_root=$(cd -- "$2" && { pwd -W 2>/dev/null || pwd; }) || exit 1
+  standards_root=$2
   repository_biome_file=""
   if [ -f biome.json ]; then
     repository_biome_file=biome.json
@@ -103,7 +66,7 @@ prepare_biome() {
   find_biome
   layered_config=""
   if [ "$biome_policy" = enforced ] || [ "$biome_policy" = new-errors ]; then
-    layer_biome_config
+    layer_biome_config "${4:-}"
   fi
 }
 

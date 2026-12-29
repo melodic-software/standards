@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import { writeFiles } from "../policy-ratchets/test-repository.mjs";
+import { GIT_ENV, writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { main } from "./provider.mjs";
 
@@ -101,6 +101,9 @@ const TOOL_CASES = [
 for (const [checkId, file, install] of TOOL_CASES) {
   test(`${checkId} fails without its tool and says how to install it`, async (t) => {
     const repoRoot = temporaryFolder(t);
+    if (checkId === "biome") {
+      execFileSync("git", ["init", "-q"], { cwd: repoRoot, env: GIT_ENV });
+    }
     writeFiles(repoRoot, {
       "automation.json": JSON.stringify({ checks: { languages: ["python", "javascript"] } }),
       "biome.json": "{}",
