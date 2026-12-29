@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { GIT_ENV, writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
+import { adviseOnMissingDependency } from "./configured-checkout.mjs";
 import { main } from "./provider.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -60,6 +61,7 @@ test("packages come from the configured clone, never from the checked repository
   const alone = check("naming-lint", WORKFLOW, "");
   assert.equal(alone.status, 2);
   assert.match(alone.stderr, /Missing standards dependency/u);
+  assert.match(alone.stderr, /Run 'lefthook install --force'/u);
 
   const planted = 'throw new Error("loaded from the checked repository");';
   writeFiles(repoRoot, {
@@ -74,6 +76,10 @@ test("packages come from the configured clone, never from the checked repository
   assert.equal(ajv.stderr, "");
   assert.equal(ajv.status, 1);
   assert.match(ajv.stdout, /must have required property 'schemaVersion'/u);
+});
+
+test("outside a hook checkout the advice for a missing package is to install the packages", () => {
+  assert.equal(adviseOnMissingDependency({}), "Run 'npm ci' inside melodic-software/standards.");
 });
 
 test("ci-workflows is also found beside the configured clone", (t) => {
