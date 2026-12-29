@@ -29,6 +29,7 @@ components:
       components/dotnet-analysis/Directory.Build.props: eng/dotnet-analysis/Directory.Build.props
       components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
       components/dotnet-analysis/Directory.Packages.props: eng/dotnet-analysis/Directory.Packages.props
+      components/dotnet-analysis/SonarLint.xml: eng/dotnet-analysis/SonarLint.xml
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
       components/dotnet-analysis/global.json: global.json
