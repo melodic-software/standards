@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildLayeredBiomeConfig } from "./biome-check.mjs";
+import { buildLayeredBiomeConfig, runBiomeCheck } from "./biome-check.mjs";
 
 function makeTempRepo(biomeConfig) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "biome-check-test-"));
@@ -74,4 +74,38 @@ test("buildLayeredBiomeConfig scopes root-config overrides for temp-dir config p
     rmSync(repo, { recursive: true, force: true });
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+test("the shared parameter limit applies and a repository can set a lower one", async () => {
+  const countReported = async (biomeConfig) => {
+    const repo = makeTempRepo(biomeConfig);
+    try {
+      writeFileSync(
+        path.join(repo, "automation.json"),
+        JSON.stringify({ checks: { runChecks: { biomeMode: "enforcing" } } }),
+        "utf8",
+      );
+      writeFileSync(
+        path.join(repo, "six.js"),
+        "export const six = (a, b, c, d, e, f) => [a, b, c, d, e, f];\n",
+        "utf8",
+      );
+      writeFileSync(
+        path.join(repo, "four.js"),
+        "export const four = (a, b, c, d) => [a, b, c, d];\n",
+        "utf8",
+      );
+      const diagnostics = await runBiomeCheck({ repoRoot: repo, files: ["six.js", "four.js"] });
+      return diagnostics.map(({ file, rule, severity }) => [file, rule, severity]).sort();
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  };
+  const reported = (file) => [file, "lint/complexity/useMaxParams", "error"];
+  assert.deepEqual(await countReported({ root: true }), [reported("six.js")]);
+  const lower = { useMaxParams: { level: "error", options: { max: 3 } } };
+  assert.deepEqual(await countReported({ linter: { rules: { complexity: lower } } }), [
+    reported("four.js"),
+    reported("six.js"),
+  ]);
 });
