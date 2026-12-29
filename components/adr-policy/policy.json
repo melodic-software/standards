@@ -20,7 +20,7 @@
   ],
   "forbidRawDates": true,
   "allowedDatePatterns": ["https?://[^\\s)<>]+", "\\bMCP\\s+\\d{4}-\\d{2}-\\d{2}\\b"],
-  "allowedSubheadings": ["Considered options", "Consequences"],
+  "allowedSubheadings": ["Considered options", "Consequences", "Confirmation"],
   "extraSubheadingsSeverity": "warning",
   "softWordLimit": 220,
   "hardWordLimit": 350,

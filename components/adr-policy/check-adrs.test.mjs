@@ -151,13 +151,35 @@ test("allowed date spans never hide other dates on the line", () => {
 });
 
 test("extra ATX subheadings respect configured severity and file exemptions", () => {
-  const files = { [A]: "## CONSIDERED OPTIONS\n## consequences\n### Detail\n## Risk" };
+  const files = {
+    [A]: "## CONSIDERED OPTIONS\n## consequences\n## Confirmation\n### Detail\n## Risk",
+  };
   const [warning] = findings(files);
   assert.equal(warning.severity, "warning");
-  assert.equal(warning.line, 4);
+  assert.equal(warning.line, 5);
   assert.equal(findings(files, { extraSubheadingsSeverity: "error" })[0].severity, "error");
   assert.deepEqual(findings(files, { extraSubheadingsSeverity: "off" }), []);
   assert.deepEqual(findings(files, { allowExtraSubheadingsFiles: [A] }), []);
+});
+
+test("Confirmation subheading is allowed by default policy without warnings", () => {
+  assert.ok(POLICY.allowedSubheadings.includes("Confirmation"));
+  const files = {
+    [A]: [
+      "# Share a transport",
+      "",
+      "Both clients use the same connection pool.",
+      "",
+      "## Considered options",
+      "",
+      "- Separate pools would leave more idle connections open.",
+      "",
+      "## Confirmation",
+      "",
+      "Verified by the shared transport integration check.",
+    ].join("\n"),
+  };
+  assert.deepEqual(findings(files), []);
 });
 
 test("word budgets use strict boundaries and the hard exemption retains the soft warning", () => {

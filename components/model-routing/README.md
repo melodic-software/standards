@@ -1,6 +1,6 @@
 # Model levels
 
-[`levels.json`](levels.json) says which Claude Code [model alias](https://code.claude.com/docs/en/model-config#model-aliases) each model level stands for. Automation asks for a level, never for a model version: [ADR 0011](../../docs/adr/0011-choose-models-by-level-and-store-no-version.md) gives the reasons and says when a person changes a word.
+[`levels.json`](levels.json) maps each capability level to an unversioned Claude Code [model alias](https://code.claude.com/docs/en/model-config#model-aliases) so automation asks for a level, never a pinned model version, avoiding release churn in repository config. A maintainer updates `levels.json` when the leading model for `frontier` changes.
 
 ## What each level is for
 
