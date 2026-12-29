@@ -1,0 +1,31 @@
+name: Measure Biome Equality
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Compare ${{ matrix.os }}
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: |
+          git worktree add --detach ../old origin/main
+          git worktree add --detach ../new HEAD
+          PATH="$PWD/node_modules/.bin:$PATH" node measure/compare.mjs ../old ../new node_modules
