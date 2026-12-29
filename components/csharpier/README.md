@@ -5,7 +5,7 @@ Fast, opinionated C# formatting for local pre-commit hooks, paired with
 
 ## Hybrid local / CI split
 
-- **Local (`pre-commit`, `<=3s` budget):** CSharpier formats staged `.cs` files
+- **Local (`pre-commit`, within the [hook budget](../check-defaults/README.md#git-hook-budget)):** CSharpier formats staged `.cs` files
   without invoking MSBuild or loading Roslyn solutions (`~150–300 ms`).
 - **CI:** `dotnet build` and `dotnet format` enforce Roslyn analyzers,
   `SonarAnalyzer.CSharp`, `BannedApiAnalyzers`, code-style rules (`IDE*`), and

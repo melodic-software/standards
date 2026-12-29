@@ -10,13 +10,14 @@ esac
 lib="$here/check-lib.sh"
 # shellcheck source=check-lib.sh
 . "$lib" || exit 1
+# shellcheck source=components/check-defaults/git-hook-budget.sh
+. "$here/../../check-defaults/git-hook-budget.sh" || exit 1
 
 set -uo pipefail
 checks_init pre-push "$@" || exit 0
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
 repo_root="$PWD"
 
-DEFAULT_PREFLIGHT_BUDGET_MS=3000
 DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos,yamllint'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
@@ -29,7 +30,8 @@ else
 fi
 # Why: without a user config, gh-preflight reads the yamllint and hadolint rules from this folder.
 export STANDARDS_DIR="${STANDARDS_DIR:-${here%/components/lefthook/lib}}"
-export GH_PREFLIGHT_BUDGET_MS="${STANDARDS_PRE_PUSH_PREFLIGHT_BUDGET_MS:-$DEFAULT_PREFLIGHT_BUDGET_MS}"
+read_git_hook_budget_ms GH_PREFLIGHT_BUDGET_MS || exit 1
+export GH_PREFLIGHT_BUDGET_MS
 
 preflight_cmd=()
 
