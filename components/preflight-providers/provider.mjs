@@ -11,6 +11,7 @@ import { originRepository } from "../github-actions-conventions/origin-repositor
 import { runAutomationSchema } from "./automation-schema.mjs";
 import { runBiomeCheck } from "./biome-check.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
+import { resolvePackagesFromConfiguredCheckout } from "./configured-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
@@ -489,5 +490,6 @@ export async function main(argv = process.argv.slice(2), io = process) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  resolvePackagesFromConfiguredCheckout();
   process.exitCode = await main();
 }

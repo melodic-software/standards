@@ -20,7 +20,7 @@ import {
   loadRepoAutomation,
   resolveStaticAnalysisMode,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "biome";
@@ -369,12 +369,11 @@ export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
     if (res.error) {
       if (res.error.code === "ENOENT") {
         return [
-          makeDiagnostic({
+          makeNotCheckedDiagnostic({
             checkId: CHECK_ID,
-            rule: "tool-unavailable",
-            severity: "warning",
             message: "biome is not installed on PATH; skipped JS/TS/JSON lint and format check.",
-            remediation: "Install biome on PATH for local Biome parity.",
+            remediation:
+              "Install it: npm ci if package.json lists @biomejs/biome, otherwise mise use -g biome",
           }),
         ];
       }

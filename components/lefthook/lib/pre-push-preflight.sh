@@ -16,9 +16,6 @@ checks_init pre-push "$@" || exit 0
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
 repo_root="$PWD"
 
-# Why: with the hook's GIT_DIR, "git init" in a check marks this clone as bare.
-while IFS= read -r hook_variable; do unset "$hook_variable"; done < <(git rev-parse --local-env-vars)
-
 DEFAULT_PREFLIGHT_BUDGET_MS=3000
 DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
@@ -78,6 +75,24 @@ resolve_preflight_cmd() {
   return 1
 }
 
+# Why: gh-preflight v0.12.0 exits 0 when the tool of a check is missing; later versions exit 3.
+run_preflight() {
+  local output rc
+  output="$("$@" 2>&1)"
+  rc=$?
+  printf '%s\n' "$output" >&2
+  if ((rc == 0)) && [[ "$output" == *'[skip] '*' (capability-unavailable: '* ]]; then
+    printf 'FAIL: a tool that the pushed files need is missing, so these checks did not run. Not a fix: bypassing the hook.\n' >&2
+    "$@" --json 2>/dev/null |
+      sed -n '/"reason": "capability-unavailable: /,/"remediation": /{
+        s/^ *"reason": "[a-z-]*: \([a-z0-9-]*\) not found on PATH",\{0,1\}$/  \1 missing. Install: mise use -g \1/p
+        s/^ *"re[a-z]*": "\(.*\)",\{0,1\}$/  \1/p
+      }' >&2
+    return 1
+  fi
+  return "$rc"
+}
+
 status=0
 tip_idx=0
 checked_preflight=""
@@ -99,9 +114,10 @@ while read -r base tip; do
 
   if [[ -z "$checked_preflight" ]]; then
     if ! resolve_preflight_cmd; then
-      printf 'NOTICE: gh-preflight not installed, so the pre-push preflight check was skipped. Install: gh extension install melodic-software/gh-preflight\n' >&2
-      exit 0
+      checks_missing_tool gh-preflight 'gh extension install melodic-software/gh-preflight' 'the checks of the pushed files'
     fi
+    # Why: with the hook's GIT_DIR, "git init" in a check marks this clone as bare.
+    while IFS= read -r hook_variable; do unset "$hook_variable"; done < <(git rev-parse --local-env-vars)
     checked_preflight=1
   fi
 
@@ -124,7 +140,7 @@ while read -r base tip; do
   fi
 
   if [[ "$tip" == "$head_sha" && -z "$dirty_tree" ]]; then
-    (cd "$repo_root" && "${cmd[@]}")
+    (cd "$repo_root" && run_preflight "${cmd[@]}")
     rc=$?
   else
     tip_dir="$CHECKS_TMP/preflight-tip-$tip_idx"
@@ -132,7 +148,7 @@ while read -r base tip; do
       checks_tool_failed git "$?" "checking out pushed commit $tip"
       exit 1
     fi
-    (cd "$tip_dir" && "${cmd[@]}")
+    (cd "$tip_dir" && run_preflight "${cmd[@]}")
     rc=$?
     git -C "$repo_root" worktree remove --force "$tip_dir" >/dev/null 2>&1 || rm -rf -- "$tip_dir"
   fi

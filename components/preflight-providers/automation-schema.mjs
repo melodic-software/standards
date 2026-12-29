@@ -7,7 +7,7 @@ import {
   findInCiWorkflows,
   isRegularFile,
 } from "./ci-workflows-checkout.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "automation-schema";
 const AUTOMATION_FILES = new Set(["automation.json", ".github/automation.json"]);
@@ -103,10 +103,9 @@ export async function runAutomationSchema({ repoRoot, files, env }) {
   const schemaPath = findInCiWorkflows(SCHEMA_REL, env);
   if (!schemaPath) {
     return [
-      makeDiagnostic({
+      makeNotCheckedDiagnostic({
         checkId: CHECK_ID,
         rule: "schema-unavailable",
-        severity: "info",
         message: "Skipped automation-schema: ci-workflows checkout not found locally.",
         remediation: CI_WORKFLOWS_REMEDIATION,
       }),

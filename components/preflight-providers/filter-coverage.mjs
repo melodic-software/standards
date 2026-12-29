@@ -6,7 +6,7 @@ import process from "node:process";
 import { parse } from "yaml";
 
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
 
 const CHECK_ID = "filter-coverage";
@@ -96,10 +96,9 @@ export async function runFilterCoverage({ repoRoot, files, baseRef, env = proces
   const actionFile = findInCiWorkflows(`${ACTION_DIR}/action.yml`, env);
   if (!actionFile) {
     return [
-      makeDiagnostic({
+      makeNotCheckedDiagnostic({
         checkId: CHECK_ID,
         rule: "ci-workflows-unavailable",
-        severity: "info",
         message: `Skipped ${CHECK_ID}: ci-workflows checkout not found locally.`,
         remediation: CI_WORKFLOWS_REMEDIATION,
       }),

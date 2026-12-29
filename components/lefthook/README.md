@@ -25,7 +25,7 @@ pre-commit:
 | `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `tombi format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
 | `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), [`markdown-existence`](../markdown-existence/README.md) (where `.github/markdown-existence.json` exists), `yamllint`, `actionlint`, `shellcheck`, `biome lint`, [`ast-grep`](../ast-grep/README.md), the [custom PSScriptAnalyzer rule](../psscriptanalyzer/README.md#custom-rule), [`policy-ratchets`](../policy-ratchets/README.md), `ruff check`, `tombi lint`, `gdformat --check`, `gdlint`, `sqruff lint`, [`hadolint`](../hadolint/README.md), `jq` syntax, [literal bans](../literal-ban-policy/README.md), comment policy on changed lines from [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml`, secret and machine-path content scan | No |
-| `guardrails-hooks.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scan, author-identity/commit-signature guard, and `standards-pre-push-preflight` (`gh preflight check --changed --profile=fast` skipping pre-commit-covered checks — leaving `comment-hygiene` and repo-wide `unwired-test` to CI and manual `gh preflight check --changed` — with a 3s `GH_PREFLIGHT_BUDGET_MS` advisory budget, skipping gracefully when `gh-preflight` is not installed) (`pre-push`) | No |
+| `guardrails-hooks.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scan, author-identity/commit-signature guard, and `standards-pre-push-preflight` (`gh preflight check --changed --profile=fast` skipping pre-commit-covered checks — leaving `comment-hygiene` and repo-wide `unwired-test` to CI and manual `gh preflight check --changed` — with a 3s `GH_PREFLIGHT_BUDGET_MS` advisory budget, failing when `gh-preflight` or a tool that a pushed file needs is missing) (`pre-push`) | No |
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a job of the first group fails, the lint jobs do not run. Lefthook stages the formatted files once, after every `pre-commit` job has finished ([`guard.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/run/controller/guard.go)), not when the format group ends.
 
@@ -51,7 +51,9 @@ Where `package.json` has a `prepare` script, run `npm ci && npm run prepare`: `i
 
 ## Missing tools
 
-Every job except `standards-gitleaks` follows [`lib/missing-tool.sh`](lib/missing-tool.sh). An agent session (`CLAUDECODE=1` or `AI_AGENT` set) fails with what to install. A person gets one notice and the job passes, because CI runs the same check. `git -c checks.skipmissing=<tool>[,<tool>] commit` skips the jobs of a tool that is missing.
+Every job except `standards-gitleaks` follows [`lib/missing-tool.sh`](lib/missing-tool.sh). An agent session (`CLAUDECODE=1` or `AI_AGENT` set) fails with what to install. At a commit, a person gets one notice and the job passes, because the push and CI check again. A push fails for everyone. `git -c checks.skipmissing=<tool>[,<tool>] commit` (or `push`) skips the jobs of a tool that is missing.
+
+`standards-pre-push-preflight` also fails when a check of `gh-preflight` lacks a tool that a pushed file needs. `STANDARDS_PRE_PUSH_PREFLIGHT_SKIP` names the checks to leave out.
 
 The secret scans are stricter:
 

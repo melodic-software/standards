@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,10 +32,16 @@ export const installCommand = (pinFile) =>
     ? `uv sync --locked --project ${path.posix.dirname(pinFile)}`
     : `uv venv --allow-existing && uv pip install --require-hashes -r ${pinFile}`;
 
+const isUvMissing = (env) =>
+  spawnSync("uv", ["--version"], { env: { ...process.env, ...env } }).error?.code === "ENOENT";
+
 async function installPins({ repoRoot, pinFile, env, installRoot }) {
   const installer = findInCiWorkflows(CI_PACKAGE_INSTALLER, env);
   if (!installer) {
-    return { problem: `the installer that CI uses was not found. ${CI_WORKFLOWS_REMEDIATION}` };
+    return {
+      problem: `the installer that CI uses was not found. ${CI_WORKFLOWS_REMEDIATION}`,
+      isToolMissing: true,
+    };
   }
   try {
     const { createPackageFolders } = await import(pathToFileURL(installer).href);
@@ -46,7 +53,7 @@ async function installPins({ repoRoot, pinFile, env, installRoot }) {
     const text = readFileSync(path.join(repoRoot, pinFile), "utf8");
     return { folder: install({ file: pinFile, text }) };
   } catch (error) {
-    return { problem: error.message };
+    return { problem: error.message, isToolMissing: isUvMissing(env) };
   }
 }
 
