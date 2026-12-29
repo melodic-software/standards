@@ -1,8 +1,11 @@
-name: Measure Biome Equality
+name: PR Compare Biome Hooks
 on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   compare:
     name: Compare ${{ matrix.os }}
