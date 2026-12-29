@@ -181,7 +181,6 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - editorconfig
@@ -305,7 +304,6 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - configuration-switches
@@ -387,7 +385,6 @@ targets:
   melodic-software/dotfiles:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - command-label-caller
       - editorconfig
       - go-analysis
@@ -603,7 +600,6 @@ targets:
   melodic-software/songwriting:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - command-label-caller
       - editorconfig
       - issue-triage-caller

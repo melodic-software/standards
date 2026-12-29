@@ -1,11 +1,14 @@
 # Biome policy
 
-Shared Biome linting, formatting, and import-organization policy. The sync
-delivers `biome.json` and `biome-complexity.json` to each target under
-`.github/standards/biome/` (the `biome` component in
+Shared Biome linting, formatting, and import-organization policy.
+
+The commit hooks, the push check and CI read the files here, so a repository needs
+no copy of them. Only a repository that starts `biome` itself, for example from
+`package.json`, gets `biome.json` and `biome-complexity.json` under
+`.github/standards/biome/` from the sync (the `biome` component in
 `distribution/sync-manifest.yml`).
 
-The ruleset is strict and marked `root: false` so a target can extend it from
+The ruleset is strict and marked `root: false` so such a target can extend it from
 its own root config by relative path while retaining repository-specific scope:
 
 ```json

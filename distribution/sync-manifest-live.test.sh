@@ -68,7 +68,7 @@ assert_eq 'Go analysis covers exactly the dotfiles and gh-preflight targets' \
   '["melodic-software/dotfiles","melodic-software/gh-preflight"]' "$(managing_targets go-analysis)"
 
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/game-studio","melodic-software/games","melodic-software/knowledge-corpus","melodic-software/mcp-servers","melodic-software/songwriting"]' \
+  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/game-studio","melodic-software/games","melodic-software/knowledge-corpus","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
