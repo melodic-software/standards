@@ -30,10 +30,10 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
-  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/mcp-servers","melodic-software/tools"]' \
+  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/mcp-servers","melodic-software/tools"]' \
   "$(managing_targets tsconfig)"
-assert_eq 'the trusted accounts go only to the repositories that consume a synced copy' \
-  '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
+assert_eq 'the trusted accounts go only to the repository that reads a synced copy' \
+  '["melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
@@ -64,8 +64,8 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
   "$(yq -r \
     '[.targets."melodic-software/dotfiles".managed[] | select(. == "go-analysis")] | length' \
     "$actual_manifest")"
-assert_eq 'Go analysis covers exactly the dotfiles and gh-preflight targets' \
-  '["melodic-software/dotfiles","melodic-software/gh-preflight"]' "$(managing_targets go-analysis)"
+assert_eq 'Go analysis covers exactly the dotfiles target' \
+  '["melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \

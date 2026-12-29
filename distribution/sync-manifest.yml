@@ -137,7 +137,7 @@ components:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
   trusted-actors:
     files:
-      components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
+      components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -333,8 +333,6 @@ targets:
       - repository-text
       - ruff
       - telemetry-schedule-caller
-      - trusted-actors
-      - tsconfig
     dest-overrides:
       ruff:
         ruff.toml: .ruff-standards.toml
@@ -433,7 +431,6 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
-      - go-analysis
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
@@ -466,8 +463,6 @@ targets:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
-      trusted-actors:
-        components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
     locally-owned:
       pr-unblock-caller:
         reason: >-
