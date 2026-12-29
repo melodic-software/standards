@@ -21,7 +21,6 @@ import {
 import {
   renderAdHocAgent,
   renderGardeningSchedule,
-  renderPreviewDeploy,
   renderStatefulVerify,
 } from "./render-opt-in-callers.mjs";
 
@@ -431,7 +430,6 @@ export function renderAllCallers() {
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
-    "components/preview-deploy/on-preview-deploy.yml": renderPreviewDeploy(ciUses),
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/stateful-verify/pr-verify-stateful.yml": renderStatefulVerify(ciUses),
