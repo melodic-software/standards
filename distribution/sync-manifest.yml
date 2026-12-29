@@ -100,6 +100,9 @@ components:
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
+  pr-review-queue-status-caller:
+    files:
+      components/pr-review/on-merge-group-review-status.yml: .github/workflows/on-merge-group-review-status.yml
   pr-review-version-bump-caller:
     files:
       components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review-version-bump.yml
@@ -309,6 +312,7 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-review-queue-status-caller
       - pr-unblock-caller
       - preview-deploy-caller
       - red-main-recovery-caller
@@ -329,6 +333,7 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
+      - pr-review-queue-status-caller
       - red-main-recovery-caller
       - repository-text
       - ruff

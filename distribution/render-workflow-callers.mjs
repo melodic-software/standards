@@ -228,6 +228,43 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
+const REPORT_STATUS_CALL = `    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+      statuses: read
+    uses: ${ciUses(".github/workflows/report-review-status.yml")}`;
+
+const REPORT_STATUS_JOB = `
+  report-review-status:
+    name: Report Review Status
+    needs: [resolve-review-trigger, review-pull-request]
+    if: \${{ !cancelled() }}
+${REPORT_STATUS_CALL}
+    with:
+      review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
+`;
+
+function renderMergeGroupReviewStatus() {
+  return `name: On Merge Group Review Status
+
+on:
+  workflow_run:
+    workflows: [${GATE_NAME}]
+    branches: ["gh-readonly-queue/**"]
+    types: [requested]
+
+permissions: {}
+
+jobs:
+  report-review-status:
+    name: Report Review Status
+${REPORT_STATUS_CALL}
+`;
+}
+
 function renderPrReview({ versionBumpApp } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
@@ -285,7 +322,7 @@ ${RESOLVE_JOB}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
+${REPORT_STATUS_JOB}${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
 }
 
 function renderTelemetrySchedule() {
@@ -422,6 +459,7 @@ export function renderAllCallers() {
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
+    "components/pr-review/on-merge-group-review-status.yml": renderMergeGroupReviewStatus(),
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",

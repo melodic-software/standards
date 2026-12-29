@@ -67,3 +67,18 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  report-review-status:
+    name: Report Review Status
+    needs: [resolve-review-trigger, review-pull-request]
+    if: ${{ !cancelled() }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+      statuses: read
+    uses: melodic-software/ci-workflows/.github/workflows/report-review-status.yml@v1
+    with:
+      review-outcome: ${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
