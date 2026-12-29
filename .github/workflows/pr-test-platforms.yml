@@ -1,4 +1,4 @@
-name: PR Compare Biome Hooks
+name: PR Test Platforms
 on:
   pull_request:
 permissions:
