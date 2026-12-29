@@ -34,7 +34,7 @@ export const REQUIRED_CANONICAL_SWITCHES = [
   "GOOGLE_PROVIDER_DISABLED",
 ];
 
-function validateSwitchEntry(entry, seenNames) {
+function validateSwitchName(entry, seenNames) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new Error("Each switch entry must be an object");
   }
@@ -45,53 +45,67 @@ function validateSwitchEntry(entry, seenNames) {
     throw new Error(`Duplicate switch name: ${entry.name}`);
   }
   seenNames.add(entry.name);
+}
 
+function isScopeList(scopes) {
+  return (
+    Array.isArray(scopes) &&
+    scopes.length > 0 &&
+    new Set(scopes).size === scopes.length &&
+    scopes.every((scope) => VALID_SCOPES.has(scope))
+  );
+}
+
+function validateOverrideScopes({ name, scope, kind, overrideScopes }) {
+  if (overrideScopes === undefined) {
+    return;
+  }
+  if (!isScopeList(overrideScopes)) {
+    throw new Error(`Switch ${name} has invalid overrideScopes`);
+  }
+  if (overrideScopes.includes(scope)) {
+    throw new Error(`Switch ${name} overrideScopes cannot include its own scope`);
+  }
+  if (scope === "organization" && ORG_LOCKED_KINDS.has(kind)) {
+    throw new Error(
+      `Switch ${name} may be defined only by the organization and cannot declare overrideScopes`,
+    );
+  }
+}
+
+function validateUnsetBehavior({ name, failClosed, polarity, unsetState }) {
+  if (typeof failClosed !== "boolean") {
+    throw new Error(`Switch ${name} failClosed must be a boolean`);
+  }
+  if (name.endsWith("_ENABLED")) {
+    if (polarity !== "enabled" || !failClosed || unsetState !== "disabled") {
+      throw new Error(
+        `Switch ${name} ends with _ENABLED and must be failClosed: true, polarity: "enabled", unsetState: "disabled"`,
+      );
+    }
+  } else if (polarity !== "disabled" || failClosed || unsetState !== "enabled") {
+    throw new Error(
+      `Switch ${name} ends with _DISABLED and must be failClosed: false, polarity: "disabled", unsetState: "enabled"`,
+    );
+  }
+}
+
+function validateSwitchEntry(entry, seenNames) {
+  validateSwitchName(entry, seenNames);
   if (!VALID_SCOPES.has(entry.scope)) {
     throw new Error(`Switch ${entry.name} has invalid scope: ${entry.scope}`);
   }
   if (!VALID_KINDS.has(entry.kind)) {
     throw new Error(`Switch ${entry.name} has invalid kind: ${entry.kind}`);
   }
-  if (entry.overrideScopes !== undefined) {
-    if (
-      !Array.isArray(entry.overrideScopes) ||
-      entry.overrideScopes.length === 0 ||
-      new Set(entry.overrideScopes).size !== entry.overrideScopes.length ||
-      entry.overrideScopes.some((scope) => !VALID_SCOPES.has(scope))
-    ) {
-      throw new Error(`Switch ${entry.name} has invalid overrideScopes`);
-    }
-    if (entry.overrideScopes.includes(entry.scope)) {
-      throw new Error(`Switch ${entry.name} overrideScopes cannot include its own scope`);
-    }
-    if (entry.scope === "organization" && ORG_LOCKED_KINDS.has(entry.kind)) {
-      throw new Error(
-        `Switch ${entry.name} may be defined only by the organization and cannot declare overrideScopes`,
-      );
-    }
-  }
+  validateOverrideScopes(entry);
   if (entry.activationValue !== "true") {
     throw new Error(`Switch ${entry.name} activationValue must be "true"`);
   }
   if (typeof entry.description !== "string" || entry.description.trim() === "") {
     throw new Error(`Switch ${entry.name} requires a non-empty description`);
   }
-
-  if (typeof entry.failClosed !== "boolean") {
-    throw new Error(`Switch ${entry.name} failClosed must be a boolean`);
-  }
-  const isEnabled = entry.name.endsWith("_ENABLED");
-  if (isEnabled) {
-    if (entry.polarity !== "enabled" || !entry.failClosed || entry.unsetState !== "disabled") {
-      throw new Error(
-        `Switch ${entry.name} ends with _ENABLED and must be failClosed: true, polarity: "enabled", unsetState: "disabled"`,
-      );
-    }
-  } else if (entry.polarity !== "disabled" || entry.failClosed || entry.unsetState !== "enabled") {
-    throw new Error(
-      `Switch ${entry.name} ends with _DISABLED and must be failClosed: false, polarity: "disabled", unsetState: "enabled"`,
-    );
-  }
+  validateUnsetBehavior(entry);
 }
 
 export function validateSwitchesManifest(manifest) {

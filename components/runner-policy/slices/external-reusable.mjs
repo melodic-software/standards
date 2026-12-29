@@ -79,16 +79,7 @@ function grantedWrites(permissions) {
   return scopes.length > 0 ? scopes.join(", ") : undefined;
 }
 
-function reviewedCallError(job, contract, workflow) {
-  if (job.secrets === "inherit") {
-    return "reviewed reusable workflows must not use secrets: inherit";
-  }
-  const secrets = job.secrets === undefined ? {} : job.secrets;
-  const secretError = exactMapsError(secrets, contract.allowedSecrets, "reusable workflow secrets");
-  if (secretError) {
-    return secretError;
-  }
-  const inputs = job.with === undefined ? {} : job.with;
+function inputsError(inputs, contract) {
   if (!isMapping(inputs)) {
     return "the reviewed reusable workflow inputs must be an explicit mapping";
   }
@@ -96,42 +87,62 @@ function reviewedCallError(job, contract, workflow) {
   if (unexpected.length > 0) {
     return `the reusable workflow call has inputs absent from its reviewed contract: ${unexpected.join(", ")}`;
   }
-  if (
-    contract.role &&
-    (Object.hasOwn(inputs, "role") || !contract.roleDefault) &&
-    inputs.role !== contract.role
-  ) {
-    return `the reviewed reusable workflow must receive role: ${contract.role} as a literal`;
+  return undefined;
+}
+
+function singleRoleError(inputs, { role, roleDefault }) {
+  const needsRole = role && (Object.hasOwn(inputs, "role") || !roleDefault);
+  return needsRole && inputs.role !== role
+    ? `the reviewed reusable workflow must receive role: ${role} as a literal`
+    : undefined;
+}
+
+function roleChoiceError(inputs, secrets, { roles }) {
+  if (!roles) {
+    return undefined;
   }
-  if (contract.roles) {
-    const hasRoleInput = Object.hasOwn(inputs, "role");
-    const secretRoles = secretRolesForMap(secrets, contract.roles);
-    if (hasRoleInput && (typeof inputs.role !== "string" || !contract.roles.has(inputs.role))) {
-      return `the reviewed reusable workflow must receive role as a literal in ${[...contract.roles].join(", ")}`;
-    }
-    if (
-      secretRoles.size > 1 ||
-      (secretRoles.size === 1 && (!hasRoleInput || !secretRoles.has(inputs.role)))
-    ) {
-      return `the reviewed reusable workflow role must match its role-scoped secrets (${[...secretRoles].join(", ")})`;
-    }
+  const hasRoleInput = Object.hasOwn(inputs, "role");
+  if (hasRoleInput && (typeof inputs.role !== "string" || !roles.has(inputs.role))) {
+    return `the reviewed reusable workflow must receive role as a literal in ${[...roles].join(", ")}`;
   }
+  const secretRoles = secretRolesForMap(secrets, roles);
+  const isMatched =
+    secretRoles.size === 0 ||
+    (secretRoles.size === 1 && hasRoleInput && secretRoles.has(inputs.role));
+  return isMatched
+    ? undefined
+    : `the reviewed reusable workflow role must match its role-scoped secrets (${[...secretRoles].join(", ")})`;
+}
+
+function callerGrantError(job, contract, workflow) {
+  const permissions = effectivePermissions(workflow, job);
   if (contract.allowedCallerPermissions) {
-    const permissionError = exactMapsError(
-      effectivePermissions(workflow, job),
+    return exactMapsError(
+      permissions,
       contract.allowedCallerPermissions,
       "reusable workflow caller permissions",
     );
-    if (permissionError) {
-      return permissionError;
-    }
-  } else {
-    const writes = grantedWrites(effectivePermissions(workflow, job));
-    if (writes) {
-      return `the reviewed contract lists no write permission, so the caller must not grant ${writes}`;
-    }
   }
-  return callerPermissionShortfall(workflow, job, contract);
+  const writes = grantedWrites(permissions);
+  return writes
+    ? `the reviewed contract lists no write permission, so the caller must not grant ${writes}`
+    : undefined;
+}
+
+function reviewedCallError(job, contract, workflow) {
+  if (job.secrets === "inherit") {
+    return "reviewed reusable workflows must not use secrets: inherit";
+  }
+  const secrets = job.secrets === undefined ? {} : job.secrets;
+  const inputs = job.with === undefined ? {} : job.with;
+  return (
+    exactMapsError(secrets, contract.allowedSecrets, "reusable workflow secrets") ??
+    inputsError(inputs, contract) ??
+    singleRoleError(inputs, contract) ??
+    roleChoiceError(inputs, secrets, contract) ??
+    callerGrantError(job, contract, workflow) ??
+    callerPermissionShortfall(workflow, job, contract)
+  );
 }
 
 export function externalCallError(job, policy, workflow) {

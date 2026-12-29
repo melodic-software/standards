@@ -629,6 +629,55 @@ const PIN_FINDING_STUB = [
   "exit 14",
 ];
 
+test("audit-fleet.ts finalize downloads the batch reports and writes the next state", (t) => {
+  const temp = makeTemp(t, "audit-fleet-test-");
+  const binDir = path.join(temp, "bin");
+  const repo = { repository: "ok", private: false, sandbox: false, installed: true, headSha: "s1" };
+  const report = { batchId: "a", results: [{ ...repo, passed: true, failedChecks: [] }] };
+  writeStub(binDir, "gh", [
+    'printf "%s\\n" "$*" >"$GH_LOG"',
+    'for last in "$@"; do :; done',
+    `printf '%s' '${JSON.stringify(report)}' >"$last/batch-a.json"`,
+  ]);
+  const ghLog = path.join(temp, "gh.log");
+  const stateFile = path.join(temp, "state", "next.json");
+  const result = spawnSync(process.execPath, [SCRIPT, "finalize"], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      BATCH_COUNT: "1",
+      BATCH_RESULTS_DIR: "",
+      GH_LOG: ghLog,
+      GH_TOKEN: "stub",
+      GITHUB_OUTPUT: "",
+      GITHUB_RUN_ID: "7",
+      REPOSITORIES: JSON.stringify([repo]),
+      RUNNER_TEMP: temp,
+      STANDARDS_CONFIG_SHA: "hash",
+      STATE_FILE: "",
+      STATE_OUTPUT_FILE: stateFile,
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    fs.readFileSync(ghLog, "utf8").trim(),
+    `run download 7 --pattern fleet-audit-batch-* --dir ${path.join(temp, "fleet-audit-downloaded")}`,
+  );
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8")) as Record<string, unknown>;
+  assert.equal(state.standardsConfigHash, "hash");
+  assert.deepEqual(state.passed, { ok: "s1" });
+});
+
+test("audit-fleet.ts run-batch fails without flagging a repository that cannot be cloned", (t) => {
+  const temp = makeTemp(t, "audit-fleet-test-");
+  writeStub(path.join(temp, "bin"), "gh", ["exit 1"]);
+  const { result, failedChecks } = runSampleBatch(temp, {});
+  assert.equal(result.status, 1);
+  assert.deepEqual(failedChecks, [[]]);
+  assert.match(result.stdout, /::error::sample: audit execution failed: .*\n::endgroup::/su);
+});
+
 test("audit-fleet.ts run-batch passes a repository that every check finds clean", (t) => {
   const run = runBatchWithStubs(t, { audit: CLEAN_STUB, pins: CLEAN_STUB });
   assert.equal(run.exitCode, 0, run.stderr);

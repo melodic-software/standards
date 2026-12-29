@@ -163,6 +163,10 @@ bad="${manifest/'      base:'/'      ghost:'}"
 invalid_case 'dest-overrides references unknown component' "$bad" \
   "target 'alpha/one' dest-overrides references unknown component 'ghost'" engine-only
 
+bad="${manifest/'      base:'/'      Base:'}"
+invalid_case 'dest-overrides component name is not kebab-case' "$bad" \
+  "target 'alpha/one' dest-overrides has invalid component name 'Base' (expected lowercase kebab-case)" engine-only
+
 bad_unmanaged="$(
   cat <<'YAML'
 version: 2
