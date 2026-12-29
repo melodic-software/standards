@@ -593,6 +593,11 @@ test("biome wraps standards baseline as root:true so nested root configs never t
       }),
       "utf8",
     );
+    const fakeStandardsComplexity = path.join(
+      fakeStandards,
+      "components/biome/biome-complexity.json",
+    );
+    writeFileSync(fakeStandardsComplexity, JSON.stringify({ root: false }), "utf8");
     writeFileSync(
       path.join(fakeStandards, "biome.jsonc"),
       JSON.stringify({ root: true, extends: ["./components/biome/biome.json"] }),
@@ -609,7 +614,7 @@ test("biome wraps standards baseline as root:true so nested root configs never t
     assert.ok(built.tempDir.length > 0);
     const parsedConfig = JSON.parse(readFileSync(built.configPath, "utf8"));
     assert.equal(parsedConfig.root, true);
-    assert.deepEqual(parsedConfig.extends, [fakeStandardsBaseline]);
+    assert.deepEqual(parsedConfig.extends, [fakeStandardsBaseline, fakeStandardsComplexity]);
 
     const biomeOut = execFileSync(
       "biome",
