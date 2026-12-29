@@ -2,7 +2,7 @@
 
 ## Any stage
 
-- Keep humans on planning and intent and delegate the rest. Align intent up front into an agent-ready work-item contract, then let an autonomous pipeline carry it to merge and beyond, stopping for a human only on a departure from intent or a serious security risk.
+- Keep humans on planning and intent and delegate the rest. Align intent up front into an agent-ready work-item contract, then let an autonomous pipeline carry it to merge and beyond, stopping for a human only where the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract) says so.
 
 ## Interview and plan
 

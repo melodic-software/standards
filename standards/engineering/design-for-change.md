@@ -39,4 +39,4 @@ Each rule gives the check, why it holds, and its source.
 
 ## Related
 
-- When work stops for the owner, the stop rule: [claude-code-plugins loop-lane contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner).
+- When work stops for the owner, the stop rule: [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).

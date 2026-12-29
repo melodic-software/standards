@@ -345,7 +345,7 @@ see [loop-lane convention](${LOOP_LANE}#when-work-stops-for-the-owner)):
   actively driven session or swarm pull requests, and clear it on handoff back to the lanes. It
   says who works the item, not whether a person is present.
 - \`needs-human\` (pull requests only): pull requests carry no issue fields, so this label holds a
-  pull request when an owner decision is needed, and only that: ownership is \`session-owned\`. On
+  pull request when the owner must act, and only that: ownership is \`session-owned\`. On
   issues, set \`Work status\` instead; \`needs-human\` there also covers a manual step only the
   owner can do.
 - \`needs-session\` (pull requests only): a \`pr-unblock\` stop that a local session builder takes
