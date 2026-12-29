@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+
+import { writeFiles } from "../policy-ratchets/test-repository.mjs";
+import { runStaticAnalysis } from "./static-analysis.mjs";
+
+const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
+const ENGINE = ".github/actions/check-static-analysis/run.mjs";
+const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
+const RESOLVES = `import { appendFileSync } from "node:fs";
+appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
+`;
+
+function temporaryFolder(t, files) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFiles(dir, files);
+  return dir;
+}
+
+const engineThat = ({
+  prints = [],
+  outcomes = [],
+  exits = 0,
+}) => `import { appendFileSync } from "node:fs";
+if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
+if (process.env.BASE_REF !== "main") throw new Error("not the base branch");
+for (const line of ${JSON.stringify(prints)}) console.log(line);
+appendFileSync(process.env.GITHUB_OUTPUT, ${JSON.stringify(outcomes.map((line) => `${line}\n`).join(""))});
+process.exit(${exits});
+`;
+
+function check(t, { resolver = RESOLVES, ...engine }) {
+  const repoRoot = temporaryFolder(t, { "src/a b.ts": "" });
+  const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
+  const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
+  return runStaticAnalysis({ repoRoot, files: ["src/a b.ts"], baseRef: "origin/main", env });
+}
+
+test("a change that the engine accepts has no diagnostics", async (t) => {
+  assert.deepEqual(await check(t, { outcomes: ["knip-outcome=success"] }), []);
+});
+
+test("the engine's findings keep their level, file, line and text", async (t) => {
+  const diagnostics = await check(t, {
+    prints: [
+      "knip: using 6 from PATH",
+      "[error] src/a b.ts:3: [exports] a",
+      "[warning] src/a b.ts: [files] b",
+    ],
+    outcomes: ["knip-outcome=failure"],
+    exits: 1,
+  });
+  assert.deepEqual(diagnostics, [
+    {
+      checkId: "static-analysis",
+      severity: "error",
+      file: "src/a b.ts",
+      line: 3,
+      message: "[exports] a",
+    },
+    { checkId: "static-analysis", severity: "warning", file: "src/a b.ts", message: "[files] b" },
+  ]);
+});
+
+test("the name of a tool is not taken for a file", async (t) => {
+  const [finding] = await check(t, {
+    prints: ["[error] golangci: golangci exited unexpectedly"],
+    outcomes: ["golangci-outcome=failure"],
+    exits: 1,
+  });
+  assert.equal(finding.file, undefined);
+  assert.equal(finding.message, "golangci: golangci exited unexpectedly");
+});
+
+test("a tool that did not judge the change blocks, also when the engine exits with 0", async (t) => {
+  const [finding, ...others] = await check(t, {
+    prints: ["golangci: parallel golangci-lint is running"],
+    outcomes: ["golangci-outcome=not-judged"],
+  });
+  assert.deepEqual(others, []);
+  assert.equal(finding.severity, "error");
+  assert.match(finding.message, /golangci did not judge this change \(not-judged\).*parallel/u);
+});
+
+test("an engine that fails without a finding blocks and shows its output", async (t) => {
+  const [finding, ...others] = await check(t, { prints: ["it broke"], exits: 2 });
+  assert.deepEqual(others, []);
+  assert.equal(finding.rule, "engine-error");
+  assert.match(finding.message, /exited 2: it broke/u);
+});
+
+test("settings that cannot be resolved stop the check", async (t) => {
+  await assert.rejects(
+    check(t, { resolver: 'console.error("bad automation.json"); process.exit(1);' }),
+    /resolve-run-checks-options failed: bad automation\.json/u,
+  );
+});

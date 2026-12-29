@@ -1,0 +1,148 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+
+import { getStandardsRoot } from "./automation-config.mjs";
+import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
+import { resolveDefaultBaseRef } from "./git-base.mjs";
+
+const CHECK_ID = "static-analysis";
+const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
+const ENGINE = ".github/actions/check-static-analysis/run.mjs";
+const OPTIONS_OUTPUT = "repo-code-static-analysis-options-json";
+const JUDGED_OUTCOMES = new Set(["success", "failure", "skipped"]);
+const FINDING_RE = /^\[(?<level>error|warning)\] (?<text>.+)$/u;
+const LOCATION_RE = /^(?<file>[^:]+)(?::(?<line>\d+))?: (?<message>.+)$/u;
+const OUTCOME_RE = /^(?<tool>[a-z-]+)-outcome=(?<outcome>.+)$/u;
+const OUTPUT_LINES_SHOWN = 5;
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
+function runNode(script, env, repoRoot) {
+  const result = spawnSync(process.execPath, [script], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    env,
+    maxBuffer: MAX_OUTPUT_BYTES,
+  });
+  if (result.error) throw result.error;
+  return { status: result.status, lines: `${result.stdout}\n${result.stderr}`.split(/\r?\n/u) };
+}
+
+const lastLines = (lines) =>
+  lines
+    .filter((line) => line.trim())
+    .slice(-OUTPUT_LINES_SHOWN)
+    .join("\n");
+
+function readOutput(file, name) {
+  const prefix = `${name}=`;
+  const line = readFileSync(file, "utf8")
+    .split("\n")
+    .find((entry) => entry.startsWith(prefix));
+  return line?.slice(prefix.length) ?? "";
+}
+
+function toFinding({ level, text }, repoRoot) {
+  const location = LOCATION_RE.exec(text)?.groups;
+  if (!location || !existsSync(path.join(repoRoot, location.file))) {
+    return makeDiagnostic({ checkId: CHECK_ID, severity: level, message: text });
+  }
+  const { file, line, message } = location;
+  return makeDiagnostic({ checkId: CHECK_ID, severity: level, file, line: Number(line), message });
+}
+
+function toDiagnostics({ status, lines }, outcomes, repoRoot) {
+  const findings = lines
+    .map((line) => FINDING_RE.exec(line)?.groups)
+    .filter(Boolean)
+    .map((finding) => toFinding(finding, repoRoot));
+  const notJudged = outcomes
+    .filter(({ outcome }) => !JUDGED_OUTCOMES.has(outcome))
+    .map(({ tool, outcome }) =>
+      makeNotCheckedDiagnostic({
+        checkId: CHECK_ID,
+        message: `${tool} did not judge this change (${outcome}): ${lastLines(lines.filter((line) => line.includes(tool)))}`,
+        remediation: "Correct the cause that the message names, then run the check again.",
+      }),
+    );
+  const diagnostics = [...findings, ...notJudged];
+  if (status === 0 || diagnostics.some(({ severity }) => severity === "error")) return diagnostics;
+  const unexplained = makeDiagnostic({
+    checkId: CHECK_ID,
+    rule: "engine-error",
+    message: `check-static-analysis exited ${status}: ${lastLines(lines)}`,
+    remediation: "Correct the cause that the output names, then run the check again.",
+  });
+  return [...diagnostics, unexplained];
+}
+
+function runEngine({ repoRoot, baseRef, env, resolver, engine, workDir }) {
+  const output = (name) => {
+    const file = path.join(workDir, name);
+    writeFileSync(file, "");
+    return file;
+  };
+  const shared = {
+    ...env,
+    BASE_REF: (baseRef || resolveDefaultBaseRef(repoRoot)).replace(/^origin\//u, ""),
+    CONFIG_PATH: "automation.json",
+    GITHUB_STEP_SUMMARY: os.devNull,
+    GITHUB_WORKSPACE: repoRoot,
+    RUNNER_TEMP: workDir,
+  };
+
+  const options = output("options");
+  const resolved = runNode(
+    resolver,
+    { ...shared, GITHUB_OUTPUT: options, OPTIONS_JSON: "{}" },
+    repoRoot,
+  );
+  const optionsJson = readOutput(options, OPTIONS_OUTPUT);
+  if (resolved.status !== 0 || !optionsJson) {
+    throw new Error(`resolve-run-checks-options failed: ${lastLines(resolved.lines)}`);
+  }
+
+  const outcomes = output("outcomes");
+  const run = runNode(
+    engine,
+    {
+      ...shared,
+      GITHUB_OUTPUT: outcomes,
+      OPTIONS_JSON: optionsJson,
+      STANDARDS_DIR: getStandardsRoot(),
+      STATIC_ANALYSIS_DEFAULT_BRANCH: shared.BASE_REF,
+    },
+    repoRoot,
+  );
+  const judged = readFileSync(outcomes, "utf8")
+    .split("\n")
+    .map((line) => OUTCOME_RE.exec(line)?.groups)
+    .filter(Boolean);
+  return toDiagnostics(run, judged, repoRoot);
+}
+
+export async function runStaticAnalysis({ repoRoot, files, baseRef, env = process.env }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const resolver = findInCiWorkflows(RESOLVER, env);
+  const engine = findInCiWorkflows(ENGINE, env);
+  if (!resolver || !engine) {
+    return [
+      makeNotCheckedDiagnostic({
+        checkId: CHECK_ID,
+        message: "The ci-workflows checkout with the static-analysis engine was not found.",
+        remediation: CI_WORKFLOWS_REMEDIATION,
+      }),
+    ];
+  }
+  const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
+  try {
+    return runEngine({ repoRoot, baseRef, env, resolver, engine, workDir });
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}

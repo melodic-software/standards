@@ -15,13 +15,13 @@ import { resolvePackagesFromConfiguredCheckout } from "./configured-checkout.mjs
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
-import { runKnipCheck } from "./knip-check.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { runPreCommitContent } from "./pre-commit-content.mjs";
 import { runRuffCheck } from "./ruff-check.mjs";
+import { runStaticAnalysis } from "./static-analysis.mjs";
 import { runTyCheck } from "./ty-check.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
@@ -332,7 +332,7 @@ const CHECK_HANDLERS = new Map([
   ["automation-schema", runAutomationSchema],
   ["biome", runBiomeCheck],
   ["ruff", runRuffCheck],
-  ["knip", runKnipCheck],
+  ["static-analysis", runStaticAnalysis],
   ["language-coverage", runLanguageCoverage],
   [
     "filter-coverage",
