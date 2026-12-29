@@ -34,7 +34,7 @@ export function findRepositoryFile(repositoryRoot) {
     .find((file) => fs.existsSync(file));
 }
 
-class AllowlistError extends Error {}
+export class AllowlistError extends Error {}
 
 function refuseAllowlist(repositoryFile, includes) {
   const chosen = includes

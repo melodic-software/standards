@@ -1,11 +1,9 @@
-#!/usr/bin/env node
-
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
-import { lintFiles, lintSnapshot, resolveBiome } from "./biome-findings.mjs";
+import { lintFiles, lintSnapshot } from "./biome-findings.mjs";
 
 const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
@@ -20,7 +18,7 @@ const FIX = `Fix the code at the lines above until each count is back to its num
 const FOLDER_CONFIGS = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 
 const REFUSED_STATUS = 1;
-const NOT_CHECKED_STATUS = 2;
+export const NOT_CHECKED_STATUS = 2;
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
 const errorKey = ({ file, rule, line, column }) => [rule, file, line, column].join("\0");
@@ -193,16 +191,13 @@ function report({ risen, notCompared, total }) {
   process.stderr.write(lines.join(""));
 }
 
-try {
-  const { BIOME_BIN = "biome", BIOME_CONFIG } = process.env;
-  const result = findNewErrors({
-    files: process.argv.slice(2),
-    layeredConfig: BIOME_CONFIG,
-    biomeCmd: resolveBiome(".", BIOME_BIN),
-  });
-  report(result);
-  process.exitCode = result.risen.length > 0 ? REFUSED_STATUS : 0;
-} catch (error) {
-  process.stderr.write(`standards-lint-js: ${error.message}\n`);
-  process.exitCode = NOT_CHECKED_STATUS;
+export function refuseNewErrors({ files, layeredConfig, biomeCmd }) {
+  try {
+    const result = findNewErrors({ files, layeredConfig, biomeCmd });
+    report(result);
+    return result.risen.length > 0 ? REFUSED_STATUS : 0;
+  } catch (error) {
+    process.stderr.write(`standards-lint-js: ${error.message}\n`);
+    return NOT_CHECKED_STATUS;
+  }
 }

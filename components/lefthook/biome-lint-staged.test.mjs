@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   commitFiles,
@@ -13,9 +11,8 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { lintFiles } from "./lib/biome-findings.mjs";
+import { lintFiles, resolveBiome } from "./lib/biome-findings.mjs";
 
-const COMMAND = fileURLToPath(import.meta.resolve("./lib/biome-lint-staged.mjs"));
 const STANDARDS = path.resolve(import.meta.dirname, "../..");
 const FILE = "src/app.js";
 const log = (value) => `console.log(${value});\n`;
@@ -376,16 +373,36 @@ test("a configuration that Biome rejects does not count as a clean file", (t) =>
   assert.match(stderr, /rejects its configuration; its error is above\. Fix: /u);
 });
 
-test("a comparison that cannot start does not count as a clean file", (t) => {
-  const rootDir = useConsumer(t, { [FILE]: log(1) });
-  const { status, stderr } = spawnSync(process.execPath, [COMMAND, FILE], {
-    cwd: rootDir,
-    encoding: "utf8",
-    env: { ...GIT_ENV, BIOME_CONFIG: "missing.json" },
-  });
+const LAUNCHER = "node_modules/.bin/biome";
+
+test("Biome that breaks during the comparison does not count as a clean file", (t) => {
+  const rootDir = useConsumer(t, { ".gitignore": "node_modules/\n" });
+  writeFiles(rootDir, { [LAUNCHER]: "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n" });
+  fs.chmodSync(path.join(rootDir, LAUNCHER), 0o755);
+  const { status, stderr } = commitHook(rootDir, { [FILE]: log(1) });
   assert.equal(status, 2);
-  assert.match(stderr, /^standards-lint-js: .*missing\.json/u);
+  assert.match(stderr, /^standards-lint-js: biome exited 2: broken rule$/mu);
 });
+
+for (const [description, packages, expected] of [
+  ["starts the program of the one installed platform package", ["cli-win32-x64/biome.exe"], 0],
+  [
+    "leaves the choice between two platform packages to the launcher",
+    ["cli-linux-x64/biome", "cli-linux-x64-musl/biome"],
+    null,
+  ],
+  ["starts the launcher without a platform package", [], null],
+]) {
+  test(`the hook ${description}`, (t) => {
+    const { rootDir } = useRepository(t);
+    const programs = packages.map((name) => `node_modules/@biomejs/${name}`);
+    writeFiles(rootDir, Object.fromEntries([LAUNCHER, ...programs].map((name) => [name, ""])));
+    assert.equal(
+      resolveBiome(rootDir, LAUNCHER),
+      path.join(rootDir, programs[expected] ?? LAUNCHER),
+    );
+  });
+}
 
 test("Biome that fails does not count as a clean lint", (t) => {
   const { rootDir } = useRepository(t);

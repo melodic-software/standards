@@ -13,6 +13,4 @@ checks_missing_tool() {
 }
 
 require_repository_root biome.sh 'a biome.json or automation.json'
-prepare_biome biome.sh "$standards_root" worktree with-complexity
-refuse_unpinned_biome
-run_biome "$@"
+run_biome_step "$standards_root" biome.sh command "$@"
