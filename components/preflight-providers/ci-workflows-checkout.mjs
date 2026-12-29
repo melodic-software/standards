@@ -4,10 +4,7 @@ import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
 
-export const CI_WORKFLOWS_ENV_KEYS = Object.freeze([
-  "PREFLIGHT_CI_WORKFLOWS_DIR",
-  "CI_WORKFLOWS_DIR",
-]);
+const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
 export const CI_WORKFLOWS_REMEDIATION =
   "Clone melodic-software/ci-workflows as a sibling or set PREFLIGHT_CI_WORKFLOWS_DIR.";
 const CI_WORKFLOWS_DIR_NAME = "ci-workflows";
@@ -44,7 +41,7 @@ function resolveWorktreeMainCheckout(dir) {
   }
 }
 
-export function siblingCiWorkflowsDirs(standardsRoot = getStandardsRoot()) {
+function siblingCiWorkflowsDirs(standardsRoot = getStandardsRoot()) {
   return [standardsRoot, resolveWorktreeMainCheckout(standardsRoot)]
     .filter(Boolean)
     .map((root) => path.resolve(root, "..", CI_WORKFLOWS_DIR_NAME));

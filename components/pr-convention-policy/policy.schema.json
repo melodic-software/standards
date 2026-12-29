@@ -218,7 +218,7 @@
           }
         },
         "capabilityStates": {
-          "description": "Capability-based 4-state PR lifecycle (readonly, draft-pr, pr + needs-human hold, pr autonomous flow gated by merge-risk-policy).",
+          "description": "Capability-based 4-state PR lifecycle (readonly, draft-pr, pr + needs-human hold, pr autonomous flow gated by the required checks).",
           "type": "object",
           "additionalProperties": false,
           "required": ["states", "guidance"],
