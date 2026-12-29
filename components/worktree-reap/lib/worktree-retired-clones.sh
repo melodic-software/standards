@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034,SC2154 # outside-limit: worktree-reap.sh, which sources this file, sets the run state and the lib files that read cand_locked
 
 RETIRED_ASIDE_PREFIX=.retired-
-RETIRED_DELETING=.deleting
+RETIRED_DELETING_PREFIX=.deleting-retired-
 
 retired_slug() {
   local re='^(https://([^/@]+@)?github\.com/|ssh://git@(ssh\.)?github\.com(:[0-9]+)?/|git@github\.com:)([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/?$'
@@ -66,7 +66,7 @@ retired_no_worktree() {
 }
 
 retired_files_clean() {
-  local dir="$1" out rel name base
+  local dir="$1" out rel name
   local -a excl=()
   out="$(git -C "$dir" ls-files -v 2>/dev/null)" || retired_block git-unreadable || return
   out="$(LC_ALL=C grep -m 1 '^[a-zS]' <<<"$out")" && { retired_block hidden-changes "${out#* }" || return; }
@@ -76,9 +76,7 @@ retired_files_clean() {
   out="$(git -C "$dir" status --porcelain --untracked-files=all 2>/dev/null)" || retired_block git-unreadable || return
   [[ -z "$out" ]] || { out="${out%%$'\n'*}" && retired_block untracked "${out#?? }"; } || return
 
-  base="$(lane_repo_base "$dir")" || base=""
-  lane_regen_args "$dir" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk"
-  while IFS= read -r name; do excl+=(-x "$name"); done < <(bash "$scripts/worktree-held-files.sh" --print-regenerable "${REGEN_ARGS[@]}")
+  while IFS= read -r name; do excl+=(-x "$name"); done < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#excl[@]} > 0)) || retired_block git-unreadable || return
   out="$(git -C "$dir" -c core.quotePath=true ls-files -o "${excl[@]}" 2>/dev/null)" || retired_block git-unreadable || return
   while IFS= read -r rel; do
@@ -99,7 +97,7 @@ retired_unpublished_ref() {
     return 0
   }
   while read -r ref oid; do
-    [[ -n "$ref" && "$ref" != refs/remotes/* && "$ref" != refs/prefetch/* ]] || continue
+    [[ -n "$ref" && "$ref" != refs/remotes/origin/* && "$ref" != refs/prefetch/remotes/origin/* ]] || continue
     if ! git -C "$dir" rev-parse -q --verify "$oid^{commit}" >/dev/null 2>&1 ||
       ! oid="$(git -C "$bare" rev-list --max-count=1 "$oid" --not --all 2>/dev/null)" || [[ -n "$oid" ]]; then
       printf '%s' "$ref"
@@ -141,8 +139,9 @@ retired_unused() {
 }
 
 retired_remove() {
-  local dir="$1" slug="$2" why="$3" before kib aside
+  local dir="$1" slug="$2" why="$3" before kib aside doomed
   aside="${dir%/*}/$RETIRED_ASIDE_PREFIX${dir##*/}"
+  doomed="${dir%/*}/$RETIRED_DELETING_PREFIX${dir##*/}"
   before="$(retired_local_state "$dir")"
   if ! { retired_no_worktree "$dir" && retired_files_clean "$dir" && retired_unused "$dir" && retired_all_published "$dir" "$slug"; }; then
     retired_skip "$RETIRED_REASON" "$dir" "$RETIRED_DETAIL"
@@ -153,29 +152,28 @@ retired_remove() {
     printf '  would remove clone %s (%s, %s KiB)\n' "$dir" "$why" "$kib"
     return 0
   fi
-  if [[ -e "$aside" ]] || ! mv -- "$dir" "$aside" 2>/dev/null; then
+  if [[ -e "$aside" || -e "$doomed" ]] || ! mv -- "$dir" "$aside" 2>/dev/null; then
     retired_skip process-entered "$dir" "it cannot be renamed"
     return 0
   fi
-  if ! { retired_files_clean "$aside" && retired_unused "$aside" && [[ "$(retired_local_state "$aside")" == "$before" ]]; }; then
+  if ! { retired_no_worktree "$aside" && retired_files_clean "$aside" && retired_unused "$aside" && [[ "$(retired_local_state "$aside")" == "$before" ]]; }; then
     mv -- "$aside" "$dir" || return 1
     retired_skip "${RETIRED_REASON:-changed}" "$dir" "it changed during the check"
     return 0
   fi
-  mv -- "$aside/.git" "$aside/$RETIRED_DELETING" && rm -rf -- "$aside" || return 1
+  mv -- "$aside" "$doomed" && rm -rf -- "$doomed" || return 1
   printf '  removed clone %s (%s, %s KiB)\n' "$dir" "$why" "$kib"
   rmdir -- "${dir%/*}" 2>/dev/null || true
 }
 
-# Invariant: a set-aside folder that still has .git has not passed the second check, so it goes back.
+# Invariant: only a clone that passed the second check gets the deleting prefix; one that is only set aside goes back.
 retired_finish_interrupted() {
   local aside dir rc=0
+  for aside in "$1"/github.com/*/"$RETIRED_DELETING_PREFIX"*; do rm -rf -- "$aside" || rc=1; done
   for aside in "$1"/github.com/*/"$RETIRED_ASIDE_PREFIX"*; do
     [[ -d "$aside" && ! -L "$aside" ]] || continue
     dir="${aside%/*}/${aside##*/"$RETIRED_ASIDE_PREFIX"}"
-    if [[ -d "$aside/$RETIRED_DELETING" && ! -e "$aside/.git" ]]; then
-      rm -rf -- "$aside" || rc=1
-    elif [[ -e "$dir" ]]; then
+    if [[ -e "$dir" ]]; then
       printf '  FAILED: %s and %s both exist; delete the one you do not need\n' "$aside" "$dir"
       rc=1
     else
@@ -255,7 +253,7 @@ retired_clones_run() (
   shopt -s nullglob dotglob
   $dry_run || retired_finish_interrupted "$root" || rc=1
   for dir in "$root"/github.com/*/*; do
-    [[ -d "$dir" && ! -L "$dir" && "${dir##*/}" != "$RETIRED_ASIDE_PREFIX"* ]] || continue
+    [[ -d "$dir" && ! -L "$dir" && "${dir##*/}" != "$RETIRED_ASIDE_PREFIX"* && "${dir##*/}" != "$RETIRED_DELETING_PREFIX"* ]] || continue
     checked=$((checked + 1))
     slug="${dir#"$root/github.com/"}"
     if [[ ! -d "$dir/.git" || -L "$dir/.git" ]]; then

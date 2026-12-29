@@ -117,14 +117,18 @@ It acts only on repositories that the `gh` login administers, so other people's 
 
 A clone goes only when GitHub can give all of it back. These keep it: a linked worktree, a file
 that is changed, untracked or hidden by an index flag, a stash, an ignored file outside the
-regenerable folders of [`worktree-held-files.sh`](worktree-held-files.sh), a commit under any ref
-or `HEAD` that no branch, tag or pull request on GitHub contains, an operation in progress, an
-initialized submodule, and a process or agent session in the folder. Recovery refs count as refs.
+built-in regenerable folders of [`worktree-held-files.sh`](worktree-held-files.sh), a commit under
+any ref or `HEAD` that no branch, tag or pull request on GitHub contains, an operation in progress,
+an initialized submodule, and a process or agent session in the folder. Recovery refs and the
+branches of other remotes count as refs; the remote-tracking refs of `origin` do not, because they
+only repeat what GitHub had. No archive is written, so `WORKTREE_ARCHIVED_REGENERABLE` and
+`worktree_regenerable_folders` do not apply.
 A rename needs only no linked worktree, no operation in progress, no initialized submodule and no
 process. Each kept clone gets one `skip` line with the reason and the fix.
 
-The removal first renames the folder to `.retired-<name>` and checks it again. The next run finishes
-an interrupted removal or puts the folder back. A dry run changes nothing in a clone.
+The removal first renames the folder to `.retired-<name>` and checks it again, then renames it to
+`.deleting-retired-<name>` and deletes it. After an interruption, the next run puts the first back and
+deletes the second. A dry run changes nothing in a clone.
 
 ## Self-contained layout
 

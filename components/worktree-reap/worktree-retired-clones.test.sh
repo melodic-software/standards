@@ -53,6 +53,8 @@ chmod +x "$TEST_TMPDIR/bin/gh"
 
 cat >"$TEST_TMPDIR/bin/mv" <<EOF
 #!/usr/bin/env bash
+[[ "\${!#}" != */.retired-late-worktree ]] ||
+  git -C "$CLONES/late-worktree" worktree add -q --detach "$TEST_TMPDIR/late-wt"
 $(type -P mv) "\$@" || exit
 case "\${!#}" in
   */.retired-late) printf 'late\n' >"\${!#}/late.txt" ;;
@@ -121,6 +123,14 @@ commit remote-refs dropped
 git -C "$CLONES/remote-refs" update-ref refs/remotes/origin/old HEAD
 git -C "$CLONES/remote-refs" update-ref refs/prefetch/remotes/origin/old HEAD
 git -C "$CLONES/remote-refs" reset -q --hard HEAD~
+archived fork-ref
+commit fork-ref own
+git -C "$CLONES/fork-ref" update-ref refs/remotes/fork/topic HEAD
+git -C "$CLONES/fork-ref" reset -q --hard HEAD~
+archived archived-folder
+mkdir "$CLONES/archived-folder/.work"
+printf '.work/\n' >"$CLONES/archived-folder/.git/info/exclude"
+printf 'note\n' >"$CLONES/archived-folder/.work/note.md"
 
 archived changed
 printf 'edit\n' >>"$CLONES/changed/file.txt"
@@ -173,6 +183,7 @@ archived unreachable
 rm -rf "$GITHUB/acme/unreachable.git"
 archived late
 archived late-commit
+archived late-worktree
 
 clone old-with-new new
 clone new
@@ -232,7 +243,7 @@ assert_contains "dry run: names a renamed clone" "$OUT" "would rename clone $CLO
 assert_contains "dry run: names an origin to correct" "$OUT" "would point origin of $CLONES/current at acme/current"
 assert_contains "dry run: gives the reason for a kept clone" "$(line_for "$OUT" branch)" "skip unpublished"
 
-OUT="$(run)"
+OUT="$(WORKTREE_ARCHIVED_REGENERABLE=.work run)"
 for name in plain regenerable behind pull-request tagged remote-refs; do
   assert_dir_absent "archived: $name is removed" "$CLONES/$name"
 done
@@ -241,6 +252,7 @@ assert_kept changed changed
 assert_kept staged changed
 assert_kept untracked untracked new.txt
 assert_kept env-file ignored-file .env
+assert_kept archived-folder ignored-file .work/note.md
 assert_not_contains "env-file: the content is not printed" "$OUT" do-not-print
 assert_kept hidden hidden-changes file.txt
 assert_kept skipped hidden-changes file.txt
@@ -250,6 +262,7 @@ assert_kept tag unpublished refs/tags/mine
 assert_kept blob-tag unpublished refs/tags/blob
 assert_kept detached unpublished HEAD
 assert_kept recovery unpublished refs/reaped/gone
+assert_kept fork-ref unpublished refs/remotes/fork/topic
 assert_kept linked linked-worktree
 assert_kept used process-entered
 assert_kept merging operation-in-progress
@@ -257,6 +270,9 @@ assert_kept submodules submodules-initialized
 assert_kept unreachable github-fetch-failed
 assert_kept late untracked "it changed during the check"
 assert_kept late-commit changed "it changed during the check"
+assert_kept late-worktree linked-worktree "it changed during the check"
+assert_eq "late-worktree: the new worktree still works" "$(git -C "$CLONES/late-worktree" rev-parse HEAD)" \
+  "$(git -C "$TEST_TMPDIR/late-wt" rev-parse HEAD)"
 assert_file_exists "late: the late file is still there" "$CLONES/late/late.txt"
 
 assert_dir_absent "renamed: the old clone goes when the new one exists" "$CLONES/old-with-new"
@@ -281,10 +297,10 @@ assert_eq "active: the clone is not reported" "" "$(line_for "$OUT" active)"
 assert_contains "a folder without a clone is reported" "$(line_for "$OUT" taken)" "skip not-a-clone"
 
 mv "$CLONES/active" "$CLONES/.retired-active"
-mkdir -p "$CLONES/.retired-half/.deleting"
+mkdir -p "$CLONES/.deleting-retired-half/left"
 OUT="$(run)"
 assert_dir_exists "interrupted: a folder that still has .git goes back" "$CLONES/active/.git"
-assert_dir_absent "interrupted: an approved removal is finished" "$CLONES/.retired-half"
+assert_dir_absent "interrupted: an approved removal is finished" "$CLONES/.deleting-retired-half"
 
 OUT="$(WORKTREE_RETIRED_CLONES_ROOT='' run)"
 assert_not_contains "without the root nothing is checked" "$OUT" "retired clones"
