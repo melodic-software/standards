@@ -110,6 +110,23 @@ export function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged
   return merged;
 }
 
+interface ZizmorFinding {
+  ident?: string;
+  desc?: string;
+  locations?: {
+    symbolic?: { kind?: string; key?: { Local?: { verbatim_path?: string } } };
+    concrete?: { location?: { start_point?: { row?: number } } };
+  }[];
+}
+
+function describePlace({ locations = [] }: ZizmorFinding): string {
+  const primary = locations.find(({ symbolic }) => symbolic?.kind === "Primary");
+  const file = primary?.symbolic?.key?.Local?.verbatim_path;
+  const row = primary?.concrete?.location?.start_point?.row;
+  if (file === undefined) return "";
+  return row === undefined ? ` (${file})` : ` (${file}:${String(row + 1)})`;
+}
+
 export function runZizmorOnTarget(
   zizmorBin: string,
   configPath: string,
@@ -133,7 +150,7 @@ export function runZizmorOnTarget(
   );
   if (res.stderr) process.stderr.write(res.stderr);
   const exit = String(res.status);
-  let findings: { ident?: string; desc?: string }[];
+  let findings: ZizmorFinding[];
   try {
     const report: unknown = JSON.parse(res.stdout ?? "");
     if (
@@ -147,7 +164,9 @@ export function runZizmorOnTarget(
     return "error";
   }
   for (const item of findings) {
-    process.stdout.write(`::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}\n`);
+    process.stdout.write(
+      `::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}${describePlace(item)}\n`,
+    );
   }
   if (findings.length > 0) {
     process.stdout.write(
@@ -205,9 +224,8 @@ function analyzeDependabot(root: string, repository: string) {
 }
 
 export function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome {
-  const isPrivate = repo.private;
   const res = analyzeDependabot(dir, repo.repository);
-  if (res.stderr && !isPrivate) process.stderr.write(res.stderr);
+  if (res.stderr) process.stderr.write(res.stderr);
   if (!res.hasVerdict && analyzeDependabot(process.cwd(), "standards").hasVerdict) {
     process.stdout.write(
       `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
@@ -226,9 +244,7 @@ export function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome
   };
   for (const { file, rule, entry, message } of findings) {
     const location = entry === undefined ? file : `${file}#${entry}`;
-    process.stdout.write(
-      isPrivate ? `::error::${file}: ${rule}\n` : `::error::${location}: ${rule}: ${message}\n`,
-    );
+    process.stdout.write(`::error::${location}: ${rule}: ${message}\n`);
   }
   process.stdout.write(
     `Fix: where a finding names its own fix, apply that one. Otherwise add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,

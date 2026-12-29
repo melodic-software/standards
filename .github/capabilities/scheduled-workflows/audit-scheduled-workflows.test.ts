@@ -5,13 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 
+import type { GhApi } from "../shared/github.ts";
+import { listPrivateRepositories } from "../shared/private-repositories.ts";
+import { listAssigned } from "../shared/tracking-issue.ts";
 import {
   auditPrivateRepositories,
   auditScheduledWorkflows,
   code,
-  type GhApi,
-  listAssigned,
-  listPrivateRepositories,
   twoCyclesAgo,
 } from "./audit-scheduled-workflows.ts";
 
@@ -20,6 +20,7 @@ const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-work
 const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
 const SCRIPT = path.join(import.meta.dirname, "audit-scheduled-workflows.ts");
+const SELECT_SCRIPT = path.join(import.meta.dirname, "../shared/private-repositories.ts");
 const RUN_URL = "https://github.com/melodic-software/standards/actions/runs/1";
 const ASSIGNEE = "on-call";
 const DAILY = "on: { schedule: [{ cron: '17 7 * * *' }] }";
@@ -782,14 +783,20 @@ test("a sync target that GitHub does not list as public is private", () => {
   );
 });
 
-function runCommand(t: TestContext, command: string, ghLines: string[], env: NodeJS.ProcessEnv) {
+function runCommand(
+  t: TestContext,
+  command: string,
+  ghLines: string[],
+  env: NodeJS.ProcessEnv,
+  script = SCRIPT,
+) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "audit-scheduled-workflows-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   fs.writeFileSync(path.join(scratch, "gh"), ["#!/bin/sh", ...ghLines, ""].join("\n"), {
     mode: 0o755,
   });
   const output = path.join(scratch, "output");
-  const result = spawnSync(process.execPath, [SCRIPT, command], {
+  const result = spawnSync(process.execPath, [script, command], {
     cwd: path.resolve(import.meta.dirname, "../../.."),
     encoding: "utf8",
     env: {
@@ -861,7 +868,7 @@ test("neither audit starts without an assignee", (t) => {
 });
 
 test("the selected private names are masked before they become an output", (t) => {
-  const { result, output } = runCommand(t, "select-private", ["echo '[[]]'"], {});
+  const { result, output } = runCommand(t, "", ["echo '[[]]'"], {}, SELECT_SCRIPT);
   assert.equal(result.status, 0, result.stderr);
   const names = output.trim().replace("repositories=", "").split(",");
   assert.ok(names.length > 1);
