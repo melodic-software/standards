@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -12,6 +13,7 @@ import {
   evaluateHookCoverage,
   evaluateLanguageCoverage,
   extractNormalizedExtension,
+  interpreterOf,
   loadLanguageCoverageRegistry,
   loadPipeline,
   main,
@@ -88,6 +90,58 @@ test("evaluateLanguageCoverage passes cleanly on all covered, advisory, and non-
     ],
   });
   assert.deepEqual(findings, []);
+});
+
+test("interpreterOf names the program that runs a script", () => {
+  for (const [line, expected] of [
+    ["#!/bin/sh", "sh"],
+    ["#! /bin/bash -eu", "bash"],
+    ["#!/usr/bin/env node", "node"],
+    ["#!/usr/bin/env -S bash -e", "bash"],
+    ["#!/usr/bin/env -Sbash -e", "bash"],
+    ["#!/usr/bin/env -u HOME LANG=C /opt/bin/python3 -I", "python3"],
+    ["# shellcheck shell=bash", "bash"],
+    ["# shellcheck disable=SC2034 shell=sh", "sh"],
+    ["# a comment", null],
+    ["", null],
+  ]) {
+    assert.equal(interpreterOf(line), expected, line);
+  }
+});
+
+test("a file without an extension passes only with a covered interpreter or a known name", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const contents = {
+    "bin/deploy": "#!/usr/bin/env bash\necho ok\n",
+    "lib/helpers": "# shellcheck shell=sh\n",
+    "images/Dockerfile": "FROM scratch\n",
+    LICENSE: "MIT\n",
+    ".gitignore": "dist\n",
+    "bin/tool": "#!/usr/bin/env node\nconsole.log(1)\n",
+    "bin/report": "#!/usr/bin/python3\nprint(1)\n",
+    Makefile: "all:\n\techo ok\n",
+    "tests/fixtures/tool": "#!/usr/bin/env node\n",
+    ".chezmoitemplates/part": "{{ .value }}\n",
+  };
+  for (const [name, text] of Object.entries(contents)) {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+  }
+  symlinkSync("tool", path.join(root, "bin/link"));
+  const files = [...Object.keys(contents), "bin/link", "bin/deleted"];
+  const findings = evaluateLanguageCoverage({ files, root });
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    [
+      ["uncovered-script-interpreter", "bin/tool"],
+      ["uncovered-script-interpreter", "bin/report"],
+      ["uncovered-filename", "Makefile"],
+    ],
+  );
+  for (const { message } of findings) {
+    assert.match(message, /Fix:.*Not a fix:/u);
+  }
 });
 
 test("CLI supports --files-stdin and --json with deterministic exit codes", async () => {
@@ -195,4 +249,24 @@ test("the real registry matches the real pipeline", async () => {
     pipeline: await loadPipeline(DEFAULT_PIPELINE_PATH),
   });
   assert.deepEqual(findings, []);
+});
+
+test("a language with interpreters needs a hook job that takes files without an extension", () => {
+  const registry = loadLanguageCoverageRegistry();
+  const { "standards-lint-shell-extensionless": _omitted, ...hookJobs } = registry.raw.hookJobs;
+  const pipeline = {
+    "pre-commit": {
+      jobs: Object.keys(hookJobs).map((name) => ({
+        name,
+        glob: name === "standards-lint-shell" ? ["*.{sh,bash}"] : ["*"],
+      })),
+    },
+  };
+  const findings = evaluateHookCoverage({
+    registry: { raw: { ...registry.raw, hookJobs } },
+    pipeline,
+  });
+  assert.ok(
+    findings.some(({ message }) => /shell: no .* runs linter 'shellcheck' on x\./u.test(message)),
+  );
 });

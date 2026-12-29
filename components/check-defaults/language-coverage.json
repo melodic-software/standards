@@ -6,6 +6,9 @@
     "standards-format-shell": {
       "formatter": ["shfmt"]
     },
+    "standards-format-shell-extensionless": {
+      "formatter": ["shfmt"]
+    },
     "standards-format-go": {
       "formatter": ["gofmt"]
     },
@@ -37,6 +40,9 @@
     "standards-lint-shell": {
       "linter": ["shellcheck"]
     },
+    "standards-lint-shell-extensionless": {
+      "linter": ["shellcheck"]
+    },
     "standards-lint-js": {
       "linter": ["biome"]
     },
@@ -65,6 +71,7 @@
   "coveredLanguages": {
     "shell": {
       "extensions": [".sh", ".bash"],
+      "interpreters": ["sh", "bash", "dash"],
       "capabilities": {
         "formatter": "shfmt",
         "linter": "shellcheck",
@@ -404,5 +411,34 @@
     ".woff2",
     ".xml",
     ".zip"
+  ],
+  "nonCodeFilenames": [
+    ".chezmoiignore",
+    ".chezmoiremove",
+    ".chezmoiversion",
+    ".coveragerc",
+    ".editorconfig",
+    ".git-blame-ignore-revs",
+    ".gitattributes",
+    ".gitignore",
+    ".gitkeep",
+    ".gitleaksignore",
+    ".lycheeignore",
+    ".node-version",
+    ".npmrc",
+    ".python-version",
+    ".semgrepignore",
+    ".shellcheckrc",
+    ".worktreeinclude",
+    "52unattended-upgrades-updates",
+    "CODEOWNERS",
+    "LICENSE",
+    "authorized_keys",
+    "dot_minttyrc",
+    "empty_dot_hushlogin",
+    "github_known_hosts",
+    "ignore",
+    "sshd_config",
+    "wslconfig"
   ]
 }
