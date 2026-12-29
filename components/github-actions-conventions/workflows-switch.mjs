@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { isMap, isScalar, isSeq } from "yaml";
 
 import { extractExpressions, lineOf } from "./workflow-guardrails.mjs";
@@ -6,7 +8,7 @@ const WORKFLOWS_SWITCH = "WORKFLOWS_DISABLED";
 const SWITCH_CONDITION = `vars.${WORKFLOWS_SWITCH} != 'true'`;
 
 const STARTED_ON_PURPOSE = new Set(["workflow_dispatch", "workflow_call"]);
-const SHARED_WORKFLOW = /^melodic-software\/ci-workflows\/\.github\/workflows\//u;
+const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows|[$.])\/\.github\/workflows\/(?!_)/u;
 const SWITCH_TERM = new RegExp(String.raw`^vars\.${WORKFLOWS_SWITCH}\s*!=\s*'true'$`, "u");
 const NEEDED_JOB_RAN_TERM =
   /^needs\.([\w-]+)\.(?:result\s*(?:!=\s*'skipped'|==\s*'(?:success|failure)')|outputs\.[\w-]+\s*(?:!=\s*''|==\s*'[^']+'))$/u;
@@ -60,13 +62,16 @@ function splitAtTopLevel(expression, operator) {
   return parts;
 }
 
-export function requiredTerms(condition) {
+export function isAlwaysFalse(condition, isFalse) {
   const expression = withoutOuterParentheses(condition);
-  if (splitAtTopLevel(expression, "||").length > 1) {
-    return [];
+  const branches = splitAtTopLevel(expression, "||");
+  if (branches.length > 1) {
+    return branches.every((branch) => isAlwaysFalse(branch, isFalse));
   }
   const terms = splitAtTopLevel(expression, "&&");
-  return terms.length === 1 ? [expression] : terms.flatMap(requiredTerms);
+  return terms.length > 1
+    ? terms.some((term) => isAlwaysFalse(term, isFalse))
+    : isFalse(expression);
 }
 
 function findStoppedJobs(jobs) {
@@ -83,22 +88,28 @@ function findStoppedJobs(jobs) {
 
 function stopsJob(job, stops) {
   const condition = conditionOf(job);
-  const terms = requiredTerms(condition);
-  if (terms.some((term) => SWITCH_TERM.test(term))) {
+  const needs = neededJobs(job);
+  const aNeedStops = needs.some(stops);
+  if (aNeedStops && !STATUS_FUNCTION.test(condition)) {
     return true;
   }
-  const needs = neededJobs(job);
-  const skipsPassDown =
-    !STATUS_FUNCTION.test(condition) || terms.some((term) => SUCCESS_TERM.test(term));
-  const mustHaveRun = skipsPassDown
-    ? needs
-    : terms.map((term) => NEEDED_JOB_RAN_TERM.exec(term)?.[1]).filter((id) => needs.includes(id));
-  return mustHaveRun.some(stops);
+  return isAlwaysFalse(condition, (term) => {
+    const mustHaveRun = NEEDED_JOB_RAN_TERM.exec(term)?.[1];
+    return (
+      SWITCH_TERM.test(term) ||
+      (aNeedStops && SUCCESS_TERM.test(term)) ||
+      (needs.includes(mustHaveRun) && stops(mustHaveRun))
+    );
+  });
+}
+
+function mustStop(file, triggers) {
+  const isShared = triggers.includes("workflow_call") && !path.basename(file).startsWith("_");
+  return isShared || triggers.some((trigger) => !STARTED_ON_PURPOSE.has(trigger));
 }
 
 export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter }) {
-  const startsByItself = triggerInfo?.triggers?.some((trigger) => !STARTED_ON_PURPOSE.has(trigger));
-  if (!startsByItself || !isMap(jobsNode)) {
+  if (!mustStop(file, triggerInfo?.triggers ?? []) || !isMap(jobsNode)) {
     return [];
   }
   const pairs = jobsNode.items.filter((pair) => isMap(pair.value));
@@ -112,6 +123,6 @@ export function checkWorkflowsSwitch({ file, jobsNode, triggerInfo, lineCounter 
       rule: "workflows-switch-missing",
       file,
       line: lineOf(lineCounter, pair.key),
-      message: `job \`${textOf(pair.key)}\` starts by itself and ignores the switch \`${WORKFLOWS_SWITCH}\`. Fix: add \`${SWITCH_CONDITION}\` to its \`if:\` with \`&&\`, or need a job that has it`,
+      message: `job \`${textOf(pair.key)}\` ignores the switch \`${WORKFLOWS_SWITCH}\`. Fix: add \`${SWITCH_CONDITION}\` to its \`if:\` with \`&&\`, or need a job that has it`,
     }));
 }

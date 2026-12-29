@@ -4,17 +4,17 @@ import test from "node:test";
 import { isMap, LineCounter, parseDocument } from "yaml";
 
 import { loadVocabulary } from "./naming-lint.mjs";
-import { checkWorkflowsSwitch, requiredTerms } from "./workflows-switch.mjs";
+import { checkWorkflowsSwitch, isAlwaysFalse } from "./workflows-switch.mjs";
 
 const SWITCH = "vars.WORKFLOWS_DISABLED != 'true'";
 
-function jobsWithoutSwitch(jobs, triggers = ["pull_request"]) {
+function jobsWithoutSwitch(jobs, triggers = ["pull_request"], name = "x.yml") {
   const lineCounter = new LineCounter();
   const document = parseDocument(`jobs:\n${jobs}`, { lineCounter });
   const jobsNode = document.contents.get("jobs", true);
   assert.ok(isMap(jobsNode));
   return checkWorkflowsSwitch({
-    file: ".github/workflows/x.yml",
+    file: `.github/workflows/${name}`,
     jobsNode,
     triggerInfo: { ok: true, triggers },
     lineCounter,
@@ -38,9 +38,17 @@ test("a job that starts by itself needs the switch", () => {
   assert.deepEqual(jobsWithoutSwitch(job("build", { condition: `\${{ ${SWITCH} }}` })), []);
 });
 
-test("a workflow that only a person or another workflow starts is left alone", () => {
+test("a shared workflow stops for its callers, and an internal one is left to them", () => {
+  assert.deepEqual(jobsWithoutSwitch(job("scan"), ["workflow_call"], "scan.yml"), ["scan"]);
+  assert.deepEqual(jobsWithoutSwitch(job("scan"), ["workflow_call"], "_ci.yml"), []);
+  for (const caller of ["$", ".", "melodic-software/ci-workflows"]) {
+    const uses = `${caller}/.github/workflows/scan.yml`;
+    assert.deepEqual(jobsWithoutSwitch(job("scan", { uses })), [], caller);
+  }
+});
+
+test("a workflow that only a person starts is left alone", () => {
   assert.deepEqual(jobsWithoutSwitch(job("deploy"), ["workflow_dispatch"]), []);
-  assert.deepEqual(jobsWithoutSwitch(job("deploy"), ["workflow_call"]), []);
   assert.deepEqual(jobsWithoutSwitch(job("deploy"), ["schedule", "workflow_dispatch"]), ["deploy"]);
 });
 
@@ -50,6 +58,7 @@ test("the switch counts only where it can stop the job", () => {
     [`(github.event_name == 'push' || inputs.force) && ${SWITCH}`]: [],
     [`(${SWITCH} && github.ref == 'a')`]: [],
     [`github.event_name == 'workflow_dispatch' || ${SWITCH}`]: ["build"],
+    [`(github.ref == 'a' && ${SWITCH}) || (${SWITCH} && inputs.force)`]: [],
     [`!(${SWITCH})`]: ["build"],
     "vars.WORKFLOWS_DISABLED == 'true'": ["build"],
     [`contains('${SWITCH.replaceAll("'", "")}', 'x')`]: ["build"],
@@ -125,12 +134,18 @@ test("a call to a shared workflow is left to that workflow, but its skip is not 
   ]);
 });
 
-test("PR Check Contract is exempt, so hold labels block a merge while the switch is on", async () => {
+test("only the hold-label checks and the manual budget failover are exempt", async () => {
   const { exemptions } = await loadVocabulary();
   const exempt = exemptions.filter(({ rules }) => rules.includes("workflows-switch-missing"));
   assert.deepEqual(
-    exempt.map(({ path }) => path),
-    [".github/workflows/pr-check-contract.yml"],
+    exempt.map(({ path }) => path.replace(".github/workflows/", "")),
+    [
+      "pr-check-contract.yml",
+      "pr-check-contract-private-callers.yml",
+      "pr-check-contract-reusable.yml",
+      "pr-require-checks-queue-holds.yml",
+      "on-ci-budget-failover.yml",
+    ],
   );
 });
 
@@ -141,9 +156,12 @@ test("jobs that need each other end the search", () => {
   ]);
 });
 
-test("requiredTerms splits only at the top level", () => {
-  assert.deepEqual(requiredTerms("a && (b && c)"), ["a", "b", "c"]);
-  assert.deepEqual(requiredTerms("(a) && (b || c)"), ["a"]);
-  assert.deepEqual(requiredTerms("a == '&& (' && b"), ["a == '&& ('", "b"]);
-  assert.deepEqual(requiredTerms("(a && b) || c"), []);
+test("isAlwaysFalse needs one false term, and one in every branch", () => {
+  const isFalse = (term) => term === "off";
+  for (const condition of ["a && (b && off)", "(off)", "a == '|| (' && off", "(a && off) || off"]) {
+    assert.equal(isAlwaysFalse(condition, isFalse), true, condition);
+  }
+  for (const condition of ["a", "off || a", "a && (off || b)", "!(off)", "a == '&& off'"]) {
+    assert.equal(isAlwaysFalse(condition, isFalse), false, condition);
+  }
 });
