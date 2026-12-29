@@ -2,19 +2,13 @@
 
 Shared Biome linting, formatting, and import-organization policy.
 
-The commit hooks, the push check and CI read the files here, so a repository needs
-no copy of them. Only a repository that starts `biome` itself, for example from
-`package.json`, gets `biome.json` and `biome-complexity.json` under
-`.github/standards/biome/` from the sync (the `biome` component in
-`distribution/sync-manifest.yml`).
-
-The ruleset is strict and marked `root: false` so such a target can extend it from
-its own root config by relative path while retaining repository-specific scope:
+The commit hooks, `gh preflight check`, and CI read the files here, so no repository
+keeps a copy of them or names them in `extends`. The `biome.json` or `biome.jsonc` of a
+repository holds only its scope and the rules it changes:
 
 ```json
 {
   "root": true,
-  "extends": ["./.github/standards/biome/biome.json"],
   "files": { "includes": ["src/**", "tests/**"] }
 }
 ```
@@ -82,22 +76,15 @@ The Biome mode is `checks.runChecks.biomeMode`, otherwise
 To run Biome by hand as the table says, with the same three layers, start
 [`biome.sh`](biome.sh) from the repository root with a Biome command and its
 arguments, such as `check -- src/example.ts`. It reads `automation.json` from the
-working tree.
+working tree. A script in another repository, for example in `package.json`, starts it
+from the checkout that the commit hooks use and that `lefthook install` creates:
 
-For new packages and diff-ratcheted modules that enforce function complexity and
-parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)
-without breaking legacy baselines on existing synced consumers, layer
-`biome-complexity.json` after `biome.json` in `extends`:
-
-```json
-{
-  "root": true,
-  "extends": [
-    "./.github/standards/biome/biome.json",
-    "./.github/standards/biome/biome-complexity.json"
-  ]
-}
+```sh
+sh "$(git rev-parse --git-path info/lefthook-remotes/standards-main)/components/biome/biome.sh" check
 ```
+
+`biome-complexity.json` limits function complexity (`noExcessiveCognitiveComplexity`,
+at most 15) and parameters (`useMaxParams`, at most 5).
 
 Fix `noExcessiveCognitiveComplexity` by extracting cohesive helper functions and
 early returns; fix `useMaxParams` by grouping co-traveling arguments into a

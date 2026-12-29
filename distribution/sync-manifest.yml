@@ -4,10 +4,6 @@ components:
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
-  biome:
-    files:
-      components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
-      components/biome/biome.json: .github/standards/biome/biome.json
   check-defaults:
     files:
       components/check-defaults/check-defaults.json: .github/actions/resolve-run-checks-options/check-defaults.json
@@ -201,7 +197,6 @@ targets:
   melodic-software/automation-console:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - editorconfig
@@ -227,7 +222,6 @@ targets:
   melodic-software/azure-iac:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - dotnet-analysis
       - editorconfig
       - lefthook-config
@@ -251,7 +245,6 @@ targets:
           A session fixes a failed check here.
   melodic-software/ci-workflows:
     managed:
-      - biome
       - check-defaults
       - comment-hygiene
       - editorconfig
@@ -329,7 +322,6 @@ targets:
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - editorconfig
@@ -418,7 +410,6 @@ targets:
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - command-label-caller
       - editorconfig
       - lychee-online-game-studio
@@ -438,7 +429,6 @@ targets:
   melodic-software/games:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - gardening-schedule-caller
@@ -515,7 +505,6 @@ targets:
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - command-label-caller
       - dependabot-github-actions
       - editorconfig
@@ -536,7 +525,6 @@ targets:
   melodic-software/mcp-servers:
     managed:
       - ad-hoc-agent-caller
-      - biome
       - codeql-scan
       - command-label-caller
       - editorconfig

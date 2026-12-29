@@ -26,8 +26,6 @@ const READ_WITHOUT_A_FETCH = [
   ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
   ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
   ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
-  ".github/standards/biome/biome-complexity.json",
-  ".github/standards/biome/biome.json",
   ".github/standards/tsconfig/tsconfig.json",
   ".golangci.yml",
   ".ruff-standards.toml",
