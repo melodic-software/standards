@@ -160,6 +160,31 @@ test("validateSwitchesManifest enforces polarity, unsetState invariants, canonic
   }
 });
 
+test("validateSwitchesManifest names the field of an invalid switch entry", async () => {
+  const base = JSON.parse(await readFile(DEFAULT_SWITCHES_PATH, "utf8"));
+  const name = "PR_REVIEW_DISABLED";
+  for (const [overrides, message] of [
+    [{ name: "PrReview" }, /^Invalid switch name: "PrReview"$/u],
+    [{ scope: "team" }, /^Switch PR_REVIEW_DISABLED has invalid scope: team$/u],
+    [{ kind: "toggle" }, /^Switch PR_REVIEW_DISABLED has invalid kind: toggle$/u],
+    [{ overrideScopes: [] }, /has invalid overrideScopes$/u],
+    [{ overrideScopes: "organization" }, /has invalid overrideScopes$/u],
+    [{ overrideScopes: ["organization", "organization"] }, /has invalid overrideScopes$/u],
+    [{ overrideScopes: ["team"] }, /has invalid overrideScopes$/u],
+    [{ description: " " }, /requires a non-empty description$/u],
+    [{ failClosed: "no" }, /failClosed must be a boolean$/u],
+    [{ polarity: "enabled" }, /ends with _DISABLED and must be failClosed: false/u],
+  ]) {
+    assert.throws(() => validateSwitchesManifest(withSwitch(base, name, overrides)), { message });
+  }
+  for (const entry of [null, [], "switch"]) {
+    const manifest = { ...base, switches: [entry] };
+    assert.throws(() => validateSwitchesManifest(manifest), /must be an object$/u);
+  }
+  const allowed = withSwitch(base, name, { overrideScopes: ["organization"] });
+  assert.equal(validateSwitchesManifest(allowed), allowed);
+});
+
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {
   const rootRun = spawnSync(process.execPath, [CLI_PATH, "--root", ROOT], { encoding: "utf8" });
   assert.equal(rootRun.status, 0, rootRun.stderr || rootRun.stdout);

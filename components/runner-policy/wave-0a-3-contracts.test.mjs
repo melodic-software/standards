@@ -428,6 +428,15 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
     contracts[MULTI_ROLE_STAGE_PATH] = { ...makeMultiRoleContract(), role: "automations" };
   }, /must not declare both role and roles/u);
 
+  assertPolicyRejected((contracts) => {
+    contracts[MULTI_ROLE_STAGE_PATH] = { ...makeMultiRoleContract(), allowedInputs: [] };
+  }, /allowedInputs must include role when roles is declared$/u);
+
+  assertPolicyRejected((contracts) => {
+    const { roles: _roles, ...withoutRoles } = makeMultiRoleContract();
+    contracts[MULTI_ROLE_STAGE_PATH] = { ...withoutRoles, roleDefault: true };
+  }, /roleDefault requires role to be declared$/u);
+
   const mixedSecretsContract = makeMultiRoleContract();
   mixedSecretsContract.allowedSecrets[1] = {
     CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
@@ -436,6 +445,33 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   assertPolicyRejected((contracts) => {
     contracts[MULTI_ROLE_STAGE_PATH] = mixedSecretsContract;
   }, isMixedRolesError);
+
+  assertPolicyRejected((contracts) => {
+    contracts[MULTI_ROLE_STAGE_PATH] = {
+      ...makeMultiRoleContract(),
+      allowedCallerPermissions: { contents: "read" },
+    };
+  }, /allowedCallerPermissions must include at least one write permission$/u);
+
+  assertPolicyRejected((contracts) => {
+    contracts[explorePath].allowedUntil = "2026-02-30";
+  }, /allowedUntil must be a real calendar date/u);
+
+  const bridged = structuredClone(BASE_POLICY);
+  bridged.approvedReusableWorkflowContracts[explorePath].allowedUntil = "2027-02-28";
+  assert.deepEqual(
+    validatePolicy(bridged).approvedReusableWorkflowContracts.get(explorePath).switchovers.at(-1),
+    {
+      field: "allowedUntil",
+      dateField: "allowedUntil",
+      date: "2027-02-28",
+      day: Date.parse("2027-02-28") / 86_400_000,
+    },
+  );
+
+  assertPolicyRejected((contracts) => {
+    contracts[explorePath.replace(/[^/]+$/u, (name) => `_${name}`)] = contracts[explorePath];
+  }, /\/_[^/]+ must match pattern/u);
 
   const policyRoot = await repository();
   assert.deepEqual(

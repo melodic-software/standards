@@ -57,89 +57,102 @@ function validateMinimumCallerPermissions(contract, reference, callerPermissionM
   }
 }
 
+function resolveSecretPreset(allowedSecrets, secretPresets, reference) {
+  if (!isMapping(allowedSecrets) || !Object.hasOwn(allowedSecrets, "$preset")) {
+    return allowedSecrets;
+  }
+  const presetName = allowedSecrets.$preset;
+  if (
+    !secretPresets ||
+    !Object.hasOwn(secretPresets, presetName) ||
+    Object.keys(allowedSecrets).length !== 1
+  ) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference}.allowedSecrets references unknown secretPreset ${JSON.stringify(presetName)}`,
+    );
+  }
+  return secretPresets[presetName];
+}
+
+function sunsetDeadline(contract, reference) {
+  if (!Object.hasOwn(contract, "allowedUntil")) {
+    return undefined;
+  }
+  const day = utcDay(contract.allowedUntil);
+  if (day === undefined) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference}.allowedUntil must be a real calendar date (YYYY-MM-DD)`,
+    );
+  }
+  return Object.freeze({
+    field: "allowedUntil",
+    dateField: "allowedUntil",
+    date: contract.allowedUntil,
+    day,
+  });
+}
+
+const freezeMaps = (entries) => Object.freeze(entries.map(({ map }) => Object.freeze({ ...map })));
+
+function buildReusableWorkflowContract(
+  contract,
+  { callerPermissionMaps, secretMaps, switchovers },
+) {
+  return {
+    ...(contract.role ? { role: contract.role } : {}),
+    ...(contract.roles ? { roles: new Set(contract.roles) } : {}),
+    ...(contract.roleDefault ? { roleDefault: true } : {}),
+    allowedInputs: new Set(contract.allowedInputs),
+    allowedSecrets: freezeMaps(secretMaps),
+    ...(contract.allowedCallerPermissions
+      ? { allowedCallerPermissions: freezeMaps(callerPermissionMaps) }
+      : {}),
+    ...(contract.minimumCallerPermissions
+      ? { minimumCallerPermissions: Object.freeze({ ...contract.minimumCallerPermissions }) }
+      : {}),
+    approvedShas: new Set(contract.approvedShas ?? []),
+    switchovers: Object.freeze(switchovers),
+  };
+}
+
+function parseReusableWorkflowContract(reference, contract, secretPresets) {
+  if (/\/_[^/]+\.ya?ml$/u.test(reference)) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,
+    );
+  }
+  const callerPermissionMaps = exactMapEntries(
+    contract.allowedCallerPermissions,
+    `reusable workflow contract ${reference}.allowedCallerPermissions`,
+  );
+  const secretMaps = exactMapEntries(
+    resolveSecretPreset(contract.allowedSecrets, secretPresets, reference),
+    `reusable workflow contract ${reference}.allowedSecrets`,
+  );
+  const switchovers = [
+    switchoverDeadline(contract, reference, "allowedSecrets", secretMaps),
+    switchoverDeadline(contract, reference, "allowedCallerPermissions", callerPermissionMaps),
+    sunsetDeadline(contract, reference),
+  ].filter((switchover) => switchover !== undefined);
+  for (const { map: permissions, location } of callerPermissionMaps) {
+    if (!Object.values(permissions).includes("write")) {
+      throw new ConfigurationError(`${location} must include at least one write permission`);
+    }
+  }
+  validateContractRoleAndSecrets(contract, reference, secretMaps);
+  validateMinimumCallerPermissions(contract, reference, callerPermissionMaps);
+  return buildReusableWorkflowContract(contract, { callerPermissionMaps, secretMaps, switchovers });
+}
+
 export function validatePolicy(value) {
   validateAgainstSchema(value, validatePolicyStructure, "policy");
 
-  const approvedReusableWorkflowContracts = new Map();
-  for (const [reference, contract] of Object.entries(value.approvedReusableWorkflowContracts)) {
-    if (/\/_[^/]+\.ya?ml$/u.test(reference)) {
-      throw new ConfigurationError(
-        `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,
-      );
-    }
-    const callerPermissionMaps = exactMapEntries(
-      contract.allowedCallerPermissions,
-      `reusable workflow contract ${reference}.allowedCallerPermissions`,
-    );
-    let resolvedSecrets = contract.allowedSecrets;
-    if (isMapping(resolvedSecrets) && Object.hasOwn(resolvedSecrets, "$preset")) {
-      const presetName = resolvedSecrets.$preset;
-      if (
-        !value.secretPresets ||
-        !Object.hasOwn(value.secretPresets, presetName) ||
-        Object.keys(resolvedSecrets).length !== 1
-      ) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.allowedSecrets references unknown secretPreset ${JSON.stringify(presetName)}`,
-        );
-      }
-      resolvedSecrets = value.secretPresets[presetName];
-    }
-    const secretMaps = exactMapEntries(
-      resolvedSecrets,
-      `reusable workflow contract ${reference}.allowedSecrets`,
-    );
-    const switchovers = [
-      switchoverDeadline(contract, reference, "allowedSecrets", secretMaps),
-      switchoverDeadline(contract, reference, "allowedCallerPermissions", callerPermissionMaps),
-    ].filter((switchover) => switchover !== undefined);
-    if (Object.hasOwn(contract, "allowedUntil")) {
-      const day = utcDay(contract.allowedUntil);
-      if (day === undefined) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.allowedUntil must be a real calendar date (YYYY-MM-DD)`,
-        );
-      }
-      switchovers.push(
-        Object.freeze({
-          field: "allowedUntil",
-          dateField: "allowedUntil",
-          date: contract.allowedUntil,
-          day,
-        }),
-      );
-    }
-    for (const { map: permissions, location } of callerPermissionMaps) {
-      if (!Object.values(permissions).includes("write")) {
-        throw new ConfigurationError(`${location} must include at least one write permission`);
-      }
-    }
-    validateContractRoleAndSecrets(contract, reference, secretMaps);
-    validateMinimumCallerPermissions(contract, reference, callerPermissionMaps);
-    approvedReusableWorkflowContracts.set(reference, {
-      ...(contract.role ? { role: contract.role } : {}),
-      ...(contract.roles ? { roles: new Set(contract.roles) } : {}),
-      ...(contract.roleDefault ? { roleDefault: true } : {}),
-      allowedInputs: new Set(contract.allowedInputs),
-      allowedSecrets: Object.freeze(secretMaps.map(({ map }) => Object.freeze({ ...map }))),
-      ...(contract.allowedCallerPermissions
-        ? {
-            allowedCallerPermissions: Object.freeze(
-              callerPermissionMaps.map(({ map }) => Object.freeze({ ...map })),
-            ),
-          }
-        : {}),
-      ...(contract.minimumCallerPermissions
-        ? {
-            minimumCallerPermissions: Object.freeze({
-              ...contract.minimumCallerPermissions,
-            }),
-          }
-        : {}),
-      approvedShas: new Set(contract.approvedShas ?? []),
-      switchovers: Object.freeze(switchovers),
-    });
-  }
+  const approvedReusableWorkflowContracts = new Map(
+    Object.entries(value.approvedReusableWorkflowContracts).map(([reference, contract]) => [
+      reference,
+      parseReusableWorkflowContract(reference, contract, value.secretPresets),
+    ]),
+  );
 
   const names = (list = []) => new Set(list.map((name) => name.toLowerCase()));
   const approvedActionContracts = new Map(

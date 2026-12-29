@@ -177,6 +177,12 @@ test("a version group that excludes every pattern is flagged", async () => {
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:groups-missing"]);
 });
 
+test("a group that is not a mapping covers no version updates", async () => {
+  assert.deepEqual(rules(await auditEntries(withGroups("      versions: all\n"))), [
+    "npm:/:groups-missing",
+  ]);
+});
+
 test("a match-all ignore rule disables updates and is flagged", async () => {
   const entry = `${CONFORMANT}    ignore:\n      - dependency-name: "*"\n`;
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:ignore-disables-updates"]);

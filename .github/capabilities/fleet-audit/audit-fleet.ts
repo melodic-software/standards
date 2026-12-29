@@ -185,63 +185,61 @@ function resolveZizmorConfig(): void {
   writeOutput("config", resolveZizmorConfigPath(targetDir));
 }
 
-function runBatch(): number {
-  const batchId = process.env.BATCH_ID || "batch";
-  const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
-  const zizmorBin = process.env.ZIZMOR || "";
-  const cloneToken = process.env.CLONE_TOKEN || process.env.PUBLIC_TOKEN || "";
-  const zizmorToken = process.env.PUBLIC_TOKEN || cloneToken;
-  const reportDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-reports");
-  fs.mkdirSync(reportDir, { recursive: true });
+interface AuditTools {
+  readonly zizmorBin: string;
+  readonly cloneToken: string;
+  readonly zizmorToken: string;
+}
 
-  const results: RepoAuditResult[] = [];
+function auditClone(
+  repo: RepoRecord,
+  { dir, paths }: ReturnType<typeof cloneRepository>,
+  { zizmorBin, zizmorToken }: AuditTools,
+  record: (check: string, outcome: CheckOutcome) => void,
+): void {
+  if (paths.length > 0) {
+    const configPath = resolveZizmorConfigPath(dir, `zizmor-${repo.repository}`);
+    record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
+  }
+  record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
+  record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo));
+}
 
-  for (const repo of repos) {
-    process.stdout.write(`::group::Audit ${repo.repository}\n`);
-    const failedChecks: string[] = [];
-    let executionFailed = false;
-    let clonedDir = "";
-    const record = (check: string, outcome: CheckOutcome): void => {
+function auditRepository(repo: RepoRecord, tools: AuditTools): RepoAuditResult {
+  process.stdout.write(`::group::Audit ${repo.repository}\n`);
+  const failedChecks: string[] = [];
+  let executionFailed = false;
+  let clonedDir = "";
+  try {
+    const clone = cloneRepository(repo.repository, tools.cloneToken);
+    clonedDir = clone.dir;
+    auditClone(repo, clone, tools, (check, outcome) => {
       if (outcome === "findings") failedChecks.push(check);
       if (outcome === "error") executionFailed = true;
-    };
-    try {
-      const { dir, paths } = cloneRepository(repo.repository, cloneToken);
-      clonedDir = dir;
-      if (paths.length > 0) {
-        const configPath = resolveZizmorConfigPath(dir, `zizmor-${repo.repository}`);
-        record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
-      }
-      record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
-      record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);
-      executionFailed = true;
-    } finally {
-      if (clonedDir) {
-        fs.rmSync(clonedDir, { recursive: true, force: true });
-      }
-      process.stdout.write("::endgroup::\n");
-    }
-
-    const passed = failedChecks.length === 0 && !executionFailed;
-    results.push({
-      repository: repo.repository,
-      private: repo.private,
-      sandbox: repo.sandbox,
-      installed: repo.installed,
-      headSha: repo.headSha,
-      passed,
-      failedChecks,
     });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);
+    executionFailed = true;
+  } finally {
+    if (clonedDir) {
+      fs.rmSync(clonedDir, { recursive: true, force: true });
+    }
+    process.stdout.write("::endgroup::\n");
   }
 
-  const report: BatchAuditReport = { batchId, results };
-  const reportPath = path.join(reportDir, `batch-${batchId}.json`);
-  fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-  writeOutput("report-path", reportPath);
+  return {
+    repository: repo.repository,
+    private: repo.private,
+    sandbox: repo.sandbox,
+    installed: repo.installed,
+    headSha: repo.headSha,
+    passed: failedChecks.length === 0 && !executionFailed,
+    failedChecks,
+  };
+}
 
+function writeBatchSummary(batchId: string, results: readonly RepoAuditResult[]): void {
   const summaryRows = results
     .map(
       (item) =>
@@ -251,6 +249,27 @@ function runBatch(): number {
   appendSummary(
     `## Fleet audit batch \`${batchId}\`\n\n| Repository | Result | Failed checks |\n| --- | --- | --- |\n${summaryRows}\n`,
   );
+}
+
+function runBatch(): number {
+  const batchId = process.env.BATCH_ID || "batch";
+  const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
+  const cloneToken = process.env.CLONE_TOKEN || process.env.PUBLIC_TOKEN || "";
+  const tools: AuditTools = {
+    zizmorBin: process.env.ZIZMOR || "",
+    cloneToken,
+    zizmorToken: process.env.PUBLIC_TOKEN || cloneToken,
+  };
+  const reportDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-reports");
+  fs.mkdirSync(reportDir, { recursive: true });
+
+  const results = repos.map((repo) => auditRepository(repo, tools));
+
+  const report: BatchAuditReport = { batchId, results };
+  const reportPath = path.join(reportDir, `batch-${batchId}.json`);
+  fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+  writeOutput("report-path", reportPath);
+  writeBatchSummary(batchId, results);
 
   return results.some((item) => !item.passed) ? 1 : 0;
 }
@@ -295,32 +314,38 @@ function fetchBatchJobUrls(token: string): Map<string, string> {
   return urls;
 }
 
+function downloadBatchResults(token: string): string {
+  const resultsDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-downloaded");
+  fs.mkdirSync(resultsDir, { recursive: true });
+  execFileSync(
+    "gh",
+    [
+      "run",
+      "download",
+      process.env.GITHUB_RUN_ID || "",
+      "--pattern",
+      "fleet-audit-batch-*",
+      "--dir",
+      resultsDir,
+    ],
+    { stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
+  );
+  return resultsDir;
+}
+
+function resolveResultsDir(token: string): string {
+  const resultsDir = process.env.BATCH_RESULTS_DIR || "";
+  const batchCount = Number(process.env.BATCH_COUNT || "0");
+  return !resultsDir && batchCount > 0 ? downloadBatchResults(token) : resultsDir;
+}
+
 function finalizeAudit(): void {
   const token = process.env.GH_TOKEN || "";
   const allRepos = JSON.parse(process.env.REPOSITORIES || "[]") as RepoRecord[];
   const standardsConfigHash = process.env.STANDARDS_CONFIG_SHA || "";
-  const batchCount = Number(process.env.BATCH_COUNT || "0");
   const priorState = readOptionalState(process.env.STATE_FILE || "");
   const stateOutputFile = process.env.STATE_OUTPUT_FILE || "";
-  let resultsDir = process.env.BATCH_RESULTS_DIR || "";
-
-  if (!resultsDir && batchCount > 0) {
-    resultsDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-downloaded");
-    fs.mkdirSync(resultsDir, { recursive: true });
-    execFileSync(
-      "gh",
-      [
-        "run",
-        "download",
-        process.env.GITHUB_RUN_ID || "",
-        "--pattern",
-        "fleet-audit-batch-*",
-        "--dir",
-        resultsDir,
-      ],
-      { stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
-    );
-  }
+  const resultsDir = resolveResultsDir(token);
 
   const batchReports = collectBatchReports(resultsDir);
   const nextState = mergeAuditState({

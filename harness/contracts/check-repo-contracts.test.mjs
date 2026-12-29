@@ -223,6 +223,28 @@ test("standards index contract requires existing files and absolute links only",
   });
 });
 
+test("standards index contract refuses a repeated surface or file and tolerates no index", async () => {
+  await withTempRepo(async (dir) => {
+    assert.deepEqual(await checkStandardsIndexContract(dir), []);
+    await writeFixtureFiles(dir, {
+      "standards/README.md": [
+        "| one | testing | engineering/a.md |",
+        "| one | testing | engineering/b.md |",
+        "| two | testing | engineering/a.md |",
+      ].join("\n"),
+      "standards/engineering/a.md": "# A\n",
+      "standards/engineering/b.md": "# B\n",
+    });
+    assert.deepEqual(
+      (await checkStandardsIndexContract(dir)).map(({ message }) => message),
+      [
+        'Duplicate standards index surface "one".',
+        'Duplicate standards index file "engineering/a.md".',
+      ],
+    );
+  });
+});
+
 test("standards index contract requires a row for each engineering and process page", async () => {
   await withTempRepo(async (dir) => {
     await writeFixtureFiles(dir, {

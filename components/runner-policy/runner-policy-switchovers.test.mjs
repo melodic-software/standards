@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ConfigurationError } from "./runner-policy.mjs";
+import { SWITCHOVER_MAX_DAYS } from "./slices/constants.mjs";
+import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
 import {
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
@@ -13,6 +15,32 @@ import {
 } from "./test-helpers.mjs";
 
 const { audit, repository } = createTestHarness(test);
+
+test("one finding names every expired date and another every date too far ahead", () => {
+  const at = (field, date) => {
+    const dateField = field === "allowedUntil" ? field : `${field}Until`;
+    return { field, dateField, date, day: Date.parse(date) / 86_400_000 };
+  };
+  const contracts = new Map([
+    ["a", { switchovers: [at("allowedSecrets", "2026-01-01"), at("allowedUntil", "2026-01-02")] }],
+    ["b", { switchovers: [at("allowedUntil", "2026-01-03"), at("allowedSecrets", "2026-01-10")] }],
+    ["c", { switchovers: [at("allowedSecrets", "2028-01-01")] }],
+  ]);
+  const today = "2026-01-10";
+  assert.deepEqual(
+    switchoverFindings(contracts, today, "policy.json").map(({ rule, message }) => [rule, message]),
+    [
+      [
+        "contract-switchover-expired",
+        "today (2026-01-10 UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: a.allowedSecrets (allowedSecretsUntil 2026-01-01); today (2026-01-10 UTC) is past the temporary bridge sunset date; retire and delete the bridge contract: a (allowedUntil 2026-01-02), b (allowedUntil 2026-01-03)",
+      ],
+      [
+        "contract-switchover-window",
+        `a switchover date may be at most ${SWITCHOVER_MAX_DAYS} days after today (2026-01-10 UTC): c.allowedSecretsUntil 2028-01-01`,
+      ],
+    ],
+  );
+});
 
 const MIGRATION_OLD_MAP = { contents: "read", "pull-requests": "write" };
 const MIGRATION_NEW_MAP = { ...MIGRATION_OLD_MAP, "id-token": "write" };
