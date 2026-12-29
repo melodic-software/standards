@@ -118,6 +118,7 @@ test("a file without an extension passes only with a covered interpreter or a kn
     "images/Dockerfile": "FROM scratch\n",
     LICENSE: "MIT\n",
     ".gitignore": "dist\n",
+    ".profile": "# shellcheck shell=sh\n",
     "bin/tool": "#!/usr/bin/env node\nconsole.log(1)\n",
     "bin/report": "#!/usr/bin/python3\nprint(1)\n",
     Makefile: "all:\n\techo ok\n",
@@ -134,6 +135,7 @@ test("a file without an extension passes only with a covered interpreter or a kn
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
     [
+      ["uncovered-script-interpreter", ".profile"],
       ["uncovered-script-interpreter", "bin/tool"],
       ["uncovered-script-interpreter", "bin/report"],
       ["uncovered-filename", "Makefile"],

@@ -178,13 +178,14 @@ function evaluateFileWithoutExtension({ file, base, root, registry }) {
   }
   const interpreter = interpreterOf(firstLine);
   if (interpreter !== null) {
-    return registry.coveredInterpreters.has(interpreter)
+    const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
+    return isRead
       ? null
       : {
           rule: "uncovered-script-interpreter",
           file,
           extension: "",
-          message: `${file}: it has no extension and runs with '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the command name must stay, keep a small shell script that starts that file. Not a fix: removing the first line or moving the file into fixtures/.`,
+          message: `${file}: it has no extension and holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to nonCodeFilenames in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
         };
   }
   return registry.nonCodeFilenames.has(base.toLowerCase())
