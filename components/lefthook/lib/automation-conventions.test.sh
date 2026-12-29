@@ -28,6 +28,8 @@ cat >"$work/automation.json" <<'JSON'
       "docMaxLines": 5,
       "classCMaxLines": 0,
       "emptyString": "",
+      "lineBreak": "\n",
+      "lineBreaks": ["\n"],
       "allow": ["^# allow-me$", ""],
       "exclude": []
     },
@@ -142,6 +144,11 @@ for backend in jq node; do
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.commentPolicy.exclude
     assert_prints_nothing "$tag: list empty array" 0
+
+    run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.commentPolicy.lineBreak
+    assert_prints_nothing "$tag: get a string of only a line break" 0
+    run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.commentPolicy.lineBreaks
+    assert_prints_nothing "$tag: list an entry of only a line break" 0
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.commentPolicy.missing
     assert_prints_nothing "$tag: list missing key" 1

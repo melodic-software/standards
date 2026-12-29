@@ -93,11 +93,12 @@ _ac_query() {
   [ "$#" -eq 3 ] || return 2
   _ac_read_answers "$2" "$1:$3" || return "$?"
   case "$_ac_out" in
-    0\ 0*) return 0 ;;
-    0\ *)
+    0\ *'
+'*)
       _ac_print_lines "${_ac_out#*
 }"
       ;;
+    0\ *) return 0 ;;
     *) return "${_ac_out%% *}" ;;
   esac
 }
