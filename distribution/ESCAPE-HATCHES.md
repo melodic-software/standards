@@ -49,7 +49,7 @@ filters at all. The filters below narrow which targets a run then acts on:
   that the checkout's `origin` URL identifies that repository before writing anything.
 - `--target-root DIR`, for `apply` and `update-shared-files`: the local, disposable target checkout
   that receives the files. `apply` never commits, pushes, or merges,
-  and deletes only tracked files listed under `previous-destinations`; a wrong
+  and deletes only [retired copies](README.md#lifecycle) that the target has not changed; a wrong
   result is discarded with the checkout.
 
 ## Skipping Lefthook lanes

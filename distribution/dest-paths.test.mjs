@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,17 +8,16 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
+import { commitFiles, git, useRepository } from "../components/policy-ratchets/test-repository.mjs";
 import { copiedFilesProblems } from "./copied-files.mjs";
+import { buildDestPathsIndex, formatDestPathsIndex, parseDestPathsArgs } from "./dest-paths.mjs";
 import {
-  buildDestPathsIndex,
-  formatDestPathsIndex,
   INDEX_RELATIVE_PATH,
   lookupDestPaths,
   lookupSourcePath,
-  parseDestPathsArgs,
   ROOT,
   readDestPathsIndex,
-} from "./dest-paths.mjs";
+} from "./dest-paths-index.mjs";
 import { loadValidatedManifest, managedDestPaths, SyncManifestError } from "./sync-manifest.mjs";
 
 test("committed dest-paths.json matches sync-manifest.yml byte for byte", async () => {
@@ -26,6 +25,55 @@ test("committed dest-paths.json matches sync-manifest.yml byte for byte", async 
   const committed = readDestPathsIndex(ROOT);
   assert.deepEqual(committed, expected);
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
+});
+
+const sharedManifest = ({ alpha, beta = "managed: [base, rules]", rules = true }) =>
+  `version: 2
+components:
+  base: { files: { base.txt: base.txt } }
+${rules ? "  rules: { files: { rules.txt: config/rules.txt } }\n" : ""}targets:
+  owner/alpha: { ${alpha} }
+  owner/beta: { ${beta} }
+`;
+
+test("a copy that leaves the manifest is retired with every version it had, unless the repository owns it", async (t) => {
+  const { rootDir: root } = useRepository(t);
+  const manifest = "distribution/sync-manifest.yml";
+  const all = sharedManifest({ alpha: "managed: [base, rules]" });
+  commitFiles(root, { "base.txt": "base\n", "rules.txt": "v1\n", [manifest]: all });
+  commitFiles(root, { "rules.txt": "v2\n" });
+  const blobs = new Set(
+    ["HEAD", "HEAD~1"].map((rev) => git(root, "rev-parse", `${rev}:rules.txt`)),
+  );
+  const before = await buildDestPathsIndex(root, { schemaVersion: 1, targets: {} });
+  assert.deepEqual(before.retired, {});
+
+  commitFiles(root, { [manifest]: sharedManifest({ alpha: "managed: [base]" }) });
+  const oneLeft = await buildDestPathsIndex(root, before);
+  assert.deepEqual(oneLeft.retired, { "owner/alpha": { "config/rules.txt": "rules.txt" } });
+  assert.deepEqual(new Set(oneLeft.retiredVersions["rules.txt"]), blobs);
+
+  const owned = "managed: [base], locally-owned: { rules: { reason: Own rules. } }";
+  commitFiles(root, { [manifest]: sharedManifest({ alpha: owned }) });
+  for (const previous of [before, oneLeft]) {
+    assert.deepEqual((await buildDestPathsIndex(root, previous)).retired, {});
+  }
+
+  rmSync(path.join(root, "rules.txt"));
+  commitFiles(root, {
+    [manifest]: sharedManifest({
+      alpha: "managed: [base]",
+      beta: "managed: [base]",
+      rules: false,
+    }),
+  });
+  const allLeft = await buildDestPathsIndex(root, oneLeft);
+  assert.deepEqual(Object.keys(allLeft.retired), ["owner/alpha", "owner/beta"]);
+  assert.deepEqual(new Set(allLeft.retiredVersions["rules.txt"]), blobs);
+  assert.deepEqual(await buildDestPathsIndex(root, allLeft), allLeft);
+
+  commitFiles(root, { "rules.txt": "v3\n", [manifest]: all });
+  assert.deepEqual((await buildDestPathsIndex(root, allLeft)).retired, {});
 });
 
 test("the version 1 index records each source's Git mode once", () => {

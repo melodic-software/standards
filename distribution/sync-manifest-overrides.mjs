@@ -116,22 +116,11 @@ function assertUnclaimedDestination(target, component, destination, ownerByDest)
   }
 }
 
-function assertPreviousPathReleased(target, component, previousPath, ownerByDest) {
-  for (const [destination, owner] of ownerByDest) {
-    if (pathsOverlap(destination, previousPath)) {
-      die(
-        `target '${target}' previous destination '${previousPath}' in '${component}' overlaps effective destination '${destination}' in '${owner.component}'`,
-      );
-    }
-  }
-}
-
 export function validateTargetEffectiveDestinations({
   target,
   managedComponents,
   locallyOwnedComponents,
   filesByComponent,
-  previousByComponent,
   destOverridesByTarget,
 }) {
   const ownerByDest = new Map();
@@ -149,11 +138,6 @@ export function validateTargetEffectiveDestinations({
     )) {
       assertUnclaimedDestination(target, component, destination, ownerByDest);
       ownerByDest.set(destination, { component, locallyOwned: false });
-    }
-  }
-  for (const component of managedComponents) {
-    for (const previousPath of previousByComponent.get(component)) {
-      assertPreviousPathReleased(target, component, previousPath, ownerByDest);
     }
   }
 }
