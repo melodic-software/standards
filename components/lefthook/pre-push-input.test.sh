@@ -19,7 +19,7 @@ printf 'pre-push:\n  jobs:\n' >"$standards/hooks.yaml"
 for check in "${checks[@]}"; do
   name="${check##*/}"
   cp "$root/.lefthook/pre-push/standards-$name.sh" "$standards/.lefthook/pre-push/"
-  printf '#!/bin/sh\ncat >>"$INPUT_LOG/%s"\n' "$name" >"$standards/components/lefthook/$check.sh"
+  printf '#!/bin/sh\n{ echo started; cat; } >>"$INPUT_LOG/%s"\n' "$name" >"$standards/components/lefthook/$check.sh"
   printf '    - script: standards-%s.sh\n      runner: sh\n      use_stdin: true\n' "$name" >>"$standards/hooks.yaml"
 done
 git -C "$standards" branch -M main
@@ -36,8 +36,10 @@ push_from() {
   pushed="$(git -C "$repo" rev-parse HEAD)"
   for check in "${checks[@]}"; do
     name="${check##*/}"
-    assert_eq "$name gets the pushed ranges once in ${repo##*/}" 1 \
+    assert_eq "$name gets the pushed ranges in ${repo##*/}" 1 \
       "$(grep -c "$pushed" "$INPUT_LOG/$name" 2>/dev/null)"
+    assert_eq "$name runs once in ${repo##*/}" 1 \
+      "$(grep -c '^started$' "$INPUT_LOG/$name" 2>/dev/null)"
   done
 }
 
