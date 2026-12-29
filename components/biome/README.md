@@ -85,7 +85,7 @@ script file of its own:
 ```json
 {
   "scripts": {
-    "biome": "npx --no --loglevel=error --package=@biomejs/biome -- git -c \"alias.biome=!sh \\\"${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/biome/biome.sh\\\"\" biome",
+    "biome": "biome --version >&2 && git -c \"alias.biome=!sh \\\"${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/biome/biome.sh\\\"\" biome",
     "lint": "node --run biome -- check",
     "lint:fix": "node --run biome -- check --write"
   }
@@ -98,8 +98,8 @@ script file of its own:
 - Git runs the [alias](https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias)
   in its own `sh`, so the line also works on Windows, where npm uses `cmd.exe` and `sh`
   is often not on `PATH`.
-- `npx --no` shows Knip that `@biomejs/biome` is used and never downloads it. "npx canceled
-  due to missing packages" means: run `npm ci --ignore-scripts`.
+- `biome --version` prints the version that runs, and shows Knip that `@biomejs/biome` is
+  used. If it is not found, run `npm ci --ignore-scripts`.
 
 `biome-complexity.json` limits function complexity (`noExcessiveCognitiveComplexity`,
 at most 15) and parameters (`useMaxParams`, at most 5).
