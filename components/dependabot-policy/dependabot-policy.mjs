@@ -429,20 +429,9 @@ function cooldownFindings(key, entry, policy) {
   ];
 }
 
-function coversVersionUpdates(group) {
-  if (!isMapping(group)) {
-    return false;
-  }
-  const appliesTo = group["applies-to"];
-  const isVersionGroup = appliesTo === undefined || appliesTo === "version-updates";
-  const excludePatterns = group["exclude-patterns"];
-  const excludesEverything = Array.isArray(excludePatterns) && excludePatterns.includes("*");
-  return isVersionGroup && !excludesEverything;
-}
-
 function groupsFindings(key, entry, policy) {
   const groupValues = isMapping(entry.groups) ? Object.values(entry.groups) : [];
-  if (!policy.requireGroups || groupValues.some(coversVersionUpdates)) {
+  if (!policy.requireGroups || groupValues.some(isVersionUpdateGroup)) {
     return [];
   }
   return [
