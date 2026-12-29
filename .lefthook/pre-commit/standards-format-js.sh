@@ -12,4 +12,4 @@ standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/biome-hook.sh
 . "$standards_root/components/lefthook/lib/biome-hook.sh" || exit 1
 
-run_biome_step "$standards_root" standards-format-js format "$@"
+run_biome_step "$standards_root" standards-format-js format check --write --linter-enabled=false "$@"

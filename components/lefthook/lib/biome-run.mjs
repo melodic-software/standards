@@ -14,35 +14,26 @@ const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const BIOME_MISSING_STATUS = 127;
 const SIGNAL_STATUS_BASE = 128;
 const LAYERED_POLICIES = new Set(["enforced", "new-errors"]);
-const NO_STYLE_OR_MARKUP_LINT = ["--css-linter-enabled=false", "--html-linter-enabled=false"];
 
 const STEPS = {
   format: {
     readPolicy: readCommitPolicy,
     layers: { withLintRules: false },
-    toWords: (files, isLayered) => [
-      "check",
-      "--write",
-      "--linter-enabled=false",
-      ...(isLayered ? NO_STYLE_OR_MARKUP_LINT : []),
-      ...files,
-    ],
+    layeredWords: ["--css-linter-enabled=false", "--html-linter-enabled=false"],
   },
   lint: {
     readPolicy: readCommitPolicy,
     layers: { withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true" },
-    toWords: (files) => ["lint", "--max-diagnostics=none", ...files],
     comparesWithLastCommit: true,
   },
   command: {
     readPolicy: readWorktreePolicy,
     layers: { withComplexity: true },
-    toWords: (words) => words,
     refusesUnpinned: true,
   },
 };
 
-const [caller, stepName, ...words] = process.argv.slice(2);
+const [caller, stepName, command, ...words] = process.argv.slice(2);
 const launcher = process.env.BIOME_BIN;
 
 const say = (message) => process.stderr.write(`${caller}: ${message}\n`);
@@ -98,11 +89,13 @@ function explainConfigError(biome, configWords) {
 }
 
 function startBiome({ biome, step, configWords }) {
-  const [command, ...rest] = step.toWords(words, configWords.length > 0);
+  const layeredWords = configWords.length > 0 ? (step.layeredWords ?? []) : [];
   const status = toStatus(
-    spawnTool(biome, [command, ...configWords, "--no-errors-on-unmatched", ...rest], {
-      stdio: "inherit",
-    }),
+    spawnTool(
+      biome,
+      [command, ...configWords, ...layeredWords, "--no-errors-on-unmatched", ...words],
+      { stdio: "inherit" },
+    ),
   );
   if (status !== 0) explainConfigError(biome, configWords);
   return status;
@@ -120,7 +113,8 @@ function runWithSharedRules({ biome, step, policy }) {
     if (!step.comparesWithLastCommit || policy !== "new-errors") {
       return startBiome({ biome, step, configWords });
     }
-    const status = refuseNewErrors({ files: words, layeredConfig: configPath, biomeCmd: biome });
+    const files = words.filter((word) => !word.startsWith("--"));
+    const status = refuseNewErrors({ files, layeredConfig: configPath, biomeCmd: biome });
     if (status === NOT_CHECKED_STATUS) explainConfigError(biome, configWords);
     return status;
   } finally {

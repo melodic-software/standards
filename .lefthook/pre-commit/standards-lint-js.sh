@@ -17,4 +17,4 @@ if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-}" = "false" ] && [ "${HOOK_BIOME_COMPLEX
   export HOOK_BIOME_COMPLEXITY_DISABLED=true
 fi
 
-run_biome_step "$standards_root" standards-lint-js lint "$@"
+run_biome_step "$standards_root" standards-lint-js lint lint --max-diagnostics=none "$@"
