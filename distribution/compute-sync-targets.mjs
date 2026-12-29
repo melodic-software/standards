@@ -222,13 +222,20 @@ function readNightlyInputs(cwd) {
   const selectedPublicTargets = isLockAdvance
     ? publicTargets
     : readOutdatedTargets(cwd, publicTargets, pullRequests);
+  const arePrivateTargetsPaused = process.env.PRIVATE_TARGETS_PAUSED === "true";
+  if (arePrivateTargetsPaused) {
+    const pausedTargets = privateTargets.filter((target) => target in manifest.targets);
+    process.stdout.write(
+      `::notice::Private targets are paused, so this run leaves out: ${pausedTargets.join(", ")}. To sync one, start the workflow by hand with its name in targets.\n`,
+    );
+  }
   const skipped = failing.filter(({ target }) => !selectedPublicTargets.includes(target));
   for (const pullRequest of skipped) {
     process.stdout.write(`::warning::${describeSkippedTarget(pullRequest)}\n`);
   }
   return {
     manifest,
-    privateTargets,
+    privateTargets: arePrivateTargetsPaused ? [] : privateTargets,
     selectedPublicTargets,
     issueUpdates: listIssueUpdatesOrWarn({ targets: publicTargets, pullRequests, skipped }),
   };

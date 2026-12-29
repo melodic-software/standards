@@ -130,6 +130,7 @@ async function runPolicySuites(): Promise<void> {
     "test:vendor-module-purity",
     "test:shared-files",
     "test:source-syntax",
+    "test:global-agent-instructions",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",

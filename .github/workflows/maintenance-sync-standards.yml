@@ -66,6 +66,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         env:
           SCHEDULE: ${{ github.event.schedule }}
+          PRIVATE_TARGETS_PAUSED: "true"
           GH_TOKEN: ${{ github.token }}
         run: node distribution/compute-sync-targets.mjs
       - name: Pass through manual sync targets

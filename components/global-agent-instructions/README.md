@@ -1,0 +1,29 @@
+# Global agent instructions
+
+[`instructions.md`](instructions.md) holds the owner's working rules for every agent session, local or in the cloud. Edit the rules only here.
+
+## Delivery
+
+Every place downloads the file from `main` when it needs it, so no repository holds a copy.
+
+| Place | Reader | When a change arrives |
+| --- | --- | --- |
+| The owner's computers | `dotfiles`, through a chezmoi external | At the next nightly apply |
+| Claude Code cloud sessions | [`setup.sh`](../cloud-environment/README.md#global-agent-instructions) | When the environment cache is rebuilt, after about two days |
+
+A failed download on a computer keeps the last text.
+
+## Admission
+
+- **What qualifies:** a rule that applies in every repository and describes how the owner works. What only one repository needs belongs in its `AGENTS.md`. Longer or occasional guidance belongs in a skill, which loads on demand.
+- **Evidence:** a new or changed rule needs a test that shows better results on the hard cases and no loss on the others.
+- **Limit:** 5,000 bytes, set in [`automation.json`](../../automation.json), because every session loads the whole file.
+- **Public:** this repository is public, so the text names no person, private repository, address or amount.
+
+## Admission evidence
+
+- **Live consumers:** `dotfiles` for the owner's computers, and the [cloud environment](../cloud-environment/README.md).
+- **Owner and outcome:** the owner of the rules. Every agent session starts with the same text. To roll back, revert the change here.
+- **Delivery boundary:** read from `main`, which [ADR 0012](../../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#consequences) allows for rules. The file is text that no program runs. Whoever can merge here can instruct every agent, so branch protection is the control, and tool permissions still limit what an agent can do.
+- **Alternatives and overlap:** a copy in each repository lags until its pull request merges. `AGENTS.md` of a repository holds what every contributor needs, not how one person works.
+- **Legal and security fit:** first-party, no packages, no secrets.
