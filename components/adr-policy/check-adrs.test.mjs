@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { runGit } from "../glossary-policy/lib/markdown-files.mjs";
 import {
   commitFiles,
   git,
@@ -282,6 +283,28 @@ test("renumbering retires the old number even when Git recognizes a rename", asy
     [B],
   );
   assert.equal(items[0].rule, "reused-retired-number");
+});
+
+test("a change reports a reused number only with its record or the policy file", async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  commitFiles(repoRoot, { [A]: "# Original" });
+  git(repoRoot, "rm", "-q", A);
+  commitFiles(repoRoot, {});
+  commitFiles(repoRoot, { [A]: "# Reused", "README.md": "# Unrelated" });
+  const historyReads = async (...changedFiles) => {
+    const reads = [];
+    const gitPort = (root, args) => {
+      reads.push(args);
+      return runGit(root, args);
+    };
+    const { findings: items } = await checkRepository({ repoRoot, changedFiles, gitPort });
+    return { rules: items.map(({ rule }) => rule), readsHistory: reads.length > 0 };
+  };
+  const reused = { rules: ["reused-retired-number"], readsHistory: true };
+  assert.deepEqual(await historyReads(A), reused);
+  assert.deepEqual(await historyReads("README.md", A), reused);
+  assert.deepEqual(await historyReads(REPO_CONFIG_RELATIVE_PATH), reused);
+  assert.deepEqual(await historyReads("README.md"), { rules: [], readsHistory: false });
 });
 
 test("only deletions on the first-parent path retire numbers", async (t) => {

@@ -8,6 +8,7 @@ const REGULAR_FILE_MODE = /^100/;
 const REGULAR_BASE_MODE = /^:100/;
 const REMOTE_REPOSITORY = /[/:]([^/:]+\/[^/:]+?)(?:\.git)?\/?$/;
 const NEWLINE_BYTE = 0x0a;
+const UNTRACKED_STATUS = "?? ";
 
 function git(root, args, { input = "", env = process.env } = {}) {
   return execFileSync("git", ["-C", root, ...args], {
@@ -116,10 +117,30 @@ export function listChanges(root, ref, { staged = false, env = process.env } = {
   return parseRawDiff(stdout.toString("utf8"));
 }
 
+// Why: on Windows "ls-files --others" and a disk test per file are far slower than one git status.
+export function readWorktreeStatus(root) {
+  const stdout = git(root, [
+    "--no-optional-locks",
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--no-renames",
+    "-z",
+    "--",
+    ".",
+  ]);
+  const entries = stdout.toString("utf8").split("\0").filter(Boolean);
+  return entries.map((entry) => ({
+    isUntracked: entry.startsWith(UNTRACKED_STATUS),
+    fileFromTop: entry.slice(UNTRACKED_STATUS.length),
+  }));
+}
+
 function listUntrackedFiles(root) {
-  const stdout = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  const isFile = (entry) => entry !== "" && !entry.endsWith("/");
-  return stdout.toString("utf8").split("\0").filter(isFile);
+  const files = readWorktreeStatus(root)
+    .filter(({ isUntracked, fileFromTop }) => isUntracked && !fileFromTop.endsWith("/"))
+    .map(({ fileFromTop }) => fileFromTop);
+  return new Set(files);
 }
 
 function copyIndexIfPresent(index, copy) {
@@ -131,14 +152,14 @@ function copyIndexIfPresent(index, copy) {
 }
 
 export function listWorktreeChanges(root, ref) {
-  const untracked = new Set(listUntrackedFiles(root));
+  const untracked = listUntrackedFiles(root);
   if (untracked.size === 0) {
     return listChanges(root, ref);
   }
   const read = (...args) => git(root, args).toString("utf8").replace(/\n$/, "");
   const prefix = read("rev-parse", "--show-prefix");
   const emptyBlob = read("hash-object", "--stdin");
-  const entries = [...untracked].map((file) => `100644 ${emptyBlob}\t${prefix}${file}\0`);
+  const entries = [...untracked].map((file) => `100644 ${emptyBlob}\t${file}\0`);
   const scratch = mkdtempSync(path.join(tmpdir(), "max-file-lines-index-"));
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") };
@@ -147,7 +168,7 @@ export function listWorktreeChanges(root, ref) {
     git(root, ["update-index", "-z", "--index-info"], { env, input: entries.join("") });
     return listChanges(root, ref, { env }).map((change) => ({
       ...change,
-      isUntracked: untracked.has(change.file),
+      isUntracked: untracked.has(prefix + change.file),
     }));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
