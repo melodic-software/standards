@@ -17,7 +17,7 @@ concurrency:
 jobs:
   audit-scheduled-workflows:
     name: Audit Scheduled Workflows
-    if: vars.WORKFLOWS_DISABLED != 'true'
+    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     permissions:
       actions: read
       contents: read
@@ -47,7 +47,7 @@ jobs:
 
   audit-private-repositories:
     name: Audit Private Repositories
-    if: vars.WORKFLOWS_DISABLED != 'true'
+    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
     environment:
