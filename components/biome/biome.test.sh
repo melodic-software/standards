@@ -126,7 +126,7 @@ assert_contains 'biome-complexity reports useMaxParams' "$out" 'useMaxParams'
 layered="$consumer/layered"
 make_repo "$layered"
 mkdir -p "$layered/src" "$layered/vendor"
-printf '{ "files": { "includes": ["src/**"] } }\n' >"$layered/biome.json"
+printf '{ "files": { "includes": ["**", "!vendor"] } }\n' >"$layered/biome.json"
 printf '{}\n' >"$layered/automation.json"
 cp "$consumer/many-params.ts" "$consumer/result.ts" "$layered/src/"
 cp "$consumer/many-params.ts" "$layered/vendor/"
@@ -142,7 +142,7 @@ assert_exit 'biome.sh skips a file that biome.json leaves out' 0 "$?"
 biome_sh format --write -- src/id.ts vendor/id.ts >/dev/null
 assert_exit 'biome.sh formats' 0 "$?"
 assert_eq 'biome.sh formats with the shared indent' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
-assert_eq 'biome.sh leaves a file outside biome.json alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
+assert_eq 'biome.sh leaves a file that biome.json leaves out alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
 assert_eq 'biome.sh removes its configuration' '' "$(find "$layered/.git" -name 'biome-hook.*')"
 
 out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 2>&1)"

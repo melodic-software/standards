@@ -39,11 +39,18 @@ async function report(biomeConfig, sources) {
 
 const onlySix = (file) => [[file, "lint/complexity/useMaxParams", "error"]];
 
-test("only the files that the repository file includes are checked", async () => {
-  const biomeConfig = { files: { includes: ["src/**"] } };
+test("a file that the repository file excludes is not checked", async () => {
+  const biomeConfig = { files: { includes: ["**", "!other"] } };
   assert.deepEqual(
     await report(biomeConfig, { "src/six.js": SIX, "other/six.js": SIX }),
     onlySix("src/six.js"),
+  );
+});
+
+test("a repository file that lists what to check stops the check", async () => {
+  await assert.rejects(
+    report({ files: { includes: ["src/**"] } }, { "src/six.js": SIX }),
+    /files\.includes lists what to check \(src\/\*\*\)/u,
   );
 });
 

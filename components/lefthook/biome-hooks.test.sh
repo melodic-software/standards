@@ -341,7 +341,7 @@ check_declared_includes() {
   printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
   mkdir -p "$layered_repo/src" "$layered_repo/other"
   printf 'console.log("debug");\n' | tee "$layered_repo/src/a.js" >"$layered_repo/other/b.js"
-  printf '{ "files": { "includes": ["src/**"] } }\n' >"$layered_repo/shared.json"
+  printf '{ "files": { "includes": ["**", "!other/**"] } }\n' >"$layered_repo/shared.json"
   printf '%s\n' "$config" >"$layered_repo/biome.jsonc"
   hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
   assert_exit "$label: standards-lint-js reports the finding" 1 "$?"

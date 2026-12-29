@@ -28,7 +28,8 @@ function collectIncludes(configPath) {
     .flat()
     .filter((entry) => entry !== "//")
     .flatMap((entry) => Object.values(collectIncludes(locateExtended(configPath, entry))).flat());
-  return { inherited, own: config?.files?.includes ?? [] };
+  const own = config?.files?.includes;
+  return { inherited, own: Array.isArray(own) ? own : [] };
 }
 
 export function readIncludes(configPath) {
