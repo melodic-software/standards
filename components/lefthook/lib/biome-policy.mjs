@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
+import {
+  hasSettings,
+  isSwitchedOn,
+  readChecks,
+  readMode,
+  readWorktreeChecks,
+} from "./check-settings.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const DEFAULTS_FILE = "components/check-defaults/check-defaults.json";
@@ -33,6 +39,7 @@ export function readWorktreePolicy() {
 }
 
 export function readCommitPolicy() {
+  if (!hasSettings()) return "unmanaged";
   const { committed, staged } = readChecks();
   const policies = [policyOf(committed ?? {}), policyOf(staged)];
   return STRICTEST_FIRST.find((policy) => policies.includes(policy));

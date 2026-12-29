@@ -56,6 +56,15 @@ test("an old error passes, and the hook says that it was left out", (t) => {
   assertPasses(commitHook(rootDir, { [FILE]: `export const a = 1;\n${log(1)}` }), "1");
 });
 
+test("a repository without automation.json keeps to its own rules", (t) => {
+  const rootDir = useConsumer(t, {});
+  git(rootDir, "rm", "-q", "automation.json");
+  commitFiles(rootDir, { "biome.json": "{}\n" });
+  const { status, stdout, stderr } = commitHook(rootDir, { [FILE]: log(1) });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout + stderr, /Checked 1 file/u);
+});
+
 test("a file without errors passes without a message", (t) => {
   const run = commitHook(useConsumer(t, {}), { [FILE]: "export const a = 1;\n" });
   assert.deepEqual([run.status, run.stderr], [0, ""]);
