@@ -249,11 +249,11 @@ cat >"$list" <<JSON
 {
   "tool": {"repository":"$org/standards","commit":"$first","path":"tool.mjs"},
   "homes": [
-    {"repository":"$org/games","commit":"$first","paths":["button"],"to":"buttons"},
+    {"repository":"$org/tools","commit":"$first","paths":["button"],"to":"buttons"},
     {"repository":"$org/ci-workflows","commit":"$first","paths":["button"],"to":"actions"},
-    {"repository":"$org/games-other","commit":"$first","paths":["button"],"to":"other"},
+    {"repository":"$org/tools-other","commit":"$first","paths":["button"],"to":"other"},
     {"repository":"file://$home_repo","commit":"$first","paths":["button"],"to":"local"},
-    {"repository":"$org/games","commit":"$first","paths":["button"],"to":"reviewed","digest":"sha256:$(printf '%064d' 0)"}
+    {"repository":"$org/tools","commit":"$first","paths":["button"],"to":"reviewed","digest":"sha256:$(printf '%064d' 0)"}
   ]
 }
 JSON
@@ -264,7 +264,7 @@ git -C "$target_repo" commit -qm lists
 update_shared() {
   GIT_ALLOW_PROTOCOL=file GIT_CONFIG_COUNT=3 \
     GIT_CONFIG_KEY_0="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_0="$org/standards" \
-    GIT_CONFIG_KEY_1="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_1="$org/games" \
+    GIT_CONFIG_KEY_1="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_1="$org/tools" \
     GIT_CONFIG_KEY_2="url.file://$home_repo.insteadOf" GIT_CONFIG_VALUE_2="$org/ci-workflows" \
     GITHUB_ENV="$tmp_root/sync-env" run_engine "$source_repo" update-shared-files --target beta/two --target-root "$target_repo"
 }

@@ -462,7 +462,7 @@ ${readers.map((uses) => `            - uses: ${uses}`).join("\n")}
     (await lint("melodic-software/ci-workflows")).map(({ rule, line }) => ({ rule, line })),
     readers.map((_, index) => ({ rule: "parallel-event-reader", line: 8 + index })),
   );
-  assert.deepEqual(await lint("melodic-software/games"), []);
+  assert.deepEqual(await lint("melodic-software/tools"), []);
 });
 
 test("parallel-event-reader allows sequential readers and parallel non-readers", async () => {

@@ -32,7 +32,7 @@ const SCRIPT_DIR = realPath(path.dirname(fileURLToPath(import.meta.url)));
 const SHARED_REPOSITORIES = new Set([
   "https://github.com/melodic-software/standards",
   "https://github.com/melodic-software/ci-workflows",
-  "https://github.com/melodic-software/games",
+  "https://github.com/melodic-software/tools",
 ]);
 const UPDATED_FILES = "STANDARDS_SYNC_SHARED_FILES";
 

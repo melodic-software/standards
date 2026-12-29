@@ -20,9 +20,9 @@ It needs Git and Node, and no packages.
   },
   "homes": [
     {
-      "repository": "https://github.com/melodic-software/games",
+      "repository": "https://github.com/melodic-software/tools",
       "commit": "<commit>",
-      "to": ".shared-files/games",
+      "to": ".shared-files/tools",
       "paths": ["libraries/design-system"]
     }
   ]
