@@ -234,7 +234,7 @@ const REPORT_STATUS_CALL = `    cache-mode: none
       id-token: write
       pull-requests: read
       statuses: read
-    uses: ${ciUses(".github/workflows/report-review-status.yml")}`;
+    uses: ${ciUses(".github/workflows/pr-report-review-status.yml")}`;
 
 const REPORT_STATUS_JOB = `
   report-review-status:

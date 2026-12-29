@@ -234,6 +234,16 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "issues": "read", "pull-requests": "read" }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-report-review-status.yml": {
+      "allowedInputs": ["review-outcome", "head-sha"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": {
+        "contents": "read",
+        "id-token": "write",
+        "pull-requests": "read",
+        "statuses": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-require-checks-review-verdict.yml": {
       "allowedInputs": ["event-name", "pr-number", "head-sha", "options-json"],
       "allowedSecrets": {},
