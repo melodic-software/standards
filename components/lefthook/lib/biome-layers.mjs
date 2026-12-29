@@ -12,6 +12,17 @@ const WHOLE_REPOSITORY = new Set([CATCH_ALL, "**/*"]);
 
 const COMPONENTS = path.resolve(import.meta.dirname, "../..");
 const WITH_COMPLEXITY = "with-complexity";
+const WITHOUT_LINT_RULES = "without-lint-rules";
+export const RULE_GROUPS = [
+  "a11y",
+  "complexity",
+  "correctness",
+  "nursery",
+  "performance",
+  "security",
+  "style",
+  "suspicious",
+];
 
 const withSlashes = (file) => file.replaceAll(path.sep, "/");
 
@@ -66,7 +77,15 @@ function excludeNeighboringWorktrees(repositoryRoot) {
     .map((worktree) => `!!**/${worktree.slice(mainWorktree.length + 1)}`);
 }
 
-export function writeLayeredConfig({ repositoryRoot, configPath, withComplexity = false }) {
+// Why: Biome scans the whole project when a rule needs it, even with --linter-enabled=false.
+const NO_LINT_RULES = { rules: Object.fromEntries(RULE_GROUPS.map((group) => [group, "off"])) };
+
+export function writeLayeredConfig({
+  repositoryRoot,
+  configPath,
+  withComplexity = false,
+  withLintRules = true,
+}) {
   const { layers, includes, overrides } = describeRepositoryLayer(
     findRepositoryFile(repositoryRoot),
   );
@@ -77,6 +96,7 @@ export function writeLayeredConfig({ repositoryRoot, configPath, withComplexity 
       ...layers,
       ...(withComplexity ? [sharedFile("biome-complexity.json")] : []),
     ],
+    ...(withLintRules ? {} : { linter: NO_LINT_RULES }),
     vcs: { enabled: true, clientKind: "git", useIgnoreFile: true },
     files: {
       includes: [
@@ -98,6 +118,7 @@ if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
       repositoryRoot: process.cwd(),
       configPath,
       withComplexity: extraLayer === WITH_COMPLEXITY,
+      withLintRules: extraLayer !== WITHOUT_LINT_RULES,
     });
   } catch (error) {
     if (!(error instanceof AllowlistError)) throw error;
