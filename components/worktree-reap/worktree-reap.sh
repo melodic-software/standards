@@ -911,6 +911,7 @@ for repo in "${repo_list[@]}"; do
 
   $dry_run || git -C "$repo" worktree prune
 done
+$dry_run || find "${roots[@]}" -mindepth 1 -maxdepth 1 -type d -empty -delete || failed=$((failed + 1))
 
 cache_write
 finish_args=("${roots[@]}")
