@@ -22,7 +22,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !github.event.pull_request.draft }}
     permissions:
       actions: read
       contents: read
@@ -43,7 +43,6 @@ jobs:
         id: report
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          draft: refuse
           options-json: |
             {
               "needs-status": ${{ needs.ci.outputs.jobs || toJSON(needs) }},
