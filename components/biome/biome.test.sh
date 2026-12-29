@@ -8,20 +8,20 @@ cd "$root" || exit 1
 
 good='components/biome/fixtures/good/example.ts'
 bad='components/biome/fixtures/bad/violations.ts.txt'
-synced_path='.github/standards/biome/biome.json'
+shared_path='shared/biome.json'
 
 command -v biome >/dev/null 2>&1 || skip_suite 'biome not installed'
 
 consumer="$(mktemp -d)" || exit 2
 trap 'rm -rf "$consumer"' EXIT
-mkdir -p "$consumer/$(dirname "$synced_path")"
-cp components/biome/biome.json "$consumer/$synced_path"
+mkdir -p "$consumer/$(dirname "$shared_path")"
+cp components/biome/biome.json "$consumer/$shared_path"
 cp "$good" "$consumer/good.ts"
 cp "$bad" "$consumer/bad.ts"
 printf '%s\n' \
   '{' \
   '  "root": true,' \
-  "  \"extends\": [\"./$synced_path\"]" \
+  "  \"extends\": [\"./$shared_path\"]" \
   '}' >"$consumer/biome.json"
 
 lint() { biome ci --config-path="$consumer/$1" --error-on-warnings "$consumer/$2" 2>&1; }
@@ -82,22 +82,22 @@ assert_exit 'the same import without a way back passes' 0 "$?"
 
 mkdir -p "$consumer/src/client"
 cp "$consumer/diagnostics.ts" "$consumer/src/client/"
-awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; next } { block = block $0 "\n" }' \
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; block = ""; next } { block = block $0 "\n" }' \
   components/biome/README.md |
-  jq --arg shared "./$synced_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-strict-console.json"
+  jq --arg shared "./$shared_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-strict-console.json"
 out="$(lint biome-strict-console.json src/client/diagnostics.ts)"
 assert_exit 'the documented strict form blocks console.error in browser code' 1 "$?"
 assert_contains 'the documented strict form is reported by noConsole' "$out" 'noConsole'
 lint biome-strict-console.json diagnostics.ts >/dev/null
 assert_exit 'the documented strict form leaves other files alone' 0 "$?"
 
-cp components/biome/biome-complexity.json "$consumer/$(dirname "$synced_path")/biome-complexity.json"
+cp components/biome/biome-complexity.json "$consumer/$(dirname "$shared_path")/biome-complexity.json"
 printf '%s\n' \
   '{' \
   '  "root": true,' \
   '  "extends": [' \
-  "    \"./$synced_path\"," \
-  '    "./.github/standards/biome/biome-complexity.json"' \
+  "    \"./$shared_path\"," \
+  '    "./shared/biome-complexity.json"' \
   '  ]' \
   '}' >"$consumer/biome-complexity-test.json"
 cat >"$consumer/many-params.ts" <<'EOF'
