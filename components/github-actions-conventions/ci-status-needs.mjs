@@ -107,46 +107,57 @@ function extractNeedsEntries(needsNode, lineCounter) {
   return isValid ? entries : undefined;
 }
 
+function skipSpacesBefore(expression, index) {
+  let start = index;
+  while (start > 0 && /\s/u.test(expression[start - 1])) {
+    start -= 1;
+  }
+  return start;
+}
+
+function skipSpacesAfter(expression, index) {
+  let end = index;
+  while (end < expression.length && /\s/u.test(expression[end])) {
+    end += 1;
+  }
+  return end;
+}
+
+function readNegationsBefore(expression, index) {
+  let start = skipSpacesBefore(expression, index);
+  let count = 0;
+  while (expression[start - 1] === "!") {
+    count += 1;
+    start = skipSpacesBefore(expression, start - 1);
+  }
+  return { count, start };
+}
+
+function isGroupedBetween(expression, start, end) {
+  if (expression[start - 1] !== "(" || expression[end] !== ")") {
+    return false;
+  }
+  const beforeParenthesis = skipSpacesBefore(expression, start - 1);
+  const isFunctionCall =
+    beforeParenthesis > 0 && /[A-Za-z0-9_.]/u.test(expression[beforeParenthesis - 1]);
+  return !isFunctionCall;
+}
+
 function enclosingNegationParity(expression, matchStart, matchEnd) {
   let left = matchStart;
   let right = matchEnd;
   let bangs = 0;
-
   while (true) {
-    while (left > 0 && /\s/u.test(expression[left - 1])) {
-      left -= 1;
+    const negations = readNegationsBefore(expression, left);
+    bangs += negations.count;
+    left = negations.start;
+    right = skipSpacesAfter(expression, right);
+    if (!isGroupedBetween(expression, left, right)) {
+      return bangs % 2;
     }
-    while (left > 0 && expression[left - 1] === "!") {
-      bangs += 1;
-      left -= 1;
-      while (left > 0 && /\s/u.test(expression[left - 1])) {
-        left -= 1;
-      }
-    }
-    while (right < expression.length && /\s/u.test(expression[right])) {
-      right += 1;
-    }
-    if (
-      left > 0 &&
-      expression[left - 1] === "(" &&
-      right < expression.length &&
-      expression[right] === ")"
-    ) {
-      let beforeParen = left - 2;
-      while (beforeParen >= 0 && /\s/u.test(expression[beforeParen])) {
-        beforeParen -= 1;
-      }
-      if (beforeParen >= 0 && /[A-Za-z0-9_.]/u.test(expression[beforeParen])) {
-        break;
-      }
-      left -= 1;
-      right += 1;
-      continue;
-    }
-    break;
+    left -= 1;
+    right += 1;
   }
-
-  return bangs % 2;
 }
 
 function expressionHasGateStatusCheck(expression) {
@@ -175,6 +186,108 @@ function hasRequiredGateStatusCheck(ifText) {
   return candidates.some(expressionHasGateStatusCheck);
 }
 
+function findGateJob(jobsNode, reservedJobId) {
+  const jobIds = new Set();
+  let pair;
+  for (const candidate of jobsNode.items) {
+    const id = scalarText(candidate.key);
+    if (id === undefined) {
+      continue;
+    }
+    jobIds.add(id);
+    if (id === reservedJobId) {
+      pair = candidate;
+    }
+  }
+  return { jobIds, pair };
+}
+
+function declaredNeedsFindings(needsEntries, { jobIds, reservedJobId, report }) {
+  const declaredNeeds = new Set();
+  const findings = [];
+  for (const { id, line } of needsEntries) {
+    if (declaredNeeds.has(id)) {
+      findings.push(
+        report(
+          "gate-ci-status-needs-duplicate",
+          line,
+          `\`${reservedJobId}.needs\` lists \`${id}\` more than once`,
+        ),
+      );
+      continue;
+    }
+    declaredNeeds.add(id);
+    if (id === reservedJobId || !jobIds.has(id)) {
+      findings.push(
+        report(
+          "gate-ci-status-needs-unknown",
+          line,
+          `\`${reservedJobId}.needs\` references unknown job \`${id}\``,
+        ),
+      );
+    }
+  }
+  return { declaredNeeds, findings };
+}
+
+function checkNeeds({ needsEntries, needsLine, requiredSiblings, ...gate }) {
+  const { reservedJobId, report } = gate;
+  if (needsEntries === undefined) {
+    const finding = report(
+      "gate-ci-status-needs-invalid",
+      needsLine,
+      `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
+    );
+    return { declaredNeeds: new Set(), findings: [finding] };
+  }
+  const { declaredNeeds, findings } = declaredNeedsFindings(needsEntries, gate);
+  const missing = requiredSiblings
+    .filter((id) => !declaredNeeds.has(id))
+    .map((id) =>
+      report(
+        "gate-ci-status-needs-missing",
+        needsLine,
+        `\`${reservedJobId}.needs\` omits job \`${id}\`. Fix: add it to \`needs\`. Not a fix: declaring it advisory in \`.github/naming-lint.json\` to get green.`,
+      ),
+    );
+  return { declaredNeeds, findings: [...findings, ...missing] };
+}
+
+function advisoryFindings(advisoryJobs, declaredNeeds, { file, gateLine, ...gate }) {
+  const drift = (message) => gate.report("gate-ci-status-advisory-drift", gateLine, message);
+  return advisoryJobs.flatMap(({ jobId }) => {
+    if (!gate.jobIds.has(jobId)) {
+      return [drift(`advisory job exemption \`${jobId}\` does not exist in \`${file}\``)];
+    }
+    return declaredNeeds.has(jobId)
+      ? [
+          drift(
+            `advisory job exemption \`${jobId}\` is already listed in \`${gate.reservedJobId}.needs\``,
+          ),
+        ]
+      : [];
+  });
+}
+
+function aggregationFindings(gateJob, requiredSiblings, { gateLine, reservedJobId, report }) {
+  const { hasBulkAggregation, referencedJobs } = collectJobNeedsAggregation(gateJob);
+  const missingResults = requiredSiblings.filter((id) => !referencedJobs.has(id));
+  if (hasBulkAggregation || missingResults.length === 0) {
+    return [];
+  }
+  const detail =
+    referencedJobs.size > 0
+      ? ` (missing explicit result aggregation for: ${missingResults.map((id) => `\`${id}\``).join(", ")})`
+      : "";
+  return [
+    report(
+      "gate-ci-status-aggregation",
+      gateLine,
+      `\`${reservedJobId}\` must aggregate \`needs.*.result\`, \`toJSON(needs)\`, or every needed job's \`needs.<id>.result\`${detail}`,
+    ),
+  ];
+}
+
 export function checkCiStatusNeeds({
   file,
   jobsNode,
@@ -185,124 +298,38 @@ export function checkCiStatusNeeds({
   if (!isMap(jobsNode)) {
     return [];
   }
-  const jobIds = new Set();
-  let ciStatusPair;
-  for (const pair of jobsNode.items) {
-    const id = scalarText(pair.key);
-    if (id === undefined) {
-      continue;
-    }
-    jobIds.add(id);
-    if (id === reservedJobId) {
-      ciStatusPair = pair;
-    }
-  }
-  if (ciStatusPair === undefined || !isMap(ciStatusPair.value)) {
+  const { jobIds, pair } = findGateJob(jobsNode, reservedJobId);
+  if (!isMap(pair?.value)) {
     return [];
   }
 
+  const gateJob = pair.value;
+  const report = (rule, line, message) => ({ level: "error", rule, file, line, message });
+  const gate = { file, gateLine: lineOf(lineCounter, pair.key), jobIds, report, reservedJobId };
   const findings = [];
-  const ciStatusJob = ciStatusPair.value;
-  const ciStatusLine = lineOf(lineCounter, ciStatusPair.key);
-  const ifNode = ciStatusJob.get("if", true);
+  const ifNode = gateJob.get("if", true);
   if (!hasRequiredGateStatusCheck(scalarText(ifNode))) {
-    findings.push({
-      level: "error",
-      rule: "gate-ci-status-if",
-      file,
-      line: lineOf(lineCounter, ifNode ?? ciStatusPair.key),
-      message: `\`${reservedJobId}\` must declare \`if:\` with \`always()\` or \`!cancelled()\` so failed or skipped upstream jobs cannot skip the required gate`,
-    });
+    findings.push(
+      report(
+        "gate-ci-status-if",
+        lineOf(lineCounter, ifNode ?? pair.key),
+        `\`${reservedJobId}\` must declare \`if:\` with \`always()\` or \`!cancelled()\` so failed or skipped upstream jobs cannot skip the required gate`,
+      ),
+    );
   }
   const advisorySet = new Set(advisoryJobs.map((entry) => entry.jobId));
   const requiredSiblings = [...jobIds].filter((id) => id !== reservedJobId && !advisorySet.has(id));
-  const needsNode = ciStatusJob.get("needs", true);
-  const needsEntries = extractNeedsEntries(needsNode, lineCounter);
-
-  const declaredNeeds = new Set();
-  if (needsEntries === undefined) {
-    findings.push({
-      level: "error",
-      rule: "gate-ci-status-needs-invalid",
-      file,
-      line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
-      message: `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
-    });
-  } else {
-    for (const entry of needsEntries) {
-      if (declaredNeeds.has(entry.id)) {
-        findings.push({
-          level: "error",
-          rule: "gate-ci-status-needs-duplicate",
-          file,
-          line: entry.line,
-          message: `\`${reservedJobId}.needs\` lists \`${entry.id}\` more than once`,
-        });
-        continue;
-      }
-      declaredNeeds.add(entry.id);
-      if (entry.id === reservedJobId || !jobIds.has(entry.id)) {
-        findings.push({
-          level: "error",
-          rule: "gate-ci-status-needs-unknown",
-          file,
-          line: entry.line,
-          message: `\`${reservedJobId}.needs\` references unknown job \`${entry.id}\``,
-        });
-      }
-    }
-    for (const id of requiredSiblings) {
-      if (!declaredNeeds.has(id)) {
-        findings.push({
-          level: "error",
-          rule: "gate-ci-status-needs-missing",
-          file,
-          line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
-          message: `\`${reservedJobId}.needs\` omits job \`${id}\`. Fix: add it to \`needs\`. Not a fix: declaring it advisory in \`.github/naming-lint.json\` to get green.`,
-        });
-      }
-    }
-  }
-
-  for (const entry of advisoryJobs) {
-    if (!jobIds.has(entry.jobId)) {
-      findings.push({
-        level: "error",
-        rule: "gate-ci-status-advisory-drift",
-        file,
-        line: ciStatusLine,
-        message: `advisory job exemption \`${entry.jobId}\` does not exist in \`${file}\``,
-      });
-    } else if (declaredNeeds.has(entry.jobId)) {
-      findings.push({
-        level: "error",
-        rule: "gate-ci-status-advisory-drift",
-        file,
-        line: ciStatusLine,
-        message: `advisory job exemption \`${entry.jobId}\` is already listed in \`${reservedJobId}.needs\``,
-      });
-    }
-  }
-
-  if (requiredSiblings.length > 0) {
-    const aggregation = collectJobNeedsAggregation(ciStatusJob);
-    if (!aggregation.hasBulkAggregation) {
-      const missingResults = requiredSiblings.filter((id) => !aggregation.referencedJobs.has(id));
-      if (missingResults.length > 0) {
-        const detail =
-          aggregation.referencedJobs.size > 0
-            ? ` (missing explicit result aggregation for: ${missingResults.map((id) => `\`${id}\``).join(", ")})`
-            : "";
-        findings.push({
-          level: "error",
-          rule: "gate-ci-status-aggregation",
-          file,
-          line: ciStatusLine,
-          message: `\`${reservedJobId}\` must aggregate \`needs.*.result\`, \`toJSON(needs)\`, or every needed job's \`needs.<id>.result\`${detail}`,
-        });
-      }
-    }
-  }
-
+  const needsNode = gateJob.get("needs", true);
+  const needs = checkNeeds({
+    ...gate,
+    needsEntries: extractNeedsEntries(needsNode, lineCounter),
+    needsLine: lineOf(lineCounter, needsNode ?? pair.key),
+    requiredSiblings,
+  });
+  findings.push(
+    ...needs.findings,
+    ...advisoryFindings(advisoryJobs, needs.declaredNeeds, gate),
+    ...aggregationFindings(gateJob, requiredSiblings, gate),
+  );
   return findings;
 }

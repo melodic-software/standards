@@ -168,16 +168,7 @@ function validateExemptionEntry(exemption, location) {
   }
 }
 
-export function validateVocabulary(vocabulary, location = "vocabulary") {
-  if (schemaError !== undefined) {
-    throw schemaError;
-  }
-  if (!validateVocabularyStructure(vocabulary)) {
-    const [error] = validateVocabularyStructure.errors;
-    throw new ConfigurationError(
-      `${location} does not match vocabulary.schema.json: ${error.instancePath || "/"} ${error.message}`,
-    );
-  }
+function validateLifecyclePhases(vocabulary, location) {
   if (
     vocabulary.lifecyclePhases !== undefined &&
     vocabulary.stages !== undefined &&
@@ -200,25 +191,31 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
         `(missing ${JSON.stringify(missing)}, unknown ${JSON.stringify(unknown)})`,
     );
   }
-  const verbs = new Set(vocabulary.verbs);
+}
+
+const startsWithVerb = (name, vocabulary) => vocabulary.verbs.includes(name.split("-")[0]);
+
+function validateFunctions(vocabulary, location) {
   for (const [phase, functions] of Object.entries(vocabulary.functions)) {
     const names = functions.map((entry) => entry.name);
     if (new Set(names).size !== names.length) {
       throw new ConfigurationError(`${location} lists a function word twice under ${phase}`);
     }
-    for (const name of names) {
-      if (!verbs.has(name.split("-")[0])) {
-        throw new ConfigurationError(
-          `${location} function word ${phase}-${name} does not start with an accepted verb`,
-        );
-      }
+    const nameWithoutVerb = names.find((name) => !startsWithVerb(name, vocabulary));
+    if (nameWithoutVerb !== undefined) {
+      throw new ConfigurationError(
+        `${location} function word ${phase}-${nameWithoutVerb} does not start with an accepted verb`,
+      );
     }
   }
-  const capabilityNames = vocabulary.capabilities.map((entry) => entry.name);
-  if (new Set(capabilityNames).size !== capabilityNames.length) {
+}
+
+function validateCapabilities(vocabulary, location) {
+  const names = vocabulary.capabilities.map((entry) => entry.name);
+  if (new Set(names).size !== names.length) {
     throw new ConfigurationError(`${location} lists a capability twice`);
   }
-  for (const name of capabilityNames) {
+  for (const name of names) {
     if (name === "on" || name.startsWith("on-")) {
       throw new ConfigurationError(
         `${location} capability ${name} must not use the consumer trigger prefix on-`,
@@ -230,23 +227,42 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
         `${location} capability ${name} must not start with lifecycle phase prefix ${phasePrefix}`,
       );
     }
-    if (!verbs.has(name.split("-")[0])) {
+    if (!startsWithVerb(name, vocabulary)) {
       throw new ConfigurationError(
         `${location} capability ${name} does not start with an accepted verb`,
       );
     }
   }
+}
+
+function validateApps({ apps }, location) {
+  const pattern = compilePattern(apps.pattern, `${location} apps.pattern`);
+  for (const app of apps.names) {
+    if (!pattern.test(app.name)) {
+      throw new ConfigurationError(`${location} app ${app.name} does not match apps.pattern`);
+    }
+  }
+}
+
+export function validateVocabulary(vocabulary, location = "vocabulary") {
+  if (schemaError !== undefined) {
+    throw schemaError;
+  }
+  if (!validateVocabularyStructure(vocabulary)) {
+    const [error] = validateVocabularyStructure.errors;
+    throw new ConfigurationError(
+      `${location} does not match vocabulary.schema.json: ${error.instancePath || "/"} ${error.message}`,
+    );
+  }
+  validateLifecyclePhases(vocabulary, location);
+  validateFunctions(vocabulary, location);
+  validateCapabilities(vocabulary, location);
   for (const exemption of vocabulary.exemptions) {
     validateExemptionEntry(exemption, location);
   }
   compilePattern(vocabulary.activityGrammar.pattern, `${location} activityGrammar.pattern`);
   compilePattern(vocabulary.privateWorkflows.pattern, `${location} privateWorkflows.pattern`);
-  const appPattern = compilePattern(vocabulary.apps.pattern, `${location} apps.pattern`);
-  for (const app of vocabulary.apps.names) {
-    if (!appPattern.test(app.name)) {
-      throw new ConfigurationError(`${location} app ${app.name} does not match apps.pattern`);
-    }
-  }
+  validateApps(vocabulary, location);
   return vocabulary;
 }
 

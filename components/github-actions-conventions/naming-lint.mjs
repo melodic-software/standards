@@ -61,208 +61,235 @@ const GATE_STEM = "pr-require-checks";
 const MODES = ["advisory", "enforcing"];
 const FORMATS = ["text", "json", "github"];
 
-async function workflowFindings(root, repository, vocabulary, repositoryConfig) {
-  const directory = path.join(root, ".github", "workflows");
-  let entries;
+async function readDirectory(directory) {
   try {
-    entries = await readdir(directory, { withFileTypes: true });
+    return await readdir(directory, { withFileTypes: true });
   } catch (error) {
     if (error.code === "ENOENT") {
       return [];
     }
     throw error;
   }
-  const findings = [];
-  for (const entry of entries
-    .filter((candidate) => candidate.isFile() && /\.ya?ml$/u.test(candidate.name))
-    .sort((left, right) => left.name.localeCompare(right.name))) {
-    const file = `.github/workflows/${entry.name}`;
-    const exemptions = exemptionsFor(file, repository, vocabulary);
-    const stem = entry.name.replace(/\.ya?ml$/u, "");
-    const lineCounter = new LineCounter();
-    const document = parseDocument(await readFile(path.join(directory, entry.name), "utf8"), {
+}
+
+async function readWorkflow(directory, name, { repository, vocabulary }) {
+  const file = `.github/workflows/${name}`;
+  const lineCounter = new LineCounter();
+  const document = parseDocument(await readFile(path.join(directory, name), "utf8"), {
+    lineCounter,
+  });
+  const isParsed = document.errors.length === 0 && isMap(document.contents);
+  const onPair = isParsed
+    ? document.contents.items.find((pair) => scalarText(pair.key) === "on")
+    : undefined;
+  return {
+    contents: isParsed ? document.contents : undefined,
+    exemptions: exemptionsFor(file, repository, vocabulary),
+    file,
+    lineCounter,
+    onPair,
+    parseProblem: document.errors[0]?.message ?? "top level is not a mapping",
+    repository,
+    stem: name.replace(/\.ya?ml$/u, ""),
+    triggerInfo: isParsed ? extractWorkflowTriggers(onPair?.value) : undefined,
+    vocabulary,
+  };
+}
+
+function filenameFindings({ exemptions, file, stem, triggerInfo, vocabulary }) {
+  const problem = checkWorkflowFilename(stem, triggerInfo, vocabulary);
+  return problem === undefined || isWaived(exemptions, "workflow-filename")
+    ? []
+    : [finding("error", "workflow-filename", file, 1, problem)];
+}
+
+function privateTriggerFindings({ file, lineCounter, onPair, stem, triggerInfo, vocabulary }) {
+  if (!isPrivateWorkflowStem(stem, vocabulary)) {
+    return [];
+  }
+  const problem = checkPrivateWorkflowTriggers({
+    stem,
+    onPair,
+    triggerInfo,
+    lineCounter,
+    vocabulary,
+  });
+  return problem === undefined
+    ? []
+    : [finding("error", "workflow-private-trigger", file, problem.line, problem.message)];
+}
+
+function expectedWorkflowName({ exemptions, stem, vocabulary }) {
+  const nameExemption = exemptions.find((exemption) => exemption.rules.includes("workflow-name"));
+  if (nameExemption) {
+    return {
+      allowedNames: [nameExemption.expectedName],
+      target: `the recorded exception \`${nameExemption.expectedName}\``,
+    };
+  }
+  const isPrivate = isPrivateWorkflowStem(stem, vocabulary);
+  const privatePrefix = vocabulary.privateWorkflows.prefix;
+  const displayStem = isPrivate ? stem.slice(privatePrefix.length) : stem;
+  const titleCase = titleCaseName(displayStem, vocabulary.displayWords);
+  if (!isPrivate || titleCase === "") {
+    return {
+      allowedNames: [titleCase],
+      target: `the Title Case form of the file stem, \`${titleCase}\``,
+    };
+  }
+  const prefixedTitleCase = `${privatePrefix}${titleCase}`;
+  return {
+    allowedNames: [prefixedTitleCase, titleCase],
+    target: `the Title Case form of the file stem (\`${prefixedTitleCase}\` or \`${titleCase}\`)`,
+  };
+}
+
+function workflowNameFindings(workflow) {
+  const nameNode = workflow.contents.get("name", true);
+  const name = scalarText(nameNode);
+  const { allowedNames, target } = expectedWorkflowName(workflow);
+  if (allowedNames.includes(name)) {
+    return [];
+  }
+  return [
+    finding(
+      "error",
+      "workflow-name",
+      workflow.file,
+      lineOf(workflow.lineCounter, nameNode),
+      name === undefined
+        ? `workflow has no \`name:\`; set it to ${target}`
+        : `workflow \`name: ${name}\` must equal ${target}`,
+    ),
+  ];
+}
+
+function privateCallFindings(id, uses, line, { exemptions, file, vocabulary }) {
+  const { prefix } = vocabulary.privateWorkflows;
+  const target = crossRepoPrivateWorkflowTarget(uses, prefix);
+  const isAllowed = exemptions.some(
+    ({ allowedTargets, rules }) =>
+      rules.includes("workflow-private-cross-repo-call") && allowedTargets?.includes(target),
+  );
+  if (target === undefined || isAllowed) {
+    return [];
+  }
+  return [
+    finding(
+      "error",
+      "workflow-private-cross-repo-call",
+      file,
+      line,
+      `job \`${id}\` references cross-repo private workflow \`${uses}\`; only local \`./\` or \`$/\` calls may target \`${prefix}*\` workflows`,
+    ),
+  ];
+}
+
+function jobNameFindings(id, jobName, line, { file, vocabulary }) {
+  const problem = checkJobName(id, jobName, vocabulary);
+  return problem === undefined
+    ? []
+    : [finding(vocabulary.displayNameLevel, "job-name", file, line, problem)];
+}
+
+const jobIdOf = (pair) => String(pair.key?.value ?? pair.key);
+
+function jobFindings(pair, workflow) {
+  const { file, lineCounter, repository, vocabulary } = workflow;
+  const id = jobIdOf(pair);
+  const idFinding = checkJobId(file, id, lineOf(lineCounter, pair.key), vocabulary);
+  const job = isMap(pair.value) ? pair.value : undefined;
+  const usesNode = job?.get("uses", true);
+  const usesLine = lineOf(lineCounter, usesNode ?? pair.key);
+  const jobNameNode = job?.get("name", true);
+  const jobName = scalarText(jobNameNode);
+  const steps = job?.get("steps", true);
+  return [
+    ...(idFinding === undefined ? [] : [idFinding]),
+    ...privateCallFindings(id, scalarText(usesNode), usesLine, workflow),
+    ...jobNameFindings(id, jobName, lineOf(lineCounter, jobNameNode ?? pair.key), workflow),
+    ...testMatrixPartitionFindings({
+      file,
+      id,
+      job,
+      jobName,
+      jobNameNode,
       lineCounter,
+      vocabulary,
+    }),
+    ...stepFindings(file, steps, lineCounter, vocabulary),
+    ...checkStepGuardrails(steps, { file, lineCounter, repository, vocabulary }),
+  ];
+}
+
+function gateFindings(jobsNode, { file, lineCounter, vocabulary }, { advisoryJobs }) {
+  const { reservedJobIds } = vocabulary;
+  const jobIds = isMap(jobsNode) ? jobsNode.items.map(jobIdOf) : [];
+  if (jobIds.some((id) => reservedJobIds.includes(id))) {
+    return checkCiStatusNeeds({
+      file,
+      jobsNode,
+      lineCounter,
+      reservedJobId: reservedJobIds[0] ?? "ci-status",
+      advisoryJobs,
     });
-    const parsedOk = document.errors.length === 0 && isMap(document.contents);
-    const onPair = parsedOk
-      ? document.contents.items.find((pair) => scalarText(pair.key) === "on")
-      : undefined;
-    const triggerInfo = parsedOk ? extractWorkflowTriggers(onPair?.value) : undefined;
-    const filenameProblem = checkWorkflowFilename(stem, triggerInfo, vocabulary);
-    if (filenameProblem !== undefined && !isWaived(exemptions, "workflow-filename")) {
-      findings.push(finding("error", "workflow-filename", file, 1, filenameProblem));
-    }
-    if (!parsedOk) {
-      findings.push(
-        finding(
-          "error",
-          "workflow-unparsable",
-          file,
-          1,
-          `workflow could not be parsed: ${document.errors[0]?.message ?? "top level is not a mapping"}`,
-        ),
-      );
-      continue;
-    }
+  }
+  return [
+    finding(
+      "error",
+      "gate-ci-status",
+      file,
+      1,
+      `the gate workflow must keep the job ${reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
+    ),
+  ];
+}
 
-    const isPrivate = isPrivateWorkflowStem(stem, vocabulary);
-    if (isPrivate) {
-      const triggerProblem = checkPrivateWorkflowTriggers({
-        stem,
-        onPair,
-        triggerInfo,
-        lineCounter,
-        vocabulary,
-      });
-      if (triggerProblem !== undefined) {
-        findings.push(
-          finding(
-            "error",
-            "workflow-private-trigger",
-            file,
-            triggerProblem.line,
-            triggerProblem.message,
-          ),
-        );
-      }
-    }
+function lintWorkflow(workflow, repositoryConfig) {
+  const { contents, exemptions, file, lineCounter, onPair, stem, triggerInfo } = workflow;
+  if (contents === undefined) {
+    const message = `workflow could not be parsed: ${workflow.parseProblem}`;
+    return [
+      ...filenameFindings(workflow),
+      finding("error", "workflow-unparsable", file, 1, message),
+    ];
+  }
+  const jobsNode = contents.get("jobs", true);
+  const jobPairs = isMap(jobsNode) ? jobsNode.items : [];
+  return [
+    ...filenameFindings(workflow),
+    ...privateTriggerFindings(workflow),
+    ...workflowNameFindings(workflow),
+    ...jobPairs.flatMap((pair) => jobFindings(pair, workflow)),
+    ...checkWorkflowGuardrails({
+      file,
+      stem,
+      gateStem: GATE_STEM,
+      onPair,
+      triggerInfo,
+      lineCounter,
+    }),
+    ...checkWorkflowsSwitch({
+      file,
+      jobsNode,
+      triggerInfo,
+      lineCounter,
+      stopsManualRuns: isWaived(exemptions, "workflows-switch-blocks-manual-run"),
+    }).filter(({ rule }) => !isWaived(exemptions, rule)),
+    ...(stem === GATE_STEM ? gateFindings(jobsNode, workflow, repositoryConfig) : []),
+  ];
+}
 
-    const nameNode = document.contents.get("name", true);
-    const name = scalarText(nameNode);
-    const nameExemption = exemptions.find((exemption) => exemption.rules.includes("workflow-name"));
-    const privatePrefix = vocabulary.privateWorkflows.prefix;
-    const displayStem = isPrivate ? stem.slice(privatePrefix.length) : stem;
-    const titleCase = titleCaseName(displayStem, vocabulary.displayWords);
-    let allowedNames = [titleCase];
-    let target = `the Title Case form of the file stem, \`${titleCase}\``;
-    if (nameExemption) {
-      allowedNames = [nameExemption.expectedName];
-      target = `the recorded exception \`${nameExemption.expectedName}\``;
-    } else if (isPrivate && titleCase !== "") {
-      const prefixedTitleCase = `${privatePrefix}${titleCase}`;
-      allowedNames = [prefixedTitleCase, titleCase];
-      target = `the Title Case form of the file stem (\`${prefixedTitleCase}\` or \`${titleCase}\`)`;
-    }
-    if (!allowedNames.includes(name)) {
-      findings.push(
-        finding(
-          "error",
-          "workflow-name",
-          file,
-          lineOf(lineCounter, nameNode),
-          name === undefined
-            ? `workflow has no \`name:\`; set it to ${target}`
-            : `workflow \`name: ${name}\` must equal ${target}`,
-        ),
-      );
-    }
-
-    const jobs = document.contents.get("jobs", true);
-    const jobIds = [];
-    if (isMap(jobs)) {
-      for (const pair of jobs.items) {
-        const id = String(pair.key?.value ?? pair.key);
-        jobIds.push(id);
-        const item = checkJobId(file, id, lineOf(lineCounter, pair.key), vocabulary);
-        if (item !== undefined) {
-          findings.push(item);
-        }
-        const job = isMap(pair.value) ? pair.value : undefined;
-        const usesNode = job?.get("uses", true);
-        const privateCrossRepoTarget = crossRepoPrivateWorkflowTarget(
-          scalarText(usesNode),
-          vocabulary.privateWorkflows.prefix,
-        );
-        if (privateCrossRepoTarget !== undefined) {
-          const allowedCrossRepo = exemptions.some(
-            (exemption) =>
-              exemption.rules.includes("workflow-private-cross-repo-call") &&
-              exemption.allowedTargets?.includes(privateCrossRepoTarget),
-          );
-          if (!allowedCrossRepo) {
-            findings.push(
-              finding(
-                "error",
-                "workflow-private-cross-repo-call",
-                file,
-                lineOf(lineCounter, usesNode ?? pair.key),
-                `job \`${id}\` references cross-repo private workflow \`${scalarText(usesNode)}\`; only local \`./\` or \`$/\` calls may target \`${vocabulary.privateWorkflows.prefix}*\` workflows`,
-              ),
-            );
-          }
-        }
-        const jobNameNode = job?.get("name", true);
-        const jobName = scalarText(jobNameNode);
-        const jobNameProblem = checkJobName(id, jobName, vocabulary);
-        if (jobNameProblem !== undefined) {
-          findings.push(
-            finding(
-              vocabulary.displayNameLevel,
-              "job-name",
-              file,
-              lineOf(lineCounter, jobNameNode ?? pair.key),
-              jobNameProblem,
-            ),
-          );
-        }
-        findings.push(
-          ...testMatrixPartitionFindings({
-            file,
-            id,
-            job,
-            jobName,
-            jobNameNode,
-            lineCounter,
-            vocabulary,
-          }),
-        );
-        const steps = job?.get("steps", true);
-        findings.push(...stepFindings(file, steps, lineCounter, vocabulary));
-        findings.push(...checkStepGuardrails(steps, { file, lineCounter, repository, vocabulary }));
-      }
-    }
-    findings.push(
-      ...checkWorkflowGuardrails({
-        file,
-        stem,
-        gateStem: GATE_STEM,
-        onPair,
-        triggerInfo,
-        lineCounter,
-      }),
-    );
-    findings.push(
-      ...checkWorkflowsSwitch({
-        file,
-        jobsNode: jobs,
-        triggerInfo,
-        lineCounter,
-        stopsManualRuns: isWaived(exemptions, "workflows-switch-blocks-manual-run"),
-      }).filter(({ rule }) => !isWaived(exemptions, rule)),
-    );
-    if (stem === GATE_STEM) {
-      if (jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
-        findings.push(
-          ...checkCiStatusNeeds({
-            file,
-            jobsNode: jobs,
-            lineCounter,
-            reservedJobId: vocabulary.reservedJobIds[0] ?? "ci-status",
-            advisoryJobs: repositoryConfig.advisoryJobs,
-          }),
-        );
-      } else {
-        findings.push(
-          finding(
-            "error",
-            "gate-ci-status",
-            file,
-            1,
-            `the gate workflow must keep the job ${vocabulary.reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
-          ),
-        );
-      }
-    }
+async function workflowFindings(root, repository, vocabulary, repositoryConfig) {
+  const directory = path.join(root, ".github", "workflows");
+  const names = (await readDirectory(directory))
+    .filter((candidate) => candidate.isFile() && /\.ya?ml$/u.test(candidate.name))
+    .map(({ name }) => name)
+    .sort((left, right) => left.localeCompare(right));
+  const findings = [];
+  for (const name of names) {
+    const workflow = await readWorkflow(directory, name, { repository, vocabulary });
+    findings.push(...lintWorkflow(workflow, repositoryConfig));
   }
   return findings;
 }
@@ -271,15 +298,7 @@ async function actionDirectories(root) {
   const base = path.join(root, ".github", "actions");
   const found = [];
   async function walk(relative) {
-    let entries;
-    try {
-      entries = await readdir(path.join(base, relative), { withFileTypes: true });
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return;
-      }
-      throw error;
-    }
+    const entries = await readDirectory(path.join(base, relative));
     const metadata = entries.find(
       (entry) => entry.isFile() && (entry.name === "action.yml" || entry.name === "action.yaml"),
     );
