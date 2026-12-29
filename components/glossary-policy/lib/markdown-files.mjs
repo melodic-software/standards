@@ -42,15 +42,19 @@ async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
 }
 
 function listGitFiles(repoRoot) {
+  const status = readWorktreeStatus(repoRoot);
+  const changed = new Set(status.map(({ fileFromTop }) => fileFromTop));
+  const untracked = status.filter(({ isUntracked }) => isUntracked);
   const present = new Set();
-  const uncertain = new Set(readWorktreeStatus(repoRoot).map(({ fileFromTop }) => fileFromTop));
-  const tracked = runGit(repoRoot, ["ls-files", "-t", "--stage", "-z"]);
-  for (const entry of tracked.split("\0").filter(Boolean)) {
+  const uncertain = new Set(untracked.map(({ fileFromTop }) => fileFromTop));
+  for (const entry of runGit(repoRoot, ["ls-files", "-v", "--stage", "-z"]).split("\0")) {
+    if (entry === "") continue;
     const file = entry.slice(entry.indexOf("\t") + 1);
-    (CHECKED_OUT_REGULAR_FILE.test(entry) ? present : uncertain).add(file);
+    const isPresent = CHECKED_OUT_REGULAR_FILE.test(entry) && !changed.has(file);
+    (isPresent ? present : uncertain).add(file);
   }
-  const missing = [...uncertain].filter((file) => !existsSync(path.join(repoRoot, file)));
-  return [...present.union(uncertain).difference(new Set(missing))];
+  const found = [...uncertain].filter((file) => existsSync(path.join(repoRoot, file)));
+  return [...present, ...found];
 }
 
 export async function listRepoFiles(repoRoot, ignoreDirectories = []) {

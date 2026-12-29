@@ -44,6 +44,24 @@ test("the list holds each file on disk that Git tracks or does not ignore", asyn
   ]);
 });
 
+test("the list leaves out a file that is ignored since Git stopped tracking it", async (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { "local.md": "# Local", "tracked.md": "# Tracked" });
+  writeFiles(rootDir, { ".gitignore": "local.md\n" });
+  git(rootDir, "rm", "-q", "--cached", "local.md");
+
+  assert.deepEqual(await listRepoFiles(rootDir), [".gitignore", "tracked.md"]);
+});
+
+test("the list leaves out a deleted file that Git assumes unchanged", async (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { "assumed.md": "# Assumed", "deleted.md": "# Deleted" });
+  git(rootDir, "update-index", "--assume-unchanged", "assumed.md", "deleted.md");
+  fs.rmSync(path.join(rootDir, "deleted.md"));
+
+  assert.deepEqual(await listRepoFiles(rootDir), ["assumed.md"]);
+});
+
 test("during a merge conflict the list holds each file once", async (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, { "both.md": "# Base", "deleted.md": "# Base" });
