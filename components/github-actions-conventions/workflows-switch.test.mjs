@@ -29,7 +29,8 @@ const job = (id, { condition, needs, uses } = {}) =>
     uses ? `    uses: ${uses}` : "    runs-on: ubuntu-slim",
   ]
     .filter((line) => line !== undefined)
-    .join("\n") + "\n";
+    .concat("")
+    .join("\n");
 
 test("a job that starts by itself needs the switch", () => {
   assert.deepEqual(jobsWithoutSwitch(job("build")), ["build"]);
@@ -71,6 +72,22 @@ test("a skip passes to jobs that need the skipped job, unless a status function 
     jobsWithoutSwitch(first + job("next", { needs: ["first"], condition: "!cancelled()" })),
     ["next"],
   );
+  const conditions = {
+    "success()": [],
+    "success() && github.ref == 'refs/heads/main'": [],
+    "!success()": ["next"],
+    "success() || failure()": ["next"],
+  };
+  for (const [condition, expected] of Object.entries(conditions)) {
+    const next = job("next", { needs: ["first"], condition });
+    assert.deepEqual(jobsWithoutSwitch(first + next), expected, condition);
+  }
+});
+
+test("a long chain of jobs that need each other's needs is checked once per job", () => {
+  const ids = Array.from({ length: 60 }, (_, index) => `job-${index}`);
+  const jobs = ids.map((id, index) => job(id, { needs: ids.slice(Math.max(0, index - 2), index) }));
+  assert.deepEqual(jobsWithoutSwitch(jobs.join("")), ids);
 });
 
 test("a status job stops when it requires that the skipped job ran", () => {
