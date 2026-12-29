@@ -20,18 +20,24 @@ find_biome() {
   fi
 }
 
+refuse_missing_biome() {
+  checks_missing_tool biome 'npm ci if package.json lists @biomejs/biome, otherwise https://biomejs.dev/guides/getting-started/'
+}
+
 run_biome_step() {
   standards_root=$1
   shift
-  if ! has_automation_settings && [ ! -f biome.json ] && [ ! -f biome.jsonc ]; then
-    echo "$1: skipped, because this repository has no automation.json, biome.json or biome.jsonc." >&2
-    exit 0
+  find_biome
+  if ! has_automation_settings; then
+    if [ ! -f biome.json ] && [ ! -f biome.jsonc ]; then
+      echo "$1: skipped, because the automation.json settings do not enforce Biome and this repository has no biome.json or biome.jsonc." >&2
+      exit 0
+    fi
+    [ -n "$biome_bin" ] || refuse_missing_biome
   fi
   checks_require_tool node 'https://nodejs.org/en/download' 'this check'
-  find_biome
   BIOME_BIN=$biome_bin node "$standards_root/components/lefthook/lib/biome-run.mjs" "$@"
   biome_status=$?
-  [ "$biome_status" -ne "$BIOME_MISSING_STATUS" ] ||
-    checks_missing_tool biome 'npm ci if package.json lists @biomejs/biome, otherwise https://biomejs.dev/guides/getting-started/'
+  [ "$biome_status" -ne "$BIOME_MISSING_STATUS" ] || refuse_missing_biome
   exit "$biome_status"
 }
