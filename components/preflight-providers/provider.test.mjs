@@ -89,9 +89,6 @@ test("manifest.json conforms to preflight.provider.v1 and registers all org chec
   const managedFilesGuard = manifest.providers.find((p) => p.id === "managed-files-guard");
   assert.equal(managedFilesGuard.profile, "fast");
   assert.deepEqual(managedFilesGuard.matchGlobs, ["**/*"]);
-  const mergeRisk = manifest.providers.find((p) => p.id === "merge-risk");
-  assert.equal(mergeRisk.profile, "fast");
-  assert.deepEqual(mergeRisk.surfaces, ["all"]);
   const glossaryPolicy = manifest.providers.find((p) => p.id === "glossary-policy");
   assert.equal(glossaryPolicy.profile, "fast");
   assert.deepEqual(glossaryPolicy.surfaces, ["docs", "glossaries"]);
@@ -766,40 +763,6 @@ test("naming-lint returns zero diagnostics cleanly when repository has no workfl
       schemaVersion: SCHEMA_VERSION,
       diagnostics: [],
     });
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
-test("merge-risk check exits 0 with advisory diagnostics and never blocks", async () => {
-  const repo = initTempGitRepo({ "README.md": "# demo\n" });
-  try {
-    const emptyIo = captureIo("");
-    assert.equal(
-      await main(["check", "--repo", repo, "--check", "merge-risk", "--files-stdin"], emptyIo.io),
-      0,
-    );
-    assert.deepEqual(JSON.parse(emptyIo.read().stdout), {
-      schemaVersion: SCHEMA_VERSION,
-      diagnostics: [],
-    });
-
-    const missingCiIo = captureIo(".github/workflows/ci.yml\n", {
-      PREFLIGHT_CI_WORKFLOWS_DIR: path.join(repo, "does-not-exist"),
-    });
-    assert.equal(
-      await main(
-        ["check", "--repo", repo, "--check", "merge-risk", "--files-stdin"],
-        missingCiIo.io,
-      ),
-      0,
-    );
-    const payload = JSON.parse(missingCiIo.read().stdout);
-    assert.equal(payload.schemaVersion, SCHEMA_VERSION);
-    assert.equal(payload.diagnostics.length, 1);
-    assert.equal(payload.diagnostics[0].checkId, "merge-risk");
-    assert.equal(payload.diagnostics[0].rule, "ci-workflows-unavailable");
-    assert.equal(payload.diagnostics[0].severity, "info");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

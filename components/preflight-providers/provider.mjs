@@ -19,7 +19,6 @@ import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
-import { runMergeRisk } from "./merge-risk.mjs";
 import { runPreCommitContent } from "./pre-commit-content.mjs";
 import { runRuffCheck } from "./ruff-check.mjs";
 import { runTyCheck } from "./ty-check.mjs";
@@ -321,7 +320,6 @@ const CHECK_HANDLERS = new Map([
   ["workflow-policies", runWorkflowPolicies],
   ["naming-lint", runNamingLint],
   ["managed-files-guard", runManagedFilesGuard],
-  ["merge-risk", runMergeRisk],
   ["glossary-policy", runGlossaryPolicy],
   ["adr-policy", runAdrPolicy],
   ["exec-bit", runExecBit],
