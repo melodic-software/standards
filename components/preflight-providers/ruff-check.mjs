@@ -11,7 +11,7 @@ import {
   isRunCheckEnabled,
   loadRepoAutomation,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "ruff";
 const STANDARDS_RUFF_CONFIG = path.join(getStandardsRoot(), "ruff.toml");
@@ -122,12 +122,10 @@ export async function runRuffCheck({ repoRoot, files, env }) {
   if (res.error) {
     if (res.error.code === "ENOENT") {
       return [
-        makeDiagnostic({
+        makeNotCheckedDiagnostic({
           checkId: CHECK_ID,
-          rule: "tool-unavailable",
-          severity: "warning",
           message: "ruff is not installed on PATH; skipped Python lint check.",
-          remediation: "Install ruff (https://docs.astral.sh/ruff/) for local Python lint parity.",
+          remediation: "Install it: mise use -g ruff",
         }),
       ];
     }

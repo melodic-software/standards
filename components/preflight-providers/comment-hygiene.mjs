@@ -10,7 +10,7 @@ import {
   isRunCheckEnabled,
   loadRepoAutomation,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "comment-hygiene";
 const PATTERNS_SCRIPT = path.join(
@@ -106,10 +106,8 @@ export async function runCommentHygiene({ repoRoot, files, env }) {
   if (res.error) {
     if (res.error.code === "ENOENT") {
       return [
-        makeDiagnostic({
+        makeNotCheckedDiagnostic({
           checkId: CHECK_ID,
-          rule: "tool-unavailable",
-          severity: "warning",
           message: "bash is not available on PATH; skipped comment-hygiene scan.",
           remediation: "Install bash on PATH to enable comment-hygiene checks.",
         }),

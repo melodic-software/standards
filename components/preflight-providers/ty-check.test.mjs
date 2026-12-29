@@ -27,11 +27,16 @@ if (files.includes("pkg/app.py")) {
 }
 process.exit(files.includes("pkg/app.py") ? 1 : 0);
 `;
-const installerThat = (body) => `export const createPackageFolders = (installRoot) => () => {
+const installerThat = (body) => `import { spawnSync } from "node:child_process";
+export const createPackageFolders = (installRoot, options) => () => {
   ${body}
 };
 `;
 const INSTALLS = installerThat("return installRoot;");
+const NEEDS_UV = installerThat(
+  `const { error } = spawnSync("uv", [], { env: options });
+  throw new Error("uv did not start: " + error.message);`,
+);
 const CANNOT_DOWNLOAD = installerThat(`throw new Error("${DOWNLOAD_FAILED}");`);
 
 function temporaryFolder(t, files) {
@@ -70,6 +75,13 @@ test("an import is not checked when its packages cannot be installed", async (t)
   assert.ok(warning[0].message.includes(DOWNLOAD_FAILED));
   assert.ok(warning[0].remediation.includes(installCommand(PINS)));
   assert.deepEqual(messages(error), [RELATIVE_IMPORT, TYPE_ERROR]);
+});
+
+test("an import that cannot be checked because uv is missing blocks", async (t) => {
+  const { error, warning } = Object.fromEntries(await checkApp(t, NEEDS_UV));
+  assert.deepEqual(messages(warning), []);
+  assert.ok(error[0].message.startsWith(`Not checked: ${PACKAGE_IMPORT}`));
+  assert.match(error[0].remediation, /install uv/u);
 });
 
 test("the pins of a file are the requirements beside it, or the nearest lock above it", (t) => {

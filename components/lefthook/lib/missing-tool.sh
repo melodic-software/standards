@@ -24,7 +24,7 @@ checks_missing_tool() {
     printf 'SKIPPED: %s (missing)\n' "$1" >&2
     exit 0
   fi
-  if checks_is_agent; then
+  if checks_is_agent || [ "${CHECKS_EVENT:-}" = pre-push ]; then
     printf 'FAIL: %s missing. Install: %s\n' "$1" "$2" >&2
     printf 'Not run: %s. Not a fix: bypassing the hook.\n' "${3:-this check}" >&2
     [ -n "${CHECKS_UNSKIPPABLE:-}" ] ||

@@ -343,8 +343,8 @@ check_pre_push_shellcheck() {
   assert_contains "$job gives push skip command to agent" "$out" 'git -c checks.skipmissing=shellcheck push'
   out="$(cd "$repo" && env -u GITHUB_ACTIONS -u CLAUDECODE -u AI_AGENT PATH="$no_sc" /bin/sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
   rc=$?
-  assert_exit "$job passes with notice for a person when shellcheck is missing" 0 "$rc"
-  assert_contains "$job prints NOTICE for person" "$out" 'NOTICE: shellcheck missing'
+  assert_exit "$job fails for a person too when shellcheck is missing" 1 "$rc"
+  assert_contains "$job tells a person what to install" "$out" 'FAIL: shellcheck missing. Install: '
 }
 check_pre_push_shellcheck
 
