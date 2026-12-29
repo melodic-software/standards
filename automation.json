@@ -29,7 +29,10 @@
     },
     "ratchets": {
       "hermeticTestCommits": "error",
-      "banLegacyGithubJs": "error"
+      "banLegacyGithubJs": "error",
+      "contextBudgets": {
+        "components/global-agent-instructions/instructions.md": { "maxBytes": 5000 }
+      }
     }
   },
   "execution": {

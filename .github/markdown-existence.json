@@ -15,6 +15,10 @@
       "reason": "harness/contracts/check-repo-contracts.mjs requires it by name."
     },
     {
+      "glob": "components/global-agent-instructions/instructions.md",
+      "reason": "The Markdown that this component exists to deliver."
+    },
+    {
       "glob": "components/*/THREAT-MODEL.md",
       "reason": "docs/component-lifecycle.md requires it by name."
     }
