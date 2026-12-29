@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { FIXTURE_EXEMPTION, loadFixtureVocabulary } from "./fixture-vocabulary.mjs";
 import {
   ConfigurationError,
   checkActivityName,
@@ -24,7 +25,7 @@ import {
 
 const HERE = import.meta.dirname;
 const ANALYZER = path.join(HERE, "naming-lint.mjs");
-const vocabulary = await loadVocabulary();
+const vocabulary = await loadFixtureVocabulary();
 const readJson = async (name) => JSON.parse(await readFile(path.join(HERE, name), "utf8"));
 const temporaryRoots = [];
 
@@ -242,7 +243,10 @@ const NAME_EXEMPTION = {
   reason: "Test fixture: a recorded workflow-name exception.",
 };
 const lintExempting = (root, repository = "melodic-software/github-iac") =>
-  enforce(root, { vocabulary: { ...vocabulary, exemptions: [NAME_EXEMPTION] }, repository });
+  enforce(root, {
+    vocabulary: { ...vocabulary, exemptions: [NAME_EXEMPTION, FIXTURE_EXEMPTION] },
+    repository,
+  });
 
 test("a recorded workflow-name exception applies only in its repository", async () => {
   const root = await repository({
@@ -562,6 +566,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
     "platform-boundary.mjs",
     "vocabulary-validation.mjs",
     "workflow-guardrails.mjs",
+    "workflows-switch.mjs",
     "vocabulary.json",
   ]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));

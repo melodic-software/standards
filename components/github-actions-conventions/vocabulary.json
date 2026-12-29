@@ -445,6 +445,11 @@
   "jobNameExceptions": [],
   "exemptions": [
     {
+      "path": ".github/workflows/pr-check-contract.yml",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Hold labels such as needs-human must block a merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
+    },
+    {
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],

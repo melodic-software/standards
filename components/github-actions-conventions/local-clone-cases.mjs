@@ -6,10 +6,11 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import { lintRepository, loadVocabulary } from "./naming-lint.mjs";
+import { loadFixtureVocabulary } from "./fixture-vocabulary.mjs";
+import { lintRepository } from "./naming-lint.mjs";
 import { originRepository } from "./origin-repository.mjs";
 
-const vocabulary = await loadVocabulary();
+const vocabulary = await loadFixtureVocabulary();
 const ANALYZER = path.join(import.meta.dirname, "naming-lint.mjs");
 const WORKFLOW = `name: Unstaged Name
 on: workflow_dispatch

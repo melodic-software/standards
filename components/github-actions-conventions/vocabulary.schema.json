@@ -225,6 +225,7 @@
                 "workflow-filename",
                 "workflow-name",
                 "workflow-private-cross-repo-call",
+                "workflows-switch-missing",
                 "yaml-platform-boundary"
               ]
             }

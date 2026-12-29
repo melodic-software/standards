@@ -4,18 +4,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { loadFixtureVocabulary } from "./fixture-vocabulary.mjs";
 import {
   ConfigurationError,
   checkActivityName,
   checkStepName,
   lintRepository,
-  loadVocabulary,
   parseSlotName,
   titleCaseName,
   validateVocabulary,
 } from "./naming-lint.mjs";
 
-const vocabulary = await loadVocabulary();
+const vocabulary = await loadFixtureVocabulary();
 const tempDirs = [];
 
 test.after(async () => {

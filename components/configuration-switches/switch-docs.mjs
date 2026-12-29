@@ -31,7 +31,7 @@ const KIND_LABELS = Object.freeze({
   "cost-gate": "Cost gate",
   "capability-opt-in": "Capability opt-in",
   "stage-opt-out": "Stage opt-out",
-  "circuit-breaker": "Provider circuit breaker",
+  "circuit-breaker": "Circuit breaker",
 });
 
 const UNSET_STATE_LABELS = Object.freeze({

@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { lintRepository, loadVocabulary } from "./naming-lint.mjs";
+import { loadFixtureVocabulary } from "./fixture-vocabulary.mjs";
+import { lintRepository } from "./naming-lint.mjs";
 
 const HERE = import.meta.dirname;
 const ANALYZER = path.join(HERE, "naming-lint.mjs");
-const vocabulary = await loadVocabulary();
+const vocabulary = await loadFixtureVocabulary();
 const tempDirs = [];
 
 test.after(async () => {
