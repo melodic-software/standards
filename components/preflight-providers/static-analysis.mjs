@@ -95,6 +95,20 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
   return [...diagnostics, unexplained];
 }
 
+function speedUpLaterRuns(repoRoot, env) {
+  const { status, stdout } = spawnSync("git", ["rev-parse", "--absolute-git-dir"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    env,
+  });
+  return {
+    NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? path.join(os.tmpdir(), "node-compile-cache"),
+    ...(status === 0
+      ? { AUTOMATION_SA_RESULTS_CACHE_DIR: path.join(stdout.trim(), "static-analysis-cache") }
+      : {}),
+  };
+}
+
 function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir }) {
   const output = (name) => {
     const file = path.join(workDir, name);
@@ -103,6 +117,7 @@ function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, w
   };
   const shared = {
     ...env,
+    ...speedUpLaterRuns(repoRoot, env),
     BASE_REF: (baseRef || resolveDefaultBaseRef(repoRoot)).replace(/^origin\//u, ""),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,

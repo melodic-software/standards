@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -27,17 +28,26 @@ const engineThat = ({
   outcomes = [],
   exits = 0,
   runsWith = "",
+  shows = [],
 }) => `import { appendFileSync } from "node:fs";
 if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
 if (process.env.BASE_REF !== "main") throw new Error("not the base branch");
 if (process.argv.slice(2).join(" ") !== ${JSON.stringify(runsWith)}) throw new Error("not the tools");
 for (const line of ${JSON.stringify(prints)}) console.log(line);
+for (const name of ${JSON.stringify(shows)}) console.log("[warning] " + process.env[name]);
 appendFileSync(process.env.GITHUB_OUTPUT, ${JSON.stringify(outcomes.map((line) => `${line}\n`).join(""))});
 process.exit(${exits});
 `;
 
-function check(t, { run = runStaticAnalysis, resolver = RESOLVES, ...engine }) {
-  const repoRoot = temporaryFolder(t, { "src/a b.ts": "" });
+function check(
+  t,
+  {
+    run = runStaticAnalysis,
+    resolver = RESOLVES,
+    repoRoot = temporaryFolder(t, { "src/a b.ts": "" }),
+    ...engine
+  },
+) {
   const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
   const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
   return run({ repoRoot, files: ["src/a b.ts"], baseRef: "origin/main", env });
@@ -81,6 +91,24 @@ test("knip runs alone and reports under its own name", async (t) => {
     diagnostics.map(({ checkId, message }) => [checkId, message]),
     [["knip", "[exports] a"]],
   );
+});
+
+test("the engine keeps its results in the Git folder of the worktree that it checks", async (t) => {
+  const repoRoot = realpathSync(temporaryFolder(t, { "repo/a.ts": "" }));
+  const git = (...args) => execFileSync("git", args, { cwd: path.join(repoRoot, "repo") });
+  git("init", "--quiet");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-mt");
+  git("worktree", "add", "--quiet", "../other");
+  const shown = async (folder) => {
+    const [{ message }] = await check(t, {
+      repoRoot: path.join(repoRoot, folder),
+      shows: ["AUTOMATION_SA_RESULTS_CACHE_DIR"],
+      outcomes: ["knip-outcome=success"],
+    });
+    return path.relative(repoRoot, message);
+  };
+  assert.equal(await shown("repo"), "repo/.git/static-analysis-cache");
+  assert.equal(await shown("other"), "repo/.git/worktrees/other/static-analysis-cache");
 });
 
 test("the name of a tool is not taken for a file", async (t) => {
