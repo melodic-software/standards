@@ -175,6 +175,10 @@ out="$(biome_sh check -- src/id.ts)"
 assert_exit 'biome.sh refuses another version than package.json pins' 1 "$?"
 assert_contains 'biome.sh names both versions and the fix' "$out" "Biome $installed_biome (biome), but package.json pins 0.0.1. Run: npm ci"
 
+printf '{ "devDependencies": { "@biomejs/biome": "^2.0.0" } }\n' >"$layered/package.json"
+biome_sh check -- src/id.ts >/dev/null
+assert_exit 'biome.sh leaves a version range to the lockfile' 0 "$?"
+
 awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"scripts"/) print block; block = ""; next } { block = block $0 "\n" }' \
   components/biome/README.md |
   jq --arg version "$installed_biome" '. + { devDependencies: { "@biomejs/biome": $version } }' >"$layered/package.json"

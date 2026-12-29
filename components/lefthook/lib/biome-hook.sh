@@ -142,7 +142,7 @@ explain_biome_config_error() {
 read_biome_pin() {
   [ -f "$1" ] && command -v node >/dev/null 2>&1 || return 0
   node -p 'const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-    ({ ...dependencies, ...devDependencies })["@biomejs/biome"]?.replace(/^[~^]/, "") ?? ""' "$1"
+    ({ ...dependencies, ...devDependencies })["@biomejs/biome"]?.match(/^\d+\.\d+\.\d+$/)?.[0] ?? ""' "$1"
 }
 
 run_biome() {
