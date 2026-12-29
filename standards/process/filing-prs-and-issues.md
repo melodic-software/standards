@@ -167,7 +167,7 @@ In repositories the automation lanes serve, workflow lifecycle and human-action 
 live exclusively in the organization `Work status` issue field (`needs-owner-decision`,
 `needs-reporter-info`, `needs-human`) with no mirror label. Three routing and pull-request hold
 labels remain, and each means one thing (defined in `melodic-software/github-iac` `Labels.cs`;
-see [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner)):
+see the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract) for when work stops for the owner):
 
 - `session-owned`: a local session or swarm is actively driving the issue or pull request, so
   the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on

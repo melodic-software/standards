@@ -114,7 +114,7 @@ Automation capabilities follow a four-state PR lifecycle:
 
 1. **`readonly`:** Emits analysis artifacts or issue comments only; pushes no branch and opens no pull request.
 2. **`draft-pr`:** Opens a draft pull request on a verified diff; automated review lanes skip drafts until marked ready.
-3. **`pr-held` (`pr` + `needs-human` hold):** A ready pull request that waits for the owner under the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract). Set the label before marking the pull request ready, because it could merge first. The label pauses automatic unblocking, so whoever opened the pull request resolves the findings. The owner ends the wait by removing the label; an agent never does.
+3. **`pr-held` (`pr` + `needs-human` hold):** A ready pull request that waits for the owner under the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract). Set the label before marking the pull request ready, because it could merge first. The label pauses automatic unblocking, so whoever opened the pull request resolves the findings. Only the owner's answer ends the wait: the owner removes the label, or an agent removes it and quotes that answer in a comment. The review workflow may clear a hold that it set itself.
 4. **`pr-autonomous` (`pr` autonomous flow):** A ready pull request advancing through checks, review, unblocking (`needs-session` when handed off to a local builder), and merge queue gated by the required checks.
 
 ## Optional conventions
