@@ -58,9 +58,9 @@ cat >"$enforcing_repo/automation.json" <<'JSON'
 }
 JSON
 cat >"$enforcing_repo/legacy.js" <<'JS'
-export function log(a, b, c, d, e, f) {
+export function log(a, b, c, d, e) {
   // biome-ignore lint/suspicious/noConsole: fixture proves the org rule is active
-  console.log(a, b, c, d, e, f);
+  console.log(a, b, c, d, e);
 }
 JS
 printf 'export const legacy%s = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' {1..25} >"$enforcing_repo/many.js"
@@ -81,7 +81,7 @@ check_enforced_biome_hooks() {
   printf 'export const ready = true;\n' >>"$dir/legacy.js"
   git -C "$dir" add two-space.json legacy.js
   hook_out="$(run_hook_job "$dir" standards-lint-js)"
-  assert_exit "$label: standards-lint-js passes clean files and an unchanged legacy complexity count" 0 "$?"
+  assert_exit "$label: standards-lint-js passes clean files" 0 "$?"
   assert_not_contains "$label: standards-lint-js applies the org rules" "$hook_out" 'suppressions/unused'
 
   printf '{\n\t"version": 1\n}\n' >"$dir/tabs.json"
@@ -103,47 +103,35 @@ check_enforced_biome_hooks() {
   printf 'export const total = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >>"$dir/legacy.js"
   git -C "$dir" add legacy.js
   hook_out="$(run_hook_job "$dir" standards-lint-js)"
-  assert_exit "$label: standards-lint-js fails when a legacy file gains a complexity finding" 1 "$?"
+  assert_exit "$label: standards-lint-js fails when a file gains a complexity finding" 1 "$?"
   assert_contains "$label: the complexity failure names the rule" "$hook_out" 'lint/complexity/useMaxParams'
-  assert_contains "$label: the complexity failure names the file and counts" "$hook_out" 'legacy.js: complexity findings rose 1 -> 2'
   assert_not_contains "$label: the complexity failure reports no unrelated findings" "$hook_out" 'suppressions/unused'
 }
 
 check_enforced_biome_hooks 'main clone' "$enforcing_repo"
 check_enforced_biome_hooks 'linked worktree' "$linked_worktree"
 
-check_two_finding_rise() {
-  local hook_out
+check_own_complexity_file() {
   printf '{}\n' >"$enforcing_repo/biome-complexity.json"
-  printf 'export const %s = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' first second >"$enforcing_repo/two.js"
-  git -C "$enforcing_repo" add two.js
-  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  printf 'export const total = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >"$enforcing_repo/total.js"
+  git -C "$enforcing_repo" add total.js
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
   assert_exit 'standards-lint-js ignores a biome-complexity.json in the repository root' 1 "$?"
-  assert_contains 'the complexity failure states the count that clears it' "$hook_out" \
-    'two.js: complexity findings rose 0 -> 2. Fix functions flagged above until the count is at most 0.'
-  assert_contains 'the complexity failure rules out exclusions and higher limits' "$hook_out" \
-    'Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off'
   rm "$enforcing_repo/biome-complexity.json"
-  git -C "$enforcing_repo" rm -qf two.js
+  git -C "$enforcing_repo" rm -qf total.js
 }
-check_two_finding_rise
+check_own_complexity_file
 
-check_legacy_file_with_many_findings() {
+check_old_file_with_many_findings() {
   local hook_out
   git -C "$enforcing_repo" reset -q --hard
   git -C "$enforcing_repo" mv many.js moved.js
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
-  assert_exit 'standards-lint-js accepts a renamed file whose complexity count did not rise' 0 "$?"
-
-  printf 'export const brandNew = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >>"$enforcing_repo/moved.js"
-  git -C "$enforcing_repo" add moved.js
-  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
-  assert_exit 'standards-lint-js fails when a renamed file gains a complexity finding' 1 "$?"
-  assert_contains 'the renamed file is compared with its old path' "$hook_out" 'moved.js: complexity findings rose 25 -> 26'
-  assert_contains 'the complexity failure shows every finding' "$hook_out" 'const brandNew'
+  assert_exit 'standards-lint-js refuses the old complexity findings of a renamed file' 1 "$?"
+  assert_contains 'the complexity failure shows every finding' "$hook_out" 'moved.js:25:'
   git -C "$enforcing_repo" reset -q --hard
 }
-check_legacy_file_with_many_findings
+check_old_file_with_many_findings
 
 check_biome_gate() {
   local label="$1" checks="$2" expected="$3" job hook_out hook_rc

@@ -151,7 +151,7 @@ check_missing lint-gdscript gdlint app.gd
 check_missing lint-gdscript node app.gd "$plain" "$basics:$with_gdtoolkit"
 check_missing lint-js biome app.js
 check_missing lint-js node app.js "$enforced"
-check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
+check_missing lint-js node app.js "$enforced" "$basics:$with_biome"
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
 check_missing lint-sql sqruff app.sql
@@ -186,7 +186,7 @@ check_stated_install format-js biome app.js
 check_stated_install format-markdown markdownlint-cli2 notes.md
 check_stated_install format-python ruff app.py
 check_stated_install format-shell shfmt run.sh
-check_stated_install lint-js node app.js "$basics:$with_biome"
+check_stated_install lint-js biome app.js
 check_stated_install lint-python ruff app.py
 check_stated_install lint-shell shellcheck run.sh
 check_stated_install max-file-lines node notes.md
