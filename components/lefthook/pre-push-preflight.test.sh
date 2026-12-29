@@ -61,7 +61,7 @@ assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=
 assert_not_contains 'file length is checked before a push, because a rebase does not run pre-commit' \
   "$(cat "$log_file")" 'max-file-lines'
 assert_contains 'pre-push-preflight skips pre-commit-covered checks (comment-hygiene and unwired-test run in CI)' \
-  "$(cat "$log_file")" "--skip actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos"
+  "$(cat "$log_file")" "--skip actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,shellcheck,typos,yamllint"
 
 : >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_RC=1 sh "$script" origin 2>&1)"
