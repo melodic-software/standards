@@ -474,6 +474,12 @@
       "reason": "Only a person starts it, to change where CI runs, so it must work while the WORKFLOWS_DISABLED switch is on."
     },
     {
+      "path": ".github/workflows/pr-require-checks.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflows-switch-missing"],
+      "reason": "Its CI Status job also checks the review verdict, and ADR 0152 of that repository says a kill switch blocks merges, so the job runs and fails while the WORKFLOWS_DISABLED switch is on."
+    },
+    {
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflows-switch-blocks-manual-run"],

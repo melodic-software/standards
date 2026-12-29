@@ -840,19 +840,21 @@ permissions: {}
 jobs:
   check-lint:
     name: Check Lint
+    if: vars.WORKFLOWS_DISABLED != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Run lint
         run: "true"
   check-advisory:
     name: Check Advisory
+    if: vars.WORKFLOWS_DISABLED != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Run advisory
         run: "true"
   ci-status:
     name: CI Status
-    if: \${{ !cancelled() }}
+    if: \${{ !cancelled() && vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ubuntu-24.04
     needs: check-lint
     steps:

@@ -46,6 +46,25 @@ const job = (id, { condition, needs, uses } = {}) =>
     .concat("")
     .join("\n");
 
+test("both rules report errors", () => {
+  const lineCounter = new LineCounter();
+  const jobs = job("ignores") + job("blocks", { condition: SWITCH });
+  const document = parseDocument(`jobs:\n${jobs}`, { lineCounter });
+  const findings = checkWorkflowsSwitch({
+    file: ".github/workflows/x.yml",
+    jobsNode: document.contents.get("jobs", true),
+    triggerInfo: { ok: true, triggers: ["schedule", "workflow_dispatch"] },
+    lineCounter,
+  });
+  assert.deepEqual(
+    findings.map(({ level, rule }) => [level, rule]),
+    [
+      ["error", "workflows-switch-missing"],
+      ["error", "workflows-switch-blocks-manual-run"],
+    ],
+  );
+});
+
 test("a job that starts by itself needs the switch", () => {
   assert.deepEqual(jobsWithoutSwitch(job("build")), ["build"]);
   assert.deepEqual(jobsWithoutSwitch(job("build", { condition: SWITCH })), []);
@@ -205,7 +224,7 @@ test("a call to a shared workflow is left to that workflow, but its skip is not 
   ]);
 });
 
-test("only the hold-label checks, the budget failover and the ad hoc agent are exempt", async () => {
+test("only the merge gates, the budget failover and the ad hoc agent are exempt", async () => {
   const { exemptions } = await loadVocabulary();
   const exemptFrom = (rule) =>
     exemptions
@@ -218,6 +237,7 @@ test("only the hold-label checks, the budget failover and the ad hoc agent are e
     "pr-check-contract-reusable.yml",
     "pr-require-checks-queue-holds.yml",
     "on-ci-budget-failover.yml",
+    "pr-require-checks.yml",
   ]);
 });
 
