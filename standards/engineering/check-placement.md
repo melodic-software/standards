@@ -16,11 +16,12 @@ cover, what it costs, and what its output does to the person or agent reading it
    in-between states the author is about to change, and pulls an agent into fixes nobody asked for.
    Rule 4 picks which.
 4. **Start at `pre-commit`, and move a check only when it cannot fit.** `pre-commit` checks only the
-   staged files and `pre-push` only the pushed changes. Each hook as a whole may take 3 seconds, in
-   every repository. Measure; never guess. When a hook is over its budget, work in this order:
+   staged files and `pre-push` only the pushed changes. Each hook as a whole has the same
+   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget) in every repository.
+   Measure; never guess. When a hook is over its budget, work in this order:
    1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
       change unless its verdict needs it. Repeat until no further gain is left.
-   2. Only then move that check to `pre-push`, which has its own 3 seconds. This is rare.
+   2. Only then move that check to `pre-push`, which has its own budget of the same size. This is rare.
    3. If it does not fit there either, run it in CI only, and record the measurement.
 5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
    changed lines, so an old finding never stops an unrelated commit. A linter that can only judge

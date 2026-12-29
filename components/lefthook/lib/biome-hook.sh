@@ -54,7 +54,8 @@ layer_biome_config() {
 
 prepare_biome() {
   hook=$1
-  standards_root=$2
+  # Why: Biome cannot open the /c/... paths of Git for Windows, whose pwd -W prints C:/...
+  standards_root=$(cd -- "$2" && { pwd -W 2>/dev/null || pwd; }) || exit 1
   repository_biome_file=""
   if [ -f biome.json ]; then
     repository_biome_file=biome.json

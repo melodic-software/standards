@@ -32,6 +32,7 @@ const [someToggle] = toggles;
 const validDefaults = () => ({
   staticAnalysis: { mode: "enforcing" },
   runChecks: Object.fromEntries(toggles.map((toggle) => [toggle, true])),
+  gitHookBudgetMs: 1,
 });
 
 const problemsIn = (candidate) =>
@@ -79,6 +80,21 @@ const REJECTED = [
     change: ({ staticAnalysis }) =>
       Object.assign(staticAnalysis, { tools: { eslint: { mode: "auto" } } }),
     problem: "/staticAnalysis/tools property name must be valid",
+  },
+  {
+    name: "a Git hook budget of zero",
+    change: (candidate) => Object.assign(candidate, { gitHookBudgetMs: 0 }),
+    problem: "/gitHookBudgetMs must be >= 1",
+  },
+  {
+    name: "a Git hook budget that is not a number",
+    change: (candidate) => Object.assign(candidate, { gitHookBudgetMs: "3 s" }),
+    problem: "/gitHookBudgetMs must be integer",
+  },
+  {
+    name: "a missing Git hook budget",
+    change: (candidate) => delete candidate.gitHookBudgetMs,
+    problem: "must have required property 'gitHookBudgetMs'",
   },
   ...toggles.map((toggle) => ({
     name: `a missing ${toggle}`,

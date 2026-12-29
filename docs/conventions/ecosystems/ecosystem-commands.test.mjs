@@ -811,12 +811,14 @@ test("the workflow-policies record asks for a package that only the merged packa
 
 test("the yaml record merges the zizmor rules in a temporary folder behind a link", () => {
   const useMerged = (root, file) =>
-    makeCloneOnOldBranch((folder) => cpSync(path.join(root, file), path.join(folder, file)));
+    makeCloneOnOldBranch((folder) =>
+      cpSync(path.join(root, file), path.join(folder, file), { recursive: true }),
+    );
   const temporary = path.join(scratch, "linked");
   symlinkSync(mkdtempSync(path.join(scratch, "temporary-")), temporary);
   const standardsDir = useMerged(ROOT, ".github/zizmor.yaml");
   const { read } = runWithStandards(readOrgRecord("yaml")["check-cmd"], standardsDir, {
-    ciWorkflowsDir: useMerged(ciWorkflows, ...CI_WORKFLOWS_FILES.yaml),
+    ciWorkflowsDir: useMerged(ciWorkflows, path.dirname(CI_WORKFLOWS_FILES.yaml[0])),
     stubs: STUBS_BESIDE_NODE,
     temporary,
   });
