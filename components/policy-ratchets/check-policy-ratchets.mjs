@@ -635,16 +635,21 @@ function readHelpers(rootDir, tests, entriesByPath) {
   });
 }
 
-function collectStagedHelpers(rootDir, comparisonCommit, files, baseSnapshots) {
+function collectStagedHelpers(rootDir, files, sources, baseSnapshots) {
   const tests = files.filter(needsHermeticHelperResolution);
-  if (tests.length === 0) return {};
-  const helperFiles = readHelpers(rootDir, tests, listIndex(rootDir));
-  if (!comparisonCommit) return { helperFiles };
-  const baseTests = baseSnapshots
-    .flatMap(({ baseFiles }) => baseFiles)
-    .filter(needsHermeticHelperResolution);
-  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
-  return { helperFiles, baseHelperFiles: readHelpers(rootDir, baseTests, baseTree) };
+  if (tests.length === 0) return { baseSnapshots };
+  return {
+    helperFiles: readHelpers(rootDir, tests, listIndex(rootDir)),
+    baseSnapshots: baseSnapshots.map(
+      (snapshot, at) => snapshot && addBaseHelpers(rootDir, snapshot, sources[at].comparisonCommit),
+    ),
+  };
+}
+
+function addBaseHelpers(rootDir, snapshot, comparisonCommit) {
+  const tests = snapshot.baseFiles.filter(needsHermeticHelperResolution);
+  const tree = listTree(rootDir, ["-r", comparisonCommit]);
+  return { ...snapshot, baseHelperFiles: readHelpers(rootDir, tests, tree) };
 }
 
 function selectStagedFiles(rootDir, comparisonCommit) {
@@ -703,7 +708,7 @@ export function runPolicyRatchets(options = {}) {
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
   const comparedFiles = [...files, ...fixtureFiles];
-  const baseSnapshots = sources.map((source) =>
+  const comparedSnapshots = sources.map((source) =>
     comparisonCommit
       ? {
           ...collectBaseSnapshot(rootDir, source.comparisonCommit, comparedFiles, source),
@@ -711,10 +716,10 @@ export function runPolicyRatchets(options = {}) {
         }
       : undefined,
   );
-  const helpers =
+  const { baseSnapshots, ...helpers } =
     options.staged && needsTestCommitHelpers
-      ? collectStagedHelpers(rootDir, comparisonCommit, files, baseSnapshots)
-      : {};
+      ? collectStagedHelpers(rootDir, files, sources, comparedSnapshots)
+      : { baseSnapshots: comparedSnapshots };
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 

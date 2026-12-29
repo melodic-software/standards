@@ -79,3 +79,28 @@ test("--staged in auto mode compares with what the helpers held in HEAD", (t) =>
   git(rootDir, "add", "-A");
   assert.equal(runPolicyRatchets({ rootDir, staged: true }).ok, false);
 });
+
+test("--staged in a merge looks up the helpers of each parent in its own tree", (t) => {
+  const { rootDir } = useRepository(t);
+  const isolatedTest = `import "./outer.mjs";\n${COMMIT}`;
+  commitFiles(rootDir, {
+    "automation.json": automation({ mode: "auto", hermeticTestCommits: "error" }),
+    "src/outer.mjs": 'export { env } from "./inner.mjs";\n',
+    "src/inner.mjs": ISOLATED,
+    "src/sample.test.mjs": COMMIT,
+  });
+  git(rootDir, "checkout", "-q", "-b", "incoming");
+  commitFiles(rootDir, { "src/sample.test.mjs": isolatedTest });
+  git(rootDir, "checkout", "-q", "main");
+  git(rootDir, "rm", "-q", "src/outer.mjs");
+  commitFiles(rootDir, { "src/sample.test.mjs": `${ISOLATED}${COMMIT}` });
+  assert.throws(() => git(rootDir, "merge", "incoming"));
+  writeFiles(rootDir, { "src/sample.test.mjs": `// merged\n${COMMIT}` });
+  git(rootDir, "add", "-A");
+
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.deepEqual(
+    blockingFindings.map(({ rule, file }) => [rule, file]),
+    [[HERMETIC_TEST_COMMIT_RULE, "src/sample.test.mjs"]],
+  );
+});
