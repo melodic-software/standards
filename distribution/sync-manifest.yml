@@ -214,7 +214,6 @@ targets:
       - repository-text
       - stateful-verify-caller
       - telemetry-schedule-caller
-      - tsconfig
       - work-admission-caller
       - work-implement-caller
     dest-overrides:

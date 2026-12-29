@@ -1,14 +1,18 @@
 # TypeScript base
 
-Strict, runtime-neutral TypeScript compiler defaults. The sync delivers
-`tsconfig.json` to each target at `.github/standards/tsconfig/tsconfig.json`
-(the `tsconfig` component in `distribution/sync-manifest.yml`).
+Strict, runtime-neutral TypeScript compiler defaults.
 
-Extend it by relative path from a project config:
+A repository with a [`shared-files.json`](../shared-files/README.md) fetches
+`components/tsconfig/tsconfig.json` with it and keeps no copy. The sync delivers a
+copy to the targets that list the `tsconfig` component in
+[`sync-manifest.yml`](../../distribution/sync-manifest.yml), at
+`.github/standards/tsconfig/tsconfig.json`.
+
+Extend it by relative path from a project config, here from the fetched file:
 
 ```json
 {
-  "extends": "./.github/standards/tsconfig/tsconfig.json",
+  "extends": "./.shared-files/standards/components/tsconfig/tsconfig.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
