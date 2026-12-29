@@ -199,7 +199,7 @@ path_samples=(
   "macOS home path|/Users/$u/src/app.ts"
   "Windows user path|C:\\Users\\$u\\src"
   'WSL share path|\\wsl.localhost\Ubuntu\home'
-  'WSL mount path|/mnt/c/Users/alice'
+  "WSL mount path|/mnt/c/Users/$u"
   'root home path|see /root/.bashrc'
   'scratchpad slug|projects/-home-alice-repo/x'
   'private hostname|ssh build01.internal'

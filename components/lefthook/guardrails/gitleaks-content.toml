@@ -87,8 +87,9 @@ keywords = ["sk-ant-oat", "sk-ant-ort"]
 [[rules]]
 id = "path-win-user"
 description = "Windows user path detected"
-regex = '''[A-Za-z]:(?:/|\\\\?)Users(?:/|\\\\?)[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
+regex = '''(?:[A-Za-z]:|/mnt/[a-z])(?:/|\\\\?)Users(?:/|\\\\?)[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
 keywords = ["users"]
+
 [[rules.allowlists]]
 paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']
 
@@ -97,11 +98,14 @@ id = "path-macos-user"
 description = "macOS user path detected"
 regex = "(?m)(?:^|[ \\t\\r\\f\\v\"`(=:']|file://)/Users/[^\\\\$%<{~\"\\s/](?:[^\\\\$%<{~\"\\s/]|%[0-9])*"
 keywords = ["/users/"]
+
 [[rules.allowlists]]
 paths = ['''(?i)((?:^|/)scripts/macos/|-(macos|osx|darwin)\.)''']
+
 [[rules.allowlists]]
 regexTarget = "line"
 regexes = ['''[A-Za-z]:[/\\]''']
+
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/Users/Shared(?:$|[^A-Za-z0-9._-])"]
@@ -111,8 +115,10 @@ id = "path-linux-user"
 description = "Linux user path detected"
 regex = "(?m)(?:^|[ \\t\\r\\f\\v\"`(=:']|file://)/home/[^\\\\$%<{~\"\\s/](?:[^\\\\$%<{~\"\\s/]|%[0-9])*"
 keywords = ["/home/"]
+
 [[rules.allowlists]]
 paths = ['''(?i)((?:^|/)scripts/linux/|-linux\.)''']
+
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/home/(?:runner|node|vscode)(?:$|[^A-Za-z0-9._-])"]
@@ -122,6 +128,7 @@ id = "path-win-repo"
 description = "Windows repo path detected"
 regex = '''[A-Za-z]:(?:/|\\\\?)(?:repos|Repos|projects|Projects|dev|Dev)(?:/|\\\\?)[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
 keywords = ["repos", "projects", "dev"]
+
 [[rules.allowlists]]
 paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']
 
@@ -130,5 +137,6 @@ id = "path-escaped-win-repo"
 description = "Escaped Windows repo path detected"
 regex = '''[A-Za-z]:\\\\(?:repos|Repos|projects|Projects|dev|Dev)\\\\[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
 keywords = ["repos", "projects", "dev"]
+
 [[rules.allowlists]]
 paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']

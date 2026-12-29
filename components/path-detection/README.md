@@ -2,7 +2,8 @@
 
 Shared regex bodies for detecting machine-specific absolute paths in tracked
 files and generated content: Windows, macOS, and Linux user-home directories
-and repo-checkout roots. Each body matches a root and at least one child
+and repo-checkout roots. A Windows home also counts as WSL mounts it, such as
+`/mnt/c/Users/alice`. Each body matches a root and at least one child
 segment: `C:\Users\Alice\project`, and equally the bare value form
 `root = C:/Dev/GitHub` or `/home/alice` at end of line. The right boundary is
 the segment class itself (it excludes whitespace and the double quote), not a
@@ -33,7 +34,10 @@ the drivers through the sync, except in `claude-code-plugins`, which
 One in-repo driver holds a copy:
 `cloud-environment/pages-publish` is installed as a single file, so it carries
 the five definitions verbatim, and its test fails when they differ from this
-file. A body change here updates that copy in the same change.
+file. The user and checkout rules in
+[`gitleaks-content.toml`](../lefthook/guardrails/gitleaks-content.toml) repeat
+the bodies in the syntax of Gitleaks. A body change here updates both copies in
+the same change.
 
 `machine-path-patterns.test.sh` pins the contract: each body matches the path
 shapes it exists to catch (plain, forward-slash, JSON-escaped, 8.3 short-name,

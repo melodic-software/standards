@@ -19,6 +19,14 @@ matches "$HPP_WIN_USER_BODY" 'C:\\Users\\Alice\\project'
 assert_exit 'win user: JSON-escaped form is flagged' 0 "$?"
 matches "$HPP_WIN_USER_BODY" 'C:\Users\ALICE~1\AppData'
 assert_exit 'win user: 8.3 short-name form is flagged' 0 "$?"
+matches "$HPP_WIN_USER_BODY" '/mnt/c/Users/alice/project'
+assert_exit 'win user: WSL mount form is flagged' 0 "$?"
+matches "$HPP_WIN_USER_BODY" '/mnt/c/Users/<user>/project'
+assert_exit 'win user: WSL mount placeholder stays clean' 1 "$?"
+matches "$HPP_WIN_USER_BODY" '/mnt/c/Users'
+assert_exit 'win user: WSL mount parent root alone stays clean' 1 "$?"
+matches "$HPP_WIN_USER_BODY" '/mnt/d/work/project'
+assert_exit 'win user: WSL mount without a home folder stays clean' 1 "$?"
 matches "$HPP_WIN_USER_BODY" 'C:\Users\<user>\project'
 assert_exit 'win user: <user> placeholder stays clean' 1 "$?"
 matches "$HPP_WIN_USER_BODY" 'C:\Users\$env:USERNAME\project'

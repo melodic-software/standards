@@ -491,10 +491,10 @@ BS="\\"
 FAKE_AWS="AKIA$(printf 'A%.0s' {1..16})"
 FAKE_WIN="C:${BS}Users${BS}alice${BS}projects${BS}demo"
 FAKE_PEM="-----BEGIN RSA ""PRIVATE KEY-----"
-printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nnode=%s\nvscode=%s\nshared=%s\n' \
+printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nnode=%s\nvscode=%s\nshared=%s\nwsl=%s\n' \
   "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" \
   "${SL}home${SL}runner" "${SL}home${SL}node${SL}app" "${SL}home${SL}vscode" "$FAKE_MAC_SHARED" \
-  >"$REPO/parity.md"
+  "${SL}mnt${SL}c${SL}Users${SL}alice" >"$REPO/parity.md"
 git -C "$REPO" add parity.md
 gl_par="$(check "$REPO")"
 expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
