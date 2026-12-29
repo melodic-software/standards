@@ -13,7 +13,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `policy-ratchets` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
 | `workflow-policies` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
 | `naming-lint` | [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) |
-| `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
+| `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths-index.mjs`](../../distribution/dest-paths-index.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `glossary-policy` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
 | `adr-policy` | [`check-adrs.mjs`](../adr-policy/check-adrs.mjs) |
 | `exec-bit` | [`exec-bit.mjs`](exec-bit.mjs) |

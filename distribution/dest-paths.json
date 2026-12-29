@@ -757,5 +757,7 @@
     "components/winget-exit-codes/WinGetExitCodes.json": "100644",
     "components/work-admission/on-work-admission.yml": "100644",
     "components/work-implement/on-work-implement.yml": "100644"
-  }
+  },
+  "retired": {},
+  "retiredVersions": {}
 }

@@ -415,6 +415,7 @@ cp "$root/distribution/sync-manifest.sh" "$runtime_engine_dir/sync-manifest.sh"
 cp "$root/distribution/sync-manifest.mjs" "$runtime_engine_dir/sync-manifest.mjs"
 cp "$root/distribution/sync-manifest-git.mjs" "$runtime_engine_dir/sync-manifest-git.mjs"
 cp "$root/distribution/sync-manifest-overrides.mjs" "$runtime_engine_dir/sync-manifest-overrides.mjs"
+cp "$root/distribution/dest-paths-index.mjs" "$runtime_engine_dir/dest-paths-index.mjs"
 cp "$root/distribution/sync-manifest-validate.mjs" "$runtime_engine_dir/sync-manifest-validate.mjs"
 cp "$root/distribution/sync-manifest-yaml.mjs" "$runtime_engine_dir/sync-manifest-yaml.mjs"
 mkdir -p "$runtime_engine_dir/../components/shared-files"
@@ -874,102 +875,76 @@ bad="${manifest/'    managed:'$'\n''      - consumer'/'    managed: !!seq "oops"
 invalid_case 'target managed is a scalar with an explicit seq tag' "$bad" \
   "target 'beta/two' managed must be a non-empty sequence"
 
-retired_manifest() {
-  cat <<'YAML'
-version: 2
-
-components:
-  base:
-    files:
-      policy.txt: .policy
-    previous-destinations:
-      - legacy/policy
-  consumer:
-    files:
-      consumer.txt: consumer.txt
-
-targets:
-  alpha/one:
-    managed:
-      - base
-  beta/two:
-    managed:
-      - consumer
-    locally-owned:
-      base:
-        reason: Keeps its own policy.
-YAML
-}
-manifest="$(retired_manifest)"
-valid_case 'previous-destinations' "$manifest"
 retired_source="$tmp_root/retired-source"
-make_source "$retired_source" "$manifest"
+make_source "$retired_source" "$(valid_manifest)"
+delivered_v1="$(printf 'old v1\n' | git -C "$retired_source" hash-object --stdin)"
+delivered_v2="$(printf 'old v2\n' | git -C "$retired_source" hash-object --stdin)"
+commit_retired_index() {
+  mkdir -p "$retired_source/distribution"
+  jq -n --arg path "$1" --arg v1 "$delivered_v1" --arg v2 "$delivered_v2" '{
+    schemaVersion: 1,
+    targets: {},
+    retired: { "alpha/one": { ($path): "gone.txt" } },
+    retiredVersions: { "gone.txt": [$v1, $v2] }
+  }' >"$retired_source/distribution/dest-paths.json"
+  git -C "$retired_source" add distribution
+  git -C "$retired_source" commit -qm "retire $1"
+}
+commit_retired_index legacy/gone.txt
 
-out="$(run_engine "$retired_source" retired-paths --target alpha/one 2>&1)"
-assert_exit 'retired-paths succeeds' 0 "$?"
-assert_eq 'retired-paths lists a managed component previous destination' 'legacy/policy' "$out"
-out="$(run_engine "$retired_source" retired-paths --target beta/two 2>&1)"
-assert_eq 'retired-paths excludes a locally-owned component' '' "$out"
+assert_eq 'retired-paths lists what the sync no longer sends' 'legacy/gone.txt' \
+  "$(run_engine "$retired_source" retired-paths --target alpha/one 2>&1)"
+assert_eq 'retired-paths is empty for another target' '' \
+  "$(run_engine "$retired_source" retired-paths --target beta/two 2>&1)"
 out="$(run_engine "$retired_source" retired-paths --target unknown/repo 2>&1)"
 assert_exit 'retired-paths unknown target is a successful no-op' 0 "$?"
 assert_eq 'retired-paths unknown target emits no paths' '' "$out"
 
-target_repo="$tmp_root/target-retired"
-make_target "$target_repo"
-mkdir -p "$target_repo/legacy"
-printf 'old\n' >"$target_repo/legacy/policy"
-git -C "$target_repo" add legacy/policy
-git -C "$target_repo" commit -m old -q
+target_with_leftover() {
+  target_repo="$tmp_root/target-$1"
+  make_target "$target_repo"
+  mkdir -p "$target_repo/legacy"
+  printf '%s\n' "$2" >"$target_repo/legacy/gone.txt"
+}
+
+for version in 'old v1' 'old v2'; do
+  target_with_leftover "retired-${version##* }" "$version"
+  git -C "$target_repo" add legacy
+  git -C "$target_repo" commit -qm copy
+  : >"$tmp_root/removed-env"
+  out="$(GITHUB_ENV="$tmp_root/removed-env" run_engine "$retired_source" apply \
+    --target alpha/one --target-root "$target_repo" 2>&1)"
+  assert_exit "apply removes the retired copy ($version)" 0 "$?"
+  assert_contains "the log names the removed copy ($version)" "$out" 'removed retired copy legacy/gone.txt'
+  assert_file_absent "an unchanged retired copy is gone ($version)" "$target_repo/legacy/gone.txt"
+done
+out="$(STANDARDS_SYNC_REMOVED_COPIES="$(sed 's/^[^=]*=//' "$tmp_root/removed-env")" \
+  run_engine "$retired_source" mappings --target alpha/one)"
+assert_contains 'the pull request names the removed copy' "$out" '- `legacy/gone.txt`'
+
+target_with_leftover retired-changed 'their own rule'
+git -C "$target_repo" add legacy
+git -C "$target_repo" commit -qm own
 out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
-assert_exit 'apply with a tracked previous destination succeeds' 0 "$?"
-assert_eq 'apply writes the new path and removes the old one' \
-  $'synced policy.txt -> .policy (100644)\nremoved previous destination legacy/policy' "$out"
-assert_file_exists 'relocated destination written' "$target_repo/.policy"
-assert_file_absent 'tracked previous destination deleted' "$target_repo/legacy/policy"
+assert_exit 'apply succeeds beside a changed copy' 0 "$?"
+assert_contains 'the log says why a changed copy stays' "$out" \
+  'kept legacy/gone.txt: this repository changed it'
+assert_file_exists 'a file that the repository made its own stays' "$target_repo/legacy/gone.txt"
 
-git -C "$target_repo" add -A
-git -C "$target_repo" commit -m sync -q
-out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
-assert_exit 'a converged target applies again' 0 "$?"
-assert_not_contains 'an absent previous destination is not reported' "$out" 'removed'
+target_with_leftover retired-untracked 'old v2'
+run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" >/dev/null 2>&1
+assert_exit 'apply succeeds beside an untracked file' 0 "$?"
+assert_file_exists 'an untracked file at a retired path stays' "$target_repo/legacy/gone.txt"
 
-target_repo="$tmp_root/target-retired-untracked"
-make_target "$target_repo"
-mkdir -p "$target_repo/legacy"
-printf 'local\n' >"$target_repo/legacy/policy"
-out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
-assert_nonzero 'an untracked previous destination is refused' "$?"
-assert_contains 'untracked previous destination diagnostic' "$out" \
-  'refusing to delete untracked previous destination: legacy/policy'
-assert_file_exists 'the untracked file survives' "$target_repo/legacy/policy"
-assert_file_absent 'the refusal comes before any write' "$target_repo/.policy"
-
-target_repo="$tmp_root/target-retired-locally-owned"
-make_target "$target_repo" beta/two
-mkdir -p "$target_repo/legacy"
-printf 'theirs\n' >"$target_repo/legacy/policy"
-git -C "$target_repo" add legacy/policy
-git -C "$target_repo" commit -m theirs -q
-run_engine "$retired_source" apply --target beta/two --target-root "$target_repo" >/dev/null 2>&1
-assert_exit 'a locally-owned component apply succeeds' 0 "$?"
-assert_file_exists 'a locally-owned component previous destination is kept' \
-  "$target_repo/legacy/policy"
-
-bad="${manifest/'      - legacy/policy'/'      - .policy'}"
-invalid_case 'previous destination equal to a current destination' "$bad" \
-  "previous destination '.policy' in 'base' overlaps current destination '.policy' in 'base'" engine
-bad="${manifest/'      - legacy/policy'/'      - consumer.txt/old'}"
-invalid_case 'previous destination under a current destination' "$bad" \
-  "overlaps current destination 'consumer.txt' in 'consumer'" engine
-bad="${manifest/'      - legacy/policy'/'      - ../policy'}"
-invalid_case 'unsafe previous destination' "$bad" \
-  "component 'base' has unsafe previous destination '../policy'" engine
-bad="${manifest/'      - legacy/policy'/$'      - legacy/z\n      - legacy/a'}"
-invalid_case 'unsorted previous destinations' "$bad" \
-  "component 'base' previous-destinations must be sorted" engine
-bad="${manifest/'    files:'$'\n''      consumer.txt: consumer.txt'/$'    files:\n      consumer.txt: consumer.txt\n    previous-destinations:\n      - legacy/policy'}"
-invalid_case 'previous destination listed by two components' "$bad" \
-  "previous destination 'legacy/policy' is listed by both 'base' and 'consumer'" engine
+for unsafe in .policy/old ../gone.txt; do
+  commit_retired_index "$unsafe"
+  target_repo="$tmp_root/target-unsafe-${unsafe##*/}"
+  make_target "$target_repo"
+  out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
+  assert_nonzero "retired path $unsafe is refused" "$?"
+  assert_contains "the refusal names $unsafe" "$out" "retired path '$unsafe'"
+  assert_file_absent "the refusal of $unsafe comes before any write" "$target_repo/.policy"
+done
 
 option_case() {
   local needle="$1" output status
