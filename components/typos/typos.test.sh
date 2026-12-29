@@ -36,7 +36,6 @@ assert_contains 'scansion lower names the fixture token' "$lower_out" "$lower_to
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 parent_config="$work/parent.toml"
 sed '/^DUM = "DUM"$/d' "$config" >"$parent_config"
 typos --isolated --config "$parent_config" components/typos/fixtures/good/Scansion.txt >/dev/null 2>&1

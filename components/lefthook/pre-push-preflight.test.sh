@@ -8,7 +8,6 @@ source "$root/components/lefthook/lib/real-tool.sh"
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 export HOME="$work/home"
 export XDG_DATA_HOME="$work/xdg-data"
 unset LOCALAPPDATA

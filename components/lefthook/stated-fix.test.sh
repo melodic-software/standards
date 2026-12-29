@@ -12,7 +12,6 @@ done
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 new_hook_consumer "$work"
 
 add_stand_in shfmt 'bash -n "${@: -1}"'

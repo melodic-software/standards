@@ -31,7 +31,6 @@ assert_contains 'bad fixture reports the indent-style finding' "$out" 'indent st
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 check_stated_fix() {
   local job=standards-editorconfig label finding planted correct='one\n    two\n'

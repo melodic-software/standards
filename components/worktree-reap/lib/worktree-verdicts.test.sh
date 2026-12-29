@@ -9,13 +9,12 @@ source "$root/components/worktree-reap/lib/worktree-verdicts.sh"
 yaml_parser="$root/components/worktree-reap/lib/yaml-subset.awk"
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 repo="$work/repo"
 make_repo "$repo"
 publish() {
   git -C "$repo" add "$1"
-  git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "$2"
+  git -C "$repo" -c core.hooksPath= commit -qm "$2"
   git -C "$repo" update-ref refs/remotes/origin/main HEAD
 }
 with_automation() {

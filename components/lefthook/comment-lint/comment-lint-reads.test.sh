@@ -9,7 +9,6 @@ engine="$root/components/lefthook/comment-lint"
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
-export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 python3 -c 'import pygments' >/dev/null 2>&1 || skip_suite 'python3 on PATH does not import pygments'
 

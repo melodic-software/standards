@@ -5,6 +5,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+
 export interface ParallelCommandTask {
   readonly label: string;
   readonly cmd: string;
@@ -259,14 +261,23 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("node", [
+  run("bash", [
+    TEST_GIT_SETTINGS,
+    "node",
     "--test",
     "distribution/compute-sync-targets.test.mjs",
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
-  run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
-  run("node", [
+  run("bash", [
+    TEST_GIT_SETTINGS,
+    "node",
+    "--test",
+    "components/trusted-actors/trusted-actors.test.mjs",
+  ]);
+  run("bash", [
+    TEST_GIT_SETTINGS,
+    "node",
     "--test",
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
@@ -281,6 +292,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "harness/shell/lib.test.sh",
+    "harness/shell/with-test-git-settings.test.sh",
     "harness/shell/lefthook-scripts.test.sh",
     "harness/shell/run-tests.test.sh",
     "components/zizmor/file-issues.test.sh",
@@ -322,8 +334,10 @@ function runLefthookLane(): void {
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
   run(
-    "node",
+    "bash",
     [
+      TEST_GIT_SETTINGS,
+      "node",
       "--test",
       "components/lefthook/lib/ast-grep-staged.test.mjs",
       "components/lefthook/lib/policy-ratchets-staged.test.mjs",
@@ -391,8 +405,10 @@ function runPythonLane(): void {
   ]);
   const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
   run(
-    "python3",
+    "bash",
     [
+      TEST_GIT_SETTINGS,
+      "python3",
       "-B",
       "-m",
       "unittest",

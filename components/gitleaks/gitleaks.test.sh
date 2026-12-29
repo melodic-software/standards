@@ -89,7 +89,7 @@ assert_exit 'good fixture exits 0' 0 "$rc"
 
 commit_all() {
   git -C "$1" add -A
-  git -C "$1" -c commit.gpgsign=false -c core.hooksPath= commit -q --allow-empty -m "$2"
+  git -C "$1" -c core.hooksPath= commit -q --allow-empty -m "$2"
 }
 
 scan_history() {

@@ -65,7 +65,7 @@ make_source() {
   printf '%s\n' "$manifest" >"$dir/manifest.yml"
   git -C "$dir" add docs/guide/README.md policy.txt consumer.txt scripts/check.sh manifest.yml
   git -C "$dir" update-index --chmod=+x scripts/check.sh
-  git -C "$dir" -c commit.gpgsign=false commit -m fixtures -q
+  git -C "$dir" commit -m fixtures -q
 }
 
 make_target() {
@@ -220,7 +220,7 @@ target_repo="$tmp_root/target-beta"
 make_target "$target_repo" beta/two
 printf 'local policy\n' >"$target_repo/.policy"
 git -C "$target_repo" add .policy
-git -C "$target_repo" -c commit.gpgsign=false commit -m local -q
+git -C "$target_repo" commit -m local -q
 out="$(run_engine "$source_repo" apply --target beta/two --target-root "$target_repo" 2>&1)"
 rc=$?
 assert_exit 'apply accepts a dependency satisfied by locally-owned' 0 "$rc"
@@ -538,7 +538,7 @@ valid_case 'dependency-closure reachability' "$good"
 source_repo="$tmp_root/untracked-source"
 make_source "$source_repo" "$manifest"
 git -C "$source_repo" rm --cached policy.txt -q
-git -C "$source_repo" -c commit.gpgsign=false commit -m 'untrack policy' -q
+git -C "$source_repo" commit -m 'untrack policy' -q
 out="$(run_engine "$source_repo" validate 2>&1)"
 rc=$?
 assert_nonzero 'untracked source is rejected' "$rc"
@@ -596,7 +596,7 @@ printf 'a\n' >"$nested_source/pkg/dir-a/file-a.txt"
 printf 'b\n' >"$nested_source/pkg/dir-b/file-b.txt"
 printf '%s\n' "$nested_manifest" >"$nested_source/manifest.yml"
 git -C "$nested_source" add pkg/dir-a/file-a.txt pkg/dir-b/file-b.txt manifest.yml
-git -C "$nested_source" -c commit.gpgsign=false commit -m 'nested prefix fixture' -q
+git -C "$nested_source" commit -m 'nested prefix fixture' -q
 out="$(run_engine "$nested_source" validate 2>&1)"
 rc=$?
 assert_exit 'nested directory prefix sources validate under batched index reads' 0 "$rc"
@@ -919,7 +919,7 @@ make_target "$target_repo"
 mkdir -p "$target_repo/legacy"
 printf 'old\n' >"$target_repo/legacy/policy"
 git -C "$target_repo" add legacy/policy
-git -C "$target_repo" -c commit.gpgsign=false commit -m old -q
+git -C "$target_repo" commit -m old -q
 out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
 assert_exit 'apply with a tracked previous destination succeeds' 0 "$?"
 assert_eq 'apply writes the new path and removes the old one' \
@@ -928,7 +928,7 @@ assert_file_exists 'relocated destination written' "$target_repo/.policy"
 assert_file_absent 'tracked previous destination deleted' "$target_repo/legacy/policy"
 
 git -C "$target_repo" add -A
-git -C "$target_repo" -c commit.gpgsign=false commit -m sync -q
+git -C "$target_repo" commit -m sync -q
 out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
 assert_exit 'a converged target applies again' 0 "$?"
 assert_not_contains 'an absent previous destination is not reported' "$out" 'removed'
@@ -949,7 +949,7 @@ make_target "$target_repo" beta/two
 mkdir -p "$target_repo/legacy"
 printf 'theirs\n' >"$target_repo/legacy/policy"
 git -C "$target_repo" add legacy/policy
-git -C "$target_repo" -c commit.gpgsign=false commit -m theirs -q
+git -C "$target_repo" commit -m theirs -q
 run_engine "$retired_source" apply --target beta/two --target-root "$target_repo" >/dev/null 2>&1
 assert_exit 'a locally-owned component apply succeeds' 0 "$?"
 assert_file_exists 'a locally-owned component previous destination is kept' \

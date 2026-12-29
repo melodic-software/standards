@@ -43,6 +43,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Check Lua and install its tools
         uses: melodic-software/ci-workflows/.github/actions/check-lua@main
         with:
@@ -67,6 +69,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Give the tests user Git settings that cannot sign
+        run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7

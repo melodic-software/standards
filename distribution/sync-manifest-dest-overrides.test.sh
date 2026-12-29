@@ -60,7 +60,7 @@ make_source() {
   printf '%s\n' "$manifest" >"$dir/manifest.yml"
   git -C "$dir" add policy.txt consumer.txt scripts/check.sh manifest.yml
   git -C "$dir" update-index --chmod=+x scripts/check.sh
-  git -C "$dir" -c commit.gpgsign=false -c core.hooksPath= commit -m fixtures -q
+  git -C "$dir" -c core.hooksPath= commit -m fixtures -q
 }
 
 make_target() {

@@ -73,7 +73,6 @@ check_stated_fix() {
   local job=standards-psscriptanalyzer file=check.ps1 hook_work="$tmp/hook"
   assert_contains "$job says to change the code" "$(stated_text standards-psscriptanalyzer)" \
     'Change the code at a file:line above as its message says, until each count is back to the number before'
-  export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
   mkdir -p "$hook_work"
   new_hook_consumer "$hook_work"
   printf '$ready = 1\nif (-not $ready) { '\''wait'\'' } else { '\''go'\'' }\n' >"$consumer/$file"
