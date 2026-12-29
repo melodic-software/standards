@@ -1,7 +1,7 @@
 # Go analysis
 
 Strict, low-noise Go verification built from the official Go toolchain and
-`golangci-lint`. The exported payload is the root-canonical
+`golangci-lint`. The shared rules are the root-canonical
 [`.golangci.yml`](../../.golangci.yml); this source slice owns its contract
 fixtures, tests, and [analyzer evaluation](analyzer-evaluation.md).
 

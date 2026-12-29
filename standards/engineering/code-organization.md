@@ -4,7 +4,7 @@ How code is grouped, shared, and exposed determines how cheaply it can change. T
 
 ## Share from the first use; never copy
 
-Write once, reuse everywhere, where "everywhere" is the whole organization ([ADR 0013](https://github.com/melodic-software/standards/blob/main/docs/adr/0013-build-reusable-code-in-its-shared-home-from-the-first-use.md)).
+Write once, reuse everywhere, where "everywhere" is the whole organization.
 
 - **Before writing**: search the organization. If the capability exists, use it or extend it.
 - **It could serve another product, tool or pipeline**: build it in its shared home at once, with a clear contract. It neither names nor imports its first consumer; what differs between consumers arrives as an input.

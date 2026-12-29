@@ -371,7 +371,7 @@ jobs:
   check-languages:
     name: Check Languages
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
+    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
@@ -386,7 +386,7 @@ jobs:
   check-policies:
     name: Check Policies
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.detect-changes.outputs.run-url != '' || !contains(needs.detect-changes.outputs.results, '"policies":"false"')) }}
+    if: ${{ !cancelled() && (needs.detect-changes.outputs.run-url != '' || !contains(needs.detect-changes.outputs.results, '"policies":"false"')) }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
