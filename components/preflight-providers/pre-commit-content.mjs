@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
-import { dedupeDiagnostics, makeDiagnostic } from "./diagnostic.mjs";
+import { dedupeDiagnostics, makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "pre-commit-content";
@@ -95,10 +95,8 @@ function runGuardrailScript({ scriptPath, args, repoRoot, env, stdinText = "" })
       return {
         status: 0,
         diagnostics: [
-          makeDiagnostic({
+          makeNotCheckedDiagnostic({
             checkId: CHECK_ID,
-            rule: "tool-unavailable",
-            severity: "warning",
             message: "bash is not available on PATH; skipped pre-commit-content scan.",
             remediation: "Install bash on PATH to enable pre-commit content guardrails.",
           }),

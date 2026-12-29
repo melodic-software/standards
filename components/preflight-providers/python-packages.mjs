@@ -13,6 +13,7 @@ import {
 const CI_PACKAGE_INSTALLER = ".github/actions/check-static-analysis/tools/pinned-packages.mjs";
 const REQUIREMENTS_FILE = "requirements.txt";
 const LOCK_FILE = "uv.lock";
+const UV_NOT_FOUND = "spawnSync uv ENOENT";
 const DOWNLOAD_LIMITS = Object.freeze({ UV_HTTP_TIMEOUT: "5", UV_HTTP_RETRIES: "1" });
 
 function foldersUpToRoot(file) {
@@ -34,7 +35,10 @@ export const installCommand = (pinFile) =>
 async function installPins({ repoRoot, pinFile, env, installRoot }) {
   const installer = findInCiWorkflows(CI_PACKAGE_INSTALLER, env);
   if (!installer) {
-    return { problem: `the installer that CI uses was not found. ${CI_WORKFLOWS_REMEDIATION}` };
+    return {
+      problem: `the installer that CI uses was not found. ${CI_WORKFLOWS_REMEDIATION}`,
+      isToolMissing: true,
+    };
   }
   try {
     const { createPackageFolders } = await import(pathToFileURL(installer).href);
@@ -46,7 +50,7 @@ async function installPins({ repoRoot, pinFile, env, installRoot }) {
     const text = readFileSync(path.join(repoRoot, pinFile), "utf8");
     return { folder: install({ file: pinFile, text }) };
   } catch (error) {
-    return { problem: error.message };
+    return { problem: error.message, isToolMissing: error.message.includes(UV_NOT_FOUND) };
   }
 }
 

@@ -9,7 +9,7 @@ import {
   isRunCheckEnabled,
   loadRepoAutomation,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "lychee-offline";
 const STANDARDS_LYCHEE_CONFIG = path.join(getStandardsRoot(), "lychee.toml");
@@ -153,13 +153,10 @@ export async function runLycheeOffline({ repoRoot, files, env }) {
   if (res.error) {
     if (res.error.code === "ENOENT") {
       return [
-        makeDiagnostic({
+        makeNotCheckedDiagnostic({
           checkId: CHECK_ID,
-          rule: "tool-unavailable",
-          severity: "warning",
           message: "lychee is not installed on PATH; skipped offline markdown link check.",
-          remediation:
-            "Install lychee (https://lychee.cli.rs/installation/) for local link parity.",
+          remediation: "Install it: mise use -g lychee",
         }),
       ];
     }

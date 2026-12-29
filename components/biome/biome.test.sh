@@ -166,4 +166,41 @@ for agent in 0 1; do
   assert_contains "biome.sh says how to get Biome (CLAUDECODE=$agent)" "$out" 'biome is missing, so nothing was checked. Fix: '
 done
 
+installed_biome="$(biome --version | sed 's/^Version: *//')"
+printf '{ "devDependencies": { "@biomejs/biome": "%s" } }\n' "$installed_biome" >"$layered/package.json"
+biome_sh check -- src/id.ts >/dev/null
+assert_exit 'biome.sh runs the version that package.json pins, also without node_modules' 0 "$?"
+printf '{ "devDependencies": { "@biomejs/biome": "0.0.1" } }\n' >"$layered/package.json"
+out="$(biome_sh check -- src/id.ts)"
+assert_exit 'biome.sh refuses another version than package.json pins' 1 "$?"
+assert_contains 'biome.sh names both versions and the fix' "$out" "Biome $installed_biome (biome), but package.json pins 0.0.1. Run: npm ci"
+
+printf '{ "devDependencies": { "@biomejs/biome": "^2.0.0" } }\n' >"$layered/package.json"
+biome_sh check -- src/id.ts >/dev/null
+assert_exit 'biome.sh leaves a version range to the lockfile' 0 "$?"
+
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"scripts"/) print block; block = ""; next } { block = block $0 "\n" }' \
+  components/biome/README.md |
+  jq --arg version "$installed_biome" '. + { devDependencies: { "@biomejs/biome": $version } }' >"$layered/package.json"
+mkdir -p "$layered/node_modules/@biomejs/biome" "$layered/node_modules/.bin"
+printf '{ "name": "@biomejs/biome", "version": "%s" }\n' "$installed_biome" >"$layered/node_modules/@biomejs/biome/package.json"
+ln -s "$(command -v biome)" "$layered/node_modules/.bin/biome"
+npm_run() { (cd "$layered" && env -u STANDARDS_DIR npm run --silent "$@" 2>&1); }
+
+out="$(npm_run lint -- src/many-params.ts)"
+assert_nonzero 'the documented npm scripts fail without a checkout' "$?"
+assert_contains 'the documented npm scripts name the missing file' "$out" 'info/lefthook-remotes/standards-main/components/biome/biome.sh'
+mkdir -p "$layered/.git/info/lefthook-remotes"
+ln -s "$root" "$layered/.git/info/lefthook-remotes/standards-main"
+out="$(npm_run lint -- src/many-params.ts)"
+assert_nonzero 'the documented npm scripts fail on a finding' "$?"
+assert_contains 'the documented npm scripts use the shared rules' "$out" 'useMaxParams'
+printf 'export function id(value: number): number {\n    return value;\n}\n' >"$layered/src/id.ts"
+npm_run lint:fix -- src/id.ts >/dev/null
+assert_exit 'the documented lint:fix succeeds' 0 "$?"
+assert_eq 'the documented lint:fix writes' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
+rm "$layered/.git/info/lefthook-remotes/standards-main"
+out="$(cd "$layered" && STANDARDS_DIR="$root" npm run --silent lint -- src/many-params.ts 2>&1)"
+assert_contains 'the documented npm scripts read STANDARDS_DIR where no hooks are installed' "$out" 'useMaxParams'
+
 [[ $FAILED -eq 0 ]] || exit 1

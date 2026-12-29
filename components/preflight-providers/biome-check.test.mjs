@@ -76,9 +76,9 @@ test("buildLayeredBiomeConfig scopes root-config overrides for temp-dir config p
   }
 });
 
-test("the shared parameter limit applies and a repository can set a lower one", async () => {
-  const countReported = async (biomeConfig) => {
-    const repo = makeTempRepo(biomeConfig);
+test("the shared parameter limit applies whatever the repository file says", async () => {
+  const reportWith = async (useMaxParams) => {
+    const repo = makeTempRepo({ linter: { rules: { complexity: { useMaxParams } } } });
     try {
       writeFileSync(
         path.join(repo, "automation.json"),
@@ -91,21 +91,18 @@ test("the shared parameter limit applies and a repository can set a lower one", 
         "utf8",
       );
       writeFileSync(
-        path.join(repo, "four.js"),
-        "export const four = (a, b, c, d) => [a, b, c, d];\n",
+        path.join(repo, "five.js"),
+        "export const five = (a, b, c, d, e) => [a, b, c, d, e];\n",
         "utf8",
       );
-      const diagnostics = await runBiomeCheck({ repoRoot: repo, files: ["six.js", "four.js"] });
-      return diagnostics.map(({ file, rule, severity }) => [file, rule, severity]).sort();
+      const diagnostics = await runBiomeCheck({ repoRoot: repo, files: ["six.js", "five.js"] });
+      return diagnostics.map(({ file, rule, severity }) => [file, rule, severity]);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
   };
-  const reported = (file) => [file, "lint/complexity/useMaxParams", "error"];
-  assert.deepEqual(await countReported({ root: true }), [reported("six.js")]);
-  const lower = { useMaxParams: { level: "error", options: { max: 3 } } };
-  assert.deepEqual(await countReported({ linter: { rules: { complexity: lower } } }), [
-    reported("four.js"),
-    reported("six.js"),
-  ]);
+  const onlySix = [["six.js", "lint/complexity/useMaxParams", "error"]];
+  assert.deepEqual(await reportWith({ level: "error", options: { max: 3 } }), onlySix);
+  assert.deepEqual(await reportWith({ level: "error", options: { max: 9 } }), onlySix);
+  assert.deepEqual(await reportWith("off"), onlySix);
 });

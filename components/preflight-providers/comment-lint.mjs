@@ -5,7 +5,7 @@ import process from "node:process";
 
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { runCommentHygiene } from "./comment-hygiene.mjs";
-import { dedupeDiagnostics, makeDiagnostic } from "./diagnostic.mjs";
+import { dedupeDiagnostics, makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "comment-lint";
@@ -139,10 +139,8 @@ function executeCommentLintScript({ scriptPath, args, repoRoot, env, severity })
 
 function toLevelDiagnostic(settings) {
   if (settings.level === LEVEL_UNAVAILABLE) {
-    return makeDiagnostic({
+    return makeNotCheckedDiagnostic({
       checkId: CHECK_ID,
-      rule: "tool-unavailable",
-      severity: "warning",
       message: `${settings.tool} is not available on PATH; skipped comment-lint.`,
       remediation: `Install ${settings.tool} on PATH to enable comment-lint.`,
     });
@@ -207,12 +205,10 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   if (!pyCheck.available) {
     return dedupeDiagnostics([
       ...hygieneDiagnostics,
-      makeDiagnostic({
+      makeNotCheckedDiagnostic({
         checkId: CHECK_ID,
-        rule: "tool-unavailable",
-        severity: "warning",
         message: `${pyCheck.reason} Skipped comment-lint.`,
-        remediation: "Install Python 3 with pygments to enable local comment-lint parity.",
+        remediation: "Install Python 3, then: python3 -m pip install pygments",
       }),
     ]);
   }

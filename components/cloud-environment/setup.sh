@@ -19,7 +19,7 @@ CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflow
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
 HOOK_BIN_DIR='/usr/local/bin'
-CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint)
+CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint zizmor)
 SQRUFF_RELEASES='https://github.com/quarylabs/sqruff/releases/download'
 SQRUFF_ASSET='sqruff-linux-x86_64-musl.tar.gz'
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
@@ -470,6 +470,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
+  'melodic-software/gh-preflight|0.13.0|linux-amd64|e1d8f67648a39f4d18ba7dd9034eaaaf1cb58b4ef523d768edbfa39452cf2e6f'
 )
 
 track_a_log="$(scratch_file env-track-a)"
