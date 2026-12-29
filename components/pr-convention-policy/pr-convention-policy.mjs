@@ -187,91 +187,86 @@ export function validateTitle(title, policy) {
   ];
 }
 
-export function stripRenderedHtmlComments(text) {
-  const lines = text.split(/\r?\n/);
-  const output = [];
-  let commentOpen = false;
-  let fence = null;
-  let inlineTicks = null;
-
-  function hasClosingTickRun(startLine, startColumn, ticks) {
-    for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
-      const candidate = lines[lineIndex];
-      if (lineIndex > startLine && candidate.trim() === "") return false;
-      const runs = candidate.slice(lineIndex === startLine ? startColumn : 0).match(/`+/g) ?? [];
-      if (runs.some((run) => run.length === ticks)) return true;
-    }
-    return false;
+function hasClosingTickRun(lines, startLine, startColumn, ticks) {
+  for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
+    const candidate = lines[lineIndex];
+    if (lineIndex > startLine && candidate.trim() === "") return false;
+    const runs = candidate.slice(lineIndex === startLine ? startColumn : 0).match(/`+/g) ?? [];
+    if (runs.some((run) => run.length === ticks)) return true;
   }
+  return false;
+}
 
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex];
-    if (!commentOpen && inlineTicks === null) {
-      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fence !== null) {
-        output.push("");
-        if (
-          marker !== null &&
-          marker[1][0] === fence.char &&
-          marker[1].length >= fence.length &&
-          /^\s*$/.test(marker[2])
-        ) {
-          fence = null;
-        }
-        continue;
-      }
-      if (marker !== null && !(marker[1][0] === "`" && marker[2].includes("`"))) {
-        fence = { char: marker[1][0], length: marker[1].length };
-        output.push("");
-        continue;
-      }
-      if (/^(?: {4}|\t)/.test(line)) {
-        output.push("");
-        continue;
-      }
-    }
+function isBlockCodeLine(line, state) {
+  const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  const [, run, info] = marker ?? ["", "", ""];
+  if (state.fence !== null) {
+    const closesFence =
+      marker !== null &&
+      run[0] === state.fence.char &&
+      run.length >= state.fence.length &&
+      /^\s*$/.test(info);
+    if (closesFence) state.fence = null;
+    return true;
+  }
+  if (marker !== null && !(run[0] === "`" && info.includes("`"))) {
+    state.fence = { char: run[0], length: run.length };
+    return true;
+  }
+  return /^(?: {4}|\t)/.test(line);
+}
 
-    let rendered = "";
-    for (let index = 0; index < line.length; ) {
-      if (commentOpen) {
-        const close = line.indexOf("-->", index);
-        if (close === -1) {
-          index = line.length;
-          continue;
-        }
-        commentOpen = false;
-        index = close + 3;
-        continue;
-      }
+function readTickRun(lines, lineIndex, index, state) {
+  const line = lines[lineIndex];
+  const [run] = line.slice(index).match(/^`+/);
+  const end = index + run.length;
+  const wasInline = state.inlineTicks !== null;
+  if (!wasInline && hasClosingTickRun(lines, lineIndex, end, run.length)) {
+    state.inlineTicks = run.length;
+  } else if (state.inlineTicks === run.length) {
+    state.inlineTicks = null;
+  }
+  return { end, rendered: !wasInline && state.inlineTicks === null ? run : "" };
+}
 
-      if (line[index] === "`") {
-        let end = index + 1;
-        while (line[end] === "`") end += 1;
-        const ticks = end - index;
-        const wasInline = inlineTicks !== null;
-        if (!wasInline && hasClosingTickRun(lineIndex, end, ticks)) {
-          inlineTicks = ticks;
-        } else if (inlineTicks === ticks) inlineTicks = null;
-        if (!wasInline && inlineTicks === null) {
-          rendered += line.slice(index, end);
-        }
-        index = end;
-        continue;
-      }
-
-      if (inlineTicks === null && line.startsWith("<!--", index)) {
-        commentOpen = true;
-        index += 4;
-        continue;
-      }
-
-      if (inlineTicks === null) rendered += line[index];
+function renderLine(lines, lineIndex, state) {
+  const line = lines[lineIndex];
+  let rendered = "";
+  let index = 0;
+  while (index < line.length) {
+    if (state.commentOpen) {
+      const close = line.indexOf("-->", index);
+      if (close === -1) break;
+      state.commentOpen = false;
+      index = close + 3;
+    } else if (line[index] === "`") {
+      const tickRun = readTickRun(lines, lineIndex, index, state);
+      rendered += tickRun.rendered;
+      index = tickRun.end;
+    } else if (state.inlineTicks !== null) {
+      index += 1;
+    } else if (line.startsWith("<!--", index)) {
+      state.commentOpen = true;
+      index += 4;
+    } else {
+      rendered += line[index];
       index += 1;
     }
-    output.push(rendered);
   }
+  return rendered;
+}
 
-  return output.join("\n");
+export function stripRenderedHtmlComments(text) {
+  const lines = text.split(/\r?\n/);
+  const state = { commentOpen: false, fence: null, inlineTicks: null };
+  return lines
+    .map((line, lineIndex) => {
+      const canStartBlock = !state.commentOpen && state.inlineTicks === null;
+      return canStartBlock && isBlockCodeLine(line, state)
+        ? ""
+        : renderLine(lines, lineIndex, state);
+    })
+    .join("\n");
 }
 
 function extractSection(text, heading) {

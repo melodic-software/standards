@@ -350,6 +350,60 @@ async function repositoryWorkflowIndex(root) {
   return records;
 }
 
+function workflowFindings({ file, workflow, error }, exceptions, consumedExceptions) {
+  if (error) {
+    return [
+      finding(
+        "workflow-unparsable",
+        file,
+        `workflow could not be parsed, so its concurrency block cannot be verified: ${error}`,
+      ),
+    ];
+  }
+  if (!isPullRequestTriggered(workflow)) {
+    return [];
+  }
+  if (!Object.hasOwn(exceptions, file)) {
+    return concurrencyFindings(file, workflow);
+  }
+  consumedExceptions.add(file);
+  if (!concurrencyOf(workflow).present) {
+    return [];
+  }
+  return [
+    finding(
+      "exception-inventory-drift",
+      file,
+      "declares a concurrency-policy exception but carries a top-level concurrency " +
+        "block; remove the exception or the block",
+    ),
+    ...concurrencyFindings(file, workflow),
+  ];
+}
+
+function unusedExceptionFindings(file, record) {
+  if (record === undefined) {
+    return [
+      finding(
+        "exception-inventory-drift",
+        file,
+        "concurrency-policy exception names a workflow that does not exist",
+      ),
+    ];
+  }
+  if (record.error) {
+    return [];
+  }
+  return [
+    finding(
+      "exception-inventory-drift",
+      file,
+      "concurrency-policy exception names a workflow that is not pull-request-triggered, " +
+        "so no top-level concurrency requirement applies",
+    ),
+  ];
+}
+
 export async function auditRepository({
   root = process.cwd(),
   configPath = DEFAULT_CONFIG_PATH,
@@ -366,62 +420,13 @@ export async function auditRepository({
   const exceptions = config.exceptions ?? {};
 
   const records = await repositoryWorkflowIndex(resolvedRoot);
-  const findings = [];
   const consumedExceptions = new Set();
-
-  for (const record of records.values()) {
-    if (record.error) {
-      findings.push(
-        finding(
-          "workflow-unparsable",
-          record.file,
-          `workflow could not be parsed, so its concurrency block cannot be verified: ${record.error}`,
-        ),
-      );
-      continue;
-    }
-    if (!isPullRequestTriggered(record.workflow)) {
-      continue;
-    }
-    if (Object.hasOwn(exceptions, record.file)) {
-      consumedExceptions.add(record.file);
-      if (!concurrencyOf(record.workflow).present) {
-        continue;
-      }
-      findings.push(
-        finding(
-          "exception-inventory-drift",
-          record.file,
-          "declares a concurrency-policy exception but carries a top-level concurrency " +
-            "block; remove the exception or the block",
-        ),
-      );
-    }
-    findings.push(...concurrencyFindings(record.file, record.workflow));
-  }
-
+  const findings = [...records.values()].flatMap((record) =>
+    workflowFindings(record, exceptions, consumedExceptions),
+  );
   for (const file of Object.keys(exceptions)) {
-    if (consumedExceptions.has(file)) {
-      continue;
-    }
-    const record = records.get(file);
-    if (record === undefined) {
-      findings.push(
-        finding(
-          "exception-inventory-drift",
-          file,
-          "concurrency-policy exception names a workflow that does not exist",
-        ),
-      );
-    } else if (!record.error) {
-      findings.push(
-        finding(
-          "exception-inventory-drift",
-          file,
-          "concurrency-policy exception names a workflow that is not pull-request-triggered, " +
-            "so no top-level concurrency requirement applies",
-        ),
-      );
+    if (!consumedExceptions.has(file)) {
+      findings.push(...unusedExceptionFindings(file, records.get(file)));
     }
   }
 

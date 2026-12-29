@@ -47,8 +47,6 @@
     "melodic-software/automation-console": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -71,8 +69,6 @@
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-pull-request-review.yml",
@@ -101,8 +97,6 @@
       ".github/actions/run-automation-core/levels.json",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
       ".npmrc",
@@ -144,8 +138,6 @@
       ".editorconfig",
       ".gitattributes",
       ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
@@ -199,8 +191,6 @@
     "melodic-software/game-studio": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -215,8 +205,6 @@
       ".npmrc"
     ],
     "melodic-software/games": [
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
@@ -277,8 +265,6 @@
     "melodic-software/knowledge-corpus": [
       ".editorconfig",
       ".github/dependabot.yml",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -294,8 +280,6 @@
     "melodic-software/mcp-servers": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -412,8 +396,6 @@
     },
     "melodic-software/automation-console": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
@@ -436,8 +418,6 @@
     },
     "melodic-software/azure-iac": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       "eng/dotnet-analysis/BannedSymbols.production.txt": "components/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt": "components/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
@@ -459,8 +439,6 @@
       "src/lanes-token-broker/test/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
     },
     "melodic-software/ci-workflows": {
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".editorconfig": ".editorconfig",
@@ -508,8 +486,6 @@
     },
     "melodic-software/claude-code-plugins": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
@@ -564,8 +540,6 @@
     },
     "melodic-software/game-studio": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/game-studio.yml",
@@ -582,8 +556,6 @@
     },
     "melodic-software/games": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
@@ -642,8 +614,6 @@
     },
     "melodic-software/knowledge-corpus": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
@@ -659,8 +629,6 @@
     },
     "melodic-software/mcp-servers": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/standards/biome/biome-complexity.json": "components/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json": "components/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
@@ -734,8 +702,6 @@
   },
   "sourceModes": {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": "100644",
-    "components/biome/biome-complexity.json": "100644",
-    "components/biome/biome.json": "100644",
     "components/check-defaults/check-defaults.json": "100644",
     "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",

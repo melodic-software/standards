@@ -83,24 +83,27 @@ export function switchoverDeadline(contract, reference, field, maps) {
   return Object.freeze({ field, dateField, date: contract[dateField], day });
 }
 
-export function switchoverFindings(contracts, today, policyFile) {
-  const todayDay = utcDay(today);
+function groupSwitchovers(contracts, todayDay) {
   const expiredSwitchovers = [];
   const expiredSunsets = [];
   const tooFar = [];
-  for (const [reference, contract] of contracts) {
-    for (const { field, dateField, date, day } of contract.switchovers) {
-      if (todayDay > day) {
-        if (field === "allowedUntil") {
-          expiredSunsets.push(`${reference} (${dateField} ${date})`);
-        } else {
-          expiredSwitchovers.push(`${reference}.${field} (${dateField} ${date})`);
-        }
-      } else if (day - todayDay > SWITCHOVER_MAX_DAYS) {
-        tooFar.push(`${reference}.${dateField} ${date}`);
-      }
+  const switchovers = [...contracts].flatMap(([reference, contract]) =>
+    contract.switchovers.map((switchover) => ({ reference, ...switchover })),
+  );
+  for (const { reference, field, dateField, date, day } of switchovers) {
+    if (todayDay > day && field === "allowedUntil") {
+      expiredSunsets.push(`${reference} (${dateField} ${date})`);
+    } else if (todayDay > day) {
+      expiredSwitchovers.push(`${reference}.${field} (${dateField} ${date})`);
+    } else if (day - todayDay > SWITCHOVER_MAX_DAYS) {
+      tooFar.push(`${reference}.${dateField} ${date}`);
     }
   }
+  return { expiredSwitchovers, expiredSunsets, tooFar };
+}
+
+export function switchoverFindings(contracts, today, policyFile) {
+  const { expiredSwitchovers, expiredSunsets, tooFar } = groupSwitchovers(contracts, utcDay(today));
   const findings = [];
   const expiryMessages = [];
   if (expiredSwitchovers.length > 0) {
@@ -175,7 +178,7 @@ function validateRoleScopedSecretMap(secrets, location, prefixes) {
   }
 }
 
-export function validateContractRoleAndSecrets(contract, reference, secretMaps) {
+function validateRoleDeclaration(contract, reference) {
   if (contract.role && contract.roles) {
     throw new ConfigurationError(
       `reusable workflow contract ${reference} must not declare both role and roles`,
@@ -192,13 +195,24 @@ export function validateContractRoleAndSecrets(contract, reference, secretMaps) 
       `reusable workflow contract ${reference}.roleDefault requires role to be declared`,
     );
   }
-  const roles = contract.role ? [contract.role] : (contract.roles ?? []);
-  if (roles.length > 0) {
-    for (const { map: secrets, location } of secretMaps) {
-      if (secretRolesForMap(secrets, roles).size > 1) {
-        throw new ConfigurationError(`${location} must not mix secrets from multiple roles`);
-      }
+}
+
+function validateSecretExpressions(secrets, location) {
+  for (const [name, expression] of Object.entries(secrets)) {
+    if (typeof expression !== "string" || !EXACT_NAMED_SECRET_EXPRESSION.test(expression)) {
+      throw new ConfigurationError(
+        `${location}.${name} must be exactly one whole \${{ secrets.<NAME> }} expression`,
+      );
     }
+  }
+}
+
+export function validateContractRoleAndSecrets(contract, reference, secretMaps) {
+  validateRoleDeclaration(contract, reference);
+  const roles = contract.role ? [contract.role] : (contract.roles ?? []);
+  const mixed = secretMaps.find(({ map }) => secretRolesForMap(map, roles).size > 1);
+  if (mixed) {
+    throw new ConfigurationError(`${mixed.location} must not mix secrets from multiple roles`);
   }
   if (Object.hasOwn(contract, "allowedCallerPermissions")) {
     const prefixes = roles.map(roleSecretPrefix);
@@ -207,12 +221,6 @@ export function validateContractRoleAndSecrets(contract, reference, secretMaps) 
     }
   }
   for (const { map: secrets, location } of secretMaps) {
-    for (const [name, expression] of Object.entries(secrets)) {
-      if (typeof expression !== "string" || !EXACT_NAMED_SECRET_EXPRESSION.test(expression)) {
-        throw new ConfigurationError(
-          `${location}.${name} must be exactly one whole \${{ secrets.<NAME> }} expression`,
-        );
-      }
-    }
+    validateSecretExpressions(secrets, location);
   }
 }

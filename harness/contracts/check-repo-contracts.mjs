@@ -133,25 +133,16 @@ export async function checkFilesReviewsRead(root) {
   return findings;
 }
 
-export async function checkStandardsIndexContract(root) {
-  const standardsDir = path.join(root, "standards");
-  const indexPath = path.join(standardsDir, "README.md");
-  if (!existsSync(indexPath)) {
-    return [];
-  }
+function readStandardsIndex(text) {
   const findings = [];
-  const text = await readFile(indexPath, "utf8");
-  const lines = text.split(/\r?\n/);
   const seenSurfaces = new Set();
   const seenFiles = new Set();
   const indexedFiles = [];
-
-  for (const line of lines) {
-    const match = STANDARDS_INDEX_ROW_PATTERN.exec(line.trim());
-    if (!match) {
-      continue;
-    }
-    const [, surface, relFile] = match;
+  const rows = text
+    .split(/\r?\n/)
+    .map((line) => STANDARDS_INDEX_ROW_PATTERN.exec(line.trim()))
+    .filter((match) => match !== null);
+  for (const [, surface, relFile] of rows) {
     if (seenSurfaces.has(surface)) {
       findings.push({
         rule: "standards-index-duplicate-surface",
@@ -160,7 +151,6 @@ export async function checkStandardsIndexContract(root) {
       });
     }
     seenSurfaces.add(surface);
-
     if (seenFiles.has(relFile)) {
       findings.push({
         rule: "standards-index-duplicate-file",
@@ -171,50 +161,67 @@ export async function checkStandardsIndexContract(root) {
     seenFiles.add(relFile);
     indexedFiles.push(relFile);
   }
+  return { findings, indexedFiles };
+}
 
-  for (const relFile of indexedFiles) {
-    const absPath = path.join(standardsDir, relFile);
-    const repoRel = path.posix.join("standards", relFile);
-    if (!existsSync(absPath)) {
-      findings.push({
+const isAbsoluteOrAnchorLink = (target) => /^(?:https?:\/\/|mailto:|#)/u.test(target);
+
+async function indexedStandardFindings(standardsDir, relFile) {
+  const absPath = path.join(standardsDir, relFile);
+  const repoRel = path.posix.join("standards", relFile);
+  if (!existsSync(absPath)) {
+    return [
+      {
         rule: "standards-index-missing-file",
         file: "standards/README.md",
         message: `Indexed standards file "${repoRel}" does not exist.`,
-      });
-      continue;
-    }
-    const stripped = stripFencedCodeAndInlineCode(await readFile(absPath, "utf8"));
-    for (const [, target] of stripped.matchAll(MARKDOWN_LINK_PATTERN)) {
-      const isAllowedTarget =
-        target.startsWith("http://") ||
-        target.startsWith("https://") ||
-        target.startsWith("mailto:") ||
-        target.startsWith("#");
-      if (!isAllowedTarget) {
-        findings.push({
-          rule: "standards-index-relative-link",
-          file: repoRel,
-          message: `Indexed standard "${repoRel}" contains relative link "${target}"; indexed standards are read from main outside this tree and must use absolute URLs.`,
-        });
-      }
-    }
+      },
+    ];
   }
+  const stripped = stripFencedCodeAndInlineCode(await readFile(absPath, "utf8"));
+  return [...stripped.matchAll(MARKDOWN_LINK_PATTERN)]
+    .filter(([, target]) => !isAbsoluteOrAnchorLink(target))
+    .map(([, target]) => ({
+      rule: "standards-index-relative-link",
+      file: repoRel,
+      message: `Indexed standard "${repoRel}" contains relative link "${target}"; indexed standards are read from main outside this tree and must use absolute URLs.`,
+    }));
+}
 
+async function listIndexableStandards(standardsDir) {
+  const files = [];
   for (const folder of INDEXED_STANDARDS_DIRS) {
-    for (const entry of await listDirectoryEntries(path.join(standardsDir, folder))) {
-      if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name === "README.md") {
-        continue;
-      }
-      const relFile = path.posix.join(folder, entry.name);
-      if (!seenFiles.has(relFile)) {
-        const repoRel = path.posix.join("standards", relFile);
-        findings.push({
-          rule: "standards-index-unindexed-file",
-          file: repoRel,
-          message: `Standards file "${repoRel}" is missing from the Standards index. Fix: add a row for "${relFile}" to the table in standards/README.md, and use only absolute URLs for the links in the page.`,
-        });
-      }
-    }
+    const entries = await listDirectoryEntries(path.join(standardsDir, folder));
+    files.push(
+      ...entries
+        .filter(({ name }) => name.endsWith(".md") && name !== "README.md")
+        .filter((entry) => entry.isFile())
+        .map(({ name }) => path.posix.join(folder, name)),
+    );
+  }
+  return files;
+}
+
+export async function checkStandardsIndexContract(root) {
+  const standardsDir = path.join(root, "standards");
+  const indexPath = path.join(standardsDir, "README.md");
+  if (!existsSync(indexPath)) {
+    return [];
+  }
+  const { findings, indexedFiles } = readStandardsIndex(await readFile(indexPath, "utf8"));
+  for (const relFile of indexedFiles) {
+    findings.push(...(await indexedStandardFindings(standardsDir, relFile)));
+  }
+  const unindexed = (await listIndexableStandards(standardsDir)).filter(
+    (relFile) => !indexedFiles.includes(relFile),
+  );
+  for (const relFile of unindexed) {
+    const repoRel = path.posix.join("standards", relFile);
+    findings.push({
+      rule: "standards-index-unindexed-file",
+      file: repoRel,
+      message: `Standards file "${repoRel}" is missing from the Standards index. Fix: add a row for "${relFile}" to the table in standards/README.md, and use only absolute URLs for the links in the page.`,
+    });
   }
   return findings;
 }
@@ -374,26 +381,15 @@ async function listLockfileRoots(root, options) {
 }
 
 function parseDependabotNpmDirectories(yamlText) {
-  const directories = new Set();
   const parsed = parseYaml(yamlText);
   const updates = Array.isArray(parsed?.updates) ? parsed.updates : [];
-
-  for (const entry of updates) {
-    if (!entry || typeof entry !== "object" || entry["package-ecosystem"] !== "npm") {
-      continue;
-    }
-    if (typeof entry.directory === "string" && entry.directory.length > 0) {
-      directories.add(entry.directory);
-    }
-    if (Array.isArray(entry.directories)) {
-      for (const dir of entry.directories) {
-        if (typeof dir === "string" && dir.length > 0) {
-          directories.add(dir);
-        }
-      }
-    }
-  }
-  return directories;
+  const directories = updates
+    .filter((entry) => entry?.["package-ecosystem"] === "npm")
+    .flatMap((entry) => [
+      entry.directory,
+      ...(Array.isArray(entry.directories) ? entry.directories : []),
+    ]);
+  return new Set(directories.filter((dir) => typeof dir === "string" && dir.length > 0));
 }
 
 export async function checkDependabotLockfileCoverage(root, { useGit = true } = {}) {

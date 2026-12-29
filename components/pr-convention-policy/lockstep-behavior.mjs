@@ -62,60 +62,60 @@ function sectionsTail(sections, target, content = "") {
   return `${rendered.join("")}\n`;
 }
 
-export function linkageMatrix(policy) {
-  const { requiredSections, closingKeywords, nonClosingMarkers, noIssueMarkers, negatedClosers } =
-    policy.body;
-  const none = { closing: false, nonClosing: false, noIssue: false, negated: null };
-  const cases = [];
-  const add = (line, expect) => cases.push({ line, expect: { ...none, ...expect } });
-
+function* closingKeywordCases({ closingKeywords }) {
   for (const keyword of closingKeywords) {
     const lower = keyword.toLowerCase();
-    add(`${keyword} #12`, { closing: true });
-    add(`${keyword} owner/repo#12`, { closing: true });
-    add(`${keyword.toUpperCase()} #12`, { closing: true });
-    add(`${keyword}: #12`, { closing: true });
-    add(`${keyword}#12`, { closing: true });
-    add(`${keyword}\t#12`, { closing: true });
-    add(`${keyword} #12\r`, { closing: true });
-    add(`- ${keyword} #12`, { closing: true });
-    add(`> ${keyword} #12`, { closing: true });
-    add(`x${lower} #12`, {});
-    add(`${keyword} #12x`, {});
-    add(`${keyword} https://github.com/owner/repo/issues/12`, {});
+    yield [`${keyword} #12`, { closing: true }];
+    yield [`${keyword} owner/repo#12`, { closing: true }];
+    yield [`${keyword.toUpperCase()} #12`, { closing: true }];
+    yield [`${keyword}: #12`, { closing: true }];
+    yield [`${keyword}#12`, { closing: true }];
+    yield [`${keyword}\t#12`, { closing: true }];
+    yield [`${keyword} #12\r`, { closing: true }];
+    yield [`- ${keyword} #12`, { closing: true }];
+    yield [`> ${keyword} #12`, { closing: true }];
+    yield [`x${lower} #12`, {}];
+    yield [`${keyword} #12x`, {}];
+    yield [`${keyword} https://github.com/owner/repo/issues/12`, {}];
   }
+}
+
+function* nonClosingMarkerCases({ nonClosingMarkers }) {
   for (const marker of nonClosingMarkers) {
-    add(`${marker}: #12`, { nonClosing: true });
-    add(`   ${marker}: owner/repo#12`, { nonClosing: true });
-    add(`See ${marker}: #12 for context`, {});
-    add(`${marker}: #12 and more`, {});
-    add(`${marker.toUpperCase()}: #12`, { nonClosing: true });
-    add(`${marker}:#12`, { nonClosing: true });
-    add(`${marker}: #12 \t`, { nonClosing: true });
-    add(`${marker}: #12\r`, { nonClosing: true });
-    add(`${marker} #12`, {});
-    add(`- ${marker}: #12`, { nonClosing: true });
-    add(`-${marker}: #12`, {});
-    add(`> ${marker}: #12`, {});
+    yield [`${marker}: #12`, { nonClosing: true }];
+    yield [`   ${marker}: owner/repo#12`, { nonClosing: true }];
+    yield [`See ${marker}: #12 for context`, {}];
+    yield [`${marker}: #12 and more`, {}];
+    yield [`${marker.toUpperCase()}: #12`, { nonClosing: true }];
+    yield [`${marker}:#12`, { nonClosing: true }];
+    yield [`${marker}: #12 \t`, { nonClosing: true }];
+    yield [`${marker}: #12\r`, { nonClosing: true }];
+    yield [`${marker} #12`, {}];
+    yield [`- ${marker}: #12`, { nonClosing: true }];
+    yield [`-${marker}: #12`, {}];
+    yield [`> ${marker}: #12`, {}];
     if (marker.includes(" ")) {
-      add(`${marker.replaceAll(" ", " \t")}: #12`, { nonClosing: true });
+      yield [`${marker.replaceAll(" ", " \t")}: #12`, { nonClosing: true }];
     }
   }
-  for (const marker of noIssueMarkers) {
-    add(`${marker}: housekeeping`, { noIssue: true });
-    add(`${marker.toUpperCase()}: housekeeping`, { noIssue: true });
-    add(`There is ${marker.toLowerCase()} here`, { noIssue: true });
-    add(`${marker}s here`, {});
-  }
+}
 
-  const { wordWindow, affirmativePhrases } = negatedClosers;
-  const triggers = [
-    ...negatedClosers.triggerWords,
-    ...negatedClosers.triggerSuffixes.map((suffix) => `does${suffix}`),
-  ];
-  const [firstTrigger] = negatedClosers.triggerWords;
-  const negatedCloser = (closer) => `This does ${firstTrigger} ${closer.toLowerCase()} #12`;
-  const linkageLines = (closer) => [
+function* noIssueMarkerCases({ noIssueMarkers }) {
+  for (const marker of noIssueMarkers) {
+    yield [`${marker}: housekeeping`, { noIssue: true }];
+    yield [`${marker.toUpperCase()}: housekeeping`, { noIssue: true }];
+    yield [`There is ${marker.toLowerCase()} here`, { noIssue: true }];
+    yield [`${marker}s here`, {}];
+  }
+}
+
+const firstTriggerOf = ({ negatedClosers }) => negatedClosers.triggerWords[0];
+const negatedLine = (body, closer) =>
+  `This does ${firstTriggerOf(body)} ${closer.toLowerCase()} #12`;
+const curlyQuotes = (text) => text.replaceAll("'", "’");
+
+function linkageLines({ nonClosingMarkers, noIssueMarkers }, closer) {
+  return [
     { text: `${closer} #11`, expect: { closing: true } },
     ...nonClosingMarkers.map((marker) => ({
       text: `${marker}: #13`,
@@ -126,103 +126,148 @@ export function linkageMatrix(policy) {
       expect: { noIssue: true },
     })),
   ];
+}
+
+function* triggerWordCases({ negatedClosers }, closer) {
+  const { triggerSuffixes, triggerWords, wordWindow } = negatedClosers;
+  const lower = closer.toLowerCase();
   const inside = fillers(wordWindow - 1).join(" ");
   const outside = fillers(wordWindow).join(" ");
-  for (const closer of closingKeywords) {
-    const lower = closer.toLowerCase();
-    for (const trigger of triggers) {
-      add(`${trigger} ${inside} ${closer} #12`.replace("  ", " "), { negated: trigger });
-      add(`${trigger} ${outside} ${closer} #12`, { closing: true });
-      for (const cased of [trigger.toUpperCase(), capitalize(trigger)]) {
-        add(`This ${cased} ${lower} #12`, { negated: cased });
-      }
-      if (trigger.includes("'")) {
-        for (const written of [trigger, trigger.toUpperCase()]) {
-          add(`This ${written.replaceAll("'", "’")} ${lower} #12`, { negated: written });
-        }
-      }
+  for (const trigger of [...triggerWords, ...triggerSuffixes.map((suffix) => `does${suffix}`)]) {
+    yield [`${trigger} ${inside} ${closer} #12`.replace("  ", " "), { negated: trigger }];
+    yield [`${trigger} ${outside} ${closer} #12`, { closing: true }];
+    for (const cased of [trigger.toUpperCase(), capitalize(trigger)]) {
+      yield [`This ${cased} ${lower} #12`, { negated: cased }];
     }
-    for (const suffix of negatedClosers.triggerSuffixes) {
-      for (const host of SUFFIX_HOSTS) {
-        const word = `${host}${suffix}`;
-        for (const cased of [word, word.toUpperCase(), capitalize(word)]) {
-          add(`This ${cased} ${lower} #12`, { negated: cased });
-          if (cased.includes("'")) {
-            add(`This ${cased.replaceAll("'", "’")} ${lower} #12`, { negated: cased });
-          }
-        }
-      }
-    }
-    add(`This ${firstTrigger}e ${lower} #12`, { closing: true });
-    add(`This can${firstTrigger} ${lower} #12`, { closing: true });
-    add(`${firstTrigger} ${outside.replace(" ", "-")} ${closer} #12`, { closing: true });
-    const references = Array.from({ length: wordWindow }, (_, index) => `#${index + 1}`);
-    add(`${firstTrigger} ${references.join(" ")} ${closer} #12`, { negated: firstTrigger });
-    add(`${firstTrigger}\n${closer} #12`, { closing: true });
-    for (const delimiter of CLAUSE_DELIMITERS) {
-      add(`It is ${firstTrigger}${delimiter} ${closer} #12`, { closing: true });
-    }
-    for (const mark of NON_DELIMITERS) {
-      add(`It is ${firstTrigger}${mark} ${closer} #12`, { negated: firstTrigger });
-    }
-    for (const phrase of affirmativePhrases) {
-      for (const cased of [phrase, phrase.toUpperCase(), capitalizeWords(phrase)]) {
-        add(`This ${cased} ${lower} #12`, { closing: true });
-      }
-    }
-    for (const { text, expect } of linkageLines(closer)) {
-      add(`${text}\n${negatedCloser(closer)}`, { ...expect, negated: firstTrigger });
-      add(`${negatedCloser(closer)}\n${text}`, { ...expect, negated: firstTrigger });
-    }
-    const bothWays = { closing: true, negated: firstTrigger };
-    add(`${closer} #11 but does ${firstTrigger} ${lower} #12`, bothWays);
-    add(`${negatedCloser(closer)}; ${closer} #11`, bothWays);
-  }
-  for (const marker of noIssueMarkers) {
-    const closer = closingKeywords[0];
-    const negatedOnly = { noIssue: true, negated: firstTrigger };
-    add(`${marker}; ${negatedCloser(closer).toLowerCase()}`, negatedOnly);
-    add(`${negatedCloser(closer)}; ${marker.toLowerCase()}`, negatedOnly);
-  }
-  const linkage = linkageLines(closingKeywords[0]);
-  for (const first of linkage) {
-    for (const second of linkage) {
-      if (first !== second) {
-        add(`${first.text}\n${second.text}`, { ...first.expect, ...second.expect });
+    if (trigger.includes("'")) {
+      for (const written of [trigger, trigger.toUpperCase()]) {
+        yield [`This ${curlyQuotes(written)} ${lower} #12`, { negated: written }];
       }
     }
   }
+}
 
-  const spelled = closingKeywords.map((keyword) => keyword.toLowerCase());
+function* triggerSuffixCases({ negatedClosers }, closer) {
+  const lower = closer.toLowerCase();
+  const words = negatedClosers.triggerSuffixes.flatMap((suffix) =>
+    SUFFIX_HOSTS.map((host) => `${host}${suffix}`),
+  );
+  for (const cased of words.flatMap((word) => [word, word.toUpperCase(), capitalize(word)])) {
+    yield [`This ${cased} ${lower} #12`, { negated: cased }];
+    if (cased.includes("'")) {
+      yield [`This ${curlyQuotes(cased)} ${lower} #12`, { negated: cased }];
+    }
+  }
+}
+
+function* negationReachCases(body, closer) {
+  const { affirmativePhrases, wordWindow } = body.negatedClosers;
+  const firstTrigger = firstTriggerOf(body);
+  const lower = closer.toLowerCase();
+  const outside = fillers(wordWindow).join(" ");
+  yield [`This ${firstTrigger}e ${lower} #12`, { closing: true }];
+  yield [`This can${firstTrigger} ${lower} #12`, { closing: true }];
+  yield [`${firstTrigger} ${outside.replace(" ", "-")} ${closer} #12`, { closing: true }];
+  const references = Array.from({ length: wordWindow }, (_, index) => `#${index + 1}`);
+  yield [`${firstTrigger} ${references.join(" ")} ${closer} #12`, { negated: firstTrigger }];
+  yield [`${firstTrigger}\n${closer} #12`, { closing: true }];
+  for (const delimiter of CLAUSE_DELIMITERS) {
+    yield [`It is ${firstTrigger}${delimiter} ${closer} #12`, { closing: true }];
+  }
+  for (const mark of NON_DELIMITERS) {
+    yield [`It is ${firstTrigger}${mark} ${closer} #12`, { negated: firstTrigger }];
+  }
+  for (const phrase of affirmativePhrases) {
+    for (const cased of [phrase, phrase.toUpperCase(), capitalizeWords(phrase)]) {
+      yield [`This ${cased} ${lower} #12`, { closing: true }];
+    }
+  }
+}
+
+function* negationBesideLinkageCases(body, closer) {
+  const firstTrigger = firstTriggerOf(body);
+  const negated = negatedLine(body, closer);
+  for (const { text, expect } of linkageLines(body, closer)) {
+    yield [`${text}\n${negated}`, { ...expect, negated: firstTrigger }];
+    yield [`${negated}\n${text}`, { ...expect, negated: firstTrigger }];
+  }
+  const bothWays = { closing: true, negated: firstTrigger };
+  yield [`${closer} #11 but does ${firstTrigger} ${closer.toLowerCase()} #12`, bothWays];
+  yield [`${negated}; ${closer} #11`, bothWays];
+}
+
+function* negatedCloserCases(body) {
+  for (const closer of body.closingKeywords) {
+    yield* triggerWordCases(body, closer);
+    yield* triggerSuffixCases(body, closer);
+    yield* negationReachCases(body, closer);
+    yield* negationBesideLinkageCases(body, closer);
+  }
+  const negated = negatedLine(body, body.closingKeywords[0]);
+  const negatedOnly = { noIssue: true, negated: firstTriggerOf(body) };
+  for (const marker of body.noIssueMarkers) {
+    yield [`${marker}; ${negated.toLowerCase()}`, negatedOnly];
+    yield [`${negated}; ${marker.toLowerCase()}`, negatedOnly];
+  }
+}
+
+function* pairedLinkageCases(body) {
+  const linkage = linkageLines(body, body.closingKeywords[0]);
+  for (const first of linkage) {
+    for (const second of linkage.filter((line) => line !== first)) {
+      yield [`${first.text}\n${second.text}`, { ...first.expect, ...second.expect }];
+    }
+  }
+}
+
+function* githubKeywordCases(body) {
+  const firstTrigger = firstTriggerOf(body);
+  const spelled = body.closingKeywords.map((keyword) => keyword.toLowerCase());
   for (const form of GITHUB_CLOSING_KEYWORDS) {
     if (!spelled.includes(form)) {
-      add(`${capitalize(form)} #12`, { closing: true });
-      add(`${form.toUpperCase()} #12`, { closing: true });
+      yield [`${capitalize(form)} #12`, { closing: true }];
+      yield [`${form.toUpperCase()} #12`, { closing: true }];
     }
-    add(`This does ${firstTrigger} ${form} #12`, { negated: firstTrigger });
+    yield [`This does ${firstTrigger} ${form} #12`, { negated: firstTrigger }];
   }
+}
 
+function* maskedCases(body) {
+  const { closingKeywords, nonClosingMarkers, noIssueMarkers } = body;
+  const negatedLines = closingKeywords.map((closer) => negatedLine(body, closer));
   const maskedLines = [
     `${closingKeywords[0]} #12`,
     ...nonClosingMarkers.map((marker) => `${marker}: #12`),
-    ...closingKeywords.map(negatedCloser),
+    ...negatedLines,
     `${noIssueMarkers[0]}: housekeeping`,
   ];
   for (const [, mask] of MASKINGS) {
     for (const text of maskedLines) {
-      add(mask(text), {});
+      yield [mask(text), {}];
     }
-    for (const closer of closingKeywords) {
-      add(`${mask(negatedCloser(closer))}\n\n${nonClosingMarkers[0]}: #13`, { nonClosing: true });
+    for (const negated of negatedLines) {
+      yield [`${mask(negated)}\n\n${nonClosingMarkers[0]}: #13`, { nonClosing: true }];
     }
   }
   for (const [, mask] of UNTERMINATED_MASKINGS) {
     for (const text of maskedLines) {
-      add(mask(text), {});
+      yield [mask(text), {}];
     }
   }
-  const tail = sectionsTail(requiredSections);
-  return cases.map((sample) => ({ ...sample, body: `${sample.line}${tail}` }));
+}
+
+export function linkageMatrix({ body }) {
+  const none = { closing: false, nonClosing: false, noIssue: false, negated: null };
+  const tail = sectionsTail(body.requiredSections);
+  return [
+    ...closingKeywordCases(body),
+    ...nonClosingMarkerCases(body),
+    ...noIssueMarkerCases(body),
+    ...negatedCloserCases(body),
+    ...pairedLinkageCases(body),
+    ...githubKeywordCases(body),
+    ...maskedCases(body),
+  ].map(([line, expect]) => ({ line, expect: { ...none, ...expect }, body: `${line}${tail}` }));
 }
 
 function describe(verdict) {

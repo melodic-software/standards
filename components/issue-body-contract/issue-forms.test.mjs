@@ -107,6 +107,38 @@ test("a repeated heading, a bad kind and a dropdown without options are rejected
   assert.match(errors, /options is required for a dropdown/);
 });
 
+test("an invalid field, type or form name is rejected with its place", () => {
+  const bad = clone();
+  bad.schemaVersion = 2;
+  Object.assign(bad.types.bug, { name: "", nativeType: 1 });
+  Object.assign(bad.types.bug.fields[0], { id: "Not Kebab", required: "yes", heading: "" });
+  bad.types.bug.fields[2].id = bad.types.bug.fields[1].id;
+  bad.types.task.form = bad.types.bug.form;
+  bad.types["decomposed-item"].form = "Form.yaml";
+  for (const field of bad.types.task.fields) field.required = false;
+  const errors = validateContract(bad);
+  for (const error of [
+    "schemaVersion must be 1, got 2",
+    "types.bug.name is required",
+    "types.bug.nativeType must be a string or null",
+    "types.bug.fields[0].id must be kebab-case",
+    "types.bug.fields[0].heading is required",
+    "types.bug.fields[0].required must be a boolean",
+    `types.bug.fields[2].id ${bad.types.bug.fields[1].id} repeats`,
+    `types.task.form ${bad.types.bug.form} is used twice`,
+    "types.task needs at least one required field",
+    "types.decomposed-item.form must be a kebab-case .yml name or null",
+  ]) {
+    assert.ok(errors.includes(error), `${error}\n${errors.join("\n")}`);
+  }
+});
+
+test("a contract without a form is rejected", () => {
+  const bad = clone();
+  for (const type of Object.values(bad.types)) type.form = null;
+  assert.ok(validateContract(bad).includes("types must declare at least one form"));
+});
+
 test("drift reports an edited, a missing and an extra form", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "issue-forms-"));
   t.after(() => rm(dir, { recursive: true, force: true }));

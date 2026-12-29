@@ -367,120 +367,139 @@ function githubActionsContractFindings(key, entry, policy) {
   return findings;
 }
 
-function entryFindings(key, entry, policy) {
-  const findings = [];
+function scheduleFindings(key, entry, policy) {
   const interval = entry.schedule?.interval;
   const ecosystem = entry["package-ecosystem"];
   const accepted = acceptedIntervals(policy, ecosystem);
-  if (!accepted.includes(interval)) {
-    const expected =
-      accepted.length === 1
-        ? JSON.stringify(accepted[0])
-        : `one of ${JSON.stringify(accepted)} for ${ecosystem}`;
-    findings.push(
-      finding(
-        "schedule-not-standard",
-        key,
-        `schedule.interval must be ${expected}, found ${JSON.stringify(interval ?? null)}`,
-      ),
-    );
+  if (accepted.includes(interval)) {
+    return [];
   }
-  const cooldown = entry.cooldown;
-  const dayKeys = UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS.has(ecosystem)
+  const expected =
+    accepted.length === 1
+      ? JSON.stringify(accepted[0])
+      : `one of ${JSON.stringify(accepted)} for ${ecosystem}`;
+  return [
+    finding(
+      "schedule-not-standard",
+      key,
+      `schedule.interval must be ${expected}, found ${JSON.stringify(interval ?? null)}`,
+    ),
+  ];
+}
+
+function cooldownDaysBelowMinimum(entry, policy) {
+  const dayKeys = UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS.has(entry["package-ecosystem"])
     ? ["default-days"]
     : ["default-days", ...SEMVER_COOLDOWN_KEYS];
-  const belowFloor = dayKeys.filter((dayKey) => {
-    const value = cooldown?.[dayKey];
+  return dayKeys.filter((dayKey) => {
+    const value = entry.cooldown?.[dayKey];
     if (dayKey === "default-days") {
       return typeof value !== "number" || value < policy.cooldownMinimumDays;
     }
     return typeof value === "number" && value < policy.cooldownMinimumDays;
   });
+}
+
+function cooldownFindings(key, entry, policy) {
+  const belowFloor = cooldownDaysBelowMinimum(entry, policy);
   if (belowFloor.length > 0) {
-    findings.push(
+    return [
       finding(
         "cooldown-below-minimum",
         key,
         `cooldown ${belowFloor.join(", ")} must each be an integer >= ${policy.cooldownMinimumDays}`,
       ),
-    );
-  } else {
-    const exclude = cooldown?.exclude;
-    const include = cooldown?.include;
-    const matchAllExclude = Array.isArray(exclude) && exclude.includes("*");
-    const restrictiveInclude = Array.isArray(include) && include.length > 0;
-    if (matchAllExclude || restrictiveInclude) {
-      findings.push(
-        finding(
-          "cooldown-soak-bypassed",
-          key,
-          matchAllExclude
-            ? 'cooldown.exclude contains the match-all pattern "*", so the soak applies to nothing'
-            : "cooldown.include restricts the soak to a subset, so most updates skip it",
-        ),
-      );
-    }
+    ];
   }
-  findings.push(...cooldownClassFindings(key, entry, policy));
-  if (policy.requireGroups) {
-    const groupValues = isMapping(entry.groups) ? Object.values(entry.groups) : [];
-    const coversVersionUpdates = groupValues.some((group) => {
-      if (!isMapping(group)) {
-        return false;
-      }
-      const appliesTo = group["applies-to"];
-      const isVersionGroup = appliesTo === undefined || appliesTo === "version-updates";
-      const excludePatterns = group["exclude-patterns"];
-      const excludesEverything = Array.isArray(excludePatterns) && excludePatterns.includes("*");
-      return isVersionGroup && !excludesEverything;
-    });
-    if (!coversVersionUpdates) {
-      findings.push(
-        finding(
-          "groups-missing",
-          key,
-          "a groups block covering version updates is required so related bumps batch into one pull request",
-        ),
-      );
-    }
+  const exclude = entry.cooldown?.exclude;
+  const include = entry.cooldown?.include;
+  const matchAllExclude = Array.isArray(exclude) && exclude.includes("*");
+  const restrictiveInclude = Array.isArray(include) && include.length > 0;
+  if (!matchAllExclude && !restrictiveInclude) {
+    return [];
   }
+  return [
+    finding(
+      "cooldown-soak-bypassed",
+      key,
+      matchAllExclude
+        ? 'cooldown.exclude contains the match-all pattern "*", so the soak applies to nothing'
+        : "cooldown.include restricts the soak to a subset, so most updates skip it",
+    ),
+  ];
+}
+
+function groupsFindings(key, entry, policy) {
+  const groupValues = isMapping(entry.groups) ? Object.values(entry.groups) : [];
+  if (!policy.requireGroups || groupValues.some(isVersionUpdateGroup)) {
+    return [];
+  }
+  return [
+    finding(
+      "groups-missing",
+      key,
+      "a groups block covering version updates is required so related bumps batch into one pull request",
+    ),
+  ];
+}
+
+function pullRequestLimitFindings(key, entry, policy) {
   const limit = entry["open-pull-requests-limit"];
-  if (typeof limit === "number" && limit < 1) {
-    findings.push(
+  if (typeof limit !== "number") {
+    return [];
+  }
+  if (limit < 1) {
+    return [
       finding(
         "pr-limit-disables-updates",
         key,
         `open-pull-requests-limit of ${limit} disables version updates; set it between 1 and ${policy.maxOpenPullRequests}`,
       ),
-    );
-  } else if (typeof limit === "number" && limit > policy.maxOpenPullRequests) {
-    findings.push(
+    ];
+  }
+  if (limit > policy.maxOpenPullRequests) {
+    return [
       finding(
         "pr-limit-too-high",
         key,
         `open-pull-requests-limit must be <= ${policy.maxOpenPullRequests}, found ${limit}`,
       ),
-    );
+    ];
   }
+  return [];
+}
+
+function ignoreFindings(key, entry) {
   const ignore = Array.isArray(entry.ignore) ? entry.ignore : [];
-  const disablingIgnore = ignore.some(
+  const disablesUpdates = ignore.some(
     (rule) =>
       isMapping(rule) &&
       rule["dependency-name"] === "*" &&
       rule.versions === undefined &&
       rule["update-types"] === undefined,
   );
-  if (disablingIgnore) {
-    findings.push(
-      finding(
-        "ignore-disables-updates",
-        key,
-        'an ignore rule for dependency-name "*" with no version or update-type narrowing suppresses every update',
-      ),
-    );
+  if (!disablesUpdates) {
+    return [];
   }
-  findings.push(...githubActionsContractFindings(key, entry, policy));
-  return findings;
+  return [
+    finding(
+      "ignore-disables-updates",
+      key,
+      'an ignore rule for dependency-name "*" with no version or update-type narrowing suppresses every update',
+    ),
+  ];
+}
+
+function entryFindings(key, entry, policy) {
+  return [
+    ...scheduleFindings(key, entry, policy),
+    ...cooldownFindings(key, entry, policy),
+    ...cooldownClassFindings(key, entry, policy),
+    ...groupsFindings(key, entry, policy),
+    ...pullRequestLimitFindings(key, entry, policy),
+    ...ignoreFindings(key, entry),
+    ...githubActionsContractFindings(key, entry, policy),
+  ];
 }
 
 function unusedReviewOnlyFindings(policy, repository, updates) {
@@ -500,6 +519,102 @@ function unusedReviewOnlyFindings(policy, repository, updates) {
         `standards components/dependabot-policy/policy.json autoMerge.reviewOnly sends ${dependency} in this directory to an AI review, but no updates entry covers the directory. Fix: if the dependency moved, correct the policy entry's directory and basis; if the dependency or the directory is gone, remove the policy entry; if both are still there, restore the updates entry. An updates entry for a directory that does not exist is not a fix.`,
       ),
     );
+}
+
+function malformedEntryFinding(index, entry) {
+  if (!isMapping(entry)) {
+    return finding(
+      "malformed-update-entry",
+      `updates[${index}]`,
+      "each updates entry must be a mapping with a package-ecosystem and a directory",
+    );
+  }
+  const ecosystem = entry["package-ecosystem"];
+  const hasDirectory = typeof entry.directory === "string" || Array.isArray(entry.directories);
+  if (typeof ecosystem !== "string" || ecosystem.length === 0 || !hasDirectory) {
+    return finding(
+      "incomplete-update-entry",
+      `updates[${index}]`,
+      "each updates entry requires package-ecosystem and directory or directories",
+    );
+  }
+  return undefined;
+}
+
+function unwaivedEntryFindings(key, entry, { policy, exceptions, consumedWaives }) {
+  const exception = Object.hasOwn(exceptions, key) ? exceptions[key] : undefined;
+  const waived = new Set(exception?.waives ?? []);
+  return entryFindings(key, entry, policy).filter(({ rule }) => {
+    const waiveCategory = WAIVE_BY_RULE[rule];
+    if (!waiveCategory || !waived.has(waiveCategory)) {
+      return true;
+    }
+    consumedWaives.add(`${key}\0${waiveCategory}`);
+    return false;
+  });
+}
+
+function exceptionDriftFindings(exceptions, seenKeys, consumedWaives) {
+  return Object.entries(exceptions).flatMap(([key, exception]) => {
+    if (!seenKeys.has(key)) {
+      return [
+        finding(
+          "exception-inventory-drift",
+          key,
+          "dependabot-policy exception names an updates entry that does not exist",
+        ),
+      ];
+    }
+    return exception.waives
+      .filter((waiveCategory) => !consumedWaives.has(`${key}\0${waiveCategory}`))
+      .map((waiveCategory) =>
+        finding(
+          "exception-inventory-drift",
+          key,
+          `waives ${JSON.stringify(waiveCategory)} but that rule is already satisfied; remove the unused waiver`,
+        ),
+      );
+  });
+}
+
+function dependabotFindings(dependabot, { policy, exceptions, repository }) {
+  const findings = [];
+  if (dependabot.version !== 2) {
+    findings.push(
+      finding(
+        "unsupported-version",
+        undefined,
+        `dependabot config version must be 2, found ${JSON.stringify(dependabot.version ?? null)}`,
+      ),
+    );
+  }
+  const updates = Array.isArray(dependabot.updates) ? dependabot.updates : [];
+  if (updates.length === 0) {
+    findings.push(
+      finding(
+        "updates-missing",
+        undefined,
+        "dependabot config declares no updates entries, so no dependency-update policy is enforced",
+      ),
+    );
+  }
+
+  const consumedWaives = new Set();
+  const seenKeys = new Set();
+  for (const [index, entry] of updates.entries()) {
+    const malformed = malformedEntryFinding(index, entry);
+    if (malformed) {
+      findings.push(malformed);
+      continue;
+    }
+    const key = entryKey(entry);
+    seenKeys.add(key);
+    findings.push(...unwaivedEntryFindings(key, entry, { policy, exceptions, consumedWaives }));
+  }
+
+  findings.push(...unusedReviewOnlyFindings(policy, repository, updates));
+  findings.push(...exceptionDriftFindings(exceptions, seenKeys, consumedWaives));
+  return findings;
 }
 
 export async function auditRepository({
@@ -530,103 +645,16 @@ export async function auditRepository({
           .exceptions ?? {});
 
   const dependabot = await readDependabot(resolve(dependabotPath));
-  const findings = [];
-  if (dependabot === undefined) {
-    findings.push(
-      finding(
-        "dependabot-config-missing",
-        undefined,
-        `the repository declares no ${dependabotPath}, so no dependency-update policy is enforced`,
-      ),
-    );
-    return sortFindings(findings, dependabotPath);
-  }
-
-  if (dependabot.version !== 2) {
-    findings.push(
-      finding(
-        "unsupported-version",
-        undefined,
-        `dependabot config version must be 2, found ${JSON.stringify(dependabot.version ?? null)}`,
-      ),
-    );
-  }
-  const updates = Array.isArray(dependabot.updates) ? dependabot.updates : [];
-  if (updates.length === 0) {
-    findings.push(
-      finding(
-        "updates-missing",
-        undefined,
-        "dependabot config declares no updates entries, so no dependency-update policy is enforced",
-      ),
-    );
-  }
-
-  const consumedWaives = new Set();
-  const seenKeys = new Set();
-  for (const [index, entry] of updates.entries()) {
-    if (!isMapping(entry)) {
-      findings.push(
-        finding(
-          "malformed-update-entry",
-          `updates[${index}]`,
-          "each updates entry must be a mapping with a package-ecosystem and a directory",
-        ),
-      );
-      continue;
-    }
-    const ecosystem = entry["package-ecosystem"];
-    const hasDirectory = typeof entry.directory === "string" || Array.isArray(entry.directories);
-    if (typeof ecosystem !== "string" || ecosystem.length === 0 || !hasDirectory) {
-      findings.push(
-        finding(
-          "incomplete-update-entry",
-          `updates[${index}]`,
-          "each updates entry requires package-ecosystem and directory or directories",
-        ),
-      );
-      continue;
-    }
-    const key = entryKey(entry);
-    seenKeys.add(key);
-    const exception = Object.hasOwn(exceptions, key) ? exceptions[key] : undefined;
-    const waived = new Set(exception?.waives ?? []);
-    for (const item of entryFindings(key, entry, policy)) {
-      const waiveCategory = WAIVE_BY_RULE[item.rule];
-      if (waiveCategory && waived.has(waiveCategory)) {
-        consumedWaives.add(`${key}\0${waiveCategory}`);
-        continue;
-      }
-      findings.push(item);
-    }
-  }
-
-  findings.push(...unusedReviewOnlyFindings(policy, repository, updates));
-
-  for (const [key, exception] of Object.entries(exceptions)) {
-    if (!seenKeys.has(key)) {
-      findings.push(
-        finding(
-          "exception-inventory-drift",
-          key,
-          "dependabot-policy exception names an updates entry that does not exist",
-        ),
-      );
-      continue;
-    }
-    for (const waiveCategory of exception.waives) {
-      if (!consumedWaives.has(`${key}\0${waiveCategory}`)) {
-        findings.push(
+  const findings =
+    dependabot === undefined
+      ? [
           finding(
-            "exception-inventory-drift",
-            key,
-            `waives ${JSON.stringify(waiveCategory)} but that rule is already satisfied; remove the unused waiver`,
+            "dependabot-config-missing",
+            undefined,
+            `the repository declares no ${dependabotPath}, so no dependency-update policy is enforced`,
           ),
-        );
-      }
-    }
-  }
-
+        ]
+      : dependabotFindings(dependabot, { policy, exceptions, repository });
   return sortFindings(findings, dependabotPath);
 }
 

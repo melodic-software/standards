@@ -608,6 +608,26 @@ if (supportsSymlinks()) {
   });
 }
 
+test("an exception for a workflow that cannot be parsed adds no drift finding", async () => {
+  const root = await repository({
+    config: {
+      schemaVersion: 1,
+      exceptions: {
+        ".github/workflows/ci.yml": {
+          reason: "delegated-job-level",
+          justification: "Each job sets its own concurrency.",
+        },
+      },
+    },
+    workflows: { "ci.yml": "on: [" },
+  });
+  const findings = await auditRepository({ root });
+  assert.deepEqual(
+    findings.map((item) => item.rule),
+    ["workflow-unparsable"],
+  );
+});
+
 test("an unknown exception reason fails closed at schema time", async () => {
   const root = await repository({
     config: {
