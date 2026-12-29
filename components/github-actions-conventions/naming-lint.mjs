@@ -231,9 +231,11 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
         lineCounter,
       }),
     );
-    if (!isWaived(exemptions, "workflows-switch-missing")) {
-      findings.push(...checkWorkflowsSwitch({ file, jobsNode: jobs, triggerInfo, lineCounter }));
-    }
+    findings.push(
+      ...checkWorkflowsSwitch({ file, jobsNode: jobs, triggerInfo, lineCounter }).filter(
+        ({ rule }) => !isWaived(exemptions, rule),
+      ),
+    );
     if (stem === GATE_STEM) {
       if (jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
         findings.push(

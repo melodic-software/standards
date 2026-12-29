@@ -15,7 +15,7 @@ concurrency:
 jobs:
   collect-repositories:
     name: Collect Repositories
-    if: vars.WORKFLOWS_DISABLED != 'true'
+    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     permissions: { contents: read }
     environment:
       name: standards-sync

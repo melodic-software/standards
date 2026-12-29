@@ -7,8 +7,9 @@ import { loadVocabulary } from "./naming-lint.mjs";
 import { checkWorkflowsSwitch, isAlwaysFalse } from "./workflows-switch.mjs";
 
 const SWITCH = "vars.WORKFLOWS_DISABLED != 'true'";
+const SWITCH_OR_MANUAL = `(${SWITCH} || github.event_name == 'workflow_dispatch')`;
 
-function jobsWithoutSwitch(jobs, triggers = ["pull_request"], name = "x.yml") {
+function jobsReportedBy(expectedRule, jobs, triggers = ["pull_request"], name = "x.yml") {
   const lineCounter = new LineCounter();
   const document = parseDocument(`jobs:\n${jobs}`, { lineCounter });
   const jobsNode = document.contents.get("jobs", true);
@@ -18,8 +19,14 @@ function jobsWithoutSwitch(jobs, triggers = ["pull_request"], name = "x.yml") {
     jobsNode,
     triggerInfo: { ok: true, triggers },
     lineCounter,
-  }).map(({ message }) => /job `([^`]+)`/u.exec(message)[1]);
+  })
+    .filter(({ rule }) => rule === expectedRule)
+    .map(({ message }) => /job `([^`]+)`/u.exec(message)[1]);
 }
+
+const jobsWithoutSwitch = (...input) => jobsReportedBy("workflows-switch-missing", ...input);
+const jobsBlockingManualRun = (...input) =>
+  jobsReportedBy("workflows-switch-blocks-manual-run", ...input);
 
 const job = (id, { condition, needs, uses } = {}) =>
   [
@@ -57,7 +64,11 @@ test("the switch counts only where it can stop the job", () => {
     [`github.ref == 'refs/heads/main' && ${SWITCH}`]: [],
     [`(github.event_name == 'push' || inputs.force) && ${SWITCH}`]: [],
     [`(${SWITCH} && github.ref == 'a')`]: [],
-    [`github.event_name == 'workflow_dispatch' || ${SWITCH}`]: ["build"],
+    [SWITCH_OR_MANUAL]: [],
+    [`github.ref == 'a' && ${SWITCH_OR_MANUAL}`]: [],
+    "github.event_name == 'workflow_dispatch' && github.ref == 'a'": [],
+    [`github.event_name == 'schedule' || ${SWITCH}`]: ["build"],
+    "github.event_name != 'workflow_dispatch'": ["build"],
     [`(github.ref == 'a' && ${SWITCH}) || (${SWITCH} && inputs.force)`]: [],
     [`!(${SWITCH})`]: ["build"],
     "vars.WORKFLOWS_DISABLED == 'true'": ["build"],
@@ -66,6 +77,47 @@ test("the switch counts only where it can stop the job", () => {
   for (const [condition, expected] of Object.entries(conditions)) {
     assert.deepEqual(jobsWithoutSwitch(job("build", { condition })), expected, condition);
   }
+});
+
+test("the switch lets a run started by hand through", () => {
+  const conditions = {
+    [SWITCH]: ["build"],
+    [`github.ref == 'a' && ${SWITCH}`]: ["build"],
+    [`github.event_name == 'workflow_dispatch' && ${SWITCH}`]: ["build"],
+    [SWITCH_OR_MANUAL]: [],
+    [`github.ref == 'a' && ${SWITCH_OR_MANUAL}`]: [],
+    [`(github.event_name == 'schedule' && ${SWITCH}) || github.event_name == 'workflow_dispatch'`]:
+      [],
+    [`github.event_name == 'schedule' && ${SWITCH}`]: [],
+    [`github.event_name != 'workflow_dispatch' && ${SWITCH}`]: [],
+    "github.ref == 'a'": [],
+  };
+  for (const [condition, expected] of Object.entries(conditions)) {
+    for (const trigger of ["workflow_dispatch", "workflow_call"]) {
+      assert.deepEqual(
+        jobsBlockingManualRun(job("build", { condition }), ["schedule", trigger]),
+        expected,
+        condition,
+      );
+    }
+  }
+  assert.deepEqual(jobsBlockingManualRun(job("build", { condition: SWITCH }), ["schedule"]), []);
+});
+
+test("a manual run is blocked where only a job for automatic runs could let it through", () => {
+  const first = job("resolve", { condition: `github.event_name == 'workflow_run' && ${SWITCH}` });
+  const next = (switchTerm) =>
+    job("unblock", {
+      needs: ["resolve"],
+      condition: `!cancelled() && (needs.resolve.outputs.pr != '' || (inputs.pr != '' && ${switchTerm}))`,
+    });
+  const triggers = ["workflow_call"];
+  assert.deepEqual(jobsBlockingManualRun(first + next(SWITCH), triggers), ["unblock"]);
+  assert.deepEqual(jobsBlockingManualRun(first + next(SWITCH_OR_MANUAL), triggers), []);
+  assert.deepEqual(
+    jobsBlockingManualRun(job("a", { condition: SWITCH }) + job("b", { needs: ["a"] }), triggers),
+    ["a"],
+  );
 });
 
 test("a skip passes to jobs that need the skipped job, unless a status function stops it", () => {
@@ -134,19 +186,20 @@ test("a call to a shared workflow is left to that workflow, but its skip is not 
   ]);
 });
 
-test("only the hold-label checks and the manual budget failover are exempt", async () => {
+test("only the hold-label checks, the budget failover and the ad hoc agent are exempt", async () => {
   const { exemptions } = await loadVocabulary();
-  const exempt = exemptions.filter(({ rules }) => rules.includes("workflows-switch-missing"));
-  assert.deepEqual(
-    exempt.map(({ path }) => path.replace(".github/workflows/", "")),
-    [
-      "pr-check-contract.yml",
-      "pr-check-contract-private-callers.yml",
-      "pr-check-contract-reusable.yml",
-      "pr-require-checks-queue-holds.yml",
-      "on-ci-budget-failover.yml",
-    ],
-  );
+  const exemptFrom = (rule) =>
+    exemptions
+      .filter(({ rules }) => rules.includes(rule))
+      .map(({ path }) => path.replace(".github/workflows/", ""));
+  assert.deepEqual(exemptFrom("workflows-switch-blocks-manual-run"), ["ad-hoc-agent.yml"]);
+  assert.deepEqual(exemptFrom("workflows-switch-missing"), [
+    "pr-check-contract.yml",
+    "pr-check-contract-private-callers.yml",
+    "pr-check-contract-reusable.yml",
+    "pr-require-checks-queue-holds.yml",
+    "on-ci-budget-failover.yml",
+  ]);
 });
 
 test("jobs that need each other end the search", () => {

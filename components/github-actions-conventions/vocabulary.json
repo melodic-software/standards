@@ -476,6 +476,12 @@
     {
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
+      "rules": ["workflows-switch-blocks-manual-run"],
+      "reason": "Agent sessions start it unattended, and GitHub shows those starts as manual, so the WORKFLOWS_DISABLED switch must stop them too."
+    },
+    {
+      "path": ".github/workflows/ad-hoc-agent.yml",
+      "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],
       "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the lifecycle-phase-free workflow_call lane filename."
     },

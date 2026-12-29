@@ -62,7 +62,7 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Master switch for GitHub Actions: jobs of workflows that start by themselves are skipped, and a skipped required check counts as passed. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on."
+      "description": "Master switch for GitHub Actions: jobs that start by themselves are skipped, and a skipped required check counts as passed. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on."
     },
     {
       "name": "PR_REVIEW_DISABLED",

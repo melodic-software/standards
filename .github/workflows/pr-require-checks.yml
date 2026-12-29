@@ -22,7 +22,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     permissions:
       actions: read
       contents: read
