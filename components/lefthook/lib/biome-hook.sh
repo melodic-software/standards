@@ -90,7 +90,8 @@ JSON
 
 prepare_biome() {
   hook=$1
-  standards_root=$2
+  # Why: Biome cannot open the /c/... paths of Git for Windows, whose pwd -W prints C:/...
+  standards_root=$(cd -- "$2" && { pwd -W 2>/dev/null || pwd; }) || exit 1
   repository_biome_file=""
   if [ -f biome.json ]; then
     repository_biome_file=biome.json
@@ -106,14 +107,31 @@ prepare_biome() {
   fi
 }
 
+refuse_unpinned_biome() {
+  [ -f package.json ] || return 0
+  require_node 'the comparison with the version in package.json'
+  pinned_biome=$(read_biome_pin package.json) || exit 1
+  installed_biome=$(read_biome_version) || exit 1
+  ! report_unpinned_biome || exit 1
+}
+
+report_unpinned_biome() {
+  [ -n "$pinned_biome" ] && [ "$pinned_biome" != "$installed_biome" ] || return 1
+  echo "$hook: this clone runs Biome $installed_biome ($biome_bin), but package.json pins $pinned_biome. Run: npm ci. Not a fix: editing biome.json or the pin, or skipping this check." >&2
+}
+
+read_biome_version() {
+  "$biome_bin" --version | sed 's/^Version: *//'
+}
+
 explain_biome_config_error() {
   "$biome_bin" format ${layered_config:+"--config-path=$layered_config"} --stdin-file-path=probe.json </dev/null 2>&1 |
     grep -q 'configuration resulted in errors' || return 0
-  installed_biome=$("$biome_bin" --version | sed 's/^Version: *//')
+  installed_biome=$(read_biome_version)
   pinned_biome=$(read_biome_pin package.json)
   organization_biome=$(read_biome_pin "$standards_root/package.json")
-  if [ -n "$pinned_biome" ] && [ "$pinned_biome" != "$installed_biome" ]; then
-    echo "$hook: this clone runs Biome $installed_biome, but package.json pins $pinned_biome. Run: npm ci. Not a fix: editing biome.json or bypassing the hook." >&2
+  if report_unpinned_biome; then
+    return 0
   elif [ -n "$layered_config" ] && [ -n "$organization_biome" ] && [ "$organization_biome" != "$installed_biome" ]; then
     echo "$hook: this is Biome $installed_biome ($biome_bin), but the organization's rules need $organization_biome. Fix: ${pinned_biome:+pin @biomejs/biome $organization_biome in package.json, then }install Biome $organization_biome (https://biomejs.dev/guides/getting-started/). Not a fix: editing biome.json or bypassing the hook." >&2
   else
@@ -122,8 +140,9 @@ explain_biome_config_error() {
 }
 
 read_biome_pin() {
-  [ -f "$1" ] && command -v jq >/dev/null 2>&1 || return 0
-  jq -r '(.devDependencies["@biomejs/biome"] // .dependencies["@biomejs/biome"] // "") | ltrimstr("^") | ltrimstr("~")' "$1"
+  [ -f "$1" ] && command -v node >/dev/null 2>&1 || return 0
+  node -p 'const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    ({ ...dependencies, ...devDependencies })["@biomejs/biome"]?.replace(/^[~^]/, "") ?? ""' "$1"
 }
 
 run_biome() {

@@ -76,12 +76,30 @@ The Biome mode is `checks.runChecks.biomeMode`, otherwise
 To run Biome by hand as the table says, with the same three layers, start
 [`biome.sh`](biome.sh) from the repository root with a Biome command and its
 arguments, such as `check -- src/example.ts`. It reads `automation.json` from the
-working tree. A script in another repository, for example in `package.json`, starts it
-from the checkout that the commit hooks use and that `lefthook install` creates:
+working tree. When `package.json` pins `@biomejs/biome`, it refuses to run another
+version.
 
-```sh
-sh "$(git rev-parse --git-path info/lefthook-remotes/standards-main)/components/biome/biome.sh" check
+A repository that pins Biome in `package.json` starts it with these npm scripts and no
+script file of its own:
+
+```json
+{
+  "scripts": {
+    "biome": "npx --no --loglevel=error --package=@biomejs/biome -- git -c \"alias.biome=!sh \\\"${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/biome/biome.sh\\\"\" biome",
+    "lint": "node --run biome -- check",
+    "lint:fix": "node --run biome -- check --write"
+  }
+}
 ```
+
+- The rules come from `STANDARDS_DIR`, which a CI job sets, else from the checkout of the
+  commit hooks. "cannot open" or "No such file" for `biome.sh` means that this checkout is
+  missing: run `lefthook install`.
+- Git runs the [alias](https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias)
+  in its own `sh`, so the line also works on Windows, where npm uses `cmd.exe` and `sh`
+  is often not on `PATH`.
+- `npx --no` shows Knip that `@biomejs/biome` is used and never downloads it. "npx canceled
+  due to missing packages" means: run `npm ci --ignore-scripts`.
 
 `biome-complexity.json` limits function complexity (`noExcessiveCognitiveComplexity`,
 at most 15) and parameters (`useMaxParams`, at most 5).
