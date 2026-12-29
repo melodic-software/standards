@@ -501,9 +501,10 @@ for target in "${HOLDER_TARGETS[@]}"; do
   done
 done
 
-declare -A repos=() seen_common=()
+declare -A repos=() seen_common=() full_clones=()
 for r in "${roots[@]}"; do
   while IFS= read -r -d '' gitfile; do
+    [[ ! -d "$gitfile" ]] || full_clones["${gitfile%/.git}"]=1
     gitdir="$(worktree_gitfile_target "$gitfile")" || continue
     common="${gitdir%/worktrees/*}"
     [[ "$common" == */.git && -z "${seen_common[$common]+x}" && -d "$common" ]] || continue
@@ -567,6 +568,11 @@ keep_row() {
   decide "$1" 1
   emit_kept "$@"
 }
+
+for path in "${!full_clones[@]}"; do
+  DETAIL["$path"]="a full clone, not a linked worktree; this job never removes it. Fix: move it to where your clones live, or delete it if you no longer need it"
+  emit_record "$path" "$path" "" "" keep full-clone kept
+done
 
 repo_keep() {
   local repo="$1" why="$2" wpath whead wbranch _b wlinked _rest real
