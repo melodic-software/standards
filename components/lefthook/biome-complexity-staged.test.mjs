@@ -363,7 +363,7 @@ test("a signal that also ends Biome is not reported as a Biome error", (t) => {
 
 test("a signal that reaches the check after it ended Biome still ends the check without an error", (t) => {
   const stopped = { status: 143, stderr: "", tempConfigs: [] };
-  const signalCheckLate = "(sleep 0.05; kill -TERM $PPID) >/dev/null 2>&1 &";
+  const signalCheckLate = "(while kill -0 $$; do :; done; kill -TERM $PPID) >/dev/null 2>&1 &";
   assert.deepEqual(runCheckWithBiome(t, `${signalCheckLate}\nkill -TERM $$`), stopped);
 });
 
