@@ -13,12 +13,6 @@ checks_missing_tool() {
 }
 
 require_repository_root biome.sh 'a biome.json or automation.json'
-prepare_biome biome.sh "$standards_root" worktree
+prepare_biome biome.sh "$standards_root" worktree with-complexity
 refuse_unpinned_biome
-if [ -n "$layered_config" ]; then
-  hook_config=$repository_root/$layered_config
-  layered_config=$layered_config_dir/with-complexity.json
-  printf '{ "root": true, "extends": ["%s", "%s"] }\n' \
-    "$hook_config" "$standards_root/components/biome/biome-complexity.json" >"$layered_config" || exit 1
-fi
 run_biome "$@"
