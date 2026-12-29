@@ -28,6 +28,7 @@ concurrency:
 jobs:
   audit:
     name: Audit
+    if: vars.WORKFLOWS_DISABLED != 'true'
     permissions:
       contents: read
     environment:

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   repin-actions-lock:
     name: Repin Actions Lock
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 15
     cache-mode: none
