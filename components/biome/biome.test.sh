@@ -82,7 +82,7 @@ assert_exit 'the same import without a way back passes' 0 "$?"
 
 mkdir -p "$consumer/src/client"
 cp "$consumer/diagnostics.ts" "$consumer/src/client/"
-awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; next } { block = block $0 "\n" }' \
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; block = ""; next } { block = block $0 "\n" }' \
   components/biome/README.md |
   jq --arg shared "./$shared_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-strict-console.json"
 out="$(lint biome-strict-console.json src/client/diagnostics.ts)"
