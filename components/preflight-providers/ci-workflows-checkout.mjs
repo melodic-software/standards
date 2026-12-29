@@ -3,10 +3,11 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
+import { configuredStandardsRoot } from "./configured-checkout.mjs";
 
 const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
 export const CI_WORKFLOWS_REMEDIATION =
-  "Clone melodic-software/ci-workflows as a sibling or set PREFLIGHT_CI_WORKFLOWS_DIR.";
+  "Beside the standards clone, run: gh repo clone melodic-software/ci-workflows. Or set PREFLIGHT_CI_WORKFLOWS_DIR.";
 const CI_WORKFLOWS_DIR_NAME = "ci-workflows";
 const GITDIR_PREFIX = "gitdir:";
 const WORKTREE_GITDIR_RE = /^(.*)\/\.git\/worktrees\/[^/]+$/u;
@@ -41,8 +42,10 @@ function resolveWorktreeMainCheckout(dir) {
   }
 }
 
-function siblingCiWorkflowsDirs(standardsRoot = getStandardsRoot()) {
-  return [standardsRoot, resolveWorktreeMainCheckout(standardsRoot)]
+function siblingCiWorkflowsDirs(env) {
+  return [getStandardsRoot(), configuredStandardsRoot(env)]
+    .filter(Boolean)
+    .flatMap((root) => [root, resolveWorktreeMainCheckout(root)])
     .filter(Boolean)
     .map((root) => path.resolve(root, "..", CI_WORKFLOWS_DIR_NAME));
 }
@@ -52,7 +55,7 @@ export function findInCiWorkflows(relPath, env = process.env) {
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
   return (
-    [...configured, ...siblingCiWorkflowsDirs()]
+    [...configured, ...siblingCiWorkflowsDirs(env)]
       .map((dir) => path.join(dir, relPath))
       .find(isRegularFile) ?? ""
   );

@@ -23,7 +23,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `ty` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
 | `max-file-lines` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
-| `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
+| `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` with [the same layers as the hooks and CI](../biome/README.md) + `automation.json`) |
 | `ruff` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
 | `knip` | [`knip-check.mjs`](knip-check.mjs) |
 | `language-coverage` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
@@ -49,12 +49,14 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## Usage
 
-Install dependencies inside the `melodic-software/standards` checkout once (`npm ci`, required for `runner-roles`, `workflow-policies`, and `naming-lint`), register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:
+Install dependencies inside the `melodic-software/standards` checkout once (`npm ci`; the checks that read YAML or a JSON Schema need them), register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:
 
 ```sh
 gh preflight describe
 gh preflight check --changed
 ```
+
+A `gh-preflight` newer than `v0.12.0` runs these files from the checkout that the commit hooks keep in the repository, `.git/info/lefthook-remotes/standards-main`, so both apply the same rules. The registered clone then only supplies what that checkout lacks: the installed packages and the `ci-workflows` checkout beside it ([`configured-checkout.mjs`](configured-checkout.mjs)).
 
 Direct wire-protocol invocation:
 
@@ -69,11 +71,11 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first two skip with an `info` diagnostic.
+- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first two fail.
 
-A check whose tool is not on `PATH` reports a `warning` and skips the work that needs it, so read the warnings before you call a run clean. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
+A check that a changed file needs fails when its tool is missing, and says how to install it. A missing tool that no changed file needs has no effect. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
-`ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them, and still fails on every other type error.
+`ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them: as errors when `uv` or the `ci-workflows` checkout is missing, and as warnings after a failed download. It still fails on every other type error.
 
 ## Validation
 

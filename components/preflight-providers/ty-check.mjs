@@ -11,7 +11,7 @@ import {
   isRunCheckEnabled,
   loadRepoAutomation,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { findPinFile, installCommand, withPinnedPackages } from "./python-packages.mjs";
 
 const CHECK_ID = "ty";
@@ -97,9 +97,9 @@ export function parseTyConciseOutput(outputText, repoRoot) {
 const isPackageImport = ({ rule, message }) =>
   rule === UNRESOLVED_IMPORT_RULE && !RELATIVE_IMPORT.test(message);
 
-const asNotChecked = (finding, pinFile, problem) => ({
+const asNotChecked = (finding, pinFile, { problem, isToolMissing }) => ({
   ...finding,
-  severity: "warning",
+  severity: isToolMissing ? "error" : "warning",
   message: `Not checked: ${finding.message}, because the packages in ${pinFile} are not installed: ${problem}`,
   remediation: `CI installs these packages and checks this import. To check it here, install uv (https://docs.astral.sh/uv/) and run: ${installCommand(pinFile)}`,
 });
@@ -126,13 +126,10 @@ function runTy({ repoRoot, targets, env, packagesFolder }) {
   if (res.error) {
     if (res.error.code === "ENOENT") {
       return [
-        makeDiagnostic({
+        makeNotCheckedDiagnostic({
           checkId: CHECK_ID,
-          rule: "tool-unavailable",
-          severity: "warning",
           message: "ty is not installed on PATH; skipped Python type check.",
-          remediation:
-            "Install Astral ty (https://docs.astral.sh/ty/) for local Python type parity.",
+          remediation: "Install it: mise use -g ty",
         }),
       ];
     }
@@ -162,12 +159,12 @@ async function checkWithPins({ repoRoot, targets, env, pinFile }) {
   if (pinFile === undefined) {
     return runTy({ repoRoot, targets, env });
   }
-  return withPinnedPackages({ repoRoot, pinFile, env }, ({ folder, problem }) => {
-    const findings = runTy({ repoRoot, targets, env, packagesFolder: folder });
-    return problem === undefined
+  return withPinnedPackages({ repoRoot, pinFile, env }, (installed) => {
+    const findings = runTy({ repoRoot, targets, env, packagesFolder: installed.folder });
+    return installed.problem === undefined
       ? findings
       : findings.map((finding) =>
-          isPackageImport(finding) ? asNotChecked(finding, pinFile, problem) : finding,
+          isPackageImport(finding) ? asNotChecked(finding, pinFile, installed) : finding,
         );
   });
 }

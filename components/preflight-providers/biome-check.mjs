@@ -20,7 +20,7 @@ import {
   loadRepoAutomation,
   resolveStaticAnalysisMode,
 } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "biome";
@@ -121,11 +121,11 @@ export function buildLayeredBiomeConfig(repoRoot, standardsBiomeConfig = STANDAR
   const { repositoryLayer, overrides, scannedIncludes } = hasDistinctRepoConfig
     ? resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir)
     : { repositoryLayer: "", overrides: [], scannedIncludes: ["**"] };
-  const sharedLayers = [
+  const extendsList = [
     standardsBiomeConfig,
+    repositoryLayer,
     path.join(path.dirname(standardsBiomeConfig), "biome-complexity.json"),
-  ];
-  const extendsList = repositoryLayer ? [...sharedLayers, repositoryLayer] : sharedLayers;
+  ].filter(Boolean);
   const layeredConfigPath = path.join(tempDir, "biome.json");
   const payload = {
     root: true,
@@ -369,12 +369,10 @@ export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
     if (res.error) {
       if (res.error.code === "ENOENT") {
         return [
-          makeDiagnostic({
+          makeNotCheckedDiagnostic({
             checkId: CHECK_ID,
-            rule: "tool-unavailable",
-            severity: "warning",
             message: "biome is not installed on PATH; skipped JS/TS/JSON lint and format check.",
-            remediation: "Install biome on PATH for local Biome parity.",
+            remediation: "Install it: mise use -g biome",
           }),
         ];
       }

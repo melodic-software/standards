@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
-import { makeDiagnostic } from "./diagnostic.mjs";
+import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "knip";
 const KNIP_ISSUE_GROUPS = ["exports", "types", "duplicates", "dependencies", "devDependencies"];
@@ -89,12 +89,11 @@ export async function runKnipCheck({ repoRoot, files, env }) {
   if (res.error) {
     if (res.error.code === "ENOENT") {
       return [
-        makeDiagnostic({
+        makeNotCheckedDiagnostic({
           checkId: CHECK_ID,
-          rule: "tool-unavailable",
-          severity: "warning",
           message: "knip is not installed locally; skipped unused export/dependency check.",
-          remediation: "Install knip (npm ci or global install) to run knip locally.",
+          remediation:
+            "Install it: npm ci if package.json lists knip, otherwise npm install --global knip",
         }),
       ];
     }

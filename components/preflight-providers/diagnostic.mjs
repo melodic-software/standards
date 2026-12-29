@@ -1,3 +1,10 @@
+export const makeNotCheckedDiagnostic = ({
+  checkId,
+  rule = "tool-unavailable",
+  message,
+  remediation,
+}) => makeDiagnostic({ checkId, rule, severity: "error", message, remediation });
+
 export function makeDiagnostic({
   checkId,
   rule,

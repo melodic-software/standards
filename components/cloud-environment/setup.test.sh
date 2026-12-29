@@ -208,7 +208,7 @@ assert_file_absent 'a checksum mismatch installs no extension binary' "$ext_tmp/
 install_pinned_gh_extension_file 'bad-repo' '1.0.0' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
 rc=$?
 assert_exit 'install_pinned_gh_extension_file refuses malformed repo names (2)' 2 "$rc"
-for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact'; do
+for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
 done
