@@ -163,7 +163,7 @@ export function checkWorkflowsSwitch({
   const triggers = triggerInfo?.triggers ?? [];
   const pairs = jobsNode.items.filter((pair) => isMap(pair.value));
   const report = (rule, problem) => (pair) => ({
-    level: "warning",
+    level: "error",
     rule,
     file,
     line: lineOf(lineCounter, pair.key),

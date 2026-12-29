@@ -205,7 +205,7 @@ test("a call to a shared workflow is left to that workflow, but its skip is not 
   ]);
 });
 
-test("only the hold-label checks, the budget failover and the ad hoc agent are exempt", async () => {
+test("only the merge gates, the budget failover and the ad hoc agent are exempt", async () => {
   const { exemptions } = await loadVocabulary();
   const exemptFrom = (rule) =>
     exemptions
@@ -218,6 +218,7 @@ test("only the hold-label checks, the budget failover and the ad hoc agent are e
     "pr-check-contract-reusable.yml",
     "pr-require-checks-queue-holds.yml",
     "on-ci-budget-failover.yml",
+    "pr-require-checks.yml",
   ]);
 });
 
