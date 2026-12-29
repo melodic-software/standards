@@ -14,6 +14,7 @@ const STANDARDS_ROOT = path.join(import.meta.dirname, "../..");
 const HOOK_ROLES = ["formatter", "linter"];
 
 const EXCLUDED_SEGMENT_RE = /(?:^|\/)(?:fixtures|testdata|vendor|node_modules)(?:\/|$)/u;
+const TEMPLATE_EXTENSION = ".tmpl";
 
 // Why: chezmoi reads every file in this folder as a template, so none needs a .tmpl extension.
 const TEMPLATE_FOLDER_RE = /(?:^|\/)\.chezmoitemplates\//u;
@@ -219,7 +220,9 @@ function evaluateFile({ file, root, registry }) {
     return null;
   }
   if (ext) {
-    return evaluateExtension({ file, ext, registry });
+    const rendered = extractNormalizedExtension(base.slice(0, -ext.length));
+    const isTypedTemplate = ext === TEMPLATE_EXTENSION && rendered.ext !== "";
+    return evaluateExtension({ file, ext: isTypedTemplate ? rendered.ext : ext, registry });
   }
   return TEMPLATE_FOLDER_RE.test(file)
     ? null

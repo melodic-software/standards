@@ -28,4 +28,6 @@ The sync copies the file into `melodic-software/ci-workflows`, next to the `reso
 
 [`language-coverage.json`](language-coverage.json) (validated by [`language-coverage.schema.json`](language-coverage.schema.json) and enforced by [`check-language-coverage.mjs`](check-language-coverage.mjs)) maps every supported source extension to its deterministic formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet, plus explicit `advisoryLanguages` and `nonCodeExtensions`. Any unmapped tracked extension fails closed with an onboarding fix message.
 
+A `.tmpl` file is judged by the extension before `.tmpl`, so a template of an unknown type fails too.
+
 A file without an extension passes in two cases only: its first line names a program in the `interpreters` of a language, or its name is listed in `filenames` or `nonCodeFilenames`. Only shell has `interpreters`, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
