@@ -28,8 +28,10 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 
 | Start | Targets |
 | --- | --- |
-| Every night, 06:17 UTC | Every private target and public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). On Mondays, every target. |
+| Every night, 06:17 UTC | Public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). On Mondays, every public target. Private targets too, unless they are paused. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. |
+
+`PRIVATE_TARGETS_PAUSED` in the workflow pauses the private targets, because a pull request there uses paid Actions minutes. It is on while `WORKFLOWS_DISABLED` pauses the workflows of private repositories. Set it to `"false"` when they run again.
 
 A merge to `main` here starts no sync, so a shared change reaches the other repositories up to a day later, in one sync pull request each. When a change cannot wait, start the sync by hand:
 

@@ -70,7 +70,7 @@ const SYNC_ISSUES =
 function runNightly(
   t,
   responses,
-  { schedule = DAILY_SCHEDULE, targets = ["alpha", "vault"] } = {},
+  { schedule = DAILY_SCHEDULE, targets = ["alpha", "vault"], privateTargetsPaused = "" } = {},
 ) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
@@ -108,6 +108,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
     env: {
       ...env,
       SCHEDULE: schedule,
+      PRIVATE_TARGETS_PAUSED: privateTargetsPaused,
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
       GITHUB_REPOSITORY: "melodic-software/standards",
@@ -204,6 +205,29 @@ test("the nightly run leaves an up-to-date public target alone", (t) => {
   });
   assert.equal(stillRunning.status, 0, stillRunning.stderr);
   assert.equal(stillRunning.output, "run=true\ntargets=melodic-software/vault\n");
+});
+
+test("while private targets are paused, every scheduled run leaves them out and says so", (t) => {
+  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
+    const paused = (tree) =>
+      runNightly(
+        t,
+        { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: tree },
+        { schedule, privateTargetsPaused: "true" },
+      );
+    const outdated = paused(OUTDATED_TREE);
+    assert.equal(outdated.status, 0, outdated.stderr);
+    assert.equal(outdated.output, "run=true\ntargets=melodic-software/alpha\n");
+    assert.match(outdated.stdout, /^::notice::.*melodic-software\/vault/mu);
+  }
+
+  const nothingToSync = runNightly(
+    t,
+    { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE },
+    { privateTargetsPaused: "true" },
+  );
+  assert.equal(nothingToSync.status, 0, nothingToSync.stderr);
+  assert.equal(nothingToSync.output, "run=false\ntargets=\n");
 });
 
 test("the nightly run checks a root shared-files.json even when managed files match", (t) => {
