@@ -227,6 +227,7 @@ const REPORT_STATUS_JOB = `
     uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
