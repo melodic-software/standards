@@ -195,7 +195,6 @@ targets:
     managed:
       - automation-event-caller
       - check-defaults
-      - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config

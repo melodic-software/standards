@@ -82,10 +82,9 @@ The use is still accepted, for these reasons:
 That this is enough is judgment. Text of an updated package can still mislead a
 review agent into a wrong pass.
 
-The ignore matches by file name, so it also covers the `on-pull-request-unblock.yml`
-that `ci-workflows` owns locally. It calls the same
-workflow and drops fork runs first. Recheck the table before adding a trigger to
-any of these files or relaxing a condition.
+The ignore matches by file name, so it covers every file with a name from the table,
+in any repository. Recheck the table before adding a trigger to any of these files or
+relaxing a condition.
 
 ## Discovery
 
