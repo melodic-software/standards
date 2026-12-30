@@ -9,6 +9,7 @@ import { analyzeMarkdownLines } from "../../glossary-policy/lib/markdown-mask.mj
 
 const NUMBER_PREFIX_RE = /^(\d{4})-/u;
 const NUMBERED_TITLE_RE = /^(?:\d{4}|ADR(?:-|\s+)\d+)\b/iu;
+const ADMISSION_COMMENT_RE = /^\s*<!--\s*ADR admission test\b/iu;
 const RAW_DATE_RE = /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/u;
 const LEADING_BLOCK_PREFIX_RE = /^\s*(?:(?:[-+*]|\d+[.)]|>)\s+)*/u;
 const TITLE_LEVEL = 1;
@@ -53,9 +54,11 @@ export function parseAdr({ content, config }) {
   const patterns = config.allowedDatePatterns.map((pattern) => new RegExp(pattern, "gu"));
   const metadata = [];
   const dates = [];
+  const admissionComments = [];
   for (const [index, text] of rawLines.entries()) {
     if (fencedLines.has(index)) continue;
     const line = index + 1;
+    if (ADMISSION_COMMENT_RE.test(text)) admissionComments.push(line);
     const prefix = findMetadata(text, config.forbiddenMetadataPrefixes);
     if (prefix) metadata.push({ line, prefix });
     const date = config.forbidRawDates && rawDate(text, patterns);
@@ -63,6 +66,7 @@ export function parseAdr({ content, config }) {
   }
   return {
     numberedTitle: title && NUMBERED_TITLE_RE.test(title.text) ? title : null,
+    admissionComments,
     extraSubheadings,
     metadata,
     dates,
