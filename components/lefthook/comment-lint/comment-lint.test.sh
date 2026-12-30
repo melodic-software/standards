@@ -108,6 +108,9 @@ expect "--help prints the usage and exits 0" "0|yes" \
 
 new_repo 'comment_lint: block'
 stage_text seed.sh $'x=1\n# a planted note\n'
+out="$(TMPDIR="$WORK/missing" check "$REPO")"
+expect "a temp folder that cannot be made: exit 2, and the fix is named" "2|yes" \
+  "${out%%|*}|$(says "$out" 'then commit again. Not a fix: skipping the hook.')"
 NOPY="$WORK/nopy"
 mkdir -p "$NOPY"
 for t in git bash sed awk cat mktemp rm dirname grep tr head mkdir pwd cp; do
