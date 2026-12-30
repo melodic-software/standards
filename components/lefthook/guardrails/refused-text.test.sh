@@ -69,6 +69,18 @@ expect 'reads a file whose name has spaces and other letters' '1|yes' "${out%%|*
 out="$(staged "$REFUSED.md" "$REFUSED")"
 expect 'withholds the name also when the content holds the address' no "$(says "$out" "$REFUSED")"
 
+for escape in '\n' '\t' '\u003c' '%3C'; do
+  out="$(staged data.json "text$escape$REFUSED")"
+  expect "refuses the address after the escape $escape" 1 "${out%%|*}"
+done
+new_repo
+stage notes.md text
+mkdir "$WORK/bin"
+printf '#!/bin/sh\n[ "$1" != diff ] || exit 128\nexec "%s" "$@"\n' "$(command -v git)" >"$WORK/bin/git"
+chmod +x "$WORK/bin/git"
+out="$(PATH="$WORK/bin:$PATH" run_check pre-commit)"
+expect 'refuses the commit when git diff fails' '1|yes' "${out%%|*}|$(says "$out" 'git diff failed')"
+
 expect 'passes the Git address, also when the list holds it' '0|' "$(staged notes.md "mail $OWN")"
 expect 'passes a longer address that ends or starts with the refused one' '0|' \
   "$(staged notes.md "my.$REFUSED ${REFUSED}ing")"

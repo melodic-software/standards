@@ -26,13 +26,19 @@ find_refused() {
 }
 
 staged_findings() {
-  git diff --cached --no-ext-diff --no-textconv --no-color --no-renames --text --unified=0 \
-    --src-prefix=a/ --dst-prefix=b/ --diff-filter=d "$@" | find_refused
+  if ! git diff --cached --no-ext-diff --no-textconv --no-color --no-renames --text --unified=0 \
+    --src-prefix=a/ --dst-prefix=b/ --diff-filter=d "$@" >"$staged_diff"; then
+    echo 'guardrails: git diff failed, so the refused text check did not run. Fix: correct the cause that Git names above. Not a fix: skipping the hook.' >&2
+    return 1
+  fi
+  find_refused <"$staged_diff"
 }
 
 case "$event" in
   commit-msg) found="$(find_refused <"$2")" ;;
   *)
+    staged_diff="$(mktemp)"
+    trap 'rm -f "$staged_diff"' EXIT
     found="$(staged_findings)"
     merge_heads="$(git rev-parse --git-path MERGE_HEAD)"
     if [ -n "$found" ] && [ -f "$merge_heads" ]; then

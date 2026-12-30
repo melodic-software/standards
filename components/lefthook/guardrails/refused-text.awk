@@ -1,5 +1,7 @@
 function holds(text, value,    from, at, before, after) {
   text = tolower(text)
+  # Why: in "\nname@host" and "%3Cname@host" the character before the address belongs to an escape.
+  gsub(/\\(u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|[nrt])|%[0-9a-f][0-9a-f]/, " ", text)
   from = 1
   while ((at = index(substr(text, from), value)) > 0) {
     at += from - 1
