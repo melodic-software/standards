@@ -87,6 +87,17 @@ assert_exit 'empty push range exits 0' 0 "$rc"
 assert_eq 'empty push range invokes no gh preflight command' '' "$(cat "$log_file")"
 
 : >"$log_file"
+git -C "$repo" switch -q -c deletes-only "$clean_sha"
+git -C "$repo" rm -q .github/workflows/base.yml
+git -C "$repo" commit -q -m 'delete a workflow'
+deleted_sha="$(git -C "$repo" rev-parse HEAD)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$deleted_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'a push that only deletes files passes when the checks pass' 0 "$rc"
+assert_contains 'a push that only deletes files runs the checks' "$(cat "$log_file")" "head=$deleted_sha"
+git -C "$repo" switch -q -
+
+: >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'missing gh-preflight blocks a push' 1 "$rc"

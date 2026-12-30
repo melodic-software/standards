@@ -89,7 +89,7 @@ dirty_tree=""
 while read -r base tip; do
   [[ -n "$base" && -n "$tip" ]] || continue
   raw_paths="$CHECKS_TMP/preflight-changed-$tip_idx"
-  git -c core.quotePath=false diff --name-only -z --diff-filter=ACMR "$base" "$tip" -- >"$raw_paths" 2>/dev/null || {
+  git -c core.quotePath=false diff --name-only -z "$base" "$tip" -- >"$raw_paths" 2>/dev/null || {
     checks_tool_failed git "$?" 'listing branch-changed files'
     exit 1
   }
