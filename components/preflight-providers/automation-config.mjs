@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -89,6 +89,9 @@ export function getToolExcludeGlobs(automation, toolName) {
   }
   return globs;
 }
+
+export const keepRegularFiles = (repoRoot, files) =>
+  files.filter((file) => lstatSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile());
 
 export function filterExcludedFiles(files, excludeGlobs) {
   if (!Array.isArray(excludeGlobs) || excludeGlobs.length === 0) {

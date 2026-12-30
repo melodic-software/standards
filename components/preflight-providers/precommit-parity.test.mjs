@@ -10,6 +10,7 @@ import {
   filterExcludedFiles,
   getToolExcludeGlobs,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
@@ -22,6 +23,19 @@ import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-conten
 import { runCheck } from "./provider.mjs";
 import { parseRuffJsonOutput, runRuffCheck } from "./ruff-check.mjs";
 import { parseTyConciseOutput, runTyCheck } from "./ty-check.mjs";
+
+test("a deleted file is left out of a check, but an unreadable one stops it", (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-regular-files-"));
+  t.after(() => {
+    chmodSync(path.join(dir, "closed"), 0o700);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  mkdirSync(path.join(dir, "closed"));
+  for (const file of ["kept.py", "closed/hidden.py"]) writeFileSync(path.join(dir, file), "");
+  assert.deepEqual(keepRegularFiles(dir, ["kept.py", "deleted.py", "closed"]), ["kept.py"]);
+  chmodSync(path.join(dir, "closed"), 0o000);
+  assert.throws(() => keepRegularFiles(dir, ["closed/hidden.py"]), { code: "EACCES" });
+});
 
 function initGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-precommit-parity-"));
