@@ -468,6 +468,12 @@
       "reason": "Only a person starts it, to change where CI runs, so it must work while the WORKFLOWS_DISABLED switch is on."
     },
     {
+      "path": ".github/workflows/maintenance-reconcile-ci-budget-failover.yml",
+      "repository": "melodic-software/github-iac",
+      "rules": ["workflows-switch-missing"],
+      "reason": "It turns WORKFLOWS_DISABLED on when the CI budget is used up, so it must keep running then to turn it off in the new month. Its condition stops it when a person turned the switch on."
+    },
+    {
       "path": ".github/workflows/ad-hoc-agent.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflows-switch-blocks-manual-run"],
