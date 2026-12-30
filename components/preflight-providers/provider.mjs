@@ -24,7 +24,7 @@ import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { runPreCommitContent } from "./pre-commit-content.mjs";
 import { runRuffCheck } from "./ruff-check.mjs";
-import { runKnip, runStaticAnalysis } from "./static-analysis.mjs";
+import { runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 import { runTyCheck } from "./ty-check.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
@@ -336,6 +336,7 @@ const CHECK_HANDLERS = new Map([
   ["biome", runBiomeCheck],
   ["ruff", runRuffCheck],
   ["knip", runKnip],
+  ["gltf", runGltf],
   ["static-analysis", runStaticAnalysis],
   ["language-coverage", runLanguageCoverage],
   [

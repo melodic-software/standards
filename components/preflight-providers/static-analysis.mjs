@@ -106,6 +106,8 @@ function speedUpLaterRuns(repoRoot, env) {
   return {
     NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? inGitFolder("node-compile-cache"),
     AUTOMATION_SA_RESULTS_CACHE_DIR: inGitFolder("static-analysis-cache"),
+    AUTOMATION_SA_TOOLS_CACHE_DIR:
+      env.AUTOMATION_SA_TOOLS_CACHE_DIR ?? inGitFolder("static-analysis-tools"),
   };
 }
 
@@ -198,4 +200,10 @@ export async function runKnip(options) {
   const isWanted =
     isRunCheckEnabled(loadRepoAutomation(repoRoot), "knip") && hasPackageJson(repoRoot);
   return isWanted ? runCheck({ checkId: "knip", tools: ["knip"] }, options) : [];
+}
+
+export async function runGltf(options) {
+  return isRunCheckEnabled(loadRepoAutomation(options.repoRoot), "gltf")
+    ? runCheck({ checkId: "gltf", tools: ["gltf"] }, options)
+    : [];
 }
