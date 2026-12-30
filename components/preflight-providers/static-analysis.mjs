@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
+import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -191,6 +192,15 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+}
+
+export async function runBiome(options) {
+  const { repoRoot } = options;
+  const automation = loadRepoAutomation(repoRoot);
+  const usesBiome = automation.present || findRepositoryFile(repoRoot) !== undefined;
+  return usesBiome && isRunCheckEnabled(automation, "biome")
+    ? runCheck({ checkId: "biome", tools: ["biome"] }, options)
+    : [];
 }
 
 export const runStaticAnalysis = (options) => runCheck({ checkId: "static-analysis" }, options);
