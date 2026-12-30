@@ -51,6 +51,8 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-require-checks.yml':
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/upstream-monitor-awaited-features.yml':
+        - 'melodic-software/ci-workflows@main'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
         ref: 'v6.1.0'
