@@ -136,6 +136,17 @@ test("pre-commit-content keeps a finding whose file name is withheld", async (t)
   assert.match(notRun(findings)[0]?.message ?? "", /rename it/u);
 });
 
+test("pre-commit-content keeps the findings of a file named like its script", async (t) => {
+  const repo = makeRepository(t);
+  const file = "pre-commit-content.sh";
+  writeFileSync(path.join(repo, file), `cd ${["", "home", "jdoe", "demo"].join("/")}\n`);
+  const findings = await runCheck({ checkId: "pre-commit-content", repoRoot: repo, files: [file] });
+  assert.deepEqual(
+    findings.map((item) => [item.file, item.line]),
+    [[file, 1]],
+  );
+});
+
 test("comment-lint reports its findings and fails when it could not judge every file", async (t) => {
   const repo = makeRepository(t, REPORT_POLICY);
   writeFileSync(path.join(repo, "app.js"), "// Set value to one\nexport const value = 1;\n");

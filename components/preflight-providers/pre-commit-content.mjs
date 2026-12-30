@@ -25,7 +25,7 @@ const PRE_PUSH_SCRIPT = path.join(GUARDRAILS_DIR, "pre-push-content.sh");
 
 const REMEDIATION =
   "Remove the secret or machine-specific path (use a placeholder, environment variable, or portable path).";
-const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:|pre-(?:commit|push)-content\.sh:)/u;
+const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:)/u;
 const FINISHED_RE = /^guardrails: remove the secrets/mu;
 const WITHHELD_NAME_RE = /\[a (?:file|folder) whose name contains a secret; rename it\]/u;
 const FILE_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
@@ -45,7 +45,7 @@ export function parseContentScanStderr(stderrText) {
   const diagnostics = [];
   for (const rawLine of stderrText.split(/\r?\n/u)) {
     const line = rawLine.trim();
-    if (line.length === 0 || SUMMARY_PREFIX_RE.test(line)) {
+    if (line.length === 0 || SUMMARY_PREFIX_RE.test(line) || namesToolFailure(line)) {
       continue;
     }
     const namesFile = !WITHHELD_NAME_RE.test(line);
