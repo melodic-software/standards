@@ -289,6 +289,7 @@ test(
 );
 
 const RECOVERY = "red-main-recovery-caller";
+const SHARED_CALLER = "automation-event-caller";
 const GATE = ".github/workflows/pr-require-checks.yml";
 const LISTENER = ".github/workflows/on-red-main-recovery.yml";
 const RULESETS =
@@ -329,8 +330,6 @@ function fleetFixture(t) {
   const fleetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "recovery-fleet-"));
   t.after(() => fs.rmSync(fleetRoot, { recursive: true, force: true }));
   const manifest = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
-  const [source] = Object.keys(manifest.components[RECOVERY].files);
-  const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
   const push = new Set(["control-hub", "tools"]);
   const disabled = new Set(["azure-iac", "tools", "ci-workflows"]);
   writeFile(fleetRoot, `${RULESETS}/standards.json`, JSON.stringify(QUEUE));
@@ -340,7 +339,11 @@ function fleetFixture(t) {
     writeFile(fleetRoot, `${slug}/${GATE}`, push.has(repo) ? PUSH_GATE : GATE_FIXTURE);
     const capabilities = disabled.has(repo) ? { "recover-red-main": { enabled: false } } : {};
     writeFile(fleetRoot, `${slug}/automation.json`, JSON.stringify({ capabilities }));
-    if (target.managed.includes(RECOVERY)) writeFile(fleetRoot, `${slug}/${LISTENER}`, listener);
+    const caller = [RECOVERY, SHARED_CALLER].find((name) => target.managed.includes(name));
+    for (const [source, destination] of Object.entries(manifest.components[caller]?.files ?? {})) {
+      const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
+      writeFile(fleetRoot, `${slug}/${destination}`, listener);
+    }
   }
   return { root: ROOT, manifest, fleetRoot };
 }
@@ -401,11 +404,26 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(JSON.stringify(auditRecoveryContracts(fixture)), JSON.stringify(result));
 });
 
-test("the Go gate receives review, unblock and recovery callers", () => {
+test("the Go gate receives the review caller and the shared automation caller", () => {
   const { targets } = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
-  for (const caller of ["pr-review-caller", "pr-unblock-caller", RECOVERY]) {
+  for (const caller of ["pr-review-caller", SHARED_CALLER]) {
     assert.ok(targets[GO_REPO].managed.includes(caller), caller);
   }
+});
+
+test("the shared caller must listen to every finished gate run", (t) => {
+  const fixture = fleetFixture(t);
+  const [[source, destination]] = Object.entries(fixture.manifest.components[SHARED_CALLER].files);
+  const caller = parse(fs.readFileSync(path.join(ROOT, source), "utf8"));
+  const rowAfter = (change) => {
+    Object.assign(caller.on.workflow_run, change);
+    writeFile(fixture.fleetRoot, `${GO_REPO}/${destination}`, stringify(caller));
+    const { rows, findings } = auditRecoveryContracts(fixture);
+    const { state } = rows.find(({ repository }) => repository === GO_REPO);
+    return { state, findings: findings.filter((finding) => finding.includes("listen for")) };
+  };
+  assert.deepEqual(rowAfter({}), { state: "enabled", findings: [] });
+  assert.equal(rowAfter({ workflows: ["On Pull Request Review"] }).findings.length, 1);
 });
 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {

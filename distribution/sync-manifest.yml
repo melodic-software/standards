@@ -344,17 +344,10 @@ targets:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller

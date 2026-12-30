@@ -19,7 +19,7 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
   `.github/workflows/maintenance-scan-codeql.yml`.
 - The `locally-owned` entries for `codeql-scan` in
   [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name
-  the repositories that opt out, each with its `reason`.
+  the repositories that keep a caller of their own, each with its `reason`.
 - Public repositories only: on a private repository, code scanning is a paid
   feature. Private repositories run [`security-scan`](../security-scan/README.md).
 
