@@ -147,6 +147,16 @@ test("pre-commit-content keeps the findings of a file named like its script", as
   );
 });
 
+test("pre-commit-content fails when it cannot read the findings of its script", {
+  skip: process.platform === "win32" && "a file name cannot hold a colon",
+}, async (t) => {
+  const repo = makeRepository(t);
+  const file = "guardrails:x.txt";
+  writeFileSync(path.join(repo, file), `cd ${["", "home", "jdoe", "demo"].join("/")}\n`);
+  const options = { checkId: "pre-commit-content", repoRoot: repo, files: [file] };
+  assert.equal(notRun(await runCheck(options)).length, 1);
+});
+
 test("comment-lint reports its findings and fails when it could not judge every file", async (t) => {
   const repo = makeRepository(t, REPORT_POLICY);
   writeFileSync(path.join(repo, "app.js"), "// Set value to one\nexport const value = 1;\n");

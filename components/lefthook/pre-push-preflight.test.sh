@@ -123,7 +123,7 @@ without_disk_space() (
   ulimit -f 0 || return
   "$@"
 )
-if ! without_disk_space printf x 2>/dev/null >"$work/probe"; then
+if without_disk_space true && ! without_disk_space printf x 2>/dev/null >"$work/probe"; then
   out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" without_disk_space sh "$script" origin 2>&1)"
   rc=$?
   assert_exit 'a temp folder without free space blocks a push' 1 "$rc"

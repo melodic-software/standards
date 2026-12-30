@@ -66,11 +66,12 @@
 
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 unset CHECKS_PUSH_HEAD
+CHECKS_FAILURE_STATUS=1
 
 checks_no_temp() {
   printf '%s: could not write to a temp directory under %s, so this check did not run. Fix: create that directory, make it writable or free space in it, or set TMPDIR to another directory, then %s again. Not a fix: skipping the hook.\n' \
     "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
-  exit 1
+  exit "$CHECKS_FAILURE_STATUS"
 }
 
 checks_init() {

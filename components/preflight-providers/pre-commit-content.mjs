@@ -119,7 +119,8 @@ function runGuardrailScript({ scriptPath, args, repoRoot, env, stdinText = "" })
     return { status: 0, diagnostics: [] };
   }
   const diagnostics = parseContentScanStderr(result.stderr);
-  if (!FINISHED_RE.test(result.stderr) || namesToolFailure(result.stderr)) {
+  const finished = FINISHED_RE.test(result.stderr) && !namesToolFailure(result.stderr);
+  if (!finished || diagnostics.length === 0) {
     const script = path.basename(scriptPath);
     diagnostics.push(
       makeUnfinishedDiagnostic({ checkId: CHECK_ID, rule: "content-scan-error", script, result }),
