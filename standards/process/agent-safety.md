@@ -62,5 +62,6 @@ deployed environment, inspect the live runtime state directly.
 
 ## Named readers
 
-- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the `sourceStandard` of its force-push, shell-safety and hook-bypass rules.
+- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the `sourceStandard` of `rm-command-substitution`, `remote-script-pipe-powershell` and `hardcoded-tmp-shell-write`.
+- `melodic-software/standards` `components/ast-grep/rules/`: `git-push-force.yaml` and `remote-script-pipe-shell.yaml` cite this file in their messages.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/autonomy-boundaries.md`, and `guidance/ai/model-security.md`: route agent sessions and reviewers to these rules.

@@ -130,6 +130,7 @@ Automation capabilities follow a four-state PR lifecycle:
 ## Named readers
 
 - `melodic-software/ci-workflows` `.github/actions/report-failure-issue/action.yml`: applies the plain-title and hidden-body-marker convention for automated failure issues.
-- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for `issue-form-agent-ready`, `issue-title-bracket-prefix`, `adhoc-gh-label-create`, and `single-value-eval-run-label`.
+- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for `issue-form-agent-ready` and `single-value-eval-run-label`.
+- `melodic-software/standards` `components/ast-grep/rules/gh-tracker.yaml`: enforces the plain issue title and the labels of `github-iac`.
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs`, [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/filing-prs-and-issues.md`, and `distribution/governance-process.md`.
 - `melodic-software/github-iac` `README.md`: label and organization issue-field governance reference.

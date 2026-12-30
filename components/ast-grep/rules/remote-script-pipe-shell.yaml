@@ -1,0 +1,67 @@
+id: remote-script-pipe-shell
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This pipes a downloaded script straight into a shell or an interpreter.
+  Fix: install the tool as a pinned dependency, or download a pinned version to a file and verify its
+  checksum before running it, per standards/process/agent-safety.md in melodic-software/standards.
+  Not a fix: a second program in the pipe, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+utils:
+  reads-redirect:
+    kind: redirected_statement
+    has:
+      any:
+        - kind: heredoc_redirect
+        - kind: herestring_redirect
+        - { kind: file_redirect, regex: "^0?<" }
+rule:
+  any:
+    - matches: launcher
+      regex: '(curl|wget)[ \t]([^;&|\n]|\\\n)*\|\s*(sudo\s+(-\S+\s+)*)?(\S*/)?(bash|dash|zsh|sh)\b'
+    - kind: pipeline
+      has:
+        stopBy: end
+        kind: command
+        all:
+          - any:
+              - matches: launcher
+                regex: '[\s"''](\S*/)?(bash|dash|ash|ksh|zsh|sh)(\s+(-[a-z]*s\b[^"'']*|-|/dev/stdin))?["'']?\s*$'
+                not: { regex: '\s-c\s|\b(tee|xargs)\b' }
+              - regex: '^(source|\.)\s+/dev/stdin\s*$'
+              - regex: |-
+                  (?x)
+                  ^ (?: \w+=\S*\s+ )*
+                  (?:
+                    (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+
+                    (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )*
+                    | (?:\S*/)? timeout \s+ (?: -\S+\s+ )* \S+\s+
+                  )*
+                  (?:\S*/)?
+                  (?:
+                    (?:bash|dash|ash|ksh|zsh|sh) (?: \s+-[abd-z]*[oO]\s+\w+ | \s+-[abd-z]* | \s+--[a-z-]+ )*
+                      (?: \s+-[a-z]*s\b [\s\S]* | \s+- | \s+/dev/stdin (?: \s[\s\S]* )? )?
+                    | (?: python[0-9.]* | node | perl | ruby ) (?: \s+-[a-zA-Z]+ )* (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
+                  )
+                  \s* $
+          - any:
+              - follows: { stopBy: end, matches: download-stage }
+              - inside:
+                  { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }
+        not:
+          any:
+            - inside: { matches: reads-redirect }
+            - nthChild: { position: 1, reverse: true }
+              inside: { kind: pipeline, inside: { matches: reads-redirect } }

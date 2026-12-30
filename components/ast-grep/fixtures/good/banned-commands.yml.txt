@@ -1,0 +1,16 @@
+jobs:
+  a:
+    env:
+      TEXT: git push --force
+      run: git push --force origin main
+    steps:
+      - name: git push --force
+        run: |
+          git push --force-with-lease="topic:$sha" origin topic
+          rm -rf "$RUNNER_TEMP/cache" "${GITHUB_WORKSPACE}/out"
+          bash -c 'rm -rf "$RUNNER_TEMP/a" "${GITHUB_WORKSPACE}/b"'
+      - uses: ./a
+        with:
+          script: git push --force
+          run: git push --force origin main
+      - { uses: ./a, with: { run: pkill -f worker }, env: { run: git push --force origin main } }

@@ -1,0 +1,55 @@
+id: rm-unguarded-variable-path
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This recursive delete starts with a variable that nothing guards: when it is empty, `rm` deletes
+  from `/` or from the working directory.
+  Fix: guard the variable, for example `rm -rf "${work:?}/cache"`.
+  Not a fix: a check on an earlier line, or an `ast-grep-ignore` comment.
+files:
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+rule:
+  any:
+    - matches: unguarded-path
+      inside: { field: argument, matches: recursive-delete }
+      follows: { stopBy: end, regex: '^(\S*/|\\)?rm$' }
+    - any: [{ kind: string }, { kind: raw_string }]
+      regex: |-
+        (?x)
+        \brm[\ \t]+-[a-zA-Z]*[rR][a-zA-Z]*[\ \t] (?: (?: [^;&|\n] | \\\n )*? ["'\ \t] )? /? \\?
+        (?: \$[A-Za-z_]\w* | \$\{\w+\} ) \\? ["']? /
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }
+---
+id: rm-unguarded-variable-path-in-step
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This recursive delete starts with a variable that nothing guards: when it is empty, `rm` deletes
+  from `/` or from the working directory.
+  Fix: guard the variable, for example `rm -rf "${work:?}/cache"`.
+  Not a fix: a check on an earlier line, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+rule:
+  any:
+    - matches: unguarded-path
+      not: { regex: '^["'']?\$\{?(RUNNER_TEMP|GITHUB_WORKSPACE)\b' }
+      inside: { field: argument, matches: recursive-delete }
+      follows: { stopBy: end, regex: '^(\S*/|\\)?rm$' }
+    - any: [{ kind: string }, { kind: raw_string }]
+      regex: |-
+        (?x)
+        \brm[\ \t]+-[a-zA-Z]*[rR][a-zA-Z]*[\ \t] (?: (?: [^;&|\n] | \\\n )*? ["'\ \t] )? /? \\?
+        \$\{? (?: [A-FH-QS-Za-z_]\w* | R(?:[^\WU]\w*)? | G(?:[^\WI]\w*)? ) \}? \\? ["']? /
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }

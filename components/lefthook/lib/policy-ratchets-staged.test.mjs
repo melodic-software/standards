@@ -89,7 +89,7 @@ const REPORTERS = {
 for (const [name, [settings, reporter, script = SCRIPT]] of Object.entries(REPORTERS)) {
   test(`${name}, only the ${reporter} hook reports a banned literal`, (t) => {
     const rootDir = useConsumer(t, settings);
-    writeFiles(rootDir, { [script]: "gh label create a\n" });
+    writeFiles(rootDir, { [script]: 'seal "$SCAN_SEAL_PUBLIC_KEY"\n' });
     git(rootDir, "add", "-A");
     const literalBan = [process.execPath, LITERAL_BAN, "--base", "HEAD", "--files", script];
     const reports = {
@@ -97,7 +97,7 @@ for (const [name, [settings, reporter, script = SCRIPT]] of Object.entries(REPOR
       "literal-ban": run(rootDir, ...literalBan).stderr,
     };
     const reporters = Object.keys(reports).filter((hook) =>
-      reports[hook].includes("adhoc-gh-label-create"),
+      reports[hook].includes("legacy-switch-alias"),
     );
     assert.deepEqual(reporters, [reporter]);
   });

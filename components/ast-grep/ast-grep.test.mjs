@@ -371,3 +371,56 @@ test("the positive-condition-first rules report nothing in TypeScript or JavaScr
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+const BANNED_COMMAND_FILES = {
+  sh: ["scripts/sample.sh", ".github/scripts/lib/sample.sh"],
+  yml: [
+    ".github/workflows/sample.yml",
+    ".github/workflows/sample.yaml",
+    ".github/actions/sample/action.yml",
+    ".github/actions/group/sample/action.yaml",
+  ],
+};
+
+async function scanCommands(t, kind, extension, rel) {
+  const fixture = path.join(HERE, "fixtures", kind, `banned-commands.${extension}.txt`);
+  const source = await readFile(fixture, "utf8");
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-commands-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+  await writeFile(path.join(dir, rel), source);
+  const run = spawnSync(AST_GREP, ["scan", "--config", CONFIG, "--json=compact", rel], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.ok([0, 1].includes(run.status), run.stderr);
+  const found = JSON.parse(run.stdout).map(
+    ({ range, ruleId, text }) => `${range.start.line + text.split("\n").length} ${ruleId}`,
+  );
+  return { source, found: found.sort(byText) };
+}
+
+for (const [extension, files] of Object.entries(BANNED_COMMAND_FILES)) {
+  for (const file of files) {
+    test(`the banned commands are found on each marked line of ${file}`, async (t) => {
+      const { source, found } = await scanCommands(t, "bad", extension, file);
+      const expected = source.split("\n").flatMap((line, index) => {
+        const [, rule] = / # ([a-z-]+)$/u.exec(line) ?? [];
+        return rule ? [`${index + 1} ${rule}`] : [];
+      });
+      assert.ok(expected.length > 0);
+      assert.deepEqual(found, expected.sort(byText));
+      assert.deepEqual((await scanCommands(t, "good", extension, file)).found, []);
+    });
+  }
+}
+
+test("the banned commands are left alone outside automation, and most also in its tests", async (t) => {
+  const rulesIn = async (rel) =>
+    new Set((await scanCommands(t, "bad", "sh", rel)).found.map((entry) => entry.split(" ")[1]));
+  assert.deepEqual(await rulesIn("tools/sample.sh"), new Set());
+  assert.deepEqual(
+    await rulesIn("scripts/tests/sample.sh"),
+    new Set(["raw-git-push-force", "adhoc-gh-label-create", "issue-title-bracket-prefix"]),
+  );
+});

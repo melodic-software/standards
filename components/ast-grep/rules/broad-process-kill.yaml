@@ -1,0 +1,28 @@
+id: broad-process-kill
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This stops every process with a matching name, also those of other programs.
+  Fix: stop the tracked process with `kill "$pid"` or `pkill -P "$pid"`, or the one that listens on
+  a port. Not a fix: a longer `pkill -f` pattern, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+rule:
+  any:
+    - kind: command
+      has: { field: name, regex: '^(\S*/)?(killall|pkill)$' }
+    - matches: launcher
+      regex: '[\s"''](\S*/)?(killall|pkill)([\s"'')]|$)'
+  not:
+    regex: '\bpkill[ \t](([^;&|\n]|\\\n)*[ \t])?(-[a-zA-Z]?[a-z]*P|--parent)[=\s]*["'']?[$\d]'

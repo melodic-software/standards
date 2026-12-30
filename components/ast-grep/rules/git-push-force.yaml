@@ -1,0 +1,66 @@
+id: raw-git-push-force
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  `git push --force` or `-f` overwrites work that somebody else pushed.
+  Fix: use `git push --force-with-lease=<branch>:<sha>` on a feature branch, per
+  standards/process/agent-safety.md in melodic-software/standards.
+  Not a fix: a `+` before the branch name, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+rule:
+  matches: git-push
+  any:
+    - has:
+        field: argument
+        regex: '^["'']?(--force|-[a-zA-Z]*f[a-zA-Z]*)["'']?$'
+        not: { follows: { regex: "^(-o|--push-option)$" } }
+    - matches: launcher
+      regex: '\bpush[ \t](([^;&|\n]|\\\n)*[ \t])?(--force|-[a-zA-Z]*f[a-zA-Z]*)([\s"'')]|$)'
+---
+id: git-push-unpinned-force
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This push overwrites the remote branch without a pinned lease.
+  Fix: use `git push --force-with-lease=<branch>:<sha>` with the SHA read when the rewrite started,
+  per standards/process/agent-safety.md in melodic-software/standards.
+  Not a fix: `--force-with-lease` without a SHA, a SHA read again just before the push, or an
+  `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+rule:
+  any:
+    - any: [{ kind: string }, { kind: raw_string }]
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }
+      regex: |-
+        (?x)
+        \bgit[\ \t] (?: (?: [^;&|\n] | \\\n )* [\ \t] )? push[\ \t] (?: (?: [^;&|\n] | \\\n )* [\ \t] )?
+        (?: --force-w[a-z-]* (?: =[^\s:"']* :? )? (?: [\s"')] | $ ) | \+\S )
+    - inside: { field: argument, matches: git-push }
+      any: [{ kind: word }, { kind: string }, { kind: raw_string }, { kind: concatenation }]
+      all:
+        - any:
+            - regex: '^["'']?\+\S'
+              not: { follows: { regex: "^(-o|--push-option|--receive-pack|--exec|--repo)$" } }
+            - regex: '^["'']?--force-w[a-z-]*(=|["'']?$)'
+              not:
+                regex: |-
+                  (?x)
+                  = (?: [^":'] | ["'] | \$\{[A-Za-z_]\w*:\?[^}"':]*\} )+ : ["']?
+                  (?: [0-9a-fA-F]{40} | \$[A-Za-z_]\w* | \$\{[A-Za-z_]\w*(?: :\? [^}]* )?\} ) ["']? $

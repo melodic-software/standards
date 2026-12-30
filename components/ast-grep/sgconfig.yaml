@@ -2,3 +2,16 @@ ruleDirs:
   - rules
 utilDirs:
   - utils
+languageInjections:
+  - hostLanguage: yaml
+    injected: bash
+    rule:
+      any: &pair
+        - kind: block_mapping_pair
+        - kind: flow_pair
+      all:
+        - has: { field: key, regex: '^["'']?run["'']?$' }
+        - has: { field: value, pattern: $CONTENT }
+        - inside:
+            stopBy: { any: *pair }
+            has: { field: key, regex: '^["'']?(steps|parallel)["'']?$' }

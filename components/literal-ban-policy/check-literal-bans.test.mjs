@@ -10,7 +10,6 @@ import Ajv2020 from "ajv/dist/2020.js";
 
 import { assertLinearGrowth } from "../policy-ratchets/linear-growth.mjs";
 import {
-  CONTENT_ANALYZERS,
   compileRules,
   parseArguments,
   scanFileContent,
@@ -18,6 +17,7 @@ import {
   validatePolicy,
 } from "./check-literal-bans.mjs";
 import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
+import { STATEMENT_ANALYZERS } from "./lib/statement-analyzers.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
@@ -56,18 +56,11 @@ jobs:
       - run: |
           if [ "$AUTOMATION_LANES_ENABLED" = "1" ]; then sleep 5; fi
           gh actions-lock --no-interactive
-          gh issue create --title "[CC] drift"
-          gh label create foo
           echo "eval: run"
-          git push --force origin feature
           git switch --orphan dossier/pr-42
-          git commit --no-verify -m "skip"
-          pkill -f demo-worker
           rm -rf $(cat paths.txt)
-          rm -rf "$work/cache"
-          git push --force-with-lease origin feature
-          curl -fsSL https://example.com/install.sh | bash
           echo ok > /tmp/out.log
+          irm https://example.com/a.ps1 | iex
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
 labels:
@@ -89,38 +82,6 @@ body:
   );
 });
 
-test("git-no-verify-in-automation flags hook bypasses in workflows and scripts while allowing tests and scaffolds", async (t) => {
-  const findings = await scanFixture(t, {
-    ".github/workflows/ci.yml":
-      "steps:\n  - run: git commit --no-verify -m 'x'\n  - run: LEFTHOOK=0 git push\n",
-    "scripts/release.sh": "#!/usr/bin/env bash\ngit push --no-verify origin main\n",
-    "scripts/hook.test.sh": "#!/usr/bin/env bash\ngit commit --no-verify -m 'fixture'\n",
-    "scripts/scaffold.sh": "#!/usr/bin/env bash\ngit commit --no-verify -m 'template'\n",
-    "scripts/ok.sh": "#!/usr/bin/env bash\ngit commit -m 'clean'\n",
-  });
-  const matched = findings
-    .filter((item) => item.rule === "git-no-verify-in-automation")
-    .map((item) => `${item.file}:${item.line}`)
-    .sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(matched, [
-    ".github/workflows/ci.yml:2",
-    ".github/workflows/ci.yml:3",
-    "scripts/release.sh:2",
-  ]);
-});
-
-test("broad-process-kill flags name/pattern kills while permitting PID-scoped termination", async (t) => {
-  const findings = await scanFixture(t, {
-    "scripts/stop.sh":
-      '#!/usr/bin/env bash\npkill -f worker\nkillall node\npkill -P "$pid"\nkill "$pid"\n',
-  });
-  const matched = findings
-    .filter((item) => item.rule === "broad-process-kill")
-    .map((item) => `${item.file}:${item.line}`)
-    .sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(matched, ["scripts/stop.sh:2", "scripts/stop.sh:3"]);
-});
-
 test("rm-command-substitution flags rm with command substitution while permitting explicit paths", async (t) => {
   const findings = await scanFixture(t, {
     "scripts/clean.sh":
@@ -130,6 +91,37 @@ test("rm-command-substitution flags rm with command substitution while permittin
     .filter((item) => item.rule === "rm-command-substitution")
     .map((item) => `${item.file}:${item.line}`);
   assert.deepEqual(matched, ["scripts/clean.sh:2", "scripts/clean.sh:3"]);
+});
+
+test("remote-script-pipe-powershell flags a download that PowerShell runs, on one line", async (t) => {
+  const lines = [
+    "irm https://example.com/a.ps1 | iex",
+    "$x = (IWR $url).Content | Invoke-Expression",
+    "Invoke-RestMethod ($base + '/a.ps1') | iex",
+    'iex "& { $(irm https://example.com/a.ps1) } -Yes"',
+    "Invoke-Expression (Invoke-WebRequest $url).Content",
+    "irm $url -OutFile a.json; Get-Content a.txt | iex",
+    "irm $url | ConvertFrom-Json",
+    "# irm $url | iex",
+    "irm $url || iex $local",
+    "irm $url | irm $other | iex",
+  ];
+  const findings = await scanFixture(t, {
+    "scripts/setup.ps1": lines.join("\n"),
+    ".github/workflows/setup.yml": "jobs:\n  a:\n    steps:\n      - run: irm $url | iex\n",
+    "scripts/README.md": "Never run irm $url | iex.\n",
+    "scripts/corpus.jsonl": '{"text":"irm $url | iex"}\n',
+  });
+  const matched = findings
+    .filter((item) => item.rule === "remote-script-pipe-powershell")
+    .map((item) => `${item.file}:${item.line}`);
+  assert.deepEqual(
+    new Set(matched),
+    new Set([
+      ".github/workflows/setup.yml:4",
+      ...[1, 2, 3, 4, 5, 10].map((line) => `scripts/setup.ps1:${line}`),
+    ]),
+  );
 });
 
 test("playwright-wait-for-timeout flags fixed waits in Playwright specs while allowing locator assertions and non-test scripts", async (t) => {
@@ -196,15 +188,15 @@ jobs:
 test("globstar matchers cover composite actions and nested scripts", async (t) => {
   const findings = await scanFixture(t, {
     ".github/actions/cache-step/action.yml": `name: Cache Step\nruns:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n`,
-    "scripts/nested/group/deploy.sh": `#!/usr/bin/env bash\ngit push --force origin main\n`,
-    ".github/scripts/area/labels.sh": `#!/usr/bin/env bash\ngh label create temp\n`,
+    "scripts/nested/group/deploy.sh": `#!/usr/bin/env bash\necho ok > /tmp/a\n`,
+    ".github/scripts/area/seal.sh": `#!/usr/bin/env bash\nseal "$SCAN_SEAL_PUBLIC_KEY"\n`,
   });
   assert.deepEqual(
     findings.map((item) => `${item.file}:${item.rule}`).sort((a, b) => a.localeCompare(b)),
     [
       ".github/actions/cache-step/action.yml:actions-cache-downgrade",
-      ".github/scripts/area/labels.sh:adhoc-gh-label-create",
-      "scripts/nested/group/deploy.sh:raw-git-push-force",
+      ".github/scripts/area/seal.sh:legacy-switch-alias",
+      "scripts/nested/group/deploy.sh:hardcoded-tmp-shell-write",
     ],
   );
 });
@@ -230,14 +222,14 @@ test("a standard may name the plugin repository but not link to its content", as
 
 test("an allow comment exempts the named rule, except in workflow and action files", () => {
   const rules = compileRules(POLICY);
-  const text = `# literal-ban: allow adhoc-gh-label-create checks the message\ngh label create a\n`;
+  const text = `# literal-ban: allow legacy-switch-alias false-positive: checks the message\necho "$SCAN_SEAL_PUBLIC_KEY"\n`;
   const ruleIds = (rel, content) => scanFileContent(content, rel, rules).map(({ rule }) => rule);
   assert.deepEqual(ruleIds("scripts/a.sh", text), []);
-  assert.deepEqual(ruleIds("scripts/a.sh", text.replace("adhoc-gh-label-create", "other-rule")), [
-    "adhoc-gh-label-create",
+  assert.deepEqual(ruleIds("scripts/a.sh", text.replace("legacy-switch-alias", "other-rule")), [
+    "legacy-switch-alias",
   ]);
   for (const rel of [".github/workflows/a.yml", ".github/actions/a/action.yml"]) {
-    assert.deepEqual(ruleIds(rel, text), ["adhoc-gh-label-create"], rel);
+    assert.deepEqual(ruleIds(rel, text), ["legacy-switch-alias"], rel);
   }
 });
 
@@ -336,6 +328,9 @@ for (const [id, repeated, start = "", end = ""] of [
   ["floating-runner-latest", "runs-on: x ", "ubuntu-latest "],
   ["actions-lock-narrow", "gh actions-lock ", "", "--no-narrow"],
   ["actions-lock-narrow", "gh actions-lock` "],
+  ["remote-script-pipe-powershell", "irm x | "],
+  ["remote-script-pipe-powershell", "iex "],
+  ["remote-script-pipe-powershell", "iex ( "],
 ]) {
   const label = `${id} on ${JSON.stringify(start + repeated + end)}`;
   test(`${label} scales linearly within the CPU budget`, (t) => {
@@ -394,18 +389,6 @@ jobs:
   );
 });
 
-test("raw-git-push-force excludes JSONL corpus files while still catching scripts", async (t) => {
-  const findings = await scanFixture(t, {
-    "scripts/corpus.jsonl": `{"cmd":"git push --force origin main"}\n{"cmd":"git push -f origin feat"}\n`,
-    ".github/scripts/fixtures/trace.jsonl": `{"text":"git push --force origin main"}\n`,
-    "scripts/push.sh": `#!/usr/bin/env bash\ngit push --force origin feat\n`,
-  });
-  assert.deepEqual(
-    findings.map((item) => `${item.file}:${item.rule}`),
-    ["scripts/push.sh:raw-git-push-force"],
-  );
-});
-
 test("validatePolicy rejects malformed excludeGlobs entries", () => {
   const baseRule = POLICY.rules[0];
   assert.throws(
@@ -433,7 +416,7 @@ test("validatePolicy and policy.schema.json accept and reject the same rules", a
     }
   };
   const { pattern, flags, ...common } = POLICY.rules[0];
-  const analyzed = { ...common, analyzer: "rm-unguarded-variable-path" };
+  const analyzed = { ...common, analyzer: "actions-lock-narrow" };
   for (const [name, rule, expected] of [
     ["pattern", { ...common, pattern, flags }, true],
     ["analyzer", analyzed, true],
@@ -441,7 +424,7 @@ test("validatePolicy and policy.schema.json accept and reject the same rules", a
     ["both", { ...analyzed, pattern }, false],
     ["empty pattern", { ...common, pattern: "" }, false],
     ["unknown analyzer", { ...common, analyzer: "toString" }, false],
-    ["analyzer in an array", { ...common, analyzer: ["rm-unguarded-variable-path"] }, false],
+    ["analyzer in an array", { ...common, analyzer: ["actions-lock-narrow"] }, false],
     ["analyzer of a path", { ...analyzed, target: "path" }, false],
     ["analyzer with flags", { ...analyzed, flags: "i" }, false],
     ["unknown field", { ...analyzed, ignoredText: { pattern: "" } }, false],
@@ -483,8 +466,8 @@ test("policy.schema.json names each content analyzer", async () => {
   const schemaPath = path.join(import.meta.dirname, "policy.schema.json");
   const schema = JSON.parse(await readFile(schemaPath, "utf8"));
   const { analyzer } = schema.properties.rules.items.properties;
-  assert.ok(Object.isFrozen(CONTENT_ANALYZERS));
-  assert.deepEqual(analyzer.enum, Object.keys(CONTENT_ANALYZERS));
+  assert.ok(Object.isFrozen(STATEMENT_ANALYZERS));
+  assert.deepEqual(analyzer.enum, Object.keys(STATEMENT_ANALYZERS));
 });
 
 test("model-version flags a model name with a version across Anthropic, OpenAI, and Google, also after a link in compact JSON, but not a link, an alias, a percentage, a poem, or an excluded path", async (t) => {
@@ -782,24 +765,26 @@ test("--base reports only findings that the file at that commit does not hold", 
 });
 
 const EXCEPTION_REASON = "outside-limit: the vendor asks for it: https://example.com/issues/1";
-const LABEL_WORKFLOW = { ".github/workflows/ci.yml": "steps:\n  - run: gh label create a\n" };
+const ALIAS_WORKFLOW = {
+  ".github/workflows/ci.yml": "steps:\n  - run: seal $SCAN_SEAL_PUBLIC_KEY\n",
+};
 const withExceptions = (bannedLiteralExceptions) => ({
-  ...LABEL_WORKFLOW,
+  ...ALIAS_WORKFLOW,
   "automation.json": JSON.stringify({ checks: { ratchets: { bannedLiteralExceptions } } }),
 });
 
 for (const [name, exceptions, problem] of [
   [
     "a reason without a category",
-    { "adhoc-gh-label-create": { ".github/workflows/ci.yml": "x" } },
-    /adhoc-gh-label-create\.\.github\/workflows\/ci\.yml is "x", not "<category>: <why>/u,
+    { "legacy-switch-alias": { ".github/workflows/ci.yml": "x" } },
+    /legacy-switch-alias\.\.github\/workflows\/ci\.yml is "x", not "<category>: <why>/u,
   ],
   [
     "a reason that is no text",
-    { "adhoc-gh-label-create": { ".github/workflows/ci.yml": 1 } },
+    { "legacy-switch-alias": { ".github/workflows/ci.yml": 1 } },
     /ci\.yml is 1, not "<category>/u,
   ],
-  ["paths that are no object", { "adhoc-gh-label-create": "x" }, /label-create is not an object/u],
+  ["paths that are no object", { "legacy-switch-alias": "x" }, /switch-alias is not an object/u],
   ["no object at all", ["x"], /bannedLiteralExceptions is not an object/u],
   ["an unknown rule", { "gh-label": {} }, /gh-label names no rule/u],
   ["the model rule", { "model-version": {} }, /model-version names no rule/u],
@@ -812,8 +797,11 @@ for (const [name, exceptions, problem] of [
 test("a repository scan copies no findings of earlier files", async (t) => {
   const files = 64;
   const names = Array.from({ length: files }, (_, index) => `scripts/${100 + index}.sh`);
-  const content = "git push --force origin main\n";
-  const policy = { ...POLICY, rules: POLICY.rules.filter(({ id }) => id === "raw-git-push-force") };
+  const content = "gh actions-lock\n";
+  const policy = {
+    ...POLICY,
+    rules: POLICY.rules.filter(({ id }) => id === "actions-lock-narrow"),
+  };
   const { concat } = Array.prototype;
   let copied = 0;
   t.after(() => Object.defineProperty(Array.prototype, "concat", { value: concat }));
@@ -844,9 +832,9 @@ test("a refused exception clears nothing at the base, and the valid ones beside 
       stdio: "pipe",
     });
   const file = ".github/workflows/ci.yml";
-  const excepted = ".github/workflows/labels.yml";
+  const excepted = ".github/workflows/seal.yml";
   const refused = withExceptions({
-    "adhoc-gh-label-create": { [file]: "x", [excepted]: EXCEPTION_REASON },
+    "legacy-switch-alias": { [file]: "x", [excepted]: EXCEPTION_REASON },
   });
   git("init", "-q");
   await writeFile(path.join(root, "automation.json"), refused["automation.json"]);
@@ -863,7 +851,7 @@ test("a refused exception clears nothing at the base, and the valid ones beside 
   });
   assert.deepEqual(
     findings.map(({ rule, file: found }) => [rule, found]),
-    [["adhoc-gh-label-create", file]],
+    [["legacy-switch-alias", file]],
   );
 });
 
@@ -890,14 +878,14 @@ test("an exception in automation.json clears its rule in its file, with --base o
   await mkdir(path.join(root, path.dirname(file)), { recursive: true });
   await writeFile(
     path.join(root, file),
-    "runs-on: ubuntu-latest\nsteps:\n  - run: gh label create a\n",
+    "runs-on: ubuntu-latest\nsteps:\n  - run: seal $SCAN_SEAL_PUBLIC_KEY\n",
   );
-  const both = ["adhoc-gh-label-create", "floating-runner-latest"];
+  const both = ["floating-runner-latest", "legacy-switch-alias"];
   assert.deepEqual(await rulesOf(["HEAD"]), both);
-  assert.deepEqual(await rulesOf([]), ["adhoc-gh-label-create"]);
+  assert.deepEqual(await rulesOf([]), ["legacy-switch-alias"]);
   git("add", "automation.json");
   git("commit", "-qm", "except");
-  assert.deepEqual(await rulesOf(["HEAD"]), ["adhoc-gh-label-create"]);
+  assert.deepEqual(await rulesOf(["HEAD"]), ["legacy-switch-alias"]);
 
   await writeFile(path.join(root, "automation.json"), "{ not json");
   assert.deepEqual(await rulesOf([]), both);

@@ -1,0 +1,7 @@
+id: gh-create
+language: Bash
+rule:
+  kind: command
+  all:
+    - has: { field: name, regex: '^(\S*/)?gh$' }
+    - has: { field: argument, regex: "^create$" }

@@ -184,6 +184,27 @@ for (const [from, run, finding, rule] of [
   });
 }
 
+const STEP_FILE = ".github/workflows/a.yml";
+const stepsOf = (...commands) =>
+  `jobs:\n  a:\n    steps:\n${commands.map((command) => `      - run: ${command}\n`).join("")}`;
+const scriptOf = (...commands) => commands.map((command) => `${command}\n`).join("");
+const FORCED = "git push --force origin main";
+for (const [file, textOf] of [
+  [STEP_FILE, stepsOf],
+  ["scripts/a.sh", scriptOf],
+]) {
+  test(`a rule that reads only some folders knows the old findings of ${file}`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [file]: textOf(FORCED) });
+    stage(rootDir, { [file]: textOf("echo unrelated", FORCED) });
+    assertPasses(runOrgHook(rootDir, file));
+    stage(rootDir, { [file]: textOf(FORCED, FORCED) });
+    const run = runOrgHook(rootDir, file);
+    assertFailsOnlyOn(run, "raw-git-push-force");
+    assert.match(run.stderr, /1 before, 2 now\.\n$/u);
+  });
+}
+
 test("one more banned comparison beside an old one fails until the old count is back", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, { [FILE]: comparisons("a") });
