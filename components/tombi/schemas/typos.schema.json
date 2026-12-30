@@ -51,6 +51,7 @@
         "check-filename": { "type": "boolean" },
         "check-file": { "type": "boolean" },
         "unicode": { "type": "boolean" },
+        "ignore-hex": { "type": "boolean" },
         "ignore-link": { "type": "boolean" },
         "locale": {
           "type": "string",

@@ -93,12 +93,13 @@ test("tombi.toml and every tracked standards TOML config pass offline schema val
 const SCHEMA_CASES = [
   {
     file: "_typos.toml",
-    valid: '[default]\nlocale = "en-us"\n',
+    valid: '[default]\nlocale = "en-us"\nignore-hex = true\n',
     invalid: "[default]\nnot_a_real_option = true\n",
   },
   {
     file: "ruff.toml",
-    valid: 'line-length = 88\n\n[lint]\nselect = ["E"]\n',
+    valid:
+      'line-length = 88\nextension = { rpy = "python" }\n\n[lint]\nselect = ["E"]\n\n[lint.flake8-annotations]\nallow-star-arg-any = true\n',
     invalid: 'line-length = "wide"\n',
   },
   {

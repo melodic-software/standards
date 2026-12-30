@@ -23,7 +23,17 @@
       "properties": {
         "include": { "$ref": "#/$defs/stringArray" },
         "exclude": { "$ref": "#/$defs/stringArray" },
-        "respect-ignore-files": { "type": "boolean" }
+        "respect-ignore-files": { "type": "boolean" },
+        "force-exclude": { "type": "boolean" }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowed-unresolved-imports": { "$ref": "#/$defs/stringArray" },
+        "replace-imports-with-any": { "$ref": "#/$defs/stringArray" },
+        "respect-type-ignore-comments": { "type": "boolean" }
       }
     },
     "rules": { "$ref": "#/$defs/rulesTable" },
@@ -31,7 +41,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "output-format": { "type": "string", "enum": ["full", "concise", "github", "gitlab"] },
+        "output-format": {
+          "type": "string",
+          "enum": ["full", "concise", "github", "gitlab", "junit", "rdjson"]
+        },
         "error-on-warning": { "type": "boolean" }
       }
     },
