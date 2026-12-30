@@ -17,7 +17,6 @@ import { parseBiomeJsonOutput, runBiomeCheck } from "./biome-check.mjs";
 import { parseCommentHygieneOutput, runCommentHygiene } from "./comment-hygiene.mjs";
 import { parseCommentLintStderr, runCommentLint } from "./comment-lint.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { parseKnipJsonOutput } from "./knip-check.mjs";
 import { parseLycheeJsonOutput, runLycheeOffline } from "./lychee-offline.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-content.mjs";
@@ -379,7 +378,7 @@ test("automation-schema validates automation.json against schema and reports vio
   }
 });
 
-test("biome, ruff, and knip parsers produce normalized diagnostics", async () => {
+test("biome and ruff parsers produce normalized diagnostics", async () => {
   const biomeDiags = parseBiomeJsonOutput(
     JSON.stringify({
       diagnostics: [
@@ -415,16 +414,6 @@ test("biome, ruff, and knip parsers produce normalized diagnostics", async () =>
   assert.equal(ruffDiags.length, 1);
   assert.equal(ruffDiags[0].rule, "F401");
   assert.equal(ruffDiags[0].file, "app.py");
-
-  const knipDiags = parseKnipJsonOutput(
-    JSON.stringify({
-      files: ["src/dead.ts"],
-      issues: [{ file: "src/utils.ts", exports: [{ name: "unusedFn", line: 10 }] }],
-    }),
-  );
-  assert.equal(knipDiags.length, 2);
-  assert.equal(knipDiags[0].rule, "unused-file");
-  assert.equal(knipDiags[1].rule, "unused-exports");
 
   const repo = initGitRepo({
     "automation.json": JSON.stringify({ checks: { languages: ["python", "javascript"] } }),

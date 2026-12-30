@@ -25,7 +25,8 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
 | `biome` | [`biome-check.mjs`](biome-check.mjs) (`biome check` with [the same layers as the hooks and CI](../biome/README.md) + `automation.json`) |
 | `ruff` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
-| `knip` | [`knip-check.mjs`](knip-check.mjs) |
+| `knip` | [`static-analysis.mjs`](static-analysis.mjs) (the same code as `static-analysis`, for `knip` only, so that it fits the time budget of the pre-push hook) |
+| `static-analysis` | [`static-analysis.mjs`](static-analysis.mjs) (runs `resolve-run-checks-options` and `check-static-analysis` of `ci-workflows`, so a local run and CI use the same code and settings) |
 | `language-coverage` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
 | `filter-coverage` | [`filter-coverage.mjs`](filter-coverage.mjs) (delegates to `ci-workflows` `check-filter-coverage`, with the inputs that the repository's own workflow passes) |
 
@@ -71,7 +72,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first two fail.
+- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `knip` and `static-analysis` run its code. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, the first four fail. Keep it up to date: `knip` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
 
 A check that a changed file needs fails when its tool is missing, and says how to install it. A missing tool that no changed file needs has no effect. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
