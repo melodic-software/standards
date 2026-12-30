@@ -38,6 +38,6 @@ test("the text of the relock pull request passes the pull request convention", (
     body,
   );
   for (const section of rules.requiredSections) {
-    assert.match(body, new RegExp(`^## ${section}\n\n[^#s]`, "mu"));
+    assert.match(body, new RegExp(`^## ${section}\n\n[^#\\s]`, "mu"));
   }
 });

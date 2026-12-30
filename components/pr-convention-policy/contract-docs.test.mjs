@@ -26,14 +26,33 @@ test("the committed records validate", () => {
   assert.deepEqual(validateInputs(policy), []);
 });
 
-test("policy.json follows its schema, which rejects a body without its markers", async () => {
+const { negatedClosers } = policy.body;
+const withClosers = (overrides) =>
+  withBody({ negatedClosers: { ...negatedClosers, ...overrides } });
+const REFUSED = {
+  "a body without its markers": withBody({ nonClosingMarkers: undefined }),
+  "a briefing without a line": withBody({ briefingMaxLines: 0 }),
+  "an earlier version": { ...policy, schemaVersion: 1 },
+  "no trigger suffix": withClosers({ triggerSuffixes: [] }),
+  "two trigger suffixes": withClosers({ triggerSuffixes: ["n't", "nt"] }),
+  "no affirmative phrase": withClosers({ affirmativePhrases: [] }),
+  "two affirmative phrases": withClosers({ affirmativePhrases: ["not only", "not just"] }),
+  "a word window above 50": withClosers({ wordWindow: 51 }),
+  "a hold without its labels": {
+    ...policy,
+    lifecycle: { ...policy.lifecycle, holdAtCreation: { preferDraft: true } },
+  },
+};
+
+test("policy.json follows its schema, which refuses each broken record", async () => {
   const schema = JSON.parse(
     await readFile(path.join(import.meta.dirname, "policy.schema.json"), "utf8"),
   );
   const isValid = new Ajv2020({ strict: true, validateFormats: false }).compile(schema);
   assert.ok(isValid(policy), JSON.stringify(isValid.errors));
-  assert.equal(isValid(withBody({ nonClosingMarkers: undefined })), false);
-  assert.equal(isValid(withBody({ briefingMaxLines: 0 })), false);
+  for (const [name, record] of Object.entries(REFUSED)) {
+    assert.equal(isValid(record), false, name);
+  }
 });
 
 test("sectionAliases targeting missing or declared sections are rejected", () => {

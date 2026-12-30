@@ -20,7 +20,7 @@ export const UNTERMINATED_MASKINGS = [
   ["an unclosed backtick fence", (text) => `\`\`\`\n${text}`],
   ["an unclosed tilde fence", (text) => `~~~\n${text}`],
 ];
-// GitHub's closing keywords, every inflection both copies accept.
+// GitHub's closing keywords, every inflection check-contract accepts.
 // https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue
 export const GITHUB_CLOSING_KEYWORDS = [
   "close",
