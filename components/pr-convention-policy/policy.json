@@ -67,7 +67,7 @@
     },
     "mergeQueuePushGuard": {
       "field": "isInMergeQueue",
-      "guidance": "Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: \"<owner>\", name: \"<repo>\") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not."
+      "guidance": "Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: \"<owner>\", name: \"<repo>\") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not. If `gh pr merge` leaves a pull request that is ready to merge out of the queue, add it with the GraphQL mutation `enqueuePullRequest`, and pass the reviewed commit as `expectedHeadOid`: `mutation { enqueuePullRequest(input: { pullRequestId: \"<id>\", expectedHeadOid: \"<reviewed head sha>\" }) { mergeQueueEntry { state position } } }`."
     },
     "prePrParity": {
       "sources": [
