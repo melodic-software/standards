@@ -17,6 +17,7 @@ const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
+  "biome",
   "gdscript",
   "hadolint",
   "jq",
@@ -88,8 +89,15 @@ function resolveScope(tool) {
   };
 }
 
+const withoutDotSlash = (glob) => glob.replace(/^\.\//u, "");
+
+export const listExcludedGlobs = (tool) =>
+  resolveScope(tool)
+    .exclusions.filter(isWholeFile)
+    .map(({ glob }) => withoutDotSlash(glob));
+
 const matcherOf = ({ glob, rule }) => {
-  const pattern = globToRegExp(glob.replace(/^\.\//u, ""));
+  const pattern = globToRegExp(withoutDotSlash(glob));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
 };
 

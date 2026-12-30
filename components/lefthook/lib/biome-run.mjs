@@ -9,6 +9,7 @@ import { AllowlistError, findRepositoryFile, writeLayeredConfig } from "./biome-
 import { NOT_CHECKED_STATUS, refuseNewErrors } from "./biome-lint-staged.mjs";
 import { readCommitPolicy, readWorktreePolicy } from "./biome-policy.mjs";
 import { spawnTool } from "./spawn-tool.mjs";
+import { listExcludedGlobs } from "./static-analysis-scope.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const BIOME_MISSING_STATUS = 127;
@@ -109,7 +110,12 @@ function runWithSharedRules({ biome, step, policy }) {
   const configPath = `${folder}/biome.json`;
   const configWords = [`--config-path=${configPath}`];
   try {
-    writeLayeredConfig({ repositoryRoot: process.cwd(), configPath, ...step.layers });
+    writeLayeredConfig({
+      repositoryRoot: process.cwd(),
+      configPath,
+      excludedGlobs: listExcludedGlobs("biome"),
+      ...step.layers,
+    });
     if (!step.comparesWithLastCommit || policy !== "new-errors") {
       return startBiome({ biome, step, configWords });
     }

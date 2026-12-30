@@ -76,6 +76,10 @@ as staged and as committed in `HEAD`, and the stricter one applies:
 | `checks.runChecks.biome` is `false` or has `enabled: false`, or there is no `automation.json` | only the repository's own file; skipped without one |
 | Biome mode `advisory`, or `checks.staticAnalysis.tools.biome.enabled` is `false` while `checks.runChecks.biome` is not set | skipped |
 
+The hooks, `biome.sh`, `gh preflight check` and CI also leave out the files under
+`checks.staticAnalysis.tools.biome.exclude`. An editor or a direct `biome` run does not
+read that list, so a file that no tool may rewrite belongs in `files.includes`.
+
 The Biome mode is `checks.runChecks.biomeMode`, otherwise
 `checks.staticAnalysis.tools.biome.mode`, otherwise
 `checks.staticAnalysis.mode`, otherwise the default in
