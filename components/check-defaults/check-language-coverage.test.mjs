@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -241,6 +242,15 @@ test("interpreterOf names the program that runs a script", () => {
   ]) {
     assert.equal(interpreterOf(line), expected, line);
   }
+});
+
+test("the check and the shell hooks know the same shells", () => {
+  const rule = path.join(import.meta.dirname, "../lefthook/lib/shell-files.sh");
+  const names = execFileSync("sh", ["-c", '. "$1" && printf %s "$shell_names"', "sh", rule], {
+    encoding: "utf8",
+  });
+  const { interpreters } = readJson(DEFAULT_REGISTRY_PATH).coveredLanguages.shell;
+  assert.deepEqual(new Set(interpreters), new Set(names.split("|")));
 });
 
 test("a template is judged by the type that it renders", () => {
