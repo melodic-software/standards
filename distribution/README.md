@@ -59,7 +59,7 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 | Relocate | Change the destination and run `node distribution/dest-paths.mjs write`. The next sync pull request writes the new path and deletes the old one. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
-`dest-paths.mjs write` records under `retired` in [`dest-paths.json`](dest-paths.json) every path that a target no longer gets, with each version of the file that was ever here. `apply` deletes a retired path only while its content is one of those versions, so a file that the repository changed or never got from here stays. A `locally-owned` component is never retired. The entries can stay for good: once the copy is gone they do nothing.
+`dest-paths.mjs write` records under `retired` in [`dest-paths.json`](dest-paths.json) every path that a target no longer gets, with each version of the file that was ever here. `apply` deletes a retired path only while its content is one of those versions, so a file that the repository changed or never got from here stays. The sync pull request and the summary of the sync run list each such file until its repository deletes it or its component is `locally-owned`. A `locally-owned` component is never retired. The entries can stay for good: once the copy is gone they do nothing.
 
 If a reader was missed, the target's required checks fail on the sync pull request and the copy stays on its default branch. Point the reader at the original, or put the component back. A reader that no check runs, such as an editor, is not caught, so look for it before you retire the file.
 
