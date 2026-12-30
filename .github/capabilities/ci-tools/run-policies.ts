@@ -283,6 +283,7 @@ function runDistributionLane(): void {
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
     "components/command-timing/compare-times.test.mjs",
+    "components/command-timing/time-git-hooks.test.mjs",
   ]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);
