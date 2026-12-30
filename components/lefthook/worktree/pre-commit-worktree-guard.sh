@@ -5,26 +5,21 @@ if [ "${CI:-}" = "true" ] || [ "${GITHUB_ACTIONS:-}" = "true" ]; then
   exit 0
 fi
 
-if ! git rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
-  exit 0
-fi
-
-if [ "$(git rev-parse --is-bare-repository 2>/dev/null || printf 'false')" = "true" ]; then
+# Why: a process start takes about 25 ms on Windows, and in a linked worktree this one decides.
+repository="$(git rev-parse --is-bare-repository --path-format=absolute --git-dir --git-common-dir --show-superproject-working-tree 2>/dev/null)" || exit 0
+{
+  read -r is_bare
+  read -r git_dir
+  read -r git_common_dir
+  read -r superproject || superproject=""
+} <<EOF
+$repository
+EOF
+if [ "$is_bare" = "true" ] || [ "$git_dir" != "$git_common_dir" ] || [ -n "$superproject" ]; then
   exit 0
 fi
 
 branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" || exit 0
-
-superproject="$(git rev-parse --show-superproject-working-tree 2>/dev/null || true)"
-if [ -n "$superproject" ]; then
-  exit 0
-fi
-
-git_dir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)" || exit 0
-git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
-if [ "$git_dir" != "$git_common_dir" ]; then
-  exit 0
-fi
 
 origin_head="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
 default_branch="${origin_head#origin/}"
@@ -37,7 +32,7 @@ elif [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
   is_default=1
 fi
 
-if [ "$is_default" -eq 0 ]; then
+if [ "$is_default" -eq 0 ] || ! git rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
   exit 0
 fi
 
