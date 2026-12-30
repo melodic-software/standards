@@ -29,7 +29,10 @@ verify that the checkout's `origin` matches the target before writing, and
 
 - **Durable:** Add the job's tag or name to `exclude_tags` in `.lefthook/repository.yml`
   ([lefthook overrides](../components/lefthook/README.md#extensibility-and-overrides)).
-  To skip a job tagged `security` or `guardrails`,
+  That file must not name a job tagged `security` or `guardrails`, nor
+  `standards-pre-push-preflight`
+  ([managed-files-guard](../components/managed-files-guard/README.md) checks
+  it at a push). To change or skip one of them,
   [opt out](#opting-a-repository-out-of-a-managed-component) of the managed
   `lefthook.yml` instead, so that the manifest records the reason.
 - **One-off (human-only):** Use `LEFTHOOK=0` for a single command (in

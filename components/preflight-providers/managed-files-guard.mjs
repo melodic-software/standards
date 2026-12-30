@@ -25,6 +25,8 @@ const CONVENTION_HOME_MAX_LINE = 4096;
 const ALLOWED_INSTRUCTION_SYMLINK_RE = /^(?:\.\/)?(?:AGENTS|CLAUDE)\.md$/u;
 const SAFE_HOME_SEGMENT_RE = /^[A-Za-z0-9._-]+$/u;
 const BACKTICK_TOKEN_RE = /`([^`]*)`/u;
+const HOOK_FILE = "lefthook.yml";
+const OWN_HOOK_FILE = ".lefthook/repository.yml";
 const ISSUE_TEMPLATE_PREFIX = ".github/ISSUE_TEMPLATE/";
 const ISSUE_TEMPLATE_CONFIG = ".github/ISSUE_TEMPLATE/config.yml";
 const STANDARDS_LINK_KEY_RE = /^["']?standards_repository["']?\s*:/gmu;
@@ -615,6 +617,20 @@ function checkStandardsLink(repoRoot, changedFiles) {
   return diagnostics;
 }
 
+async function checkOwnHookFile({ repoRoot, changedFiles, managedSet, standardsRoot }) {
+  if (!changedFiles.includes(OWN_HOOK_FILE) || !managedSet.has(HOOK_FILE)) return [];
+  if (!existsSync(path.join(repoRoot, OWN_HOOK_FILE))) return [];
+  const { findProtectedJobSettings } = await import("./own-hook-file.mjs");
+  return findProtectedJobSettings(repoRoot, OWN_HOOK_FILE, standardsRoot).map((setting) =>
+    makeGuardDiagnostic({
+      rule: "protected-hook-job",
+      file: OWN_HOOK_FILE,
+      message: `'${setting}' reaches a shared hook job that keeps secrets and other people's work safe, or the job that runs this check.`,
+      remediation: `Remove that setting, or name only the other jobs that need it. If this repository needs it, record the reason in ${EXPECTED_STANDARDS_REPO} as distribution/ESCAPE-HATCHES.md describes. Not a fix: another setting with the same effect.`,
+    }),
+  );
+}
+
 export async function runManagedFilesGuard({
   repoRoot,
   files,
@@ -676,6 +692,7 @@ export async function runManagedFilesGuard({
 
   return [
     ...excludeInheritedFiles(repoRoot, diagnostics),
+    ...(await checkOwnHookFile({ repoRoot, changedFiles, managedSet, standardsRoot })),
     ...checkStandardsLink(repoRoot, changedFiles),
   ];
 }
