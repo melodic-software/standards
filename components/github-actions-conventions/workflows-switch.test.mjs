@@ -236,6 +236,7 @@ test("only the hold-label checks, the budget failover and the ad hoc agent are e
     "pr-check-contract-private-callers.yml",
     "pr-check-contract-reusable.yml",
     "on-ci-budget-failover.yml",
+    "maintenance-reconcile-ci-budget-failover.yml",
   ]);
 });
 
