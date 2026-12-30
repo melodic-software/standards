@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions and settings](#global-agent-instructions-and-settings).
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions) and [settings](#global-agent-settings).
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -40,11 +40,13 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 - **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, which the runner image has.
 - **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
 
-## Global agent instructions and settings
+## Global agent instructions
 
 `setup.sh` writes the [global agent instructions](../global-agent-instructions/README.md) to `~/.claude/CLAUDE.md`, because [a cloud session does not get the file of the user's computer](https://code.claude.com/docs/en/cloud-environments#add-personal-preferences-without-committing-to-the-repo). A failed download keeps the last text. Without one, the file tells the agent to read the source or to report the gap.
 
-It also merges the [global agent settings](../global-agent-settings/README.md) into `~/.claude/settings.json`. Keys that they do not name stay as they are, and deny rules are combined. A failed download changes nothing.
+## Global agent settings
+
+`setup.sh` merges the [global agent settings](../global-agent-settings/README.md) into `~/.claude/settings.json`. Keys that they do not name stay as they are, and deny rules are combined. A failed download changes nothing.
 
 A change arrives when [the cache is rebuilt](https://code.claude.com/docs/en/cloud-environments#environment-caching), after about two days. To get it at once, change the setup script field of the environment.
 

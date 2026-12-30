@@ -10,7 +10,7 @@ Every place downloads the file from `main` when it needs it, so no repository ho
 | --- | --- | --- |
 | The owner's computers | `dotfiles`, through a chezmoi external | At the next nightly apply |
 | Agents started by `ci-workflows` | The step that prepares a run | At the next run |
-| Claude Code cloud sessions | [`setup.sh`](../cloud-environment/README.md#global-agent-instructions-and-settings) | When the environment cache is rebuilt, after about two days |
+| Claude Code cloud sessions | [`setup.sh`](../cloud-environment/README.md#global-agent-instructions) | When the environment cache is rebuilt, after about two days |
 
 A failed download on a computer keeps the last text.
 
