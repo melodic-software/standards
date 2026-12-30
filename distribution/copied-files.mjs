@@ -4,7 +4,6 @@ const READ_ONLY_INSIDE_A_REPOSITORY = [
   ".editorconfig",
   ".gitattributes",
   ".github/dependabot.yml",
-  ".node-version",
   ".npmrc",
   "global.json",
   "lefthook.yml",
