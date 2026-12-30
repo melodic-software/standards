@@ -32,5 +32,6 @@ Agent-agnostic engineering standards that no linter can decide for you: the auth
 | [secrets-lifecycle.md](secrets-lifecycle.md) | rotation, expiry, revocation, and store choice |
 | [container-supply-chain.md](container-supply-chain.md) | assurance boundaries for container builds, images, and runtime |
 | [github-actions-workflows.md](github-actions-workflows.md) | authoring GitHub Actions workflows |
+| [github-api-rate-limits.md](github-api-rate-limits.md) | spending, waiting for and recovering the GitHub API limits that a person's tools share |
 | [legacy-and-migration-debt.md](legacy-and-migration-debt.md) | describing the current form, and classifying old paths |
 | [enforceability-tiers.md](enforceability-tiers.md) | what a tool decides and what needs judgment; why this directory exists |
