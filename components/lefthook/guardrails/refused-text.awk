@@ -7,7 +7,7 @@ function holds(text, value,    from, at, before, after) {
     at += from - 1
     before = at > 1 ? substr(text, at - 1, 1) : ""
     after = substr(text, at + length(value), 1)
-    if (before !~ /[a-z0-9._%+-]/ && after !~ /[a-z0-9-]/) return 1
+    if (value !~ /@/ || (before !~ /[a-z0-9._%+-]/ && after !~ /[a-z0-9-]/)) return 1
     from = at + 1
   }
   return 0
@@ -28,11 +28,7 @@ BEGIN {
   }
   if (!count) exit
 }
-event == "commit-msg" {
-  if ($0 ~ /^. -+ >8 -+\r?$/) exit
-  check($0, "commit message, line " NR)
-  next
-}
+place != "" { check($0, place); next }
 removed > 0 && /^-/ { removed--; next }
 added > 0 && /^\+/ { check(substr($0, 2), path ", line " line); line++; added--; next }
 /^diff --git / {

@@ -84,6 +84,9 @@ expect 'refuses the commit when git diff fails' '1|yes' "${out%%|*}|$(says "$out
 expect 'passes the Git address, also when the list holds it' '0|' "$(staged notes.md "mail $OWN")"
 expect 'passes a longer address that ends or starts with the refused one' '0|' \
   "$(staged notes.md "my.$REFUSED ${REFUSED}ing")"
+printf 'secret-name\n' >>"$LIST"
+out="$(staged notes.md 'org-secret-name1')"
+expect 'finds a text without @ inside a longer word' 1 "${out%%|*}"
 expect 'passes other text' '0|' "$(staged notes.md 'mail someone@else.test')"
 
 new_repo
@@ -93,6 +96,13 @@ stage notes.md "$REFUSED"$'\nmore'
 expect 'passes a file whose old lines hold the address' '0|' "$(run_check pre-commit)"
 stage notes.md more
 expect 'passes a commit that removes the address' '0|' "$(run_check pre-commit)"
+
+new_repo
+git -C "$REPO" config diff.interHunkContext 10
+stage notes.md $'1\n2\n3\n4'
+git -C "$REPO" commit -q --no-verify -m seed
+stage notes.md $'one\n2\n3\n'"$REFUSED"
+expect 'names the right line when Git joins nearby changes' yes "$(says "$(run_check pre-commit)" 'notes.md, line 4')"
 
 new_repo
 stage notes.md base
@@ -111,7 +121,14 @@ expect 'refuses a line that the merge itself adds' '1|yes|no' \
   "${out%%|*}|$(says "$out" 'merge.md, line 1')|$(says "$out" 'side.md')"
 
 out="$(message $'fix: a thing\n\nCo-Authored-By: A <'"$REFUSED>")"
-expect 'refuses the address in a commit message' '1|yes' "${out%%|*}|$(says "$out" 'commit message, line 3')"
+expect 'refuses the address in a commit message' '1|yes' "${out%%|*}|$(says "$out" 'commit message')"
+expect 'leaves out the comment lines that Git removes' '0|' "$(message $'fix: a thing\n# deleted: '"$REFUSED.md")"
+out="$(GIT_EDITOR=: message $'fix: a thing\n# '"$REFUSED")"
+expect 'reads a line with # that Git keeps' 1 "${out%%|*}"
+out="$(GIT_AUTHOR_EMAIL="$REFUSED" message 'fix: a thing')"
+expect 'refuses the address as author' '1|yes' "${out%%|*}|$(says "$out" 'author of the commit')"
+out="$(GIT_COMMITTER_EMAIL="$REFUSED" message 'fix: a thing')"
+expect 'refuses the address as committer' '1|yes' "${out%%|*}|$(says "$out" 'committer of the commit')"
 expect 'passes the Git address in a commit message' '0|' "$(message "fix: a thing for $OWN")"
 expect 'leaves out the diff that git commit --verbose shows' '0|' \
   "$(message $'fix: a thing\n# ------------------------ >8 ------------------------\n-'"$REFUSED")"
