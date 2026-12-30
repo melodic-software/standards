@@ -35,6 +35,13 @@ flag fallbacks that the code needs: on index access, which
 `noUncheckedIndexedAccess` requires, on data cast from an outside source, and on
 variables that a callback changes. A repository may turn it on in its own file.
 
+Calls of functions and options that a library marks `@deprecated` are left to review on
+purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
+[`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
+in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
+(`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
+[TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
+
 `noConsole` allows `console.error` and `console.warn`, which write to standard
 error in Node.js, and blocks the methods that write to standard output, such as
 `console.log` and `console.info`. A program writes its result with

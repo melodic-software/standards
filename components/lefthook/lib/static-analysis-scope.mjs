@@ -61,7 +61,7 @@ function readScope(tool, checks) {
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)
-          .map(({ glob, rule }) => ({ glob: glob.trim(), rule: rule?.trim() }))
+          .map(({ glob, rule, reason }) => ({ glob: glob.trim(), rule: rule?.trim(), reason }))
       : [],
   };
 }
@@ -107,6 +107,13 @@ const matcherOf = ({ glob, rule }) => {
   const pattern = globToRegExp(withoutDotSlash(glob));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
 };
+
+export function listWholeFileExclusions(tool, checks) {
+  requireExclusions(tool, { staged: checks, stagedFile: DEFAULT_CONFIG_PATH });
+  return readScope(tool, checks)
+    .exclusions.filter(isWholeFile)
+    .map((entry) => ({ ...entry, matches: matcherOf(entry) }));
+}
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);

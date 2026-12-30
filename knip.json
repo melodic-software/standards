@@ -8,7 +8,6 @@
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",
         "components/shared-files/{fetch-shared-files,shared-files}.mjs",
-        "components/source-syntax/check-source-syntax.mjs",
         "components/vendor-module-purity/vendor-module-purity.mjs"
       ],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]

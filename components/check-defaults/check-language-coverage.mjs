@@ -7,6 +7,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
+import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
@@ -59,6 +61,13 @@ function indexExclude(exclude, registryPath) {
     }
     return { reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
   });
+}
+
+function readRepositoryExclude(root) {
+  const checks = readWorktreeChecks(root) ?? {};
+  return Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
+    listWholeFileExclusions(tool, checks),
+  );
 }
 
 function reasonToExclude(file, exclude) {
@@ -208,6 +217,7 @@ export function evaluateLanguageCoverage({
   files,
   root = process.cwd(),
   registry = loadLanguageCoverageRegistry(),
+  repositoryExclude = [],
 }) {
   const findings = [];
   const excluded = {};
@@ -219,7 +229,11 @@ export function evaluateLanguageCoverage({
     if (file === "") {
       continue;
     }
-    const { finding, reason } = judgeFile({ file, root, registry });
+    const verdict = judgeFile({ file, root, registry });
+    const { finding, reason } =
+      verdict === CHECKED
+        ? { reason: repositoryExclude.find(({ matches }) => matches({ file }))?.reason }
+        : verdict;
     if (finding) {
       findings.push(finding);
     } else if (reason === undefined) {
@@ -375,7 +389,12 @@ export async function main(argv = process.argv.slice(2), io = process) {
   const files = values["files-stdin"]
     ? await readStdinLines(stdin)
     : listGitFiles(root, values.changed);
-  const { findings, stats } = evaluateLanguageCoverage({ files, root, registry });
+  const { findings, stats } = evaluateLanguageCoverage({
+    files,
+    root,
+    registry,
+    repositoryExclude: readRepositoryExclude(root),
+  });
   if (path.relative(STANDARDS_ROOT, root) === "") {
     findings.push(...evaluateHookCoverage({ registry, pipeline: await loadPipeline() }));
   }

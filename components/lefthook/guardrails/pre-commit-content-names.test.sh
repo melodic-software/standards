@@ -21,7 +21,7 @@ git -C "$REPO" add docs
 want="1|$(name_finding "docs/$HELD_FILE")
 $HINT"
 expect "a token only in a new file's name blocks without printing the token" "$want" "$(check "$REPO")"
-expect "without gitleaks: a token only in a new file's name blocks" "$want" "$(check_without_gitleaks "$REPO")"
+expect "fallback: a token only in a new file's name blocks" "$want" "$(check_with_fallback "$REPO")"
 git -C "$REPO" commit -q -m named --no-verify
 printf 'more\n' >>"$REPO/docs/x-$FAKE_GHP.md"
 git -C "$REPO" add docs
@@ -43,9 +43,9 @@ printf 'see %s\n' "$FAKE_LINUX" | tee "$REPO/x-$FAKE_GHP.md" >"$REPO/in-$FAKE_GH
 git -C "$REPO" add -A
 got="$(check "$REPO")"
 expect "a content finding in a file whose name holds a token withholds the name" yes \
-  "$(grep -qxF "$HELD_FILE:1: machine-specific path (Linux user path detected)" <<<"$got" && echo yes)"
+  "$(grep -qxF "$HELD_FILE:1: machine-specific path (home folder of one person)" <<<"$got" && echo yes)"
 expect "a content finding under a folder whose name holds a token withholds the folder" yes \
-  "$(grep -qF "$HELD_FOLDER/a.md:1: machine-specific path (Linux user path detected)" <<<"$got" && echo yes)"
+  "$(grep -qF "$HELD_FOLDER/a.md:1: machine-specific path (home folder of one person)" <<<"$got" && echo yes)"
 expect "the notice for an unread file whose name holds a token withholds the name" yes \
   "$(grep -qF "guardrails: $HELD_FILE $OVER" <<<"$got" && echo yes)"
 expect "no line of a report prints a token from a file name" "" "$(grep -F "$FAKE_GHP" <<<"$got")"
