@@ -59,8 +59,6 @@
     "checks": { "enabled": true },
     "ad-hoc": { "enabled": true },
     "work-implementation": { "enabled": false },
-    "exploration": { "enabled": false },
-    "research": { "enabled": false },
     "code-simplification": { "enabled": false },
     "code-tidying": { "enabled": false },
     "merge-risk": {
