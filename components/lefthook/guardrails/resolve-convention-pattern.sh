@@ -427,7 +427,7 @@ read_beside_script() {
     NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of the standards repository. Not a fix: adding the convention file here."
   elif [ "$tracked" = "$SHIPPED_NEUTRAL" ]; then
     beside_repo=""
-    # Why: only --layer prints the name of the repository.
+    # Why: three process starts; without --layer only an error message holds the name, and it is clear without it.
     [ "$layer_mode" -eq 0 ] || beside_repo="$(origin_slug "$self_dir")"
     [ -n "$beside_repo" ] || beside_repo="the standards repository"
     read_shipped "$self_dir/$beside" "$beside_repo"
