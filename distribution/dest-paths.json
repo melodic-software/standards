@@ -282,6 +282,8 @@
       "lefthook.yml"
     ],
     "melodic-software/tools": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
@@ -581,6 +583,7 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/tools.yml",
       ".npmrc": ".npmrc",
@@ -588,6 +591,7 @@
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".gitattributes": ".gitattributes",
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     }
