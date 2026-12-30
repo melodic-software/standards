@@ -25,7 +25,7 @@ cat >"$work/automation.json" <<'JSON'
     "commentPolicy": {
       "posture": "necessary",
       "lint": "block",
-      "docMaxLines": 5,
+      "integer": 5,
       "classCMaxLines": 0,
       "emptyString": "",
       "lineBreak": "\n",
@@ -108,7 +108,7 @@ for backend in jq node; do
     assert_exit "$tag: get boolean false exits 0" 0 "$rc"
     assert_eq "$tag: get boolean false value" "false" "$out"
 
-    run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.commentPolicy.docMaxLines
+    run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.commentPolicy.integer
     assert_exit "$tag: get integer exits 0" 0 "$rc"
     assert_eq "$tag: get integer value" "5" "$out"
 

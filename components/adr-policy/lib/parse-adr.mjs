@@ -11,7 +11,6 @@ const NUMBER_PREFIX_RE = /^(\d{4})-/u;
 const NUMBERED_TITLE_RE = /^(?:\d{4}|ADR(?:-|\s+)\d+)\b/iu;
 const RAW_DATE_RE = /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/u;
 const LEADING_BLOCK_PREFIX_RE = /^\s*(?:(?:[-+*]|\d+[.)]|>)\s+)*/u;
-const WORD_RE = /[\p{L}\p{N}]\S*/gu;
 const TITLE_LEVEL = 1;
 const SUBHEADING_LEVEL = 2;
 
@@ -44,7 +43,7 @@ function rawDate(text, patterns) {
 }
 
 export function parseAdr({ content, config }) {
-  const { rawLines, maskedLines, fencedLines } = analyzeMarkdownLines(content);
+  const { rawLines, fencedLines } = analyzeMarkdownLines(content);
   const headings = extractHeadings(content);
   const title = headings.find((heading) => heading.level === TITLE_LEVEL);
   const allowed = new Set(config.allowedSubheadings.map(normalizeTermKey));
@@ -54,7 +53,6 @@ export function parseAdr({ content, config }) {
   const patterns = config.allowedDatePatterns.map((pattern) => new RegExp(pattern, "gu"));
   const metadata = [];
   const dates = [];
-  let wordCount = 0;
   for (const [index, text] of rawLines.entries()) {
     if (fencedLines.has(index)) continue;
     const line = index + 1;
@@ -62,13 +60,11 @@ export function parseAdr({ content, config }) {
     if (prefix) metadata.push({ line, prefix });
     const date = config.forbidRawDates && rawDate(text, patterns);
     if (date) dates.push({ line, date });
-    wordCount += Array.from(stripInlineMarkdown(maskedLines[index]).matchAll(WORD_RE)).length;
   }
   return {
     numberedTitle: title && NUMBERED_TITLE_RE.test(title.text) ? title : null,
     extraSubheadings,
     metadata,
     dates,
-    wordCount,
   };
 }

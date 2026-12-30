@@ -60,7 +60,7 @@ def lint_change(change, count):
         *bottom,
     ]
     options = lint.LintOptions(
-        docs=lint._DOCS.DocRule("public", 5),
+        doc_scope="public",
         hunks=[(1 if old else 0, old, 1, len(new))],
         orphans=True,
     )
