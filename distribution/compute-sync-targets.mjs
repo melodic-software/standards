@@ -52,8 +52,8 @@ export function hasPassed(runs) {
   return isFinished && !hasFailingWorkflow(runs);
 }
 
-function lacksAutoMergeTooLong({ hasAutoMerge, createdAt }) {
-  return !hasAutoMerge && Date.now() - Date.parse(createdAt) > STUCK_AFTER_MS;
+function lacksAutoMergeTooLong({ needsAutoMerge, createdAt }) {
+  return needsAutoMerge && Date.now() - Date.parse(createdAt) > STUCK_AFTER_MS;
 }
 
 function isStuck(pullRequest) {
@@ -85,13 +85,13 @@ function readWorkflowRuns(target, sha) {
   return readGitHub(`repos/${target}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs;
 }
 
-function readSyncPullRequests(targets) {
+function readSyncPullRequests(manifest, targets) {
   return targets.flatMap((target) =>
     readGitHub(`repos/${target}/pulls?state=open&head=${OWNER}:${SYNC_BRANCH}`).map(
       ({ html_url: url, head, auto_merge: autoMerge, created_at: createdAt }) => ({
         target,
         url,
-        hasAutoMerge: autoMerge !== null,
+        needsAutoMerge: autoMerge === null && manifest.targets[target].automerge !== false,
         createdAt,
         sha: head.sha,
         runs: readWorkflowRuns(target, head.sha),
@@ -176,11 +176,11 @@ function writeOutput(key, value) {
   }
 }
 
-function describeStuckPullRequest({ target, url, runs, hasAutoMerge }) {
+function describeStuckPullRequest({ target, url, runs, needsAutoMerge }) {
   if (!hasFailingWorkflow(runs)) {
     return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.`;
   }
-  return `The sync pull request of ${target} cannot merge, because the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the fix is in an action that actions.lock pins, the Monday run brings it; to send it sooner, start the same way with advance-own on too. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow.${hasAutoMerge ? "" : " Auto-merge is off too, so turn it on again."} This issue closes once the pull request passes with auto-merge on. Not a fix: closing that pull request, or editing the synced files in it.`;
+  return `The sync pull request of ${target} cannot merge, because the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the fix is in an action that actions.lock pins, the Monday run brings it; to send it sooner, start the same way with advance-own on too. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""} This issue closes once the pull request passes with auto-merge on. Not a fix: closing that pull request, or editing the synced files in it.`;
 }
 
 function readOpenIssueBodies() {
@@ -200,8 +200,9 @@ function listIssueUpdates({ targets, pullRequests, stuck, openIssueBodies }) {
     const needsIssue = failed && !isOpen;
     const isResolved =
       isOpen &&
-      !failed &&
-      pullRequests.filter((open) => open.target === target).every(({ runs }) => hasPassed(runs));
+      pullRequests
+        .filter((open) => open.target === target)
+        .every(({ runs, needsAutoMerge }) => hasPassed(runs) && !needsAutoMerge);
     if (!needsIssue && !isResolved) return [];
     return [
       {
@@ -234,7 +235,7 @@ function readNightlyInputs(cwd) {
   const publicTargets = Object.keys(manifest.targets).filter(
     (target) => !privateTargets.includes(target),
   );
-  const pullRequests = readSyncPullRequests(publicTargets);
+  const pullRequests = readSyncPullRequests(manifest, publicTargets);
   const isLockAdvance = process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE;
   const selectedPublicTargets = isLockAdvance
     ? publicTargets

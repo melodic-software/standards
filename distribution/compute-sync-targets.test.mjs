@@ -69,7 +69,12 @@ const SYNC_ISSUES =
 function runNightly(
   t,
   responses,
-  { schedule = DAILY_SCHEDULE, targets = ["alpha", "vault"], privateTargetsPaused = "" } = {},
+  {
+    schedule = DAILY_SCHEDULE,
+    targets = ["alpha", "vault"],
+    privateTargetsPaused = "",
+    targetOptions = "",
+  } = {},
 ) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
@@ -82,7 +87,7 @@ components:
     files:
       base.txt: base.txt
 targets:
-${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n`).join("")}`,
+${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n${targetOptions}`).join("")}`,
   );
   writeFileSync(
     path.join(temp, "distribution", "dest-paths.json"),
@@ -364,14 +369,18 @@ test("a failing sync pull request with older files is synced again, and gets an 
 });
 
 test("a sync pull request that passes but that nothing merges for a day gets an issue", (t) => {
-  const nightlyWith = (pull, openIssues = []) =>
+  const nightlyWith = (pull, openIssues = [], targetOptions = "") =>
     readIssueUpdates(
-      runNightly(t, {
-        [ALPHA_PULLS]: [{ ...ALPHA_PULL, ...pull }],
-        [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
-        [alphaTree("abc123")]: CURRENT_TREE,
-        [SYNC_ISSUES]: openIssues,
-      }),
+      runNightly(
+        t,
+        {
+          [ALPHA_PULLS]: [{ ...ALPHA_PULL, ...pull }],
+          [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
+          [alphaTree("abc123")]: CURRENT_TREE,
+          [SYNC_ISSUES]: openIssues,
+        },
+        { targetOptions },
+      ),
     );
   const isRemovedFromQueue = { auto_merge: null };
 
@@ -379,7 +388,10 @@ test("a sync pull request that passes but that nothing merges for a day gets an 
   assert.equal(opened.failed, true);
   assert.match(opened.body, /alpha\/pull\/7\. .* turn auto-merge on again/u);
   assert.deepEqual(nightlyWith(isRemovedFromQueue, [ALPHA_ISSUE]), []);
-  assert.deepEqual(nightlyWith({ auto_merge: null, created_at: new Date().toISOString() }), []);
+  const isYoung = { ...isRemovedFromQueue, created_at: new Date().toISOString() };
+  assert.deepEqual(nightlyWith(isYoung), []);
+  assert.deepEqual(nightlyWith(isYoung, [ALPHA_ISSUE]), []);
+  assert.deepEqual(nightlyWith(isRemovedFromQueue, [], "    automerge: false\n"), []);
   assert.equal(nightlyWith({}, [ALPHA_ISSUE])[0].failed, false);
 });
 
