@@ -35,7 +35,7 @@ in_use_collect_report() {
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    printf '{"sources":{"claude_code":{"checked":false,"error":"python3 missing","paths":[]},"codex":{"checked":false,"error":"python3 missing","paths":[]},"antigravity":{"checked":false,"error":"python3 missing","paths":[]},"processes":{"checked":false,"error":"python3 missing","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}\n' >"$out_file"
+    printf '{"sources":{"claude_code":{"checked":false,"error":"python3 missing","paths":[]},"codex":{"checked":false,"error":"python3 missing","paths":[]},"antigravity":{"checked":false,"error":"python3 missing","paths":[]},"processes":{"checked":false,"error":"python3 missing","paths":[]}},"in_use":[],"win_lines":[]}\n' >"$out_file"
     return 0
   fi
 

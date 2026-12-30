@@ -89,10 +89,7 @@
     "melodic-software/ci-workflows": [
       ".editorconfig",
       ".gitattributes",
-      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
-      ".github/actions/check-machine-paths/machine-path-patterns.sh",
       ".github/actions/resolve-run-checks-options/check-defaults.json",
-      ".github/actions/run-automation-core/levels.json",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/standards/tsconfig/tsconfig.json",
@@ -433,14 +430,11 @@
     "melodic-software/ci-workflows": {
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
-      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",
       "lefthook.yml": "components/lefthook/lefthook-extras.yaml",
-      ".github/actions/run-automation-core/levels.json": "components/model-routing/levels.json",
       ".node-version": ".node-version",
       ".npmrc": ".npmrc",
-      ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".gitattributes": ".gitattributes",
@@ -693,7 +687,6 @@
     "components/check-defaults/check-defaults.json": "100644",
     "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",
-    "components/comment-hygiene/comment-hygiene-patterns.sh": "100644",
     "components/configuration-switches/switches.json": "100644",
     "components/dependabot-policy/github-actions.dependabot.yml": "100644",
     "components/dotnet-analysis/BannedSymbols.production.txt": "100644",
@@ -721,11 +714,9 @@
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",
     "components/markdownlint/home/.markdownlint-cli2.jsonc": "100644",
-    "components/model-routing/levels.json": "100644",
     ".node-version": "100644",
     ".npmrc": "100644",
     "components/cloud-environment/pages-publish": "100755",
-    "components/path-detection/machine-path-patterns.sh": "100644",
     "components/policy-ratchets/ratchet-overrides.schema.json": "100644",
     "components/pr-check-contract/pr-check-contract.yml": "100644",
     "components/pr-check-contract/pr-check-contract-hosted.yml": "100644",
@@ -754,6 +745,10 @@
     "melodic-software/automation-console": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
+    "melodic-software/ci-workflows": {
+      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
+      ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh"
+    },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
@@ -768,6 +763,27 @@
     }
   },
   "retiredVersions": {
+    "components/comment-hygiene/comment-hygiene-patterns.sh": [
+      "fa20b52802255ebe96dd8381cbc79690b683280c",
+      "16055a1dd0822d894bf7f586b3872347d9a8d6cc",
+      "03407ee9e6982e0016fd8d2e6b403a2fc8209658",
+      "53a64e67a5f632982f5c58f2179cfdfc713e9c89",
+      "61a2b4e5e2e77cc397188b38eee000597ae97d79",
+      "f0e376597e56aa017bf6643f9826674e7a3f3ad7",
+      "d857419e38721f5e3c276afa1b7267d1b9b0f68e",
+      "e713dec5f7c85b80a66ec3348ee1ed78ffb0e043"
+    ],
+    "components/path-detection/machine-path-patterns.sh": [
+      "1822eb7ba26b6a3fa10d16b6f418c3687e170672",
+      "957c8d313135b7b87d3c994af748b4d78f397a3d",
+      "a1973fc78ee8d26d6efbe9300b4024c8aa147079",
+      "f94eb7754beefbe9f5dc7244bae857801ebb9d36",
+      "162d7b8d8831d6d42e611dcd3a981c35e71c1bdb",
+      "257cfcbd13cf7f93c4a50da6a719f1a49dead852",
+      "785d18097c2ce29fd84084a8fea7d622d97d3608",
+      "c17a601bfdade3e16ba3db5d709a95a9cdca3fb1",
+      "8264281ca1b4d897d4431e67f9a000012553fb71"
+    ],
     "components/preview-deploy/on-preview-deploy.yml": [
       "74bbddf68d582d07cc33850f1c6ba5b0e2abfa13",
       "d390390ec5fe6463320b07bc0973dfc25ea95b1b",

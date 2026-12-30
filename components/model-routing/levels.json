@@ -1,7 +1,0 @@
-{
-  "$schema": "./levels.schema.json",
-  "fast": "haiku",
-  "balanced": "sonnet",
-  "strong": "opus",
-  "frontier": "best"
-}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno
 import functools
@@ -556,9 +557,9 @@ def scan_antigravity(
 
 def scan_processes(
     proc_root: str, self_pids: set[int], on_win: bool
-) -> tuple[dict[str, object], list[str], list[str]]:
+) -> tuple[dict[str, object], list[str]]:
     return cast(
-        tuple[dict[str, object], list[str], list[str]],
+        tuple[dict[str, object], list[str]],
         _PROC_MOD.scan_processes(proc_root, self_pids, on_win, add_path),
     )
 
@@ -586,7 +587,7 @@ def cmd_collect(argv: list[str]) -> int:
     cc = scan_claude_code(claude_dir, proc_root, caller_sid, cutoff)
     cx = scan_codex(codex_dir, cutoff)
     ag, agy_conv_roots = scan_antigravity(agy_dir, caller_agy, cutoff)
-    pr, inotify_inodes, win_lines = scan_processes(proc_root, self_pids, on_win)
+    pr, win_lines = scan_processes(proc_root, self_pids, on_win)
 
     all_in_use: set[str] = set()
     for src in (cc, cx, ag, pr):
@@ -606,7 +607,6 @@ def cmd_collect(argv: list[str]) -> int:
         },
         "in_use": sorted(all_in_use),
         "antigravity_conv_roots": agy_conv_roots,
-        "inotify_inodes": inotify_inodes,
         "win_lines": win_lines,
     }
     with Path(out_file).open("w", encoding="utf-8") as fh:
@@ -642,85 +642,15 @@ def _extract_source_paths(
     return out
 
 
-def _parse_inotify_by_dev(inotify_set: set[str]) -> dict[tuple[int, int], set[int]]:
-    by_dev: dict[tuple[int, int], set[int]] = {}
-    for item in inotify_set:
-        parts = item.split(":")
-        if len(parts) != 3:
-            continue
-        try:
-            maj, minor, ino = int(parts[0]), int(parts[1]), int(parts[2])
-        except ValueError:
-            continue
-        by_dev.setdefault((maj, minor), set()).add(ino)
-    return by_dev
-
-
-def _descendant_inotify_match(
-    target: Path, inotify_set: set[str], dev_inodes: set[int]
-) -> bool:
-    if not dev_inodes:
-        return False
-    skip = {".git", "node_modules", ".venv"}
-    stack = [target]
-    visited = 0
-    max_dirs = 4096
-    while stack and visited < max_dirs:
-        cur = stack.pop()
-        visited += 1
-        try:
-            with os.scandir(cur) as it:
-                for ent in it:
-                    if _scandir_entry_matches(ent, inotify_set, dev_inodes):
-                        return True
-                    try:
-                        if ent.is_dir(follow_symlinks=False) and ent.name not in skip:
-                            stack.append(Path(ent.path))
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return False
-
-
-def _scandir_entry_matches(
-    ent: os.DirEntry[str], inotify_set: set[str], dev_inodes: set[int]
-) -> bool:
-    try:
-        if ent.inode() not in dev_inodes:
-            return False
-        st = ent.stat(follow_symlinks=False)
-    except OSError:
-        return False
-    if hasattr(os, "major") and hasattr(os, "minor"):
-        key = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
-        return key in inotify_set
-    return False
-
-
-def _target_candidates(
-    target: str, is_win: bool
-) -> tuple[set[str], str, Path | None, tuple[int, int] | None]:
+def _target_candidates(target: str, is_win: bool) -> set[str]:
     norm_t = _to_win_drive(_norm_slash(target), is_win)
     cands = {_norm_match(target, is_win), _norm_match(norm_t, is_win)}
-    dev_ino = ""
-    real_path: Path | None = None
-    dev_pair: tuple[int, int] | None = None
     path_obj = Path(norm_t)
     if path_obj.exists():
-        try:
-            real_path = path_obj.resolve()
-            cands.add(_norm_match(str(real_path), is_win))
-            st = real_path.stat()
-            if hasattr(os, "major") and hasattr(os, "minor"):
-                maj = os.major(st.st_dev)
-                minor = os.minor(st.st_dev)
-                dev_pair = (maj, minor)
-                dev_ino = f"{maj}:{minor}:{st.st_ino}"
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            cands.add(_norm_match(str(path_obj.resolve()), is_win))
     cands.discard("")
-    return cands, dev_ino, real_path, dev_pair
+    return cands
 
 
 def _paths_match(plist: Iterable[str], cands: Collection[str]) -> bool:
@@ -733,24 +663,11 @@ def _paths_match(plist: Iterable[str], cands: Collection[str]) -> bool:
 
 def _match_one_target(
     target: str,
-    inotify_ctx: tuple[set[str], dict[tuple[int, int], set[int]]],
     source_paths: list[tuple[str, list[str]]],
     extra_ctx: tuple[list[str], list[str], list[str], bool],
 ) -> str:
-    inotify_set, inotify_by_dev = inotify_ctx
     extra_in_use, win_lines, agy_conv_roots, is_win = extra_ctx
-    cands, dev_ino, real_path, dev_pair = _target_candidates(target, is_win)
-    if dev_ino and dev_ino in inotify_set:
-        return "processes"
-    if _paths_match(dict(source_paths).get("processes", []), cands):
-        return "processes"
-    if (
-        real_path is not None
-        and dev_pair is not None
-        and dev_pair in inotify_by_dev
-        and _descendant_inotify_match(real_path, inotify_set, inotify_by_dev[dev_pair])
-    ):
-        return "processes"
+    cands = _target_candidates(target, is_win)
     for name, plist in source_paths:
         if _paths_match(plist, cands):
             return name
@@ -778,13 +695,6 @@ def cmd_match(argv: list[str]) -> int:
     d = cast("dict[str, object]", raw_d)
     is_win = _is_win(bool(d.get("on_win")))
 
-    raw_inodes = d.get("inotify_inodes")
-    inotify_set: set[str] = (
-        {str(x) for x in cast("list[object]", raw_inodes)}
-        if isinstance(raw_inodes, list)
-        else set()
-    )
-    inotify_ctx = (inotify_set, _parse_inotify_by_dev(inotify_set))
     source_paths = _extract_source_paths(d, is_win)
     extra_in_use = _norm_str_list(d.get("in_use"), is_win)
     raw_win = d.get("win_lines")
@@ -805,7 +715,7 @@ def cmd_match(argv: list[str]) -> int:
         t.decode("utf-8", errors="surrogateescape") for t in raw_in.split(b"\0") if t
     ]
     for target in targets:
-        matched = _match_one_target(target, inotify_ctx, source_paths, extra_ctx)
+        matched = _match_one_target(target, source_paths, extra_ctx)
         if matched:
             sys.stdout.buffer.write(
                 f"{target}\t{matched}\n".encode("utf-8", errors="surrogateescape")

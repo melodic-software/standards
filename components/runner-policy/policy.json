@@ -564,6 +564,9 @@
     "melodic-software/ci-workflows/.github/actions/download-full-history": {
       "allowedInputs": ["full-blobs"]
     },
+    "melodic-software/ci-workflows/.github/actions/download-shared-files": {
+      "allowedInputs": []
+    },
     "melodic-software/ci-workflows/.github/actions/download-standards": {
       "allowedInputs": ["checkout", "ref"],
       "allowedOutputs": ["path", "sha"]
