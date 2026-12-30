@@ -284,8 +284,8 @@ case "$url" in
   */_shared/install-release.sh)
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && echo "$URL $SHA256 $ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
     ;;
-  */check-estate-extras/action.yml)
-    printf 'inputs:\n  sqruff-version:\n    default: 5.6.7\n  sqruff-sha256:\n    default: def456\n'
+  */install-sqruff.sh)
+    echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
     ;;
   */install-hadolint.sh)
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/hadolint" && echo "from CI" >"$RUNNER_TEMP/ci-workflows/hadolint/hadolint"'
@@ -295,9 +295,8 @@ esac >"$destination"
 SH
 chmod 0755 "$hook_tmp/release-bin/curl"
 hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
-assert_eq 'sqruff installs at the version and checksum that CI pins' \
-  'https://github.com/quarylabs/sqruff/releases/download/v5.6.7/sqruff-linux-x86_64-musl.tar.gz def456 sqruff' \
-  "$(cat "$HOOK_BIN_DIR/sqruff")"
+assert_eq 'sqruff installs with the installer of CI and its shared part' \
+  'release own-pin sqruff' "$(cat "$HOOK_BIN_DIR/sqruff")"
 assert_eq 'hadolint installs with the installer of CI' 'from CI' "$(cat "$HOOK_BIN_DIR/hadolint")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
   "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
