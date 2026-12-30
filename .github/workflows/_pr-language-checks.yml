@@ -107,6 +107,11 @@ jobs:
             with:
               go-version: ${{ env.GO_VERSION }}
               cache: false
+          - name: Install gitleaks
+            if: ${{ !cancelled() && inputs.run-lefthook }}
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            with:
+              install-only: "true"
       - parallel:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}

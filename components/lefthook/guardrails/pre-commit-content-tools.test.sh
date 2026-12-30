@@ -63,11 +63,6 @@ git -C "$REPO" add .gitattributes payload.sec
 expect "a custom textconv diff driver cannot hide a staged token" \
   "1|payload.sec:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
-OLD_GIT="$WORK/old-git"
-mkdir -p "$OLD_GIT"
-printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
-  "$BASH" "$(command -v git)" >"$OLD_GIT/git"
-chmod +x "$OLD_GIT/git"
 err="$(cd "$REPO" && PATH="$OLD_GIT:$PATH" "$BASH" "$CHECK" 2>&1 >/dev/null)"
 rc=$?
 expect "git < 2.40 falls back and still blocks a token under a custom textconv driver" \
@@ -96,10 +91,12 @@ printf 'clean\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
 rc=$?
-expect "missing gitleaks passes a clean staged file via fallback" "0|" "$rc|$err"
+NEEDS_GL='guardrails: gitleaks is not on PATH, so the home folder rule did not run. Fix: install it, '
+expect "missing gitleaks stops a clean staged file and names the fix" "1|yes" "$rc|$(says "$err" "$NEEDS_GL")"
 err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" --worktree 2>&1 >/dev/null)"
 rc=$?
-expect "missing gitleaks passes --worktree cleanly" "0|" "$rc|$err"
+expect "missing gitleaks passes --worktree when nothing changed" "0|" "$(cd "$REPO" && git commit -q -m clean --no-verify && PATH="$NO_GL" check "$REPO" --worktree)"
+expect "missing gitleaks stops --worktree with a change and names the fix" "1|yes" "$rc|$(says "$err" "$NEEDS_GL")"
 
 FAKE_GL="$WORK/fake-gitleaks"
 mkdir "$FAKE_GL"
@@ -123,11 +120,10 @@ expect "a Gitleaks secret finding for a commit that is not pushed blocks, and ot
     FAKE_GL_COMMIT=unknown PATH="$FAKE_GL:$PATH" CHECK="$HERE/pre-push-content.sh" check "$REPO" origin "$WORK/none.git")"
 
 COPY="$WORK/plugin"
-mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
+mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection}
 cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
 cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
 cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
-cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
 cp "$PLUGIN"/lib/{{check-lib,missing-tool}.sh,{changed-ranges,nul-blob-paths}.awk} "$COPY/lib/git-hooks/shared"
 cat >"$COPY/lib/git-hooks/check-lib.sh" <<'EOF'
 lib="${lib%/*}/shared/check-lib.sh"
@@ -139,18 +135,18 @@ printf 'token=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 want="1|wrapper of pre-commit-content.sh
 notes.md:1: secret or credential pattern: GitHub PAT
-notes.md:2: machine-specific path (Linux user path detected)
+notes.md:2: machine-specific path (home folder of one person)
 $HINT"
 expect "the plugin folder layout: each file finds its siblings, and check-lib.sh can be a wrapper" "$want" \
   "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
-expect "the plugin folder layout without gitleaks finds the same" "$want" \
-  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_without_gitleaks "$REPO")"
+expect "the plugin folder layout finds the same in the fallback" "$want" \
+  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_with_fallback "$REPO")"
 expect "the plugin folder layout: the pre-push scan loads through the wrapper" "0|wrapper of pre-push-content.sh" \
   "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
 git init -q "$COPY"
 git -C "$COPY" add .
 for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/hook-{json,stdin,git,path}.sh \
-  lib/secret-detection/secret-patterns.sh lib/path-detection/{hardcoded,machine}-path-patterns.sh \
+  lib/secret-detection/secret-patterns.sh \
   lib/git-hooks/shared/{missing-tool.sh,{changed-ranges,nul-blob-paths}.awk}; do
   for state in missing empty; do
     spoil_part "$state" "$COPY/$part"
