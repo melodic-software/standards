@@ -96,6 +96,7 @@
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/standards/tsconfig/tsconfig.json",
+      ".github/workflows/on-command-label.yml",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
@@ -431,6 +432,7 @@
     },
     "melodic-software/ci-workflows": {
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",

@@ -241,6 +241,7 @@ targets:
   melodic-software/ci-workflows:
     managed:
       - check-defaults
+      - command-label-caller
       - comment-hygiene
       - editorconfig
       - github-actions-workflow-yaml
