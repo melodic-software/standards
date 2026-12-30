@@ -59,7 +59,7 @@ and aggregates into the required `CI Status` check
   callers of `run-checks.yml` and fail on new blocking findings. Private
   repositories are excluded because the log is public. Before a stricter rule
   merges, run it on them by hand; take the list from
-  `gh repo list melodic-software --no-archived --visibility private`.
+  `gh repo list melodic-software --no-archived --visibility private --limit 1000`.
 - **Caller tests ([`check-caller-tests.ts`](.github/capabilities/ci-tools/check-caller-tests.ts)):**
   PRs changing `components/`, `distribution/`, or `harness/` fail if a
   `ci-workflows` test that passes on base regresses.
