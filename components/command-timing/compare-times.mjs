@@ -30,31 +30,40 @@ export function judge(results, { maxSlowdownSeconds, maxSlowdownPercent }) {
   };
 }
 
-function measure({ command, trees, prepare, pairs }) {
-  const rounds = Array.from({ length: pairs }, (_, index) => index + 1).join(",");
-  const { status, error, stdout } = spawnSync(
+function startHyperfine({ command, trees, prepare }, options, stdout) {
+  const { status, error, ...output } = spawnSync(
     "hyperfine",
     [
-      ...["--runs", "1", "--style", "none", "--export-json", "-"],
-      // Why: the list named first changes fastest, so base and change run in turn.
-      ...["--parameter-list", "side", SIDES.join(","), "--parameter-list", "round", rounds],
+      ...["--runs", "1", "--parameter-list", "side", SIDES.join(",")],
       ...(prepare ? ["--prepare", prepare] : []),
+      ...options,
       command,
     ],
     {
       cwd: trees,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", stdout, "inherit"],
       maxBuffer: Number.POSITIVE_INFINITY,
     },
   );
   if (error) throw error;
-  if (status !== 0) {
-    throw new Error(
-      `'${command}' was not timed; hyperfine says why above. Fix: run it in ${trees} and correct what it reports. Not a fix: leaving the command out.`,
-    );
-  }
-  return JSON.parse(stdout).results;
+  return { hasFailed: status !== 0, output: output.stdout };
+}
+
+function measure(timing, pairs) {
+  const rounds = Array.from({ length: pairs }, (_, index) => index + 1).join(",");
+  // Why: the parameter named first changes fastest, so base and change run in turn.
+  const inTurn = ["--parameter-list", "round", rounds];
+  const { hasFailed, output } = startHyperfine(
+    timing,
+    [...inTurn, "--style", "none", "--export-json", "-"],
+    "pipe",
+  );
+  if (!hasFailed) return JSON.parse(output).results;
+  startHyperfine(timing, ["--show-output"], "inherit");
+  throw new Error(
+    `'${timing.command}' failed, so it was not timed. Fix: correct what it reports above. Not a fix: leaving the command out.`,
+  );
 }
 
 function main() {
@@ -70,7 +79,7 @@ function main() {
   const defaults = JSON.parse(readFileSync(DEFAULTS, "utf8"));
   const limits = defaults.commandTiming;
   const { base, change, seconds, percent, isSlower } = judge(
-    measure({ command, pairs: limits.pairs, ...values }),
+    measure({ command, ...values }, limits.pairs),
     limits,
   );
   process.stdout.write(
@@ -86,4 +95,11 @@ function main() {
   process.exitCode = 1;
 }
 
-if (import.meta.main) main();
+if (import.meta.main) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
