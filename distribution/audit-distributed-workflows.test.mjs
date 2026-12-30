@@ -390,7 +390,7 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(byState.disabled.length, 3);
   assert.deepEqual(
     byState.absent.map((row) => row.repository),
-    ["melodic-software/ci-workflows"],
+    ["melodic-software/asset-library", "melodic-software/ci-workflows"],
   );
   assert.equal(
     byState.enabled.length,

@@ -41,6 +41,12 @@
       ".npmrc",
       "lefthook.yml"
     ],
+    "melodic-software/asset-library": [
+      ".editorconfig",
+      ".github/workflows/maintenance-scan-secrets-and-code.yml",
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
+    ],
     "melodic-software/automation-console": [
       ".editorconfig",
       ".github/workflows/maintenance-scan-codeql.yml",
@@ -327,6 +333,12 @@
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+    },
+    "melodic-software/asset-library": {
+      ".editorconfig": ".editorconfig",
+      "lefthook.yml": "lefthook.yml",
+      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
+      ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml"
     },
     "melodic-software/automation-console": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
