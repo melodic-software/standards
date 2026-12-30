@@ -131,6 +131,18 @@ const SCHEMA_CASES = [
   },
 ];
 
+const OPEN_SCHEMA_UNLISTED_CASES = [
+  { file: "_typos.toml", content: "[default]\nfuture_option = true\n" },
+  { file: "ty.toml", content: "future_option = true\n" },
+  { file: "lychee.toml", content: "future_option = true\n" },
+  { file: "stylua.toml", content: "future_option = true\n" },
+  { file: "selene.toml", content: 'std = "selene-std"\nfuture_option = true\n' },
+  {
+    file: ".gitleaks.toml",
+    content: "future_option = true\n\n[[allowlists]]\nfuture_allow_option = true\n",
+  },
+];
+
 test("every vendored schema accepts valid config and rejects invalid option types or values offline", (t) => {
   if (!hasTombi()) {
     t.skip("tombi not installed");
@@ -144,10 +156,18 @@ test("every vendored schema accepts valid config and rejects invalid option type
     writeFileSync(target, valid);
     const ok = lintWithSchemas(xdg, work, file);
     assert.equal(ok.status, 0, `${file} valid failed: ${ok.stdout}\n${ok.stderr}`);
+    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /::(?:warning|error)\b/u, file);
 
     writeFileSync(target, invalid);
     const bad = lintWithSchemas(xdg, work, file);
     assert.notEqual(bad.status, 0, `${file} invalid unexpectedly passed`);
     assert.match(`${bad.stdout}\n${bad.stderr}`, /jsonschema\//u, file);
+  }
+  for (const { file, content } of OPEN_SCHEMA_UNLISTED_CASES) {
+    const target = path.join(work, file);
+    writeFileSync(target, content);
+    const ok = lintWithSchemas(xdg, work, file);
+    assert.equal(ok.status, 0, `${file} unlisted key failed: ${ok.stdout}\n${ok.stderr}`);
+    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /::(?:warning|error)\b/u, file);
   }
 });

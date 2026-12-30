@@ -3,6 +3,7 @@
   "$id": "https://standards.melodic.software/tombi/schemas/stylua.schema.json",
   "title": "StyLua configuration",
   "type": "object",
+  "additionalProperties": true,
   "properties": {
     "syntax": {
       "type": "string",
@@ -31,6 +32,7 @@
     "block_newline_gaps": { "type": "string", "enum": ["Never", "Preserve"] },
     "sort_requires": {
       "type": "object",
+      "additionalProperties": true,
       "properties": {
         "enabled": { "type": "boolean" }
       }

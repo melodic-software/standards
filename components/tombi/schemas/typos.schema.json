@@ -3,9 +3,11 @@
   "$id": "https://standards.melodic.software/tombi/schemas/typos.schema.json",
   "title": "typos configuration",
   "type": "object",
+  "additionalProperties": true,
   "properties": {
     "files": {
       "type": "object",
+      "additionalProperties": true,
       "properties": {
         "extend-exclude": { "$ref": "#/$defs/stringArray" },
         "ignore-hidden": { "type": "boolean" },
@@ -24,6 +26,7 @@
           { "$ref": "#/$defs/engineConfig" },
           {
             "type": "object",
+            "additionalProperties": true,
             "properties": {
               "extend-glob": { "$ref": "#/$defs/stringArray" }
             }
@@ -43,6 +46,7 @@
     },
     "engineConfig": {
       "type": "object",
+      "additionalProperties": true,
       "properties": {
         "binary": { "type": "boolean" },
         "check-filename": { "type": "boolean" },

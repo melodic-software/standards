@@ -3,6 +3,7 @@
   "$id": "https://standards.melodic.software/tombi/schemas/lychee.schema.json",
   "title": "lychee configuration",
   "type": "object",
+  "additionalProperties": true,
   "properties": {
     "verbose": { "type": "string" },
     "no_progress": { "type": "boolean" },

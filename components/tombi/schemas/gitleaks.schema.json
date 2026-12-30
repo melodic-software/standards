@@ -3,11 +3,13 @@
   "$id": "https://standards.melodic.software/tombi/schemas/gitleaks.schema.json",
   "title": "Gitleaks configuration",
   "type": "object",
+  "additionalProperties": true,
   "properties": {
     "title": { "type": "string" },
     "minVersion": { "type": "string" },
     "extend": {
       "type": "object",
+      "additionalProperties": true,
       "properties": {
         "useDefault": { "type": "boolean" },
         "path": { "type": "string" },
@@ -23,6 +25,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": true,
         "required": ["id"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
@@ -50,6 +53,7 @@
     },
     "allowlist": {
       "type": "object",
+      "additionalProperties": true,
       "properties": {
         "description": { "type": "string" },
         "condition": { "type": "string", "enum": ["AND", "OR"] },
@@ -65,6 +69,7 @@
         { "$ref": "#/$defs/allowlist" },
         {
           "type": "object",
+          "additionalProperties": true,
           "properties": {
             "targetRules": { "$ref": "#/$defs/stringArray" }
           }
