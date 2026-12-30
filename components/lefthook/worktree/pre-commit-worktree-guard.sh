@@ -7,6 +7,11 @@ fi
 
 # Why: a process start takes about 25 ms on Windows, and in a linked worktree this one decides.
 repository="$(git rev-parse --is-bare-repository --path-format=absolute --git-dir --git-common-dir --show-superproject-working-tree 2>/dev/null)" || exit 0
+# Invariant: Git before 2.31 does not know --path-format and prints it as a line of its own.
+case "$repository" in
+  *--path-format=*) repository="${repository%%--path-format=*}${repository#*--path-format=absolute?}" ;;
+  *) ;;
+esac
 {
   read -r is_bare
   read -r git_dir

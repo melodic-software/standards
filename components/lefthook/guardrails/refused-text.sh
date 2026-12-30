@@ -19,18 +19,7 @@ if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
 fi
 [ -n "$REFUSED_TEXT" ] || exit 0
 # Why: a repository or an agent can set another user.email, so the one of the computer decides.
-OWN_ADDRESS="" cleanup=""
-while read -r scope setting value; do
-  case "$scope $setting" in
-    "global user.email") OWN_ADDRESS="$value" ;;
-    *" user.email") other_address="$value" ;;
-    *" commit.cleanup") cleanup="$value" ;;
-    *) ;;
-  esac
-done <<EOF
-$(git config --show-scope --get-regexp '^(user\.email|commit\.cleanup)$' || true)
-EOF
-OWN_ADDRESS="${OWN_ADDRESS:-${other_address:-}}"
+OWN_ADDRESS="$(git config --global --get user.email || git config --get user.email || true)"
 export REFUSED_TEXT OWN_ADDRESS
 
 find_refused() {
@@ -39,6 +28,7 @@ find_refused() {
 
 kept_message() {
   message="$(sed '/^. -* >8 -*$/,$d' "$1")"
+  cleanup="$(git config --get commit.cleanup || true)"
   case "${GIT_EDITOR:-} $cleanup" in
     ": "* | *" verbatim" | *" whitespace" | *" scissors") printf '%s\n' "$message" ;;
     # Why: Git removes its own comment lines after this hook, and they can name a file that the commit deletes.
