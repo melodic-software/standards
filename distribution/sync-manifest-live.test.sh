@@ -30,7 +30,7 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
-  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/mcp-servers","melodic-software/tools"]' \
+  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/tools"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
@@ -59,13 +59,13 @@ assert_eq 'dependabot-github-actions covers the four pure github-actions reposit
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
 assert_eq 'gardening-schedule-caller goes only to the approved targets' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
+  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
   "$(managing_targets gardening-schedule-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
-assert_eq 'lefthook-config covers the nine standard stub repositories' \
-  '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \
+assert_eq 'lefthook-config covers the standard stub repositories' \
+  '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \
   "$(managing_targets lefthook-config)"
 assert_eq 'lefthook-config-extras covers automation-console and ci-workflows' \
   '["melodic-software/automation-console","melodic-software/ci-workflows"]' \
