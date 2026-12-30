@@ -74,7 +74,7 @@ The following rules report the command's first line, even when its options conti
 
 `remote-script-pipe-shell` reports a shell or interpreter only when it runs what it reads from the pipe: `curl … | python3 -c '…'` and `curl … | bash summarize.sh` read data. In PowerShell, both `(iwr $url).Content | iex` and `irm ($base + '/a.ps1') | iex` pass the download to the interpreter. A stage that writes its output to a file, as in `curl … | cat >log | sh`, sends nothing further down the pipe. The commands inside `bash -c '…'`, `{ … }`, `( … )` and `>(…)` decide what those pass on: `curl … | bash -c 'cat >/dev/null' | sh` passes and `curl … | bash -c 'cat' | sh` does not. A here-document follows the same path: `cat <<'EOF' | bash` runs its text, and `cat >log <<'EOF' | bash` does not.
 
-Machine-specific paths have no rule here, because [`path-detection`](../path-detection/README.md) owns their patterns and exemptions.
+Machine-specific paths have no rule here, because the [home folder rule](../lefthook/guardrails/README.md#the-home-folder-rule) finds them.
 
 ## Admission evidence
 

@@ -212,7 +212,6 @@ function runRepoHygieneTests(): void {
     "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
     "components/yamllint/yamllint.test.sh",
-    "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
   ]);
 }

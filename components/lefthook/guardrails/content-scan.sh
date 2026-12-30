@@ -91,9 +91,8 @@ builtin_exempt() {
     */.venv/* | .venv/* | */node_modules/* | node_modules/*) return 0 ;;
     *.env.example | *.env.sample | *.env.template) return 0 ;;
     *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
-    */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
-    .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
-      .githooks/guardrails/machine-path-patterns.sh | .githooks/guardrails/gitleaks-content.toml) return 0 ;;
+    */lib/secret-detection/*) return 0 ;;
+    .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/gitleaks-content.toml) return 0 ;;
     *) return 1 ;;
   esac
 }

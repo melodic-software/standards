@@ -546,7 +546,6 @@ expect "a push to a remote without a known default branch is checked the same wa
 
 mkdir -p "$WORK/copy/lefthook"
 cp -R "$HERE" "$PLUGIN/lib" "$WORK/copy/lefthook"
-cp -R "$PLUGIN/../path-detection" "$WORK/copy"
 partial="$WORK/copy/lefthook/${HERE##*/}"
 for state in missing empty; do
   spoil_part "$state" "$partial/push-destination.sh"
