@@ -400,6 +400,10 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
+  const automationEvent = renderAutomationEvent(ciUses, {
+    gateName: GATE_NAME,
+    reviewName: REVIEW_NAME,
+  });
   const gardeningSchedule = renderGardeningSchedule(ciUses);
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
@@ -412,10 +416,8 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/automation-event/on-automation-event.yml": renderAutomationEvent(ciUses, {
-      gateName: GATE_NAME,
-      reviewName: REVIEW_NAME,
-    }),
+    "components/automation-event/on-automation-event.yml": automationEvent,
+    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
