@@ -195,24 +195,22 @@ export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", git
   if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
     return Object.freeze({ skipped: true, findings: Object.freeze([]) });
   }
-  const decoded = decodeBidiCandidateBytes(bytes);
-  const findings = [...scanTextForBidiUnicode(decoded, normalized, severity)];
   if (!isKnownTextPath(normalized) && !hasUtf16Bom(bytes) && !isValidUtf8(bytes)) {
-    findings.push(
-      Object.freeze({
-        rule: "bidi-unicode",
-        severity,
-        file: normalized,
-        line: 1,
-        column: 1,
-        codePoint: "non-UTF-8",
-        category: "unclassified-non-utf8",
-        message:
-          "file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8; if it is binary, mark it binary in .gitattributes on the base branch first. Not a fix: a bidiUnicodeExclude entry.",
-      }),
-    );
+    const notText = Object.freeze({
+      rule: "bidi-unicode",
+      severity,
+      file: normalized,
+      line: 1,
+      column: 1,
+      codePoint: "non-UTF-8",
+      category: "unclassified-non-utf8",
+      message:
+        "file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8; if it is binary, mark it binary in .gitattributes on the base branch first. Not a fix: a bidiUnicodeExclude entry.",
+    });
+    return Object.freeze({ skipped: false, findings: Object.freeze([notText]) });
   }
-  return Object.freeze({ skipped: false, findings: Object.freeze(findings) });
+  const findings = scanTextForBidiUnicode(decodeBidiCandidateBytes(bytes), normalized, severity);
+  return Object.freeze({ skipped: false, findings });
 }
 
 export function scanRepositoryEntriesForBidiUnicode(
@@ -239,7 +237,7 @@ export function scanRepositoryEntriesForBidiUnicode(
         skippedBinaryCount += 1;
       } else {
         scannedCount += 1;
-        findings.push(...result.findings);
+        findings.push(result.findings);
       }
       continue;
     }
@@ -248,10 +246,14 @@ export function scanRepositoryEntriesForBidiUnicode(
       continue;
     }
     scannedCount += 1;
-    findings.push(...scanTextForBidiUnicode(entry.content ?? "", normalized, severity));
+    findings.push(scanTextForBidiUnicode(entry.content ?? "", normalized, severity));
   }
 
-  return Object.freeze({ findings: Object.freeze(findings), scannedCount, skippedBinaryCount });
+  return Object.freeze({
+    findings: Object.freeze(findings.flat()),
+    scannedCount,
+    skippedBinaryCount,
+  });
 }
 
 export function evaluateBidiUnicode(

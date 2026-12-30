@@ -569,3 +569,40 @@ test("resolvePolicyRatchetSettings defaults banIfFormatPacking to error and resp
     "off",
   );
 });
+
+const MORE_THAN_THE_STACK_HOLDS = 200_000;
+const ZERO_WIDTH_SPACE = String.fromCodePoint(0x200b);
+
+for (const [name, evaluate, file] of [
+  [
+    "bidi, text",
+    evaluateBidiUnicode,
+    { path: "notes.md", content: ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS) },
+  ],
+  [
+    "bidi, bytes",
+    evaluateBidiUnicode,
+    { path: "data.npz", bytes: Buffer.alloc(MORE_THAN_THE_STACK_HOLDS) },
+  ],
+  [
+    "cant-fail",
+    evaluateCantFailTests,
+    { path: "a.test.js", content: "it.only();\n".repeat(MORE_THAN_THE_STACK_HOLDS) },
+  ],
+]) {
+  test(`a large file reports each of its findings (${name})`, () => {
+    const { length } = evaluate([file]);
+    assert.equal(length, MORE_THAN_THE_STACK_HOLDS);
+  });
+}
+
+test("a file that is not text gets one finding, and the same file as UTF-8 gets one per character", () => {
+  const categoriesOf = (bytes) =>
+    evaluateBidiUnicode([{ path: "model.glb", bytes }]).map(({ category }) => category);
+  const hidden = Buffer.from(ZERO_WIDTH_SPACE.repeat(2));
+  assert.deepEqual(categoriesOf(Buffer.concat([hidden, Buffer.from([0xff])])), [
+    "unclassified-non-utf8",
+  ]);
+  assert.deepEqual(categoriesOf(hidden), ["zero-width-mark", "zero-width-mark"]);
+  assert.deepEqual(categoriesOf(Buffer.from("plain text")), []);
+});

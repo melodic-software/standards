@@ -685,7 +685,7 @@ export function evaluateCantFailTests(
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (SKIPPED_PATH_RE.test(normalized)) continue;
-    findings.push(...scanFileByLanguage(normalized, file.content, severity, importedHelpers));
+    findings.push(scanFileByLanguage(normalized, file.content, severity, importedHelpers));
   }
-  return Object.freeze(findings);
+  return Object.freeze(findings.flat());
 }
