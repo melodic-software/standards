@@ -56,6 +56,7 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
 | Retire | Point every reader in the target at the original and merge that first. Then remove the component from the target, or from the manifest, and run `node distribution/dest-paths.mjs write`. The next sync pull request deletes the copy. |
+| Hand over the original | The target keeps the file as its own. Make the component `locally-owned` there and run `node distribution/dest-paths.mjs write`, then remove the component and run it again. Without the first run the sync deletes the file. |
 | Relocate | Change the destination and run `node distribution/dest-paths.mjs write`. The next sync pull request writes the new path and deletes the old one. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 

@@ -13,9 +13,6 @@ components:
   command-label-caller:
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
-  comment-hygiene:
-    files:
-      components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
   configuration-switches:
     files:
       components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
@@ -73,9 +70,6 @@ components:
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
-  model-levels:
-    files:
-      components/model-routing/levels.json: .github/actions/run-automation-core/levels.json
   node-runtime:
     files:
       .node-version: .node-version
@@ -85,9 +79,6 @@ components:
   pages-publish:
     files:
       components/cloud-environment/pages-publish: .local/bin/pages-publish
-  path-detection:
-    files:
-      components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
@@ -242,26 +233,19 @@ targets:
     managed:
       - check-defaults
       - command-label-caller
-      - comment-hygiene
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config-extras
-      - model-levels
       - node-runtime
       - npm-config
-      - path-detection
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
       - tsconfig
       - vendor-module-purity
     dest-overrides:
-      comment-hygiene:
-        components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
       lefthook-config-extras:
         components/lefthook/lefthook-extras.yaml: lefthook.yml
-      path-detection:
-        components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
@@ -287,6 +271,9 @@ targets:
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
+      work-implement-caller:
+        reason: >-
+          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller

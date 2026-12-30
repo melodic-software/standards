@@ -4,7 +4,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Risk
 
-- **Org-wide fan-out and takeover controls:** Edits under `distribution/sync-manifest.yml`, `components/trusted-actors/`, `components/dependabot-policy/`, `components/model-routing/`, `components/pr-review/`, `components/pr-unblock/`, `components/red-main-recovery/`, `REVIEW.md`, or `standards/review/policy-defaults.md` propagate across the entire organization. Treat weakened trust boundaries, loosened actor allowlists, broadened Dependabot auto-merge tiers, or synced callers adding unstated runs to private repositories as full-severity findings.
+- **Org-wide fan-out and takeover controls:** Edits under `distribution/sync-manifest.yml`, `components/trusted-actors/`, `components/dependabot-policy/`, `components/pr-review/`, `components/pr-unblock/`, `components/red-main-recovery/`, `REVIEW.md`, or `standards/review/policy-defaults.md` propagate across the entire organization. Treat weakened trust boundaries, loosened actor allowlists, broadened Dependabot auto-merge tiers, or synced callers adding unstated runs to private repositories as full-severity findings.
 - **Public-repository hygiene:** Never leak private infrastructure details, credentials, or machine-specific paths outside test fixtures explicitly excluded by `automation.json`.
 
 ## Architecture
