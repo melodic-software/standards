@@ -119,6 +119,10 @@ export const DIRECTIVES = [
     reasonHome: "anywhere",
   }),
   directive("noqa", ["python"], NOQA, { rules: NOQA_LIST, reasonHome: "anywhere" }),
+  directive("complexipy", ["python"], String.raw`complexipy\s*:\s*ignore`, {
+    flags: "iu",
+    reasonHome: "anywhere",
+  }),
   directive("type: ignore", ["python"], String.raw`type\s*:\s*ignore`, {
     rules: BRACKET_LIST,
     isWholeFileAtTop: true,

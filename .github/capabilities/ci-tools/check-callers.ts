@@ -208,6 +208,7 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     },
   },
   staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),
+  staticAnalysisCheck("complexipy", ["components/complexipy/complexipy.toml"]),
   staticAnalysisCheck("golangci", [
     "components/go-analysis/golangci-complexity.yml",
     ".golangci.yml",
@@ -356,7 +357,7 @@ async function listWorsenedCallers(
   return worsened;
 }
 
-const UV_CHECKS = new Set(["ruff", "ty", "yamllint"]);
+const UV_CHECKS = new Set(["ruff", "complexipy", "ty", "yamllint"]);
 
 export function probeNeededTools(checks: readonly SharedCheck[]): Record<string, string> {
   const names = new Set(checks.map(({ name }) => name));

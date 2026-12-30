@@ -369,6 +369,10 @@ const PYTHON_TOOL_PINS = {
     file: ".github/actions/ruff/action.yml",
     version: /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu,
   },
+  complexipy: {
+    file: ".github/actions/check-static-analysis/tools/complexipy.mjs",
+    version: /^const PINNED_COMPLEXIPY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
+  },
   ty: {
     file: ".github/actions/check-static-analysis/tools/ty.mjs",
     version: /^const PINNED_TY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
@@ -392,7 +396,7 @@ export function readPythonToolVersion(
 
 function runPythonLane(): void {
   const homeBin = path.join(os.homedir(), ".local", "bin");
-  for (const tool of ["ruff", "ty"] as const) {
+  for (const tool of ["ruff", "complexipy", "ty"] as const) {
     const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
     run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
     run(path.join(homeBin, tool), ["--version"]);
@@ -430,6 +434,7 @@ function runPythonLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/ruff/ruff.test.sh",
+      "components/complexipy/complexipy.test.sh",
       "components/ty/ty-hook.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-reads.test.sh",

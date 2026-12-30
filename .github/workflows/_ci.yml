@@ -76,6 +76,7 @@ jobs:
               ruff.toml
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-complexipy.sh
               .lefthook/pre-commit/standards-ty.sh
               .gitignore
               .gitattributes
@@ -86,6 +87,7 @@ jobs:
               components/max-file-lines/**
               components/preflight-providers/**
               components/ruff/**
+              components/complexipy/**
               components/ty/**
               **/*.py
               **/*.pyi
@@ -164,6 +166,7 @@ jobs:
               components/policy-ratchets/**
               components/preflight-providers/**
               components/psscriptanalyzer/**
+              components/complexipy/**
               components/ty/**
             shell:
               .github/workflows/pr-require-checks.yml
@@ -196,6 +199,7 @@ jobs:
               components/comment-policy/**
               components/preflight-providers/**
               components/ruff/**
+              components/complexipy/**
               components/ty/**
               **/*.py
               **/*.pyi
@@ -221,6 +225,7 @@ jobs:
               .github/capabilities/ci-tools/**
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-complexipy.sh
               .lefthook/pre-commit/standards-ty.sh
               .github/actionlint.yaml
               .editorconfig-checker.json

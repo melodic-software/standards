@@ -93,6 +93,7 @@ jobs:
           path: .work/ci-workflows
           sparse-checkout: |
             .github/actions/ruff
+            .github/actions/check-static-analysis/tools/complexipy.mjs
             .github/actions/check-static-analysis/tools/ty.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false

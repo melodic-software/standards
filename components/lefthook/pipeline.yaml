@@ -362,6 +362,18 @@ pre-commit:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
                   fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+                - name: standards-complexipy
+                  tags:
+                    - lint
+                    - python
+                    - complexipy
+                  script: standards-complexipy.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.py"
+                    - "**/*.py"
+                  fail_text: "Move one cohesive step of each function that FAILS above into its own function, or return early, until its cognitive complexity is 15 or less, or install the missing tool. If a file could not be processed, correct its syntax. Then stage the file and commit again. Not a fix: a '# complexipy: ignore' comment, an exclusion, or a higher limit."
                 - name: standards-ty
                   tags:
                     - lint

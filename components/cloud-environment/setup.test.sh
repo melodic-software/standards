@@ -416,8 +416,9 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
+  */complexipy-requirements.txt | */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
   */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
+  */complexipy.mjs) echo 'const PINNED_COMPLEXIPY_VERSION = "2.4.6";' >"$destination" ;;
   */ty.mjs) echo 'const PINNED_TY_VERSION = "5.4.3";' >"$destination" ;;
   */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
@@ -463,8 +464,8 @@ done
 : >"$hook_tmp/uv-calls"
 PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
   install_registry_hook_tools >/dev/null 2>&1
-assert_eq 'tombi, ty and gdtoolkit install at the versions that CI pins' \
-  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
+assert_eq 'complexipy, tombi, ty and gdtoolkit install at the versions that CI pins' \
+  $'tool install --force complexipy==2.4.6\ntool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
 
 apt_bin="$hook_tmp/apt-bin"
 mkdir -p "$apt_bin"
