@@ -48,17 +48,15 @@ only at their reviewed Git revision.
    runtime-value authority. Ajv then validates the policy against a strict Draft
    2020-12 schema, and the runtime validates cross-record invariants that schema
    cannot express.
-3. The analyzer indexes regular top-level workflow YAML files (and, when
-   present, `.github/workflows/actions.lock`) and the repository's own action
-   files, rejects symlinks, and parses with aliases and merge keys disabled,
+3. The analyzer indexes regular top-level workflow YAML files and the
+   repository's own action files, rejects symlinks, and parses with aliases and merge keys disabled,
    strict parsing, and unique keys required.
 4. Each cross-repository reusable call is matched to the contract keyed by its
    workflow path. The ref must be `v1` for a
    `melodic-software/ci-workflows` workflow, or a full 40-character commit SHA
    listed in that contract's `approvedShas`; any other ref, an unlisted SHA
    included, is refused. The analyzer performs no network access.
-5. Each repository-local call is matched to the inputs and secrets that the
-   called file declares.
+5. Repository-local calls are left to actionlint, which reads the called file.
 6. Each call of a shared `ci-workflows` action at `@main` is matched to the
    inputs and outputs that `approvedActionContracts` lists. This keeps the list
    that `ci-workflows` compares its changes with complete; it admits no secret
@@ -73,9 +71,9 @@ only at their reviewed Git revision.
 | A caller hands a reusable workflow more than it was reviewed for: another secret, a wider token, or an undeclared input. | The secret map must equal a reviewed map exactly, and each value must be one whole `${{ secrets.NAME }}`. Write permissions must equal the reviewed map, and a contract without one admits no write. Inputs outside `allowedInputs` and `secrets: inherit` fail. | [`runner-policy-caller-contracts.test.mjs`](runner-policy-caller-contracts.test.mjs), [`runner-policy-config-locks-parallel.test.mjs`](runner-policy-config-locks-parallel.test.mjs) (every live contract). |
 | A role's secret reaches another role. | A contract with `role` or `roles` accepts only secrets with that role's prefix, and the caller must pass the role as a literal. | Role cases in [`runner-policy-caller-contracts.test.mjs`](runner-policy-caller-contracts.test.mjs) and [`wave-0a-3-contracts.test.mjs`](wave-0a-3-contracts.test.mjs). |
 | An impostor commit: anyone can fork the public ci-workflows repository and push a commit, and GitHub serves it as `melodic-software/ci-workflows/...@<sha>`, so a caller pinning that SHA would run unreviewed code with the secrets and permissions its contract admits. | A SHA passes only when its path contract lists it in `approvedShas`; any other 40-hex SHA is refused with a reason naming the path. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs). |
-| A moving reference or opaque wrapper changes reviewed execution. | Any tag or branch is refused, except `@v1` on `ci-workflows`, which deliberately moves with ci-workflows main after a canary run (see residual risk). Local calls fail on traversal, missing files, cycles, and undeclared inputs or secrets. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs), [`runner-policy-local-reusables.test.mjs`](runner-policy-local-reusables.test.mjs). |
+| A moving reference or opaque wrapper changes reviewed execution. | Any tag or branch is refused, except `@v1` on `ci-workflows`, which deliberately moves with ci-workflows main after a canary run (see residual risk). Local calls stay in the same commit, and actionlint checks them. | [`runner-policy-reusable-pins.test.mjs`](runner-policy-reusable-pins.test.mjs). |
 | A pin comment names another commit than the one that runs. | `pin-provenance-drift` compares the two, inside `parallel:` blocks too. | [`runner-policy-pin-provenance.test.mjs`](runner-policy-pin-provenance.test.mjs). |
-| YAML ambiguity hides a different workflow graph. | The parser requires unique keys, disables aliases and merge keys, and records parse failures. Only regular top-level workflow files and a regular `.github/workflows/actions.lock` are indexed; symlinks fail closed (`workflow-parse` / `actions-lock-parse`). | Duplicate-key, workflow-symlink and `actions.lock` cases in the same files. |
+| YAML ambiguity hides a different workflow graph. | The parser requires unique keys, disables aliases and merge keys, and records parse failures. Only regular top-level workflow files are indexed; symlinks fail closed (`workflow-parse`). | Duplicate-key and workflow-symlink cases in [`runner-policy-pin-provenance.test.mjs`](runner-policy-pin-provenance.test.mjs). |
 | Duplicate JSON member names make a policy or schema interpretation-dependent. | The central policy and its schema are preflighted with the pinned parser's strict unique-key mode before `JSON.parse`; diagnostics identify the affected path. This enforces the interoperability guidance in [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). | [`runner-policy.test.mjs`](runner-policy.test.mjs). |
 | A temporary second secret or permission map stays forever. | Each needs a date at most 90 days away, and the policy fails the day after. | [`runner-policy-switchovers.test.mjs`](runner-policy-switchovers.test.mjs). |
 | A policy or dependency change weakens validation unnoticed. | The schema rejects unknown shapes; component dependencies are exactly locked; CI runs behavioral tests and then audits this repository. | [`policy.schema.json`](policy.schema.json), [`package-lock.json`](package-lock.json), and the `check-policies` CI job. |
@@ -119,7 +117,7 @@ not duplicate those changing inventories.
 ## Review triggers
 
 Re-run this threat model when the analyzer accepts a new secret form,
-permission form, local-call shape, contract field, or YAML parser behavior. Also
+permission form, contract field, or YAML parser behavior. Also
 review it when GitHub changes token, expression, or reusable-workflow
 semantics; when the central schema version changes; or after an incident in
 which a caller passed something its contract did not intend.

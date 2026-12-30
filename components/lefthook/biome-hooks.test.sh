@@ -354,6 +354,16 @@ check_layered_biome_config() {
   assert_eq "$label: standards-format-js formats HTML" '<main><img src="a.png"></main>' "$(cat "$dir/page.html")"
   git -C "$dir" rm -qf page.css page.html page.htm
 
+  printf "on:   push\nenv:\n  A: 'one'\n" >"$dir/flow.yml"
+  run_biome_job "$dir" standards-format-js >/dev/null
+  assert_exit "$label: standards-format-js accepts valid YAML" 0 "$?"
+  assert_eq "$label: standards-format-js formats YAML" $'on: push\nenv:\n  A: "one"' "$(cat "$dir/flow.yml")"
+  printf 'env: [one\n' >"$dir/flow.yml"
+  hook_out="$(run_biome_job "$dir" standards-format-js)"
+  assert_exit "$label: standards-format-js refuses broken YAML" 1 "$?"
+  assert_contains "$label: the broken YAML file is named" "$hook_out" 'flow.yml:'
+  git -C "$dir" rm -qf flow.yml
+
   printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
   run_biome_job "$dir" standards-format-js >/dev/null
   assert_exit "$label: standards-format-js succeeds with a repository Biome file" 0 "$?"

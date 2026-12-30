@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -8,6 +7,7 @@ import {
   getRunCheckOption,
   getStandardsRoot,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -49,15 +49,7 @@ function collectCandidateFiles(repoRoot, files, excludeGlobs) {
     files.filter((file) => !BINARY_EXT_RE.test(file)),
     excludeGlobs,
   );
-  const existing = [];
-  for (const relPath of filtered) {
-    try {
-      if (lstatSync(path.join(repoRoot, relPath)).isFile()) {
-        existing.push(relPath);
-      }
-    } catch {}
-  }
-  return existing;
+  return keepRegularFiles(repoRoot, filtered);
 }
 
 export function parseCommentHygieneOutput(stdoutText) {
