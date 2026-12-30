@@ -115,7 +115,12 @@ test("review callers pass the resolved pull request and head to the review job",
       ["workflow_run", "pull_request", "workflow_dispatch"],
       source,
     );
-    assert.deepEqual(on.pull_request, { types: ["unlabeled", "ready_for_review"] }, source);
+    const types = ["unlabeled", "ready_for_review"];
+    assert.deepEqual(
+      on.pull_request,
+      { types: source === STATUS_CALLER ? ["labeled", ...types] : types },
+      source,
+    );
     assert.equal(
       runName,
       `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}`,
@@ -330,19 +335,21 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
-test("only the status variant reports the review, also for a merge group", () => {
+test("only the status variant reports the review, also for a hold label and a merge group", () => {
   const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
   assert.deepEqual(
     reporting.map(({ source }) => source),
     [STATUS_CALLER],
   );
-  const starts = (workflowRun, outcome = "") =>
+  const starts = (workflowRun, outcome = "", label = undefined) =>
     evaluateWorkflowValue(reporting[0].job.if, {
       cancelled: () => false,
       endsWith: (text, end) => String(text ?? "").endsWith(end),
-      github: { event: { workflow_run: workflowRun } },
+      github: { event: { workflow_run: workflowRun, label } },
       needs: { "review-pull-request": { outputs: { "pipeline-outcome": outcome } } },
     });
+  assert.equal(starts(undefined, "", { name: "needs-human" }), true);
+  assert.equal(starts(undefined, "", { name: "documentation" }), false);
   const person = { login: "maintainer" };
   assert.equal(starts({ event: "pull_request", actor: person }), false);
   assert.equal(starts({ event: "pull_request", actor: person }, "pass"), true);

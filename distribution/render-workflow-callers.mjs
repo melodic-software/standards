@@ -230,6 +230,7 @@ const REPORT_STATUS_JOB = `
     if: >-
       \${{ !cancelled()
       && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.label.name == 'needs-human'
       || github.event.workflow_run.event == 'merge_group'
       || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
     cache-mode: none
@@ -255,7 +256,7 @@ on:
     workflows: [${GATE_NAME}]
 ${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
       pr-number:

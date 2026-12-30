@@ -6,7 +6,7 @@ on:
     workflows: [PR Require Checks]
     types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [labeled, unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -73,6 +73,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.label.name == 'needs-human'
       || github.event.workflow_run.event == 'merge_group'
       || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
     cache-mode: none
