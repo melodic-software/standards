@@ -60,9 +60,6 @@ components:
   lychee-online-tools:
     files:
       components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online-tools.yml
-  node-runtime:
-    files:
-      .node-version: .node-version
   npm-config:
     files:
       .npmrc: .npmrc
@@ -228,9 +225,6 @@ targets:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
           maintenance-scan-codeql-caller.yml.
-      node-runtime:
-        reason: >-
-          Its actions install this version for every repository, so it moves the version itself.
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
@@ -276,7 +270,6 @@ targets:
       - command-label-caller
       - editorconfig
       - lychee-online-claude-code-plugins
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - red-main-recovery-caller
@@ -349,9 +342,6 @@ targets:
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
     locally-owned:
-      node-runtime:
-        reason: >-
-          Each machine installs this version. A bump also moves its mise lock file.
       repository-text:
         reason: >-
           Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.

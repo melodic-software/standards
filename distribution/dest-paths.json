@@ -129,7 +129,6 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version",
       ".npmrc",
       ".ruff-standards.toml"
     ],
@@ -423,7 +422,6 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/claude-code-plugins.yml",
-      ".node-version": ".node-version",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
@@ -622,7 +620,6 @@
     "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",
-    ".node-version": "100644",
     ".npmrc": "100644",
     "components/policy-ratchets/ratchet-overrides.schema.json": "100644",
     "components/pr-check-contract/pr-check-contract.yml": "100644",
@@ -659,6 +656,9 @@
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".node-version": ".node-version"
+    },
+    "melodic-software/claude-code-plugins": {
       ".node-version": ".node-version"
     },
     "melodic-software/game-studio": {
