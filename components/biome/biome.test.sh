@@ -102,6 +102,24 @@ assert_contains 'the documented strict form is reported by noConsole' "$out" 'no
 lint biome-strict-console.json diagnostics.ts >/dev/null
 assert_exit 'the documented strict form leaves other files alone' 0 "$?"
 
+mkdir -p "$consumer/src/core" "$consumer/src/adapters"
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"noRestrictedImports"/) print block; block = ""; next } { block = block $0 "\n" }' \
+  components/biome/README.md |
+  jq --arg shared "./$shared_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-boundaries.json"
+printf 'export { clock } from "../adapters/clock.ts";\n' >"$consumer/src/core/own-adapter.ts"
+printf 'export { readFile } from "node:fs/promises";\n' | tee "$consumer/src/core/file.ts" "$consumer/src/core/file.test.ts" >"$consumer/src/adapters/clock.ts"
+printf 'export { rule } from "./rule.ts";\n' >"$consumer/src/core/allowed.ts"
+printf 'export { readFileSync } from "node:fs";\n' >"$consumer/src/core/plain-module.ts"
+for planted in own-adapter file plain-module; do
+  out="$(lint biome-boundaries.json "src/core/$planted.ts")"
+  assert_exit "the documented import boundary refuses core/$planted.ts" 1 "$?"
+  assert_contains "the documented import boundary names its reason for core/$planted.ts" "$out" 'Core reads and writes nothing.'
+done
+for allowed in core/allowed core/file.test adapters/clock; do
+  lint biome-boundaries.json "src/$allowed.ts" >/dev/null
+  assert_exit "the documented import boundary lets $allowed.ts pass" 0 "$?"
+done
+
 cp components/biome/biome-complexity.json "$consumer/$(dirname "$shared_path")/biome-complexity.json"
 printf '%s\n' \
   '{' \
