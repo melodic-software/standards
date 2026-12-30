@@ -241,6 +241,9 @@
     },
     "standards-lint-jq": {
       "linter": ["jq"]
+    },
+    "standards-lint-systemd": {
+      "linter": ["systemd-analyze"]
     }
   },
   "coveredLanguages": {
@@ -473,11 +476,6 @@
     },
     "systemd": {
       "extensions": [".service", ".socket", ".timer"],
-      "noCommitHook": {
-        "linter": {
-          "systemd-analyze": "Only Linux with systemd has it. CI runs it in check-estate-extras."
-        }
-      },
       "capabilities": {
         "formatter": {
           "reason": "Not evaluated: 32 short files."
