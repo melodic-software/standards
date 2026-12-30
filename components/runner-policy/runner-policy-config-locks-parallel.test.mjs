@@ -40,10 +40,9 @@ test("actionlint checks repository-local calls, so the policy accepts them", asy
 });
 
 test("live canonical workflow contracts admit callers that name no runner and reject extra inputs, wrong or empty secrets, and permission or role drift", async () => {
-  const resolveAllowedSecrets = ({ allowedSecrets }) => {
+  const secretMapsOf = ({ allowedSecrets }) => {
     const { $preset } = allowedSecrets;
-    const maps = [$preset ? BASE_POLICY.secretPresets[$preset] : allowedSecrets].flat();
-    return maps.find((map) => Object.keys(map).length > 1) ?? maps[0];
+    return [$preset ? BASE_POLICY.secretPresets[$preset] : allowedSecrets].flat();
   };
 
   const deriveCaller = (reference, contract) => {
@@ -52,7 +51,8 @@ test("live canonical workflow contracts admit callers that name no runner and re
       contract.allowedCallerPermissions ??
         contract.minimumCallerPermissions ?? { contents: "read" },
     ].flat();
-    const secrets = resolveAllowedSecrets(contract);
+    const secretMaps = secretMapsOf(contract);
+    const secrets = secretMaps.find((map) => Object.keys(map).length > 1) ?? secretMaps[0];
     const withMap = {};
     if (contract.role && (!contract.roleDefault || contract.allowedInputs.includes("role"))) {
       withMap.role = contract.role;
@@ -68,6 +68,7 @@ test("live canonical workflow contracts admit callers that name no runner and re
       caller: { name, permissions, with: withMap, secrets },
       hasRole: Boolean(contract.role || contract.roles),
       exactPermissions: Boolean(contract.allowedCallerPermissions),
+      needsSecret: secretMaps.every((map) => Object.keys(map).length > 0),
     };
   };
 
@@ -115,7 +116,7 @@ test("live canonical workflow contracts admit callers that name no runner and re
     );
   };
 
-  for (const { caller, hasRole, exactPermissions } of callerSuites) {
+  for (const { caller, hasRole, exactPermissions, needsSecret } of callerSuites) {
     const root = await consumer({ "caller.yml": renderCaller(caller) });
     assert.deepEqual(await auditRepository({ root }), [], `${caller.name} caller audits clean`);
 
@@ -127,11 +128,13 @@ test("live canonical workflow contracts admit callers that name no runner and re
       ...caller,
       secrets: { ...caller.secrets, EXTRA_TOKEN: `\${{ secrets.EXTRA_TOKEN }}` },
     });
-    if (Object.keys(caller.secrets).length > 0) {
+    if (needsSecret) {
       await expectContractFailure(`${caller.name} with empty secrets fails closed`, {
         ...caller,
         secrets: {},
       });
+    }
+    if (Object.keys(caller.secrets).length > 0) {
       await expectContractFailure(`${caller.name} with wrong secret expression fails closed`, {
         ...caller,
         secrets: wrongSecretMap(caller.secrets),

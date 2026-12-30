@@ -480,41 +480,45 @@ jobs:
   }
 });
 
-test("committed policy admits pr-automerge-version-bump callers with exact inputs and permissions and rejects drift", async () => {
+test("committed policy admits pr-automerge-version-bump callers with the key of one App and rejects drift", async () => {
   const reference =
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@v1";
-
-  const auditCaller = async (extra = "") =>
+  const secret = (name) => `      ${name}: \${{ secrets.${name} }}\n`;
+  const writes = "{ contents: write, issues: read, pull-requests: write }";
+  const auditCaller = async ({ permissions = writes, inputs = "", secrets = "" }) =>
     auditRepository({
       root: await repository({
         workflows: {
           "pr-automerge-version-bump.yml": `permissions: {}
 jobs:
   pr-automerge-version-bump:
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: write
+    permissions: ${permissions}
     uses: ${reference}
     with:
       pr-number: "2505"
       app-slug: melodic-ai
-${extra}`,
+${inputs}${secrets && `    secrets:\n${secrets}`}`,
         },
       }),
     });
+  const melodic = secret("MELODIC_PRIVATE_KEY");
+  const sync = secret("STANDARDS_SYNC_APP_CLIENT_ID") + secret("STANDARDS_SYNC_APP_PRIVATE_KEY");
+  const environment = "      environment: standards-sync\n      permission-workflows: true\n";
 
-  assert.deepEqual(await auditCaller(), []);
+  assert.deepEqual(await auditCaller({}), [], "a caller that is not migrated yet");
+  assert.deepEqual(await auditCaller({ secrets: melodic }), []);
+  assert.deepEqual(await auditCaller({ secrets: sync, inputs: environment }), []);
 
-  assert.ok(
-    (await auditCaller("      extra-input: nope\n")).some(
-      ({ rule, message }) => rule === "runner-target-contract" && message.includes("extra-input"),
-    ),
-  );
-
-  assert.ok(
-    (await auditCaller(`    secrets:\n      APP_TOKEN: \${{ secrets.APP_TOKEN }}\n`)).some(
-      ({ rule }) => rule === "runner-target-contract",
-    ),
-  );
+  for (const drift of [
+    { secrets: melodic, inputs: "      extra-input: nope\n" },
+    { secrets: secret("APP_TOKEN") },
+    { secrets: melodic + sync },
+    { secrets: melodic, permissions: "write-all" },
+  ]) {
+    const findings = await auditCaller(drift);
+    assert.ok(
+      findings.some(({ rule }) => rule === "runner-target-contract"),
+      JSON.stringify(drift),
+    );
+  }
 });

@@ -191,8 +191,16 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
-      "allowedInputs": ["pr-number", "app-slug"],
-      "allowedSecrets": {},
+      "allowedInputs": ["pr-number", "app-slug", "environment", "permission-workflows"],
+      "allowedSecrets": [
+        {},
+        { "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}" },
+        {
+          "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
+          "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2027-01-31",
       "allowedCallerPermissions": {
         "contents": "write",
         "issues": "read",
