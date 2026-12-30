@@ -142,6 +142,7 @@
     "melodic-software/control-hub": [
       ".editorconfig",
       ".gitattributes",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -227,6 +228,7 @@
     ],
     "melodic-software/knowledge-corpus": [
       ".editorconfig",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -467,6 +469,7 @@
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -553,6 +556,7 @@
     "melodic-software/knowledge-corpus": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",

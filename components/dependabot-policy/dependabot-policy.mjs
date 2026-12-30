@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -24,7 +24,7 @@ const MODULE_DIRECTORY = import.meta.dirname;
 const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const DEFAULT_CONFIG_PATH = ".github/dependabot-policy.json";
 const DEFAULT_DEPENDABOT_PATH = ".github/dependabot.yml";
-const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";
+const ACTIONS_AND_WORKFLOWS = ".github/**/*.{yml,yaml}";
 const POLICY_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "policy.schema.json");
 const CONFIG_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "dependabot-policy.schema.json");
 const POLICY_SCHEMA = parseUniqueJson(
@@ -120,31 +120,45 @@ function movedBySync(ref, policy) {
   );
 }
 
-async function missingConfigFindings(lockPath, dependabotPath, { policy, repository }) {
-  if (!policy.actionsOnlyRepositories?.includes(repository)) {
-    return [
-      finding(
-        "dependabot-config-missing",
-        undefined,
-        `the repository declares no ${dependabotPath}, so no dependency-update policy is enforced`,
-      ),
-    ];
+function usesIn(node) {
+  if (Array.isArray(node)) return node.flatMap(usesIn);
+  if (!isMapping(node)) return [];
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === "uses" && typeof value === "string" ? [value] : usesIn(value),
+  );
+}
+
+async function externalActions(root) {
+  const refs = new Set();
+  for await (const file of glob(ACTIONS_AND_WORKFLOWS, { cwd: root })) {
+    for (const ref of usesIn(await readYamlMapping(path.join(root, file), "workflow file"))) {
+      if (!/^(?:[.]|[$])[/]/u.test(ref)) refs.add(ref);
+    }
   }
-  const lock = await readYamlMapping(lockPath, "actions lock file");
-  const refs = Object.values(lock?.workflows ?? {}).flat();
-  const others = [...new Set(refs)].filter((ref) => !movedBySync(ref, policy));
-  if (refs.length > 0 && others.length === 0) return [];
-  const reason =
-    refs.length === 0
-      ? `${ACTIONS_LOCK_PATH} names no action`
-      : `the standards sync does not move ${others.join(", ")}`;
-  return [
+  return [...refs];
+}
+
+async function missingConfigFindings(root, dependabotPath, { policy, repository }) {
+  const report = (reason) => [
     finding(
       "dependabot-config-missing",
       undefined,
-      `the repository declares no ${dependabotPath}, and ${reason}. Fix: add the file and take the repository out of actionsOnlyRepositories in policy.json, or use only actions that the sync moves.`,
+      `the repository declares no ${dependabotPath}, ${reason}`,
     ),
   ];
+  if (!policy.actionsOnlyRepositories?.includes(repository)) {
+    return report("so no dependency-update policy is enforced");
+  }
+  const refs = await externalActions(root);
+  const others = refs.filter((ref) => !movedBySync(ref, policy)).map((ref) => JSON.stringify(ref));
+  if (refs.length > 0 && others.length === 0) return [];
+  const reason =
+    refs.length === 0
+      ? "and its workflows use no action"
+      : `and the standards sync does not move ${others.join(", ")}`;
+  return report(
+    `${reason}. Fix: add the file and take the repository out of actionsOnlyRepositories in policy.json, or use only actions that the sync moves.`,
+  );
 }
 
 function entryKey(entry) {
@@ -685,7 +699,7 @@ export async function auditRepository({
   const dependabot = await readYamlMapping(resolve(dependabotPath), "dependabot config");
   const findings =
     dependabot === undefined
-      ? await missingConfigFindings(resolve(ACTIONS_LOCK_PATH), dependabotPath, {
+      ? await missingConfigFindings(root, dependabotPath, {
           policy,
           repository,
         })
@@ -747,7 +761,7 @@ async function main() {
       process.stdout.write(
         existsSync(path.resolve(options.root, options.dependabotPath))
           ? "Dependabot policy passed.\n"
-          : `Dependabot policy passed without ${options.dependabotPath}: the standards sync moves every action in ${ACTIONS_LOCK_PATH}.\n`,
+          : `Dependabot policy passed without ${options.dependabotPath}: the standards sync moves every action in ${ACTIONS_AND_WORKFLOWS}.\n`,
       );
     } else {
       for (const item of findings) {

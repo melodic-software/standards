@@ -107,24 +107,35 @@ test("a missing dependabot config is flagged at the path that was read", async (
 });
 
 test("only a named repository whose actions the standards sync all moves needs no config", async () => {
-  const synced = ["actions/checkout@v7", "melodic-software/ci-workflows@main"];
-  const audit = async (lockedActions, name = "control-hub") =>
+  const step = (ref) => ({ steps: [{ uses: ref }] });
+  const synced = {
+    check: step("actions/checkout@v7"),
+    own: step("$/.github/actions/own"),
+    review: { uses: "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1" },
+  };
+  const audit = async (jobs, name = ".github") =>
     auditRepository({
-      root: await repository({ lockedActions }),
+      root: await repository({ workflow: JSON.stringify({ jobs }) }),
       repository: `melodic-software/${name}`,
     });
   const missing = [".github/dependabot.yml:dependabot-config-missing"];
   assert.deepEqual(await audit(synced), []);
   assert.deepEqual(rules(await audit(synced, "tools")), missing);
-  assert.deepEqual(rules(await audit([])), missing);
+  assert.deepEqual(rules(await audit({})), missing);
 
-  for (const other of [
-    "astral-sh/setup-uv@v7",
-    "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d",
+  const sha = "45bfe0192ca1faeb007ade9deae92b16b8254a0d";
+  for (const [other, job] of [
+    ["astral-sh/setup-uv@v7", step("astral-sh/setup-uv@v7")],
+    [`actions/configure-pages@${sha}`, step(`actions/configure-pages@${sha}`)],
+    [
+      "someone/shared/.github/workflows/a.yml@v1",
+      { uses: "someone/shared/.github/workflows/a.yml@v1" },
+    ],
+    ["a/b@v1\n::error::forged", step("a/b@v1\n::error::forged")],
   ]) {
-    const [found, ...rest] = await audit([...synced, other]);
+    const [found, ...rest] = await audit({ ...synced, other: job });
     assert.deepEqual([found.rule, rest], ["dependabot-config-missing", []]);
-    assert.ok(found.message.includes(`does not move ${other}.`), found.message);
+    assert.ok(found.message.includes(`does not move ${JSON.stringify(other)}.`), found.message);
   }
 });
 

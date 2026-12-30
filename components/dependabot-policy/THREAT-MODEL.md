@@ -38,8 +38,8 @@ soak window, and the integrity of the exception inventory.
 - GitHub's Dependabot service later reads the accepted `dependabot.yml`. That
   behavior crosses an external boundary.
 
-Checked-in `.github/dependabot.yml` and `.github/dependabot-policy.json` are
-untrusted subjects of the audit. The distributed `policy.json` and both schemas
+Checked-in `.github/dependabot.yml`, `.github/dependabot-policy.json` and the
+workflow files are untrusted subjects of the audit. The distributed `policy.json` and both schemas
 are trusted only at their reviewed Git revision.
 
 ## Data flow
@@ -59,7 +59,10 @@ are trusted only at their reviewed Git revision.
    Given the repository's name, it also confirms that an `updates` entry covers
    the directory of each `autoMerge.reviewOnly` entry of that repository. It
    compares the two files and does not look for the directory itself.
-5. Findings and the process exit status cross back to CI. No configuration file
+5. Without a `dependabot.yml`, a repository in `actionsOnlyRepositories` passes
+   when the standards sync moves every external `uses` in its workflow and
+   action files. The analyzer parses them with the same limits.
+6. Findings and the process exit status cross back to CI. No configuration file
    or Dependabot setting is changed.
 
 ## Threats, controls, and evidence
@@ -69,6 +72,7 @@ are trusted only at their reviewed Git revision.
 | An update entry opens one pull request per dependency and floods review and CI. | Every entry must declare a groups block and keep the open-pull-request limit at or below the maximum. | The groups-missing and pr-limit-too-high cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The supply-chain soak is dropped or shortened, so a compromised release is adopted immediately. | Each entry must set `cooldown.default-days` to at least the minimum; a missing or below-floor value is a finding. | The missing-cooldown and below-floor cases in [`cooldown.test.mjs`](cooldown.test.mjs). |
 | A high-frequency schedule reintroduces the bot-burst the policy exists to prevent. | Each entry must schedule on the interval its ecosystem accepts ([the standard](README.md#the-standard)). Any other or absent interval is a finding unless a reasoned exception waives it. | The non-weekly-schedule, interval-override and `tracks-upstream-release` exception cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
+| A repository without a `dependabot.yml` starts to use an action that nothing updates. | Only repositories named in the reviewed `actionsOnlyRepositories` may lack the file, and every external `uses` there must be one that the standards sync moves. | The named-repository case in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | An exception becomes a blanket bypass or outlives its cause. | Exceptions are keyed to one entry, use an allowlisted reason with a justification, waive only named rules, and fail on an unused waiver or a missing entry. The pull-request cap is not waivable. | The exception-waive, unused-waiver, missing-entry, unknown-reason, unknown-waiver, and missing-justification cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | YAML or JSON ambiguity hides a different policy. | The parser requires unique keys and disables aliases and merge keys; duplicate JSON members are rejected before `JSON.parse`, per [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). A non-`version: 2` config is a finding. | The malformed-config, duplicate-member, and unsupported-version cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The auto-merge reusable hardcodes a drifting `publisher-allowlist` default or stops delegating to the SSOT policy reader, so a dependency routed to AI review merges without review. | The lockstep fetches the reusable at `main` over the GitHub contents API (up to three attempts), requires its runner-policy contract, and fails on malformed YAML, missing SSOT delegation when static allowlists are omitted, or any non-empty hardcoded default that drifts from legacy `autoMerge.publishers`. | `npm run lint:dependabot-automerge-lockstep` in the `check-policies` CI job and [`automerge-lockstep.test.mjs`](automerge-lockstep.test.mjs). |
@@ -112,6 +116,10 @@ are trusted only at their reviewed Git revision.
   minor release that passes `CI Status` merges with no review. For `ci-workflows`,
   reusable workflow callers run at the canary-promoted `@v1` tag while locked step
   actions advance through standards sync.
+- A repository in `actionsOnlyRepositories` gets a new major version of
+  `actions/checkout` only by an edit by hand, and its updates stop when the
+  sync stops for it. Private repositories are not on the list while the
+  schedule leaves them out.
 - Dependabot options can change after a passing audit. The standard tracks the
   reviewed option set and values, not all future service behavior.
 - Grouping and the pull-request cap bound bot-pull-request volume but not the

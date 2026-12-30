@@ -138,7 +138,7 @@
       }
     },
     "actionsOnlyRepositories": {
-      "description": "Repositories without a dependabot.yml, because they depend only on actions that the standards sync moves in the lock file.",
+      "description": "Repositories without a dependabot.yml, because they depend only on actions that the scheduled standards sync moves. The schedule leaves private repositories out while PRIVATE_TARGETS_PAUSED is true.",
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" }

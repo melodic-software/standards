@@ -22,12 +22,7 @@
     "own": ["melodic-software/*"]
   },
   "maxOpenPullRequests": 5,
-  "actionsOnlyRepositories": [
-    "melodic-software/.github",
-    "melodic-software/control-hub",
-    "melodic-software/knowledge-corpus",
-    "melodic-software/pr-pipeline-sandbox"
-  ],
+  "actionsOnlyRepositories": ["melodic-software/.github", "melodic-software/pr-pipeline-sandbox"],
   "requireGroups": true,
   "trustTiers": {
     "own": {
