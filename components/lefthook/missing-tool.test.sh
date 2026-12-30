@@ -164,11 +164,9 @@ check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
 check_missing lint-sql sqruff app.sql
 check_missing lint-sql node app.sql "$plain" "$basics:$with_sqruff"
-check_missing go-test go main.go
-check_missing go-test node main.go "$plain" "$basics:$with_go"
-check_missing golangci-lint golangci-lint main.go
-check_missing golangci-lint go main.go "$plain" "$basics:$with_golangci_lint"
-check_missing golangci-lint node main.go "$plain" "$basics:$with_golangci_lint:$with_go"
+check_missing go golangci-lint main.go
+check_missing go go main.go "$plain" "$basics:$with_golangci_lint"
+check_missing go node main.go "$plain" "$basics:$with_golangci_lint:$with_go"
 check_missing lint-toml tombi app.toml
 check_missing lint-toml node app.toml "$plain" "$basics:$with_tombi"
 check_missing lua stylua app.lua
@@ -215,8 +213,7 @@ check_stated_install format-gdscript gdformat app.gd "$basics:$with_node"
 check_stated_install format-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
 check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
-check_stated_install go-test go main.go "$basics:$with_node"
-check_stated_install golangci-lint golangci-lint main.go "$basics:$with_node:$with_go"
+check_stated_install go golangci-lint main.go "$basics:$with_node:$with_go"
 check_stated_install ty ty app.py "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq "$basics:$with_node"

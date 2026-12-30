@@ -223,7 +223,7 @@
     "standards-lint-python": {
       "linter": ["ruff"]
     },
-    "standards-golangci-lint": {
+    "standards-go": {
       "linter": ["golangci-lint"]
     },
     "standards-lint-toml": {

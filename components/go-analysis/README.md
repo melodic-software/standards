@@ -52,16 +52,19 @@ override.
 
 ## Commit hook
 
-Two jobs of the [shared hooks](../lefthook/README.md) judge the packages of the staged Go
-files, in each module:
+`standards-go`, one of the [shared hooks](../lefthook/README.md), judges the packages of the
+staged Go files, in each module. It runs two checks at the same time:
 
-- `standards-golangci-lint` reports findings in changed lines only, with the same
+- `golangci-lint` reports findings in changed lines only, with the same
   `golangci-complexity.yml` as CI.
-- `standards-go-test` runs the tests of these packages. A change that breaks a package
-  outside the commit shows in CI.
+- `go test` runs the tests of these packages. A change that breaks a package outside the
+  commit shows in CI.
 
-With warm caches each takes about 0.2 to 1.5 seconds. The first run after a new Go version
-or an emptied cache compiles the dependencies too, which took 5 to 23 seconds.
+`checks.staticAnalysis.tools.golangci` in `automation.json` switches the linter off, here as in
+CI.
+
+With warm caches the job takes about 0.2 to 1.5 seconds. The first run after a new Go
+version or an emptied cache compiles the dependencies too, which took 5 to 23 seconds.
 
 ## Execution contract
 
