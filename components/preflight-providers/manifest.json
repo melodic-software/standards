@@ -250,12 +250,12 @@
     },
     {
       "id": "biome",
-      "summary": "Runs Biome lint and format checks on changed JS, TS, JSON, CSS, and HTML files",
-      "surfaces": ["javascript", "typescript", "json"],
+      "summary": "Runs Biome lint and format checks on changed JS, TS, JSON, CSS, HTML, and YAML files",
+      "surfaces": ["javascript", "typescript", "json", "yaml"],
       "profile": "fast",
       "matchGlobs": [
-        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}",
-        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}",
+        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
       ],
       "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
       "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],

@@ -1,6 +1,6 @@
 # Issue-tracker playbook
 
-House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in `melodic-software/github-iac` (`Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`). Read before filing issues or changing issue fields/milestones.
+House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in `melodic-software/github-iac` (`Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`). Read before filing issues or changing issue fields/milestones.
 
 ## Issue titles
 
@@ -125,7 +125,7 @@ Automation capabilities follow a four-state PR lifecycle:
 
 ## Related
 
-- `melodic-software/github-iac` (`Labels.cs`, `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
+- `melodic-software/github-iac` (`Labels.cs`, `tests/GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
 
 ## Named readers
 
