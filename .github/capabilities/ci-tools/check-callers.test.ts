@@ -279,6 +279,11 @@ test("Biome runs no plugin of a caller and keeps the settings that the caller ex
 const ADDED_STATIC_CHECKS = [
   { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "C901" },
   {
+    name: "complexipy",
+    ruleFile: "components/complexipy/complexipy.toml",
+    ruleId: "complexipy/cognitive-complexity",
+  },
+  {
     name: "golangci",
     ruleFile: "components/go-analysis/golangci-complexity.yml",
     ruleId: "gocyclo",
@@ -425,7 +430,7 @@ test("the Biome check leaves the reasons in a caller's config for the checks aft
     "data/published.js": "export {};\n",
   });
   const repo = copySources("language-coverage", path.join(work, "standards-explained"));
-  const otherTools = '"ruff", "golangci", "ast-grep", "ty", "hadolint", "yamllint"';
+  const otherTools = '"ruff", "complexipy", "golangci", "ast-grep", "ty", "hadolint", "yamllint"';
   const ciWorkflows = commitFiles(path.join(work, "ci-explained"), {
     ...answerOptions(
       `{ biome: "true", "biome-mode": "auto", ...Object.fromEntries([${otherTools}].map((tool) => [tool, "false"])) }`,

@@ -437,6 +437,10 @@ install_registry_hook_tools() {
     report_hook_tool ty "$?"
   ) &
   (
+    install_uv_hook_tool complexipy "$CI_STATIC_ANALYSIS_TOOLS/complexipy.mjs" quoted_pin PINNED_COMPLEXIPY_VERSION "$work/complexipy.mjs"
+    report_hook_tool complexipy "$?"
+  ) &
+  (
     install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
     report_hook_tool gdtoolkit "$?"
   ) &
