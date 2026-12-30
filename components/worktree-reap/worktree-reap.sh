@@ -72,13 +72,9 @@ Options:
                         WORKTREE_PRUNE_GONE_BRANCHES=1. Extra repositories use
                         local tracking refs without a fetch.
   --reap-after-hours N  Reap age in hours for non-[gone] branches (default:
-                        WORKTREE_REAP_AFTER_HOURS or
-                        CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS
-                        > settings.json pluginConfigs > 48).
+                        WORKTREE_REAP_AFTER_HOURS > 48).
   --gone-after-hours N  Reap age in hours for [gone] upstream branches (default:
-                        WORKTREE_GONE_AFTER_HOURS or
-                        CLAUDE_PLUGIN_OPTION_WORKTREE_GONE_AFTER_HOURS
-                        > settings.json pluginConfigs > 1).
+                        WORKTREE_GONE_AFTER_HOURS > 1).
   --idle-minutes N      Stale-lock idle window in minutes (default: 120).
   --log FILE            Append output to FILE and hold FILE.lock via flock
                         (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).

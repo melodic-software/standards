@@ -356,9 +356,7 @@ test("comment-lint runs folded comment-hygiene even when commentLint is false an
 
     writeFileSync(
       path.join(repo, "automation.json"),
-      JSON.stringify({
-        checks: { runChecks: { commentLint: false, commentHygiene: false } },
-      }),
+      JSON.stringify({ checks: { runChecks: { commentLint: false, commentHygiene: false } } }),
       "utf8",
     );
     const disabledIo = captureIo("src/demo.ts\n");
@@ -409,14 +407,7 @@ test("policy-ratchets runs cleanly on a clean git repo and skips with info on no
 
 test("policy-ratchets auto-resolves default base ref and blocks new monotonic violations under mode auto", async () => {
   const repo = initTempGitRepo({
-    "automation.json": JSON.stringify({
-      checks: {
-        ratchets: {
-          mode: "auto",
-          maxParams: 3,
-        },
-      },
-    }),
+    "automation.json": JSON.stringify({ checks: { ratchets: { mode: "auto", maxParams: 3 } } }),
     "src/demo.mjs": "export function demo(a, b, c) {\n  return a + b + c;\n}\n",
   });
   try {
@@ -460,10 +451,7 @@ test("workflow-policies retains unchanged workflow findings when concurrency-pol
       "    steps:",
       "      - run: echo hi",
     ].join("\n"),
-    ".github/concurrency-policy.json": JSON.stringify({
-      schemaVersion: 1,
-      exceptions: {},
-    }),
+    ".github/concurrency-policy.json": JSON.stringify({ schemaVersion: 1, exceptions: {} }),
   });
   try {
     const io = captureIo(".github/concurrency-policy.json\n");

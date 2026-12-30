@@ -582,10 +582,7 @@ export function parseArguments(argv) {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,
-    options: {
-      root: { default: ".", type: "string" },
-      json: { default: false, type: "boolean" },
-    },
+    options: { root: { default: ".", type: "string" }, json: { default: false, type: "boolean" } },
     strict: true,
   });
   if (values.root.trim().length === 0) {

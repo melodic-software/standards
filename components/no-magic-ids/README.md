@@ -21,7 +21,7 @@ A declaration that names the ID passes: a top-level constant (in C#, a `const` m
 
 ## Admission evidence
 
-- **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`, as a report; `melodic-software/claude-code-plugins`, whose required checks run the command above; and `melodic-software/standards` (tested in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:no-magic-ids` and observed via `npm run lint:no-magic-ids`).
+- **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`, as a report; and `melodic-software/standards` (tested in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:no-magic-ids` and observed via `npm run lint:no-magic-ids`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Stops hardcoded GitHub numeric IDs and consumer repo names from leaking into reusable modules and callers, with every error pointing to `components/trusted-actors/` or `automation.json`. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Zero-dependency Node ESM policy checker owned in `standards`.
 - **Alternatives and overlap:** `biome` and `ruff` generic magic-number rules produce heavy false positives on small arithmetic constants and do not catch quoted GitHub numeric IDs in YAML workflows.

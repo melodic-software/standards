@@ -40,7 +40,7 @@
     {
       "name": "CLAUDE_EVALS_DISABLED",
       "scope": "organization",
-      "description": "Kill switch for the plugin evals, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
+      "description": "Kill switch for the review evals of ci-workflows, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
     },
     {
       "name": "CI_BUDGET_ACTIVE_TIER",

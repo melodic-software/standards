@@ -340,9 +340,7 @@ const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
       },
     },
     pipeline: {
-      "pre-commit": {
-        jobs: [{ group: { jobs: jobs ?? [{ name: "lint-x", glob: ["**/*.x"] }] } }],
-      },
+      "pre-commit": { jobs: [{ group: { jobs: jobs ?? [{ name: "lint-x", glob: ["**/*.x"] }] } }] },
     },
   }).map((finding) => finding.rule);
 

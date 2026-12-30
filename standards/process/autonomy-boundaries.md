@@ -31,4 +31,4 @@ Product-intent holds (`needs-human` / `needs-owner-decision`) are distinct from 
 ## Named readers
 
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/review/policy-defaults.md`, `standards/process/agent-prompt-overrides.md`, and `guidance/ai/coding-agents.md`: route automation capabilities and review policies to this boundary from `main`.
-- Automation capabilities and unattended lanes in `melodic-software/ci-workflows` and `melodic-software/claude-code-plugins` before taking write actions.
+- Automation capabilities and unattended lanes in `melodic-software/ci-workflows` before taking write actions.

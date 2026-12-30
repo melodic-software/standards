@@ -21,10 +21,7 @@ export function die(message) {
 }
 
 export function runGit(args) {
-  return spawnSync("git", args, {
-    ...SPAWN_OPTS,
-    env: { ...process.env, LC_ALL: "C" },
-  });
+  return spawnSync("git", args, { ...SPAWN_OPTS, env: { ...process.env, LC_ALL: "C" } });
 }
 
 export function requireCommand(name) {

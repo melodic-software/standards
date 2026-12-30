@@ -21,10 +21,7 @@ export const TABLE_END_MARKER = "<!-- configuration-switches-table:end -->";
 const GENERATED_NOTICE =
   "<!-- Generated from components/configuration-switches/switches.json by components/configuration-switches/switch-docs.mjs. Run `node components/configuration-switches/switch-docs.mjs write` after editing switches.json. -->";
 
-const SCOPE_LABELS = Object.freeze({
-  organization: "Organization",
-  repository: "Repository",
-});
+const SCOPE_LABELS = Object.freeze({ organization: "Organization", repository: "Repository" });
 
 const KIND_LABELS = Object.freeze({
   "safety-brake": "Safety brake",
@@ -95,11 +92,7 @@ function locateTableMarkers(markdown) {
   if (endIndex < startIndex) {
     return { ok: false, error: "Table end marker appears before start marker" };
   }
-  return {
-    ok: true,
-    startIndex,
-    endExclusive: endIndex + TABLE_END_MARKER.length,
-  };
+  return { ok: true, startIndex, endExclusive: endIndex + TABLE_END_MARKER.length };
 }
 
 export function replaceSwitchesTable(markdown, manifest) {
@@ -204,11 +197,7 @@ export function parseArguments(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: {
-      root: { type: "string" },
-      manifest: { type: "string" },
-      doc: { type: "string" },
-    },
+    options: { root: { type: "string" }, manifest: { type: "string" }, doc: { type: "string" } },
     strict: true,
   });
   if (positionals.length > 1) {

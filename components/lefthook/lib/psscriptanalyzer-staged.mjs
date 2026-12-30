@@ -28,8 +28,5 @@ refuseRisenFindings("psscriptanalyzer", (files) => {
     process.exitCode = status;
     return [];
   }
-  return JSON.parse(stdout).map((finding) => ({
-    ...finding,
-    file: fileByPath.get(finding.file),
-  }));
+  return JSON.parse(stdout).map((finding) => ({ ...finding, file: fileByPath.get(finding.file) }));
 });

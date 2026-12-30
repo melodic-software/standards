@@ -178,11 +178,7 @@ test("pr-preflight accepts Refs/Relates to non-closing markers and Revert titles
   const policy = loadPrPolicy();
   const bodyWithRefs = GOOD_BODY.replace("Closes #173", "- Refs: melodic-software/control-hub#89");
   assert.deepEqual(
-    runPrPreflight({
-      title: 'Revert "feat(policy): rollback change"',
-      body: bodyWithRefs,
-      policy,
-    }),
+    runPrPreflight({ title: 'Revert "feat(policy): rollback change"', body: bodyWithRefs, policy }),
     [],
   );
 });

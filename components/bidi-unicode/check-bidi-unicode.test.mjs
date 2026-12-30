@@ -48,13 +48,7 @@ test("scanText detects every blocked bidirectional, zero-width, NUL, variation s
     const sample = `line 1\nab${String.fromCodePoint(codePoint)}cd`;
     const findings = scanText(sample, "AGENTS.md");
     assert.deepEqual(findings, [
-      {
-        file: "AGENTS.md",
-        line: 2,
-        column: 3,
-        codePoint: expectedCode,
-        category,
-      },
+      { file: "AGENTS.md", line: 2, column: 3, codePoint: expectedCode, category },
     ]);
     assert.match(formatFinding(findings[0]), /AML\.CS0041/);
   }

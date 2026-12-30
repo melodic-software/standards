@@ -100,9 +100,7 @@ function roleContract(overrides = {}) {
   return {
     role: "automations",
     allowedInputs: ["role"],
-    allowedSecrets: {
-      CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-    },
+    allowedSecrets: { CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}` },
     allowedCallerPermissions: { contents: "read", issues: "write" },
     ...overrides,
   };
@@ -130,9 +128,7 @@ test("a privileged contract that declares a role accepts that role's prefixed se
 
 test("a role-prefixed secret is refused for another role or with no declared role", async () => {
   for (const contract of [
-    roleContract({
-      allowedSecrets: { CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}` },
-    }),
+    roleContract({ allowedSecrets: { CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}` } }),
     roleContract({ role: undefined, allowedInputs: [] }),
   ]) {
     const root = await reviewRepository(contract);
@@ -407,9 +403,7 @@ test("a contract naming both caller-permission terms must be satisfiable", async
 
 test("a secret-capable contract admits a read-only caller with the exact secret mapping", async () => {
   const root = await repository({
-    contracts: {
-      [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT,
-    },
+    contracts: { [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT },
     workflows: {
       "sync.yml": `permissions:
   contents: read
@@ -429,9 +423,7 @@ jobs:
 
 test("a secret-capable caller must pass the exact reviewed secret mapping", async () => {
   const root = await repository({
-    contracts: {
-      [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT,
-    },
+    contracts: { [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT },
     workflows: {
       "sync.yml": `permissions:
   contents: read

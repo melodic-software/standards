@@ -24,11 +24,7 @@ const REMEDIATION =
   "Delete unnecessary or restating comments, or reshape the code so it needs no comment.";
 
 function buildScriptEnv(env) {
-  return {
-    ...process.env,
-    ...env,
-    STANDARDS_DIR: STANDARDS_ROOT,
-  };
+  return { ...process.env, ...env, STANDARDS_DIR: STANDARDS_ROOT };
 }
 
 function resolveWorktreeCommentLintLevel(repoRoot, env) {

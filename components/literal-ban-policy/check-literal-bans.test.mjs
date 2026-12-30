@@ -748,12 +748,7 @@ test("--base reports only findings that the file at that commit does not hold", 
       jobs.map((job) => `${job}:\n  runs-on: ubuntu-latest\n`).join(""),
     );
   const linesOf = async (bases = ["HEAD"]) => {
-    const { findings } = await scanRepository({
-      root,
-      policy: POLICY,
-      files: [file],
-      bases,
-    });
+    const { findings } = await scanRepository({ root, policy: POLICY, files: [file], bases });
     return findings.map(({ line }) => line);
   };
   git("init", "-q");

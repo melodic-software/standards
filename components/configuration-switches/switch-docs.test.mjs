@@ -134,10 +134,7 @@ test("replaceSwitchesTable preserves surrounding prose and writeSwitchDocsFile r
     });
     assert.ok(beforeDrift.length > 0);
 
-    const written = await writeSwitchDocsFile({
-      manifestPath: DEFAULT_SWITCHES_PATH,
-      docPath,
-    });
+    const written = await writeSwitchDocsFile({ manifestPath: DEFAULT_SWITCHES_PATH, docPath });
     assert.equal(written, manifest.switches.length);
     assert.deepEqual(
       await checkSwitchDocsFiles({ manifestPath: DEFAULT_SWITCHES_PATH, docPath }),

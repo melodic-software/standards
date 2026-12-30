@@ -14,11 +14,18 @@ Organization-wide file-length policy ([`policy.json`](policy.json)), JSON schema
 
 An exclusion that the change adds to `.github/max-file-lines.json` fails by itself and excuses no file. A renamed file (`git diff --find-renames`) keeps its base size.
 
+## Large files
+
+A change may not add a Git object over `maxBytes` (10 MiB), because every version of it stays in the history and in every clone. This covers every kind of file, also in the folders that the line cap excludes. A file in Git LFS counts with its pointer. A moved file passes. `--base-ref` judges commits, and `--files` judges what is staged.
+
+GitHub [warns at 50 MiB and refuses a file over 100 MiB](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github), but only at the push, when the file is already in a commit.
+
 ## Policy contract (`policy.json`)
 
 - **Default cap:** `defaultMaxLines`, for every text file that is not excluded. With `--base-ref`, an untracked file counts too unless Git ignores it.
 - **Exclusions:** `excludeGlobs`, `excludeExtensions`, `generatedHeaderPatterns` (matched in the first 5 lines), and files with a NUL byte near the start, except UTF-16 text with a byte order mark.
 - **Exclusions for one repository:** `repositoryExclusions`, each with a reason. Only for content that nobody edits by hand and that cannot carry a generated-file header.
+- **Exclusions from `maxBytes`:** `maxBytesExclusions`, in the same shape. An exclusion from the line cap does not count here.
 - **Overrides:** `overrides` lower the cap for specific paths, optionally for one repository with `repo: "owner/repo"`. The lowest matching `maxLines` wins.
 
 A repository may add `.github/max-file-lines.json` to lower `defaultMaxLines` or add lower `overrides`. It cannot raise a cap above the org default. `excludeGlobs` entries that the base already has keep working; a new one belongs in `repositoryExclusions`. `ratchets` entries are still accepted but have no effect: delete them.

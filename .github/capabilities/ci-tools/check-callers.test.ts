@@ -51,9 +51,7 @@ function commitFiles(directory: string, files: Readonly<Record<string, string>>)
 }
 
 const remotes = path.join(work, "remotes");
-commitFiles(path.join(remotes, "octo/caller.git"), {
-  ".github/workflows/pr.yml": CALLER_WORKFLOW,
-});
+commitFiles(path.join(remotes, "octo/caller.git"), { ".github/workflows/pr.yml": CALLER_WORKFLOW });
 commitFiles(path.join(remotes, "octo/clean.git"), {
   ".github/workflows/pr.yml": CALLER_WORKFLOW.replace("          echo two\n", ""),
 });
@@ -462,12 +460,7 @@ test("--probe emits only the tool setup flags required by changed rule files", (
       { "components/go-analysis/golangci-complexity.yml": "version: '2'\n", ".hadolint.yaml": "" },
       "go-hado",
     ),
-    {
-      "needs-uv": "false",
-      "needs-go": "true",
-      "needs-golangci": "true",
-      "needs-hadolint": "true",
-    },
+    { "needs-uv": "false", "needs-go": "true", "needs-golangci": "true", "needs-hadolint": "true" },
   );
   assert.deepEqual(probeFor({ [CHECK_DEFAULTS]: "{}" }, "defaults"), {
     "needs-uv": "true",

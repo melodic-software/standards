@@ -263,9 +263,7 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
           ratchets: {
             type: "object",
             additionalProperties: false,
-            properties: {
-              mode: { enum: ["auto", "enforcing", "advisory"] },
-            },
+            properties: { mode: { enum: ["auto", "enforcing", "advisory"] } },
           },
         },
       },
@@ -286,19 +284,12 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
       mode: { enum: ["auto", "enforcing", "advisory"] },
       brandNewRatchet: { $ref: "#/$defs/ratchetToggle" },
     },
-    $defs: {
-      ratchetToggle: { enum: ["off", "warn", "error", true, false] },
-    },
+    $defs: { ratchetToggle: { enum: ["off", "warn", "error", true, false] } },
   };
 
   const docWithNewRatchet = {
     schemaVersion: 1,
-    checks: {
-      ratchets: {
-        mode: "enforcing",
-        brandNewRatchet: "error",
-      },
-    },
+    checks: { ratchets: { mode: "enforcing", brandNewRatchet: "error" } },
   };
 
   for (const remoteSchema of [staleRemoteInlineSchema, remoteRefSchema]) {
@@ -313,12 +304,7 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
     const bogusRatchet = validateAutomationDocument({
       automationDoc: {
         schemaVersion: 1,
-        checks: {
-          ratchets: {
-            mode: "enforcing",
-            bogusUnknownRatchet: "error",
-          },
-        },
+        checks: { ratchets: { mode: "enforcing", bogusUnknownRatchet: "error" } },
       },
       remoteSchema,
       localRatchetSchema,
@@ -330,10 +316,7 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
     );
 
     const bogusTopLevel = validateAutomationDocument({
-      automationDoc: {
-        schemaVersion: 1,
-        unknownTopLevel: true,
-      },
+      automationDoc: { schemaVersion: 1, unknownTopLevel: true },
       remoteSchema,
       localRatchetSchema,
     });

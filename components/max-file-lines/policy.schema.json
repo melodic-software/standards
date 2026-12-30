@@ -7,6 +7,8 @@
   "required": [
     "schemaVersion",
     "defaultMaxLines",
+    "maxBytes",
+    "maxBytesExclusions",
     "excludeGlobs",
     "excludeExtensions",
     "generatedHeaderPatterns",
@@ -24,6 +26,17 @@
     "defaultMaxLines": {
       "type": "integer",
       "minimum": 1
+    },
+    "maxBytes": {
+      "description": "The largest Git object that a change may add. A file in Git LFS counts with the size of its pointer.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "maxBytesExclusions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repositoryExclusion"
+      }
     },
     "excludeGlobs": {
       "type": "array",

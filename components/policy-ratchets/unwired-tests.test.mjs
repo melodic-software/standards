@@ -398,10 +398,7 @@ const cases = [
   },
   {
     name: "a command continued on the next line names",
-    contents: {
-      ...runs("bash ci/run.sh"),
-      "ci/run.sh": "node --test \\\n  a/one.test.mjs\n",
-    },
+    contents: { ...runs("bash ci/run.sh"), "ci/run.sh": "node --test \\\n  a/one.test.mjs\n" },
     run: ["a/one.test.mjs"],
     unwired: ["a/two.test.mjs"],
   },

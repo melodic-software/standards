@@ -10,7 +10,7 @@ node components/literal-ban-policy/check-literal-bans.mjs --root .
 
 The pre-commit hook of a repository that does not run [`policy-ratchets`](../policy-ratchets/README.md) adds `--base HEAD --files <staged files>`, which leaves out the findings that those files already have in the last commit. During a merge it also adds `--base MERGE_HEAD`.
 
-[`model-version.json`](model-version.json) holds one more rule in a policy of its own, for model names with a version. `npm run lint:literal-ban-policy` runs both. The rule is not in `policy.json`, because `melodic-software/claude-code-plugins` runs that file from `main` over all lines and still has such names. [`policy-ratchets`](../policy-ratchets/README.md) applies the same rule to the names that a change adds, in every repository that runs it.
+[`model-version.json`](model-version.json) holds one more rule in a policy of its own, for model names with a version. `npm run lint:literal-ban-policy` runs both. [`policy-ratchets`](../policy-ratchets/README.md) applies the same rule to the names that a change adds, in every repository that runs it.
 
 [`policy-ratchets`](../policy-ratchets/README.md) applies `policy.json` in every repository that runs it. By default each finding blocks, in the commit hook also an old one in a staged file; its `mode` and `bannedLiterals` settings can make the findings advisory.
 
@@ -50,7 +50,7 @@ An entry that the `policy-ratchets` refuse, such as one without a category or a 
 
 For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.
 
-`org-var-vendor-leak` permits canonical per-provider kill switches (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `claude-code-plugins` and `github-iac` migrate that switch.
+`org-var-vendor-leak` permits canonical per-provider kill switches (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `ci-workflows` migrates that switch.
 
 `switch-inverted-polarity` bans inverted comparisons against `'false'` on `*_DISABLED` (`== 'false'`, `!= 'false'`) and `*_ENABLED` (`== 'false'`) Actions variables in `.github/workflows/*.{yml,yaml}` so switches use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED`), while carrying the same `vars.CLAUDE_EVALS_DISABLED` baseline exception until that switch migrates.
 
@@ -78,9 +78,9 @@ Machine-specific paths have no rule here, because the [home folder rule](../left
 
 ## Admission evidence
 
-- **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; `melodic-software/claude-code-plugins`, whose required checks also run the command above; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
+- **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
-- **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`; Claude Code plugins stay in `claude-code-plugins`.
+- **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`.
 - **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `gh label create`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
 - **Operational fit:** Read-only, with no network calls.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.

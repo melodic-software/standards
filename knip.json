@@ -23,6 +23,7 @@
   },
   "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
   "ignoreBinaries": [
+    "file",
     "gawk",
     "go",
     "golangci-lint",

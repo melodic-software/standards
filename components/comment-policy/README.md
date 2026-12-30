@@ -24,11 +24,8 @@ accurate](https://arxiv.org/abs/2601.23059).
 The comment lint's resolver,
 [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), reads it as the `org` layer, below the repository's own
 `automation.json` (`conventions.commentPolicy.*`, canonical) and legacy
-`docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step, and
-`/code-tidying:remove-comments`, take their posture and lint level from that
-resolution. This repository owns the resolver and the lint. The code-tidying plugin in
-[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships
-them and [fetches](../shared-files/README.md) them from here. List keys are the union of both files, org entries first; legacy YAML files may
+`docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step take their posture and lint level from that
+resolution. This repository owns the resolver and the lint. List keys are the union of both files, org entries first; legacy YAML files may
 tighten `comment_lint`, `comment_posture`, `doc_scope` or `doc_max_lines`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
 may opt `comment_lint` down from `block` to `report` (never `off`) or raise
@@ -36,10 +33,7 @@ may opt `comment_lint` down from `block` to `report` (never `off`) or raise
 local invariant/"why" comments starting with `Why:`, `Invariant:`, `Safety:`, or
 `Constraint:` (at most `class_c_max_lines` lines) pass without requiring an
 external URL. `class_c_max_lines` sets how many lines one linked or local-invariant
-comment may hold; its default is our own judgment, since no source gives a number. Keys and
-value types:
-[`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json)
-and `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json).
+comment may hold; its default is our own judgment, since no source gives a number. Keys and value types: `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json) (for legacy YAML keys, [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh) checks the accepted values).
 
 ## How a repository takes it
 
@@ -144,8 +138,7 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 Edit [`comment-policy.org.yaml`](comment-policy.org.yaml) and copy it byte for
 byte to this repository's `docs/conventions/comment-policy.org.yaml`. The lint here reads
-only the file in this folder. The code-tidying plugin reads the copy when it runs in a clone of
-this repository with no `STANDARDS_DIR` and no checkout from `lefthook install`.
+only the file in this folder.
 
 Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under

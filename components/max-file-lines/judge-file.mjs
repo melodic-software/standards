@@ -1,9 +1,6 @@
 import { BINARY, countLines, UNLIMITED } from "./file-content.mjs";
 
-export const GENERATED_HEADER = {
-  limit: UNLIMITED,
-  source: "generated-file header",
-};
+export const GENERATED_HEADER = { limit: UNLIMITED, source: "generated-file header" };
 
 const MOVE_A_PART =
   "move one cohesive part (a responsibility, test group, document section or data group) into its own new file named for what it holds";

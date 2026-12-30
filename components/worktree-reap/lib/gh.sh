@@ -9,9 +9,6 @@ if [[ "$_gh_seam_bin" != gh ]] && ! type -P "$_gh_seam_bin" >/dev/null 2>&1; the
   _gh_seam_bin=gh
 fi
 [[ "$_gh_seam_bin" == */* && "$_gh_seam_bin" != /* ]] && _gh_seam_bin="$PWD/$_gh_seam_bin"
-# One set for every PR event stream: reference/providers/github/pull-request/monitor.md
-# shellcheck disable=SC2034 # outside-limit: only scripts of claude-code-plugins that source their copy of this file read it
-GH_PR_EVENT_TYPES="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.comment.created.v1}"
 gh() {
   if [[ -n "$_gh_seam_reads" ]]; then
     GHX_BIN="$_gh_seam_bin" GHX_TAG="${GHX_TAG:-${0##*/}}" "$BASH" "$_gh_seam_reads" "$@"

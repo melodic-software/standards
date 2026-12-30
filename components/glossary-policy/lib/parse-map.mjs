@@ -20,11 +20,7 @@ function findSectionRange(headings, linesLength, sectionTitle) {
       break;
     }
   }
-  return {
-    heading: sectionHeading,
-    startLine: sectionHeading.line + 1,
-    endLine,
-  };
+  return { heading: sectionHeading, startLine: sectionHeading.line + 1, endLine };
 }
 
 function sliceSectionText(maskedLines, range) {
