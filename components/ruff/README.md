@@ -24,10 +24,11 @@ and `gh preflight` read this file. For VS Code, `dotfiles` sets
 to this file in the clone of standards, with `filesystemFirst`, so that a
 repository's own configuration comes first.
 
-A nested Python project may use
+In a repository with its own root configuration, a nested Python project may use
 Ruff's native `extend` plus `extend-select` and
-`extend-per-file-ignores` for additive policy. A repository that needs root
-settings of its own receives the shared file as `.ruff-standards.toml` (a
+`extend-per-file-ignores` for additive policy. Without one, the git hooks, CI and
+`gh preflight` pass this file with `--config`, so Ruff ignores a nested
+configuration. A repository that needs root settings of its own receives the shared file as `.ruff-standards.toml` (a
 `dest-overrides` entry in the
 [sync manifest](../../distribution/sync-manifest.yml)) and extends it from its
 own `ruff.toml`:
