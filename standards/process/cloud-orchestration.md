@@ -44,7 +44,7 @@ Skip whichever harness is already driving the active session, and fan out indepe
 1. Pick the narrowest execution shape for each cloud slice:
    - **One read-only run:** `start_readonly_cloud_run` (set `runTests: true` for `mode: verify` when the run needs sandboxed test execution and a report-only result).
    - **One draft pull request run:** `start_draft_pr_cloud_run`.
-   - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Fill the acceptance criteria and `Out of scope` where the issue's form has them, per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
+   - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Fill the acceptance criteria and `Out of scope` where the issue's template has them, per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
 2. Attach same-owner sibling repositories with `contextRepos` only when needed. The start tools take no documentation URLs, so put the facts the run needs into the task.
 3. Pass narrow task instructions and issue or PR artifact pointers instead of pasting raw logs into local context.
 4. If a start returns no run ID, follow [Starting runs](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md#starting-runs) before you start it again.

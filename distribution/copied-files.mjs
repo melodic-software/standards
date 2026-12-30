@@ -10,10 +10,9 @@ const READ_ONLY_INSIDE_A_REPOSITORY = [
 ];
 
 const READ_WITHOUT_A_FETCH = [
-  ".github/ISSUE_TEMPLATE/agent-ready.yml",
-  ".github/ISSUE_TEMPLATE/bug-report.yml",
-  ".github/ISSUE_TEMPLATE/feature-request.yml",
-  ".github/ISSUE_TEMPLATE/task.yml",
+  ".github/ISSUE_TEMPLATE/bug.md",
+  ".github/ISSUE_TEMPLATE/feature.md",
+  ".github/ISSUE_TEMPLATE/task.md",
   ".github/PULL_REQUEST_TEMPLATE.md",
   ".github/actions/resolve-run-checks-options/check-defaults.json",
   ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",

@@ -645,7 +645,7 @@ export async function runManagedFilesGuard({
   }
 
   const managedSet = new Set(destPaths);
-  const managesIssueForms = destPaths.some((entry) => entry.startsWith(ISSUE_TEMPLATE_PREFIX));
+  const managesIssueTemplates = destPaths.some((entry) => entry.startsWith(ISSUE_TEMPLATE_PREFIX));
   const diagnostics = [];
 
   for (const file of changedFiles) {
@@ -658,7 +658,7 @@ export async function runManagedFilesGuard({
       continue;
     }
     if (
-      managesIssueForms &&
+      managesIssueTemplates &&
       file.startsWith(ISSUE_TEMPLATE_PREFIX) &&
       file !== ISSUE_TEMPLATE_CONFIG &&
       lstatOrNull(path.join(repoRoot, file)) !== null
@@ -667,8 +667,8 @@ export async function runManagedFilesGuard({
         makeGuardDiagnostic({
           rule: "foreign-issue-template",
           file,
-          message: `File '${file}' is an unmanaged issue form in ${ISSUE_TEMPLATE_PREFIX} where ${EXPECTED_STANDARDS_REPO} manages issue forms for ${target}.`,
-          remediation: `Delete '${file}' locally (only ${ISSUE_TEMPLATE_CONFIG} belongs to this repository), or add the form to components/issue-body-contract/forms in ${EXPECTED_STANDARDS_REPO}.`,
+          message: `File '${file}' is an unmanaged issue template in ${ISSUE_TEMPLATE_PREFIX} where ${EXPECTED_STANDARDS_REPO} manages issue templates for ${target}.`,
+          remediation: `Delete '${file}' locally (only ${ISSUE_TEMPLATE_CONFIG} belongs to this repository), or add the template to components/issue-body-contract/contract.json in ${EXPECTED_STANDARDS_REPO}.`,
         }),
       );
     }

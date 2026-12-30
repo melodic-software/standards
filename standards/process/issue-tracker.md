@@ -6,7 +6,7 @@ House style for GitHub issue titles, native mechanisms vs labels, status axes, a
 
 Issue titles are plain, verb-first free text ("Retry the token mint on a 502") with no `X:`, `[X]`, or Conventional Commits prefix. Categorization lives in structured metadata (native Issue Types `Bug`/`Feature`/`Task`, labels, parent issues); PR titles stay Conventional Commits because squash-merge makes them default-branch subjects.
 
-- **Issue forms:** Leave `title:` empty and set `type:` in the form (except the agent-ready work-item form, which leaves `type:` unset for triage per [issue-body contract](https://github.com/melodic-software/standards/blob/main/components/issue-body-contract/README.md#rules-the-contract-keeps)).
+- **Issue templates:** A template sets no title; the filer writes it. It sets the Issue Type through `type:`.
 - **Open vs closed:** Retitle non-conforming open issues unless automation matches by exact title; leave closed issues untouched.
 - **Per-repository overrides:** Personal repos (no native Issue Types) keep plain titles and express type via labels. Any deliberate divergence must be recorded in the repo's `AGENTS.md` (pattern, scope, rationale, link to this section).
 
@@ -15,9 +15,9 @@ Issue titles are plain, verb-first free text ("Retry the token mint on a 502") w
 Every issue (human, agent, or bot) carries:
 
 - a plain title;
-- native Issue Type (set at filing via `--type` or form, except the agent-ready work-item form);
+- native Issue Type (set at filing via `--type` or a template);
 - native Issue Status (on enrolled repos), `Work status`, Size, Complexity, Uncertainty, and priority (set known values at filing; triage fills the rest—never placeholders);
-- verifiable acceptance criteria (`Acceptance criteria` on `Feature Request`, `Task`, and `Agent-Ready Work Item`; for `Bug Report`, the combination of `Steps to reproduce`, `Expected behavior`, and `Actual behavior` serves as the acceptance criteria);
+- verifiable acceptance criteria before work starts, each result with its proof ([sections per type](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#issues));
 - a parent issue when decomposing larger work, and a blocked-by edge when waiting on another issue or decision.
 
 Bot status reports belong in workflow job summaries; file issues only for incidents needing action (one per incident).
@@ -81,7 +81,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
   - `needs-human`: held for a manual step or owner intervention autonomous lanes cannot perform.
   - `deferred`: intentionally parked outside active intake and admission queues.
 - **Strict two-stage intake and admission funnel:**
-  1. **Stage 1 (`triage -> ready`):** Intake triage validates issue body completeness (including `Steps to reproduce` + `Expected behavior` + `Actual behavior` as acceptance criteria on `Bug Report`), assigns `Issue Type` (when unset) and triage metadata (`Size`, `Priority`, `Complexity`, `Uncertainty`), routes ambiguous, unsplit `Size: large`, or blocked issues to hold or refinement states (`needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `needs-human`, `confirmed`, or `deferred`), and promotes bounded, well-scoped items to `ready`.
+  1. **Stage 1 (`triage -> ready`):** Intake triage validates issue body completeness (the sections required when filing and before work starts), assigns `Issue Type` (when unset) and triage metadata (`Size`, `Priority`, `Complexity`, `Uncertainty`), routes ambiguous, unsplit `Size: large`, or blocked issues to hold or refinement states (`needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `needs-human`, `confirmed`, or `deferred`), and promotes bounded, well-scoped items to `ready`.
   2. **Stage 2 (`admission -> agent-ready`):** Work admission (`work-admission`) promotes `ready` issues to `agent-ready` strictly when all admission invariants pass: CONWIP occupancy is below ceiling, the issue is a leaf-only native sub-issue (no open child sub-issues; parent/spec containers are never admitted directly), and the issue has zero open `blocked-by` edges.
   3. **Direct owner fast-path:** The repository owner may promote an issue directly to `agent-ready` when intent and scope are already settled; unattended lanes verify setter identity via persisted `fieldEvents`.
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.

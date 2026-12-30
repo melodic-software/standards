@@ -51,10 +51,10 @@ The deterministic boundary must:
 | Architecture-decision scaffold | The shape in [architecture-decision-records.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md). No template file is synced. |
 | Report, configuration, and skill scaffolds | The producer that understands the artifact. Admit each shared shape independently; do not create a catalog entry without a live consumer. Anthropic's current [Agent Skills specification](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) defines the required `SKILL.md` surface, but a repository-specific skill generator remains product behavior. |
 
-This repository owns the organization pull-request template and issue forms as
+This repository owns the organization pull-request and issue templates as
 components (`components/pr-convention-policy/` and
 `components/issue-body-contract/`) and syncs them to `melodic-software/.github`
-through the `pr-template` and `issue-forms` entries in
+through the `pr-template` and `issue-templates` entries in
 `distribution/sync-manifest.yml`. GitHub then delivers them to other
 repositories as organization defaults, so no other repository needs a synced
 copy. Configuration boilerplate already owned by a standards component stays in
@@ -67,7 +67,7 @@ convention owns. Link judgment-bearing slots to their authority, such as
 
 ## Where the fields are decided
 
-This convention does not choose pull-request body headings or issue fields.
+This convention does not choose pull-request body headings or issue sections.
 [`filing-prs-and-issues.md`](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) states them,
 generated from `components/pr-convention-policy/policy.json` and
 `components/issue-body-contract/contract.json`; change them there. A

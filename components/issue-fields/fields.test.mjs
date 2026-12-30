@@ -80,9 +80,7 @@ test("committed fields.json aligns with issue-body-contract nativeType values", 
   ]);
   const declaredTypes = new Set(manifest.issueTypes.map((entry) => entry.name));
   const contractNativeTypes = new Set(
-    Object.values(bodyContract.types)
-      .map((entry) => entry.nativeType)
-      .filter((value) => value !== null),
+    Object.values(bodyContract.types).map((entry) => entry.nativeType),
   );
   assert.deepEqual(contractNativeTypes, declaredTypes);
 });
