@@ -136,8 +136,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
-    "test:factory-handoff-contract",
-    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",

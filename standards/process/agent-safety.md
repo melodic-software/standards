@@ -63,5 +63,5 @@ deployed environment, inspect the live runtime state directly.
 ## Named readers
 
 - `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the `sourceStandard` of its force-push, shell-safety and hook-bypass rules.
-- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/autonomy-boundaries.md`, `components/factory-handoff-contract/README.md`, and `guidance/ai/model-security.md`: route agent sessions and reviewers to these rules.
+- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/autonomy-boundaries.md`, and `guidance/ai/model-security.md`: route agent sessions and reviewers to these rules.
 - `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`: safety rules for unattended automation lanes.
