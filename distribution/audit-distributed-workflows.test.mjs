@@ -351,13 +351,19 @@ function fleetFixture(t) {
 test("the distribution audit reports each recovery violation", OPTIONS, async (t) => {
   const { manifest, fleetRoot } = fleetFixture(t);
   const source = "components/recovery/caller-fleet.yml";
-  manifest.components = { [RECOVERY]: { files: { [source]: LISTENER } } };
+  manifest.components = {
+    [RECOVERY]: { files: { [source]: LISTENER } },
+    [SHARED_CALLER]: manifest.components[SHARED_CALLER],
+  };
+  const [[sharedSource, sharedDestination]] = Object.entries(
+    manifest.components[SHARED_CALLER].files,
+  );
+  const sharedCaller = fs.readFileSync(path.join(ROOT, sharedSource), "utf8");
   manifest.targets = {
     [MANAGED]: { managed: [RECOVERY] },
     [GO_REPO]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
   };
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
-  fs.rmSync(path.join(fleetRoot, MANAGED, LISTENER));
   const brokenGate = parse(GATE_FIXTURE);
   delete brokenGate.on.schedule;
   brokenGate.jobs["ci-status"].steps[0].with.draft = "allow";
@@ -366,7 +372,12 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
     caller,
     fleetRoot,
     manifest: stringify(manifest),
-    extraFiles: { [GATE]: GATE_FIXTURE, [LISTENER]: caller, "automation.json": "{}" },
+    extraFiles: {
+      [GATE]: GATE_FIXTURE,
+      [sharedSource]: sharedCaller,
+      [sharedDestination]: sharedCaller,
+      "automation.json": "{}",
+    },
   });
   const errors = findings.join("\n");
   for (const [issue, pattern] of Object.entries({
@@ -438,9 +449,9 @@ test("the shared caller must listen to the finished gate runs of every branch", 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {
   const fixture = fleetFixture(t);
   const { manifest, fleetRoot } = fixture;
-  const [source] = Object.keys(manifest.components[RECOVERY].files);
+  const [source] = Object.keys(manifest.components[SHARED_CALLER].files);
   const override = ".github/workflows/custom-recovery.yml";
-  manifest.targets[MANAGED]["dest-overrides"] = { [RECOVERY]: { [source]: override } };
+  manifest.targets[MANAGED]["dest-overrides"] = { [SHARED_CALLER]: { [source]: override } };
   writeFile(
     fleetRoot,
     `${MANAGED}/${override}`,
