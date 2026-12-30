@@ -1,0 +1,52 @@
+name: Upstream Monitor Awaited Features
+
+on:
+  schedule:
+    - cron: "29 10 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  monitor-awaited-features:
+    name: Monitor Awaited Features (${{ matrix.feature }})
+    if: ${{ github.ref == 'refs/heads/main' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Why: the pull request that adopts a feature removes its entry. An entry that stays reopens the issue each week.
+        include:
+          - feature: GitHub scoped secrets
+            issue: github/roadmap/issues/1269
+            plan: https://github.com/melodic-software/control-hub/issues/228
+    steps:
+      - name: Read whether the feature has shipped
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ matrix.issue }}
+        run: |
+          state="$(gh api "repos/$ISSUE" --jq '.state')"
+          printf 'shipped=%s\n' "$([[ "$state" == closed ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Open an issue when it has shipped
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        with:
+          key: Adopt ${{ matrix.feature }}
+          marker: awaited-feature ${{ matrix.feature }}
+          failed: ${{ steps.read.outputs.shipped }}
+          labels: recurring
+          body: >-
+            The [upstream issue](https://github.com/${{ matrix.issue }}) of a feature
+            that we wait for is closed. Check there whether it shipped or was dropped, then
+            follow [the plan](${{ matrix.plan }}). The same pull request removes the entry
+            from `upstream-monitor-awaited-features.yml`; until then this issue gets a
+            comment each week.
