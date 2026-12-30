@@ -91,7 +91,6 @@ async function readDependabot(filePath) {
     );
   }
   const document = parseDocument(source, {
-    maxAliasCount: 0,
     merge: false,
     prettyErrors: true,
     strict: true,

@@ -1,7 +1,6 @@
 import { CI_WORKFLOWS_REPOSITORY } from "../../github-actions-conventions/first-party-refs.mjs";
 
 export const YAML_PARSE_OPTIONS = {
-  maxAliasCount: 0,
   merge: false,
   prettyErrors: true,
   strict: true,
