@@ -2,3 +2,4 @@ extends:
   - security.yaml
   - pipeline.yaml
   - guardrails-hooks.yaml
+  - shared-files.yaml

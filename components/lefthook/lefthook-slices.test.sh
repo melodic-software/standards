@@ -14,7 +14,7 @@ make_slices_repo() {
   cp "$root"/components/lefthook/*.yaml "$1/"
 }
 
-for slice in security pipeline comment-lint guardrails guardrails-hooks default lua native-extras pre-push-extras; do
+for slice in security pipeline comment-lint guardrails guardrails-hooks shared-files default lua native-extras pre-push-extras; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \

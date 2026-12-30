@@ -1,0 +1,5 @@
+shared-files:
+  jobs:
+    - name: standards-shared-files
+      script: standards-shared-files.sh
+      runner: sh

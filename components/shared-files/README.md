@@ -63,11 +63,19 @@ After `update`, run `node shared-files.mjs` to fetch the files. In CI, a private
 
 ## How a repository gets the tool
 
-Prefer the way that copies nothing. A repository that takes its Git hooks from this repository has
-the tool in the checkout that Lefthook keeps. Run it in the folder of the list:
+Prefer the way that copies nothing. A repository that takes its Git hooks from `default.yaml` of
+[Lefthook](../lefthook/README.md) runs this for the list in its top folder:
 
 ```bash
-node "${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/shared-files/fetch-shared-files.mjs"
+lefthook run shared-files
+```
+
+It is the same command in every shell, and it works in a fresh clone, because Lefthook first fetches
+the shared hooks with the tool. For another command, or a list in another folder, start the tool from the
+checkout that Lefthook keeps:
+
+```bash
+node "${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/shared-files/fetch-shared-files.mjs" update
 ```
 
 In a workflow, use the action `melodic-software/ci-workflows/.github/actions/download-shared-files`.
