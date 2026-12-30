@@ -1,6 +1,6 @@
 # Ecosystem commands
 
-`<ecosystem>.org.yaml` holds the organization's shared CI check commands for one language or concern; a repository's `<ecosystem>.yaml` holds only keys that differ (delete the file when none differs). Organization records live only here and are never copied downstream.
+`<ecosystem>.org.yaml` holds the organization's shared CI check commands for one language or concern; a repository's `<ecosystem>.yaml` holds only keys that differ (delete the file when none differs). Organization records live only here and are never copied downstream. `code-metrics` reads `globs` as its list of files per language.
 
 ## Change a command
 

@@ -1,11 +1,17 @@
 # Shared component lifecycle
 
 A shared component exists to satisfy a demonstrated consumer need with one
-maintained policy boundary—never a catalog entry for a tool that might be
-useful later. Join existing authoritative surfaces (component directories,
-[`sync-manifest.yml`](../distribution/sync-manifest.yml), and consumer
-repositories) only via on-demand audits
-([distribution contract](../distribution/README.md)), never a second registry.
+maintained policy boundary. It is not a catalog entry for a tool that might be
+useful later. This lifecycle applies to packages, exact materializations,
+reusable configuration, analyzers, hooks, and their supporting conventions.
+
+The repository's existing surfaces remain the inventory: component directories
+and package manifests describe what exists, the
+[`sync-manifest.yml`](../distribution/sync-manifest.yml) records exact
+materialization, and native references remain in their consumer repositories.
+Join those surfaces only through the on-demand audit described by the
+[distribution contract](../distribution/README.md), never through a second
+component or adoption registry.
 
 ## Admission evidence
 
