@@ -57,7 +57,9 @@ and aggregates into the required `CI Status` check
 - **Check Callers ([`check-callers.ts`](.github/capabilities/ci-tools/check-callers.ts)):**
   PRs changing rules or defaults read live from `main` replay against public
   callers of `run-checks.yml` and fail on new blocking findings. Private
-  repositories are excluded because the log is public.
+  repositories are excluded because the log is public. Before a stricter rule
+  merges, run it on them by hand; take the list from
+  `gh repo list melodic-software --no-archived --visibility private`.
 - **Caller tests ([`check-caller-tests.ts`](.github/capabilities/ci-tools/check-caller-tests.ts)):**
   PRs changing `components/`, `distribution/`, or `harness/` fail if a
   `ci-workflows` test that passes on base regresses.

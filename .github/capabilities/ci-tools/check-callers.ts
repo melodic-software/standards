@@ -24,6 +24,7 @@ interface SharedCheck {
 
 const MAX_BUFFER = 256 * 1024 * 1024;
 const CHECK_DEFAULTS = "components/check-defaults/check-defaults.json";
+const LANGUAGE_COVERAGE_ENGINE = "components/check-defaults/check-language-coverage.mjs";
 const RATCHET_ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
 const RUN_CHECKS_OPTIONS = ".github/actions/resolve-run-checks-options/resolve.ts";
@@ -181,6 +182,14 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/lefthook/lib/biome-layers.mjs",
     ],
     findBlocking: findBiomeBreaches,
+  },
+  {
+    name: "language-coverage",
+    sources: ["components/check-defaults"],
+    findBlocking: async (standards, caller) => {
+      const engine = path.join(standards, LANGUAGE_COVERAGE_ENGINE);
+      return (runEngine(engine, caller, ["--json"]) as { findings: Finding[] }).findings;
+    },
   },
   staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),
   staticAnalysisCheck("golangci", [

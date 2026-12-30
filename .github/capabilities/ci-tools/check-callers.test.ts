@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { after, test } from "node:test";
+import { gzipSync } from "node:zlib";
 
 import { removeBiomePlugins, SHARED_CHECKS } from "./check-callers.ts";
 
@@ -393,6 +394,18 @@ for (const [name, rule] of [
     );
   });
 }
+
+test("language-coverage returns the packed file of a caller", async () => {
+  const caller = commitFiles(path.join(work, "packed-caller"), { "notes.md": "# Notes\n" });
+  fs.writeFileSync(path.join(caller, "data.zip"), gzipSync("packed"));
+  git(caller, "add", "--all");
+  const check = SHARED_CHECKS.find(({ name }) => name === "language-coverage");
+  const findings = await check?.findBlocking(ROOT, caller);
+  assert.deepEqual(
+    findings?.map(({ rule, file }) => [rule, file]),
+    [["committed-binary", "data.zip"]],
+  );
+});
 
 test("a tool that a caller switched off has no findings, and an option that ci-workflows renamed is an error", async (t) => {
   const caller = commitFiles(path.join(work, "ty-disabled-caller"), { "app.py": "x = 1\n" });
