@@ -121,6 +121,22 @@ Managed consumers do not edit the payload; a repository with an established
 [opts out](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)
 and owns its complete .NET analysis policy locally.
 
+### As a package (draft)
+
+Nothing is published, and the names are not final. `package/` packs the same files as an
+[MSBuild project SDK](https://learn.microsoft.com/visualstudio/msbuild/how-to-use-project-sdk).
+`global.json` names the version under `msbuild-sdks`, and the two root files import it:
+
+```xml
+<Import Project="Sdk.props" Sdk="MelodicSoftware.Platform.CodeAnalysis" />
+<Import Project="Sdk.targets" Sdk="MelodicSoftware.Platform.CodeAnalysis" />
+```
+
+The versions of the analyzers stay in the root `Directory.Packages.props`: for an SDK,
+Dependabot changes only `global.json`, so a version in the package would leave
+`packages.lock.json` stale and stop a locked restore. `package.test.sh` proves how a
+repository changes one rule, one banned API, one build property or one project.
+
 `fixtures/` and `dotnet-analysis.test.sh` prove one diagnostic from the SDK and
 from each analyzer package, the complexity and parameter limits, three rules that are off and
 three that stay on in an xunit v3 test project, the NuGet sources, whitespace, and

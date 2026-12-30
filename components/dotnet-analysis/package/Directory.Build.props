@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <PackageIdPrefix>MelodicSoftware</PackageIdPrefix>
+    <Company>Melodic Software</Company>
+    <Authors>$(Company)</Authors>
+    <Copyright>Copyright (c) $(Company) 2026</Copyright>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Version Condition="'$(Version)' == ''">0.1.0-draft</Version>
+    <PackageType>MSBuildSdk</PackageType>
+    <Description>Analyzer rules, banned APIs and restore settings for .NET projects, as an MSBuild project SDK.</Description>
+    <PackageTags>msbuild-sdk;roslyn-analyzers;code-analysis;globalconfig</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/melodic-software/standards</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="" />
+    <None Include="Sdk/*" Pack="true" PackagePath="Sdk" />
+    <None Include="../*.globalconfig;../BannedSymbols*.txt;../SonarLint.xml;../Directory.Build.props;../Directory.Build.targets" Pack="true" PackagePath="rules" />
+  </ItemGroup>
+</Project>
