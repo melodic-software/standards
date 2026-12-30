@@ -26,7 +26,6 @@ components:
       components/dotnet-analysis/SonarLint.xml: eng/dotnet-analysis/SonarLint.xml
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
-      components/dotnet-analysis/global.json: global.json
       components/dotnet-analysis/nuget.config: nuget.config
   editorconfig:
     files:
