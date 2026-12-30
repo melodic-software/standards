@@ -40,7 +40,7 @@ staged=tools/app/sums/sums.go
 lint_job=standards-golangci-lint
 assert_contains "$lint_job says to change the code" "$(stated_text standards-golangci-lint)" 'Change the code at each file:line above'
 write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
-expect_job_fails 'a dropped error' '(errcheck)' "$lint_job" "$staged"
+expect_job_fails 'a dropped error' "$staged:10:11: Error return value" "$lint_job" "$staged"
 write_sums 'a + b' 'return os.Remove(name)'
 expect_stated_fix_passes 'a returned error' "$lint_job" "$staged"
 

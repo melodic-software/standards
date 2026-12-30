@@ -15,6 +15,7 @@ const lintNewLines = () => [
   "golangci-lint",
   "run",
   "--show-stats=false",
+  "--path-mode=abs",
   `--config=${RULES}`,
   ...(resolveCommit(".", "HEAD") === null ? [] : ["--new-from-rev=HEAD"]),
 ];
