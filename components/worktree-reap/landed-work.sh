@@ -341,7 +341,7 @@ L_BASE=""
 L_REASON=""
 
 classify_landed() {
-  local p="$1" range_id branch_expected branch_count
+  local p="$1" range_id branch_expected branch_count branch_merges
   local base_ids branch_ids touched
   local base_sha="" mb="" base_col="" base_reason="worker-result-missing"
   L_STATE="?"
@@ -381,7 +381,8 @@ classify_landed() {
 
   branch_ids="$WORKDIR/branch.ids"
   branch_expected=$(git -C "$p" rev-list --count --no-merges "$mb..HEAD" 2>/dev/null) || branch_expected=""
-  if [[ -z "$branch_expected" ]]; then
+  branch_merges=$(git -C "$p" rev-list --count --merges "$mb..HEAD" 2>/dev/null) || branch_merges=""
+  if [[ -z "$branch_expected" || -z "$branch_merges" ]]; then
     L_REASON="branch-range-unreadable"
     return 0
   fi
@@ -404,7 +405,8 @@ classify_landed() {
     fi
   fi
 
-  if [[ "$branch_expected" -gt 0 ]]; then
+  # Why: no patch ID covers what a merge commit adds, so the content comparison below judges a branch with one.
+  if [[ "$branch_expected" -gt 0 && "$branch_merges" -eq 0 ]]; then
     local unmatched="$WORKDIR/branch-not-on-base"
     if comm -23 "$branch_ids" "$base_ids" >"$unmatched" 2>/dev/null; then
       if [[ ! -s "$unmatched" ]]; then

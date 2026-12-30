@@ -266,6 +266,30 @@ assert_eq "partial base-window: affected worktree fails closed as UNKNOWN" \
 assert_contains "partial base-window: affected worktree reports incomplete base patch-ids" \
   "$(printf '%s\n' "$PARTIAL_OUT" | awk -F'\t' '$1 ~ /\/wt-before$/ {print $15}')" "base-patchid-incomplete"
 
+IFS=$'\t' read -r REPO_MERGE _ < <(mkrepo_with_origin) || exit 2
+ROOT_MERGE="$TEST_TMPDIR/root-merge"
+mkdir -p "$ROOT_MERGE"
+for name in own-content no-own-content; do
+  git -C "$REPO_MERGE" worktree add -q --no-track -b "feat/$name" "$ROOT_MERGE/$name" origin/main >/dev/null 2>&1
+  commit_at "$ROOT_MERGE/$name" "work.txt" "work" "work" "$OLD_PARTIAL_TS"
+done
+commit_at "$REPO_MERGE" "main.txt" "main" "main" "$OLD_PARTIAL_TS"
+for name in own-content no-own-content; do
+  git -C "$ROOT_MERGE/$name" merge -q --no-ff --no-commit main >/dev/null 2>&1
+done
+printf 'only in the merge\n' >"$ROOT_MERGE/own-content/merge.txt"
+for name in own-content no-own-content; do
+  git -C "$ROOT_MERGE/$name" add -A
+  git -C "$ROOT_MERGE/$name" commit -qm "merge main"
+done
+commit_at "$REPO_MERGE" "work.txt" "work" "work" "$OLD_PARTIAL_TS"
+git -C "$REPO_MERGE" push -q origin main >/dev/null 2>&1
+merge_verdict() {
+  bash "$SCRIPT_DIR/landed-work.sh" --worktree "$ROOT_MERGE/$1" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $5 }'
+}
+assert_eq "merge commit: a branch whose merge holds its own content is not landed" "no" "$(merge_verdict own-content)"
+assert_eq "merge commit: a branch whose content is all on the base is landed" "yes" "$(merge_verdict no-own-content)"
+
 if [[ $(uname -s) == Linux ]]; then
   LANE_WT="$(physical_dir "$ROOT_PIPE/wt-2")"
   LANE_CFG="$TEST_TMPDIR/lane-cfg"
