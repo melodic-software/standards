@@ -1,0 +1,16 @@
+id: silent-catch-typescript
+language: TypeScript
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This catch block drops the error, so nobody learns that something failed.
+  Fix: handle the error, or remove the try so that the caller sees it. Where going on is right, say why
+  in the block: `// Why: <reason>`.
+  Not a fix: an empty statement, `.catch(() => {})`, or an `ast-grep-ignore` comment.
+ignores:
+  - "**/{fixture,fixtures,__fixtures__,testdata}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
+rule:
+  kind: catch_clause
+  has: { field: body, regex: '^\{[\s;]*\}' }

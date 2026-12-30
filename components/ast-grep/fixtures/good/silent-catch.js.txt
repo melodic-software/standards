@@ -1,0 +1,25 @@
+export function readSettings(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Why: a broken settings file must not stop the start; the defaults apply.
+  }
+  return null;
+}
+
+export async function stop(server) {
+  try {
+    await server.close();
+  } catch (error) {
+    throw new Error("the server did not stop", { cause: error });
+  }
+  try {
+    await server.close();
+  } catch {
+    return false;
+  } finally {
+  }
+  const nothing = {};
+  const noop = () => {};
+  return { nothing, noop };
+}
