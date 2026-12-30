@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
+import process from "node:process";
 
 import { makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master"];
+const REMOTE_TIMEOUT_MS = 5000;
 
 function gitCommitExists(repoRoot, ref) {
   const result = spawnSync(
@@ -63,31 +65,31 @@ function gitPrints(repoRoot, args, expected) {
 const shellWord = (text) =>
   /^[\w./:+@-]+$/u.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
-function adviseOnMissingBase(repoRoot, baseRef, checkId) {
-  const isShallow = gitPrints(repoRoot, ["rev-parse", "--is-shallow-repository"], /^true/u);
-  const fetch = isShallow ? "git fetch --unshallow origin" : "git fetch origin";
-  const branch = baseRef.replace(/^origin\//u, "");
-  const fetchBranch = (name) =>
-    `${fetch} ${shellWord(`+refs/heads/${name}:refs/remotes/origin/${name}`)}`;
+function remoteHasBranch(repoRoot, branch) {
+  const args = ["-C", repoRoot, "ls-remote", "--exit-code", "origin", `refs/heads/${branch}`];
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  return spawnSync("git", args, { env, timeout: REMOTE_TIMEOUT_MS }).status === 0;
+}
 
-  if (!baseRef) {
-    return gitPrints(repoRoot, ["remote"], /^origin$/mu)
-      ? `Run: ${fetchBranch("main")}. If the default branch has another name, put it in place of main, then run git remote set-head origin --auto.`
-      : "Name the commit that this branch started from: git branch main <commit>.";
+function adviseOnMissingBase(repoRoot, baseRef) {
+  const isShallow = gitPrints(repoRoot, ["rev-parse", "--is-shallow-repository"], /^true/u);
+  const hasBase = Boolean(baseRef) && gitCommitExists(repoRoot, baseRef);
+  if (hasBase && !isShallow) {
+    return `To put this branch on '${baseRef}', run: git rebase --root --onto ${shellWord(baseRef)}. `;
   }
-  if (!gitCommitExists(repoRoot, baseRef)) {
-    return `Run: ${fetchBranch(branch)}. Then use the base origin/${branch}. If origin has no such branch, use a base that this clone has.`;
+  const branch = (baseRef || "main").replace(/^origin\//u, "");
+  if (!remoteHasBranch(repoRoot, branch)) {
+    return "";
   }
-  if (isShallow) {
-    return `Run: ${branch === baseRef ? fetch : fetchBranch(branch)}.`;
-  }
-  return `To propose this branch for '${baseRef}', put its commits on top of it. Run: git rebase --root --onto ${shellWord(baseRef)}. A branch that stays separate has no base to compare with, so leave this check out: gh preflight check --skip ${checkId}.`;
+  const target = branch === baseRef ? `refs/heads/${branch}` : `refs/remotes/origin/${branch}`;
+  const refspec = hasBase ? "" : ` ${shellWord(`refs/heads/${branch}:${target}`)}`;
+  return `To get the base, run: git fetch${isShallow ? " --unshallow" : ""} origin${refspec}. `;
 }
 
 export const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
   makeNotCheckedDiagnostic({
     checkId,
     rule: "no-merge-base",
-    message: `${baseRef ? `HEAD and '${baseRef}' have no merge base in this clone` : "This clone has no default branch to compare HEAD with"}, so the committed changes were not checked.`,
-    remediation: adviseOnMissingBase(repoRoot, baseRef, checkId),
+    message: `${baseRef ? `HEAD and '${baseRef}' have no merge base in this clone` : `This clone has no default branch (${DEFAULT_BASE_CANDIDATES.join(", ")}) to compare HEAD with`}, so the committed changes were not checked.`,
+    remediation: `${adviseOnMissingBase(repoRoot, baseRef)}Without a base to compare with, leave this check out: gh preflight check --skip ${checkId}`,
   });

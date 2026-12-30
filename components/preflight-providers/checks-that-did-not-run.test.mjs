@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -58,9 +58,86 @@ const NO_COLON_ON_WINDOWS = {
 };
 
 function followAdvice(repo, { remediation }) {
-  const command = /Run: (git .+?)\.(?: |$)/u.exec(remediation)?.[1];
+  const command = /, run: (git .+?)\. /u.exec(remediation)?.[1];
   assert.ok(command, remediation);
-  execFileSync("bash", ["-c", command], { cwd: repo, env: GIT_ENV, stdio: "pipe" });
+  return spawnSync("bash", ["-c", command], { cwd: repo, env: GIT_ENV }).status;
+}
+
+const hasGhPreflight = spawnSync("gh", ["preflight", "version"]).status === 0;
+
+function leaveOut(repo, { remediation }) {
+  const command = remediation.slice(remediation.lastIndexOf(": ") + 2);
+  const { status, stdout } = spawnSync("bash", ["-c", command], {
+    cwd: repo,
+    env: GIT_ENV,
+    encoding: "utf8",
+  });
+  return { command, status, stdout };
+}
+
+const NO_BASE_CASES = {
+  "a new repository on trunk without a remote": { make: makeTrunk },
+  "a new repository on trunk with an empty origin": {
+    make(t) {
+      const repo = makeTrunk(t);
+      const empty = makeFolder(t);
+      git(empty, "init", "-q", "--bare");
+      git(repo, "remote", "add", "origin", pathToFileURL(empty).href);
+      return repo;
+    },
+  },
+  "a remote that is not named origin": {
+    make(t) {
+      const repo = cloneBranch(t, makeOrigin(t));
+      git(repo, "remote", "rename", "origin", "upstream");
+      return repo;
+    },
+  },
+  "a clone of a shallow clone": {
+    make(t) {
+      const shallow = cloneBranch(t, makeOrigin(t), "--depth=1", "--no-single-branch");
+      git(shallow, "switch", "-q", "-c", "main", "origin/main");
+      return cloneBranch(t, shallow, "--no-single-branch");
+    },
+    advice: "git fetch --unshallow origin",
+  },
+  "a clone of one branch": {
+    make: (t) => cloneBranch(t, makeOrigin(t)),
+    advice: "git fetch origin refs/heads/main:refs/remotes/origin/main",
+    isRepaired: true,
+  },
+  "a branch that shares no commit with main": {
+    make(t) {
+      const repo = makeRepository(t);
+      git(repo, "switch", "-q", "--orphan", "separate");
+      commitFile(repo, "app.js", "export const value = 1;\n");
+      return repo;
+    },
+    advice: "git rebase --root --onto main",
+    isRepaired: true,
+  },
+};
+
+function makeTrunk(t) {
+  const repo = makeRepository(t);
+  git(repo, "branch", "-m", "trunk");
+  return repo;
+}
+
+function makeOrigin(t) {
+  const origin = makeRepository(t);
+  git(origin, "switch", "-q", "-c", "change");
+  commitFile(origin, "app.js", "export const value = 1;\n");
+  git(origin, "switch", "-q", "main");
+  commitFile(origin, "main.js", "export const main = 1;\n");
+  return origin;
+}
+
+function cloneBranch(t, origin, ...options) {
+  const repo = path.join(makeFolder(t), "clone");
+  const args = ["--single-branch", ...options, "-b", "change", pathToFileURL(origin).href, repo];
+  git(origin, "clone", "-q", ...args);
+  return repo;
 }
 
 const notRun = (findings) => findings.filter((item) => item.severity === "error" && !item.file);
@@ -81,10 +158,9 @@ for (const checkId of CHECKS) {
       assert.deepEqual(others, []);
       assert.equal(problem.rule, "no-merge-base");
       assert.ok(problem.message.includes(`'${baseRef}'`), problem.message);
-      assert.doesNotMatch(problem.remediation, /provider\.mjs|--unshallow/u);
+      assert.doesNotMatch(problem.remediation, /provider\.mjs|git fetch/u);
     }
     const [problem] = notRun(await run("unrelated"));
-    assert.match(problem.remediation, new RegExp(`--skip ${checkId}`, "u"));
     followAdvice(repo, problem);
     assert.deepEqual(await run("unrelated"), []);
   });
@@ -113,16 +189,26 @@ for (const checkId of CHECKS) {
     });
   }
 
-  test(`${checkId} fails in a repository without a default branch and says how to name one`, async (t) => {
-    const repo = makeRepository(t);
-    git(repo, "branch", "-m", "trunk");
-    const run = () => runCheck({ checkId, repoRoot: repo, files: ["app.js"] });
-    const [problem] = notRun(await run());
-    assert.equal(problem?.rule, "no-merge-base");
-    assert.match(problem.remediation, /git branch main/u);
-    git(repo, "branch", "main");
-    assert.deepEqual(await run(), []);
-  });
+  for (const [name, { make, advice, isRepaired = false }] of Object.entries(NO_BASE_CASES)) {
+    test(`${checkId} gives a way out in ${name}`, async (t) => {
+      const repo = make(t);
+      const run = () => runCheck({ checkId, repoRoot: repo, files: ["app.js"] });
+      const [problem, ...others] = notRun(await run());
+      assert.deepEqual(others, []);
+      assert.equal(problem?.rule, "no-merge-base");
+      assert.equal(/run: (git .+?)\. /u.exec(problem.remediation)?.[1], advice);
+      if (advice) followAdvice(repo, problem);
+      assert.equal(notRun(await run()).length, isRepaired ? 0 : 1);
+
+      if (!hasGhPreflight)
+        return t.diagnostic("gh preflight is missing, so its command was not run");
+      const { command, status, stdout } = leaveOut(repo, problem);
+      assert.equal(command, `gh preflight check --skip ${checkId}`);
+      assert.equal(status, 0, stdout);
+      assert.match(stdout, /^gh-preflight check: ok/u);
+      assert.ok(!stdout.includes(checkId), stdout);
+    });
+  }
 
   test(`${checkId} fails in a clone without the commits it needs and passes once they are there`, async (t) => {
     const origin = makeRepository(t);
