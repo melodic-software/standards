@@ -76,7 +76,7 @@ Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `n
 
 ## What it checks
 
-- **File-level:** `dependabot-config-missing` (a repository in `actionsOnlyRepositories` of [`policy.json`](policy.json) needs no file while the standards sync moves every action in its lock file; a new major version of `actions/checkout` is then an edit by hand), `unsupported-version` (not `version: 2`), `updates-missing`.
+- **File-level:** `dependabot-config-missing`, `unsupported-version` (not `version: 2`), `updates-missing`.
 - **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `cooldown-major-below-major-class`, `cooldown-major-days-missing`, `cooldown-exclude-outside-fast-track`, `cooldown-semver-days-unsupported` (`semver-major-days`/`semver-minor-days`/`semver-patch-days` on an ecosystem without SemVer support, such as `github-actions`), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
 
 ## Exceptions

@@ -9,6 +9,7 @@
       ".github/ISSUE_TEMPLATE/feature-request.yml",
       ".github/ISSUE_TEMPLATE/task.yml",
       ".github/PULL_REQUEST_TEMPLATE.md",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -142,6 +143,7 @@
     "melodic-software/control-hub": [
       ".editorconfig",
       ".gitattributes",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -227,6 +229,7 @@
     ],
     "melodic-software/knowledge-corpus": [
       ".editorconfig",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -262,6 +265,7 @@
     "melodic-software/pr-pipeline-sandbox": [
       ".editorconfig",
       ".gitattributes",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -330,6 +334,7 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/ISSUE_TEMPLATE/agent-ready.yml": "components/issue-body-contract/forms/agent-ready.yml",
@@ -467,6 +472,7 @@
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -553,6 +559,7 @@
     "melodic-software/knowledge-corpus": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -588,6 +595,7 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
@@ -706,9 +714,6 @@
     "components/work-implement/on-work-implement.yml": "100644"
   },
   "retired": {
-    "melodic-software/.github": {
-      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml"
-    },
     "melodic-software/agent-prompts": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
@@ -727,7 +732,6 @@
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
-      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/tools": {
@@ -745,9 +749,6 @@
       "f0e376597e56aa017bf6643f9826674e7a3f3ad7",
       "d857419e38721f5e3c276afa1b7267d1b9b0f68e",
       "e713dec5f7c85b80a66ec3348ee1ed78ffb0e043"
-    ],
-    "components/dependabot-policy/github-actions.dependabot.yml": [
-      "37d800bae17788df2029a32e2f1216ae2dd13073"
     ],
     "components/path-detection/machine-path-patterns.sh": [
       "1822eb7ba26b6a3fa10d16b6f418c3687e170672",
