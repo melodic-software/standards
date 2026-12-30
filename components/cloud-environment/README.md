@@ -11,6 +11,21 @@ curl -fsSL https://raw.githubusercontent.com/melodic-software/standards/main/com
 exit 0
 ```
 
+## Set up an account
+
+Do this once for each claude.ai account. One environment per account is enough: it [belongs to the account](https://code.claude.com/docs/en/cloud-environments#configure-your-environment), serves every repository, and each further one is another place to edit by hand. Add a second one only to isolate sensitive material, or when SDK installs rebuild the cache too often.
+
+1. On [claude.ai/code](https://claude.ai/code), open the environment selector and edit **Default**.
+2. Set **Network access** to **Full**. For an account with sensitive material, choose **Limited** instead, keep **Allow package managers** checked, and add these **Allowed domains** for the .NET installer: `aka.ms`, `builds.dotnet.microsoft.com` and `download.visualstudio.microsoft.com`.
+3. Leave **Environment variables** empty: [anyone who uses the environment can read them](https://code.claude.com/docs/en/cloud-environments#set-environment-variables).
+4. Paste the [bootstrap](#bootstrap-paste-into-the-environments-setup-script-field) into **Setup script** and save.
+5. Start a cloud session and check that:
+   - `/opt/melodic-env-setup.done` exists. If not, the build stopped early: read `/var/log/melodic-env-setup.log`, then change the setup script field to start it again.
+   - `/opt/melodic-env-setup-status.json` lists no degraded tools.
+   - `gh --version` prints the [pinned version](#pins-network-prerequisite-and-verification-stamp).
+   - `setup.sh` wrote no `~/.claude/settings.json`.
+   - `echo "$GH_TOKEN"` prints `proxy-injected`, not a token.
+
 ## Repo root resolution
 
 Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `/home`) before falling back to probing a single git checkout under `/home/<container-user>/<repo>` to read the repository's `global.json` and `.node-version` toolchain pins. Unresolved, ambiguous, or distrusted roots emit a `WARN` and fall back to the fleet toolchain defaults.
@@ -68,7 +83,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
   - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**
   - `melodic-software/gh-preflight` **0.14.0**
-- **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The exception for an account with sensitive material is in [Cloud sessions](https://github.com/melodic-software/claude-code-plugins/blob/main/README.md#cloud-sessions-safety-and-cost).
+- **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The exception for an account with sensitive material is in [Set up an account](#set-up-an-account).
 - **Logs, status JSON & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes a machine-readable degraded-tool summary atomically to `/opt/melodic-env-setup-status.json` (fallback `/tmp/melodic-env-setup-status.json`) recording `{ schemaVersion, scriptVersion, completedAt, logPath, status, degradedCount, degradedTools }` before writing `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removing temp installers. Absence of both stamp files means the cache build was interrupted.
 
 ## Update lifecycle
