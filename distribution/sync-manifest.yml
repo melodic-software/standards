@@ -140,7 +140,6 @@ targets:
       - pr-template
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -157,7 +156,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - telemetry-schedule-caller
       - tsconfig
       - work-admission-caller
@@ -176,7 +174,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -213,7 +210,6 @@ targets:
       - npm-config
       - policy-ratchets-schema
       - psscriptanalyzer
-      - repository-text
       - tsconfig
       - vendor-module-purity
     dest-overrides:
@@ -262,7 +258,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -378,7 +373,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - work-admission-caller
       - work-implement-caller
   melodic-software/github-iac:
@@ -438,7 +432,6 @@ targets:
       - pr-review-status-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -497,7 +490,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - repository-text
       - tsconfig
       - work-implement-caller
     dest-overrides:
