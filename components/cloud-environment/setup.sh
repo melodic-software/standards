@@ -432,7 +432,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
+  'melodic-software/gh-preflight|0.15.0|linux-amd64|b4d1f2a2d4171abd18f8efd085c19b8a66add2a06aa64fdf78687fbf348ae74b'
 )
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp

@@ -1,7 +1,3 @@
----
-standards-contract: 2.0.0
----
-
 # standards
 
 Prose standards that tooling cannot enforce: the reasoning-only tier of this catalog. Where `components/` owns executable policy and its contract tests, `standards/` holds judgments a human or agent makes: engineering conventions, code-review criteria, and operational process standards. The split between the two is itself a convention. See [engineering/enforceability-tiers.md](engineering/enforceability-tiers.md).
@@ -23,9 +19,7 @@ Adopt prose standards by pointer only. Link your contributor and review guides t
 
 ## Standards index
 
-This file is the team-layer index of the standards contract in
-`melodic-software/claude-code-plugins` (`lib/references/standards.md`), found through
-[`../docs/conventions/standards.yaml`](../docs/conventions/standards.yaml). A repository whose
+`melodic-software/ci-workflows` (`collect-review-standards`) reads this index from `main`. A repository whose
 `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy
 `docs/conventions/source-control.yaml` `standards_repository: melodic-software/standards` during
 migration) reads it from `main` as its org layer, beneath its own `docs/standards/`. Each `File`
