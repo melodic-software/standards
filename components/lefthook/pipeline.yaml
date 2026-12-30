@@ -25,18 +25,6 @@ pre-commit:
             runner: sh
             args: "{staged_files}"
             fail_text: "Put each decision in an ADR, each word meaning in the glossary and usage in the command's help, delete the rest of each file above, or install the missing tool. Then stage the changes and commit again. Not a fix: an allow entry for a page that restates code."
-          - name: standards-psscriptanalyzer
-            tags:
-              - lint
-              - powershell
-              - psscriptanalyzer
-            script: standards-psscriptanalyzer.sh
-            runner: sh
-            args: "{staged_files}"
-            glob:
-              - "*.{ps1,psm1,psd1}"
-              - "**/*.{ps1,psm1,psd1}"
-            fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
           - name: standards-format-gdscript
             tags:
               - format
@@ -220,6 +208,33 @@ pre-commit:
                     - "**/*.{md,markdown}"
                   stage_fixed: true
                   fail_text: "Correct the Markdown at each file:line above, which markdownlint could not repair, or install the missing tool. Then stage the file and commit again. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md explains each rule. Not a fix: a markdownlint-disable comment without a true reason, or turning the rule off."
+                - name: standards-lua
+                  tags:
+                    - format
+                    - lint
+                    - lua
+                  script: standards-lua.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.lua"
+                    - "**/*.lua"
+                  stage_fixed: true
+                  fail_text: "Do what the standards-lua line above says, at each file:line above it, or install the missing tool. Then stage the files and commit again. Not a fix: excluding the file, a stylua: ignore comment, or a selene: allow comment other than the one in components/lua/README.md of melodic-software/standards."
+                - name: standards-psscriptanalyzer
+                  tags:
+                    - format
+                    - lint
+                    - powershell
+                    - psscriptanalyzer
+                  script: standards-psscriptanalyzer.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{ps1,psm1,psd1}"
+                    - "**/*.{ps1,psm1,psd1}"
+                  stage_fixed: true
+                  fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
           - name: standards-lint
             tags:
               - lint
@@ -259,8 +274,8 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
-                    - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
+                    - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash,lua}"
+                    - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash,lua}"
                     - ".github/workflows/*.{yml,yaml}"
                     - "**/.github/workflows/*.{yml,yaml}"
                     - ".github/actions/**/action.{yml,yaml}"

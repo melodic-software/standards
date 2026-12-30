@@ -82,9 +82,9 @@ differing_names() {
   comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
 }
 
-single_slice_jobs="$(for slice in security comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
-assert_contains 'the slices security, comment-lint and guardrails hold jobs' "$single_slice_jobs" 'standards-'
-assert_eq 'security.yaml, comment-lint.yaml and guardrails.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
+single_slice_jobs="$(for slice in security comment-lint guardrails lua; do slice_jobs "$slice"; done | sort)"
+assert_contains 'the slices security, comment-lint, guardrails and lua hold jobs' "$single_slice_jobs" 'standards-'
+assert_eq 'security.yaml, comment-lint.yaml, guardrails.yaml and lua.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
   '' "$(differing_names "$single_slice_jobs" "$(comm -12 <(printf '%s\n' "$single_slice_jobs") <(slice_jobs default))")"
 group_settings="$(printf '%s\t%s\n' \
   standards-format '{"name":"standards-format","group":{"parallel":true}}' \
@@ -109,7 +109,7 @@ assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named he
 file_types_of() { slice_jobs "$1" "$2" | cut -f2 | jq -r '.glob[]? | scan("\\w+")' | sort -u; }
 formatted_types="$({ file_types_of default standards-format && file_types_of lua standards-format; } | sort -u)"
 unformatted_types="$(file_types_of default standards-lint-unformatted)"
-assert_contains 'standards-lint-unformatted holds jobs with a glob' "$unformatted_types" 'ps1'
+assert_contains 'standards-lint-unformatted holds jobs with a glob' "$unformatted_types" 'gd'
 assert_eq 'no formatter rewrites a file type that standards-lint-unformatted reads. Fix: move the job for the type named here to standards-lint, which waits for the formatters. Not a fix: a narrower glob' \
   '' "$(comm -12 <(printf '%s\n' "$formatted_types") <(printf '%s\n' "$unformatted_types"))"
 assert_eq 'only jobs that read the Git index run without a glob in standards-lint-unformatted, because such a job also gets the files that a formatter rewrites. Fix: move the job named here to standards-lint. Not a fix: naming it in this test while it reads files from the working tree' \
