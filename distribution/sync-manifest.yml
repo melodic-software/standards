@@ -13,9 +13,6 @@ components:
   command-label-caller:
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
-  configuration-switches:
-    files:
-      components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
@@ -40,9 +37,6 @@ components:
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
-  go-analysis:
-    files:
-      .golangci.yml: .golangci.yml
   issue-forms:
     files:
       components/issue-body-contract/forms/agent-ready.yml: .github/ISSUE_TEMPLATE/agent-ready.yml
@@ -67,18 +61,12 @@ components:
   lychee-online-tools:
     files:
       components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online-tools.yml
-  markdownlint-home:
-    files:
-      components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
   node-runtime:
     files:
       .node-version: .node-version
   npm-config:
     files:
       .npmrc: .npmrc
-  pages-publish:
-    files:
-      components/cloud-environment/pages-publish: .local/bin/pages-publish
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
@@ -120,9 +108,6 @@ components:
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  trusted-actors:
-    files:
-      components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -291,11 +276,6 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
-    locally-owned:
-      configuration-switches:
-        reason: >-
-          Moves to the file in standards at a recorded commit. The pull request there deletes the
-          copy.
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
@@ -379,18 +359,9 @@ targets:
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
     locally-owned:
-      go-analysis:
-        reason: >-
-          CI reads its Go rules from standards. The pull request there deletes the copy.
-      markdownlint-home:
-        reason: >-
-          chezmoi downloads the file from standards. The pull request there deletes the copy.
       node-runtime:
         reason: >-
           Each machine installs this version. A bump also moves its mise lock file.
-      pages-publish:
-        reason: >-
-          chezmoi downloads the file from standards. The pull request there deletes the copy.
       repository-text:
         reason: >-
           Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.
@@ -448,18 +419,10 @@ targets:
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
-      configuration-switches:
-        reason: >-
-          Moves to the file in standards at a recorded commit. The pull request there deletes the
-          copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
           the organization's admin App. A session fixes a failed check. Central merge stays on.
-      trusted-actors:
-        reason: >-
-          Moves to the file in standards at a recorded commit. The pull request there deletes the
-          copy.
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller

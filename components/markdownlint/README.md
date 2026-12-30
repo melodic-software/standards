@@ -7,7 +7,7 @@ directory documents two configs:
 | Config | Reaches its readers as |
 | --- | --- |
 | root-canonical [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc) | fetched from this repository at run time (not synced), as below |
-| [`home/.markdownlint-cli2.jsonc`](home/.markdownlint-cli2.jsonc) | the `markdownlint-home` manifest component: `~/.markdownlint-cli2.jsonc`, via the dotfiles `dot_` source name, auto-discovered by the CLI and editor integrations |
+| [`home/.markdownlint-cli2.jsonc`](home/.markdownlint-cli2.jsonc) | `~/.markdownlint-cli2.jsonc`, which chezmoi downloads from this repository, auto-discovered by the CLI and editor integrations |
 
 Both configs own their rule choices, and both point their `$schema` URL at
 markdownlint-cli2's `main` branch schema. The CLI never reads `$schema`; only
