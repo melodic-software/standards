@@ -10,7 +10,7 @@ Agent-agnostic operational standards for how work is tracked and moved, distinct
 | [agent-prompt-overrides.md](agent-prompt-overrides.md) | the opt-in organization profile for agent sessions |
 | [agent-safety.md](agent-safety.md) | the safety rules every agent session and lane follows |
 | [autonomy-boundaries.md](autonomy-boundaries.md) | what an agent may do alone, after review, or only with human intent |
-| [cloud-orchestration.md](cloud-orchestration.md) | the runbook for sending local work to cloud runs |
+| [cloud-orchestration.md](cloud-orchestration.md) | what may run in the cloud, and what may start without asking |
 | [upstream-contributions.md](upstream-contributions.md) | filing in an external project |
 
 ## Named readers

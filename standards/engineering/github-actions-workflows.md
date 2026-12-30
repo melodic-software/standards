@@ -12,6 +12,7 @@ timeout-minutes: 5
 ```
 
 - **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md#role-table) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role.
+- **Spending:** private repositories use the compute that the plan includes. Only the central routing of the runner roles may add paid compute, up to its cap. No job adds any itself.
 - **The machine behind a role** is one organization variable per role, set in `melodic-software/github-iac`. Only private repositories can read it. Public repositories and pull requests from forks use the fallback, which is free for public repositories.
 - **Callers of a shared workflow pass no runner.** Each job in the shared workflow already names its role. Only `run-checks.yml` takes an optional `runner-role`, because its size depends on the repository.
 - **Platform checks and arm64 queue relief** in public repositories may name `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. A non-platform CI job in a public repository qualifies for `ubuntu-24.04-arm` only when all of its tools ship native arm64 builds, it requires no x64 coverage, and it uses no credentials beyond read-only `github.token` (avoiding `ubuntu-24.04` x64 queue spikes). Private repositories may not use machine labels.

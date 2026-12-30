@@ -40,6 +40,12 @@ One agent session on one credential inside a **Lane** run; when that credential 
 
 Avoid: credential attempt.
 
+### Model level
+
+How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. A task names the lowest level that does the work well, never a model.
+
+Avoid: capability tier.
+
 ### Provider
 
 The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. Secret sources and issue trackers are outside this sense.

@@ -355,23 +355,3 @@ test("ci-workflows declares ad-hoc-agent-caller as locally-owned and excludes it
     ),
   );
 });
-
-test("cloud-orchestration.md documents verify mode and separates transient capacity refusals from permanent policy refusals", () => {
-  const doc = readFileSync(path.join(ROOT, "standards/process/cloud-orchestration.md"), "utf8");
-  for (const required of [
-    "runTests: true",
-    "mode: verify",
-    "RUN_LIMIT_REACHED",
-    "activeRunIds",
-    "wait_for_github",
-    "gh run download",
-    "gh issue artifact",
-    "gh pr-artifact",
-    "/actions/artifacts/<id>/zip",
-    "API_RESERVE_REACHED",
-    "retryAt",
-    "CHANGES_NOT_ALLOWED",
-  ]) {
-    assert.ok(doc.includes(required), `cloud-orchestration.md must document ${required}`);
-  }
-});
