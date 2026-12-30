@@ -288,9 +288,8 @@ for (const { checkId, given = "", file, committed, uncommitted, rule, ...options
     commitFile(origin, file, "first\n");
     git(origin, "switch", "-q", "-c", "change");
     commitFile(origin, file, committed);
-    const repo = path.join(makeFolder(t), "clone");
-    const url = pathToFileURL(origin).href;
-    git(origin, "clone", "-q", "--single-branch", "-b", "change", url, repo);
+    git(origin, "switch", "-q", "main");
+    const repo = cloneBranch(t, origin);
     if (uncommitted) writeFileSync(path.join(repo, file), uncommitted);
 
     const run = () => runCheck({ checkId, repoRoot: repo, files: [file], ...options });
