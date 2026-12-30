@@ -742,6 +742,78 @@ test("--files passes what a merge brings in and fails what the merge itself adds
   assert.deepEqual(failures("--files", "src/big.mjs"), ["grew src/big.mjs"]);
 });
 
+const LARGE = POLICY.maxBytes + 1;
+const TOO_LARGE_CLIP = ["max-file-bytes-exceeded media/clip.bin"];
+
+test("a new or changed file over the byte cap fails, also in an excluded folder", async (t) => {
+  const { git, commit, write, check, failures } = await makeRepository(t, {
+    "media/old.bin": Buffer.alloc(LARGE),
+  });
+  await write({
+    "media/clip.bin": Buffer.alloc(LARGE, 1),
+    "media/fits.bin": Buffer.alloc(POLICY.maxBytes),
+    "media/old.bin": Buffer.alloc(LARGE, 2),
+    "tests/fixtures/dump.svg": Buffer.alloc(LARGE, 3),
+  });
+  const files = ["media/clip.bin", "media/fits.bin", "media/old.bin", "tests/fixtures/dump.svg"];
+  const expected = [
+    ...TOO_LARGE_CLIP,
+    "max-file-bytes-exceeded media/old.bin",
+    "max-file-bytes-exceeded tests/fixtures/dump.svg",
+  ];
+  assert.deepEqual(failures("--files", ...files), expected);
+  assert.deepEqual(failures(...BASE), [], "the commit check judges what is not committed yet");
+  git("commit", "-q", "-m", "media");
+  assert.deepEqual(failures(...BASE), expected);
+  assert.deepEqual(check(...BASE).guidance, []);
+
+  git("checkout", "-q", "-b", "move", "main");
+  git("mv", "media/old.bin", "media/renamed.bin");
+  assert.deepEqual(failures("--files", "media/renamed.bin"), []);
+  await commit("move");
+  assert.deepEqual(failures(...BASE), []);
+});
+
+test("a file in Git LFS counts with its pointer, not with its size on disk", async (t) => {
+  const { root, git, write, failures } = await makeRepository(t);
+  await write({ "media/clip.bin": Buffer.alloc(LARGE) });
+  assert.deepEqual(failures("--files", "media/clip.bin"), TOO_LARGE_CLIP);
+
+  git("config", "filter.lfs.clean", "printf 'version https://git-lfs.github.com/spec/v1'");
+  await write({ ".gitattributes": "*.bin filter=lfs -text\n" });
+  git("rm", "-q", "--cached", "media/clip.bin");
+  git("add", "-A");
+  assert.equal((await readFile(path.join(root, "media/clip.bin"))).length, LARGE);
+  assert.deepEqual(failures("--files", "media/clip.bin"), []);
+  git("commit", "-q", "-m", "media");
+  assert.deepEqual(failures(...BASE), []);
+});
+
+test("the org policy excludes a large file only in the repository that it names, with a reason", async (t) => {
+  const { root, write } = await makeRepository(t);
+  await write({ "media/clip.bin": Buffer.alloc(LARGE) });
+  const exclusion = { repo: "melodic-software/example", globs: ["media/**"], reason: "Master." };
+  const policy = validatePolicy({ ...POLICY, maxBytesExclusions: [exclusion] });
+  assertMatchesSchema(POLICY_SCHEMA, policy);
+  const scan = (repo) => scanRepository({ root, policy, repo, stagedFiles: ["media/clip.bin"] });
+  assert.deepEqual((await scan(exclusion.repo)).findings, []);
+  assert.deepEqual(summarize(await scan("melodic-software/other")), TOO_LARGE_CLIP);
+  const { reason: _, ...withoutReason } = exclusion;
+  assert.throws(
+    () => validatePolicy({ ...POLICY, maxBytesExclusions: [withoutReason] }),
+    /maxBytesExclusions\[0\]\.reason must be a non-empty string/,
+  );
+});
+
+test("a merge may bring in a large file that the other side already has", async (t) => {
+  const { git, commit, failures } = await makeRepository(t);
+  git("checkout", "-q", "main");
+  await commit("media on main", { "media/clip.bin": Buffer.alloc(LARGE) });
+  git("checkout", "-q", "change");
+  git("merge", "-q", "--no-commit", "--no-ff", "main");
+  assert.deepEqual(failures("--files", "media/clip.bin"), []);
+});
+
 test("the stated fix clears the check for code, tests, documents, and data", async (t) => {
   const { root, write, failures } = await makeRepository(t, { "docs/old.md": makeLines(1500) });
   const oversize = {

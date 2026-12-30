@@ -9,6 +9,7 @@ import {
   validateConfig,
   validatePolicy,
 } from "../max-file-lines/check-max-file-lines.mjs";
+import { TOO_LARGE } from "../max-file-lines/judge-size.mjs";
 import { isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
@@ -91,7 +92,8 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
         severity,
         file: item.file,
         message: item.message,
-        remediation: REMEDIATION,
+        // Why: the message for a file with too many bytes names its own fixes, and splitting is none.
+        remediation: item.rule === TOO_LARGE ? undefined : REMEDIATION,
       }),
     );
 }
