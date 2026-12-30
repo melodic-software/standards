@@ -75,6 +75,8 @@
     "test:factory-handoff-contract": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/factory-handoff-contract/validate.test.mjs",
     "test:github-actions-conventions": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/github-actions-conventions/*.test.mjs\"",
     "test:glossary-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/glossary-policy/*.test.mjs\"",
+    "render:global-agent-settings": "node components/global-agent-settings/render.mjs",
+    "test:global-agent-settings": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-settings/render.test.mjs",
     "test:global-agent-instructions": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-instructions/instructions.test.mjs",
     "test:issue-fields": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-fields/fields.test.mjs",
     "test:issue-forms": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-body-contract/issue-forms.test.mjs",

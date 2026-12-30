@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "command(gh pr merge --admin)",
+      "command(git credential fill)"
+    ]
+  }
+}

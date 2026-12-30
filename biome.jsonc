@@ -1,5 +1,11 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "root": true,
-  "extends": ["./components/biome/biome.json"]
+  "extends": ["./components/biome/biome.json"],
+  "overrides": [
+    {
+      "includes": ["components/global-agent-settings/rendered/**"],
+      "formatter": { "enabled": false }
+    }
+  ]
 }
