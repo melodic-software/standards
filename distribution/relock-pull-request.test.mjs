@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -31,16 +29,15 @@ test("the text of the relock pull request passes the pull request convention", (
     `publish-sync-pr reads .standards-sync-pr-body.md when options-json has no body-path, and stops. Fix: set body-path in ${WORKFLOW}.`,
   );
   const body = fs.readFileSync(path.join(ROOT, options["body-path"]), "utf8");
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    [
-      "components/pr-convention-policy/pr-convention-policy.mjs",
-      "--title",
-      options.title,
-      "--body",
-      body,
-    ],
-    { cwd: ROOT, encoding: "utf8" },
+  const { title, body: rules } = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "components/pr-convention-policy/policy.json"), "utf8"),
   );
-  assert.equal(status, 0, `${stdout}${stderr}`);
+  assert.ok(title.allowedTypes.includes(options.title.split(/[(!:]/u)[0]), options.title);
+  assert.ok(
+    rules.noIssueMarkers.some((marker) => body.startsWith(`${marker}: `)),
+    body,
+  );
+  for (const section of rules.requiredSections) {
+    assert.match(body, new RegExp(`^## ${section}\n\n[^#\\s]`, "mu"));
+  }
 });

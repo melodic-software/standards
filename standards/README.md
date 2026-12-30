@@ -1,7 +1,3 @@
----
-standards-contract: 2.0.0
----
-
 # standards
 
 Prose standards that tooling cannot enforce: the reasoning-only tier of this catalog. Where `components/` owns executable policy and its contract tests, `standards/` holds judgments a human or agent makes: engineering conventions, code-review criteria, and operational process standards. The split between the two is itself a convention. See [engineering/enforceability-tiers.md](engineering/enforceability-tiers.md).
@@ -23,9 +19,7 @@ Adopt prose standards by pointer only. Link your contributor and review guides t
 
 ## Standards index
 
-This file is the team-layer index of the standards contract in
-`melodic-software/claude-code-plugins` (`lib/references/standards.md`), found through
-[`../docs/conventions/standards.yaml`](../docs/conventions/standards.yaml). A repository whose
+`melodic-software/ci-workflows` (`collect-review-standards`) reads this index from `main`. A repository whose
 `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy
 `docs/conventions/source-control.yaml` `standards_repository: melodic-software/standards` during
 migration) reads it from `main` as its org layer, beneath its own `docs/standards/`. Each `File`
@@ -56,7 +50,7 @@ resolves relative to this directory.
 | domain-driven-design | modeling a domain with entities, value objects, aggregates, domain events or repositories; naming types and operations in the language of the domain | engineering/domain-driven-design.md |
 | enforceability-tiers | writing or reviewing a convention; deciding whether a tool, a tool plus a person, or judgment alone can enforce it | engineering/enforceability-tiers.md |
 | engineering-philosophy | any non-trivial design decision; choosing defaults for failures, timeouts, retries, idempotency or platform support | engineering/engineering-philosophy.md |
-| filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
+| filing-prs-and-issues | running a full test suite, opening a pull request or filing an issue: where the suite runs, the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |

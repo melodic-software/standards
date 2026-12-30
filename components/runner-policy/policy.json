@@ -234,6 +234,18 @@
         "pull-requests": "read"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
+      "allowedInputs": ["review-outcome", "head-sha"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "pull-requests": "read",
+        "statuses": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml": {
       "allowedInputs": ["head-sha", "pr-number", "require-checks-for-ready"],
       "allowedSecrets": {},

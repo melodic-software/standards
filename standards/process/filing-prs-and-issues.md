@@ -80,7 +80,7 @@ expected. Draft from the repository's PR template, else the
 
 - **Hold at creation time:** Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `"refuse"`), or apply `needs-human` (the owner must act) or `do-not-merge` (hard merge block) at creation time when drafts are refused.
 - **Check merge queue before pushing:** Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not.
-- **Repo-parity pre-PR discovery:** Before opening or pushing a PR, discover and run local repo-parity checks in priority order: (1) `automation.json` (`checks.prePrCommand`, falling back to `checks.affectedTestCommand`), (2) `docs/conventions/source-control.yaml`, then (3) `AGENTS.md`. In shell test fixtures, print the working directory with `printf '%s\n' "$PWD"` instead of bare `pwd` so secret scanners (GitGuardian) do not misread bare `pwd` tokens.
+- **Where tests run:** Repository visibility and the [`WORKFLOWS_DISABLED`](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md) switch decide where the full test suite runs. While editing, run only the tests your change affects (`checks.affectedTestCommand` in `automation.json`, where it is set). Before you open a pull request or push to one, run [`gh preflight facts -R <owner>/<repo>`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts), which reads both, and look at `usageAllowance`. If it is `available`, as for every public repository, and the repository has not switched its own workflows off, the full suite runs on GitHub, so do not run it locally: open the pull request ready unless it must be held, because most repositories start no checks on a draft, and [wait for its checks by events](https://github.com/melodic-software/standards/blob/main/standards/process/cloud-orchestration.md#step-3-park-event-driven), never by polling. On any other answer, or none, the full suite runs locally and must pass first: `checks.prePrCommand`, plus every test suite that CI would run for the change but the command leaves out or skips, for example because a tool is missing. Name in the pull request any suite that your machine cannot run. On a shared machine, a session runs at most one heavy job at a time, such as a full suite or a build.
 - **Synchronized reviewer barrier:** Wait for all configured review surfaces on the current head (both CI review lanes and Codex when enabled) to finish before pushing a fix round, then batch valid fixes into one push rather than chasing partial review feedback.
 - **Round-1 allowlist-first baseline:** When authoring or modifying a heuristic parser or guardrail, establish the allowlist-first invariant in Round 1 (enumerate safe forms explicitly before narrowing heuristics) so later rounds harden edge cases without destabilizing benign inputs.
 - **Review convergence circuit-breaker:** After `loop.review-rounds` review rounds on a PR, only regressions, crashes, security defects, or unmet acceptance criteria block merge; route speculative grammar edge cases on heuristic parsers to a single follow-up hardening issue rather than extending unbounded fix loops.
@@ -97,7 +97,6 @@ Set the Issue Type at filing: `gh issue create --type <Type>`.
 | Feature Request | `--type Feature` | `feature-request.yml` |
 | Task | `--type Task` | `task.yml` |
 | Agent-Ready Work Item | no `--type`: triage sets it | `agent-ready.yml` |
-| Decomposed work item | set by its publisher | none |
 
 A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
@@ -152,15 +151,6 @@ Work written as an agent brief. Triage decides its type and whether it is agent-
 - `Acceptance criteria` (required): Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
 - `Out of scope` (required): The neighboring code and features this change leaves as they are.
 
-### Decomposed work item
-
-A vertical slice /work-items:decompose publishes, born triaged; no public form.
-
-- `Outcome` (required): The one observable change a user gets when this slice merges, end to end.
-- `Key interfaces` (required): The design this slice touches, named by contract, or None.
-- `Done when` (required): The slice's acceptance criteria, each a check with a pass or fail answer.
-- `Out of scope` (required): Adjacent work this slice must not change.
-
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
@@ -189,4 +179,3 @@ label, and intake triage takes it from there.
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs` (`npm run lint:contract-docs`): generates this file from `components/pr-convention-policy/policy.json`, `components/issue-body-contract/contract.json`, and `components/issue-fields/fields.json`.
 - `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): links contributors and agents here for full PR rules.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.
-- `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`.

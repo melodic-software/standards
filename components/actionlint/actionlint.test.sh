@@ -53,6 +53,7 @@ permissions:
 jobs:
   verify:
     runs-on: melodic-ubuntu-24.04-x64
+    timeout-minutes: 5
     steps:
       - uses: $/.github/actions/local-check
       - parallel:
@@ -66,6 +67,18 @@ rc=$?
 assert_exit 'workflow with $/ action ref and parallel steps lints clean' 0 "$rc"
 assert_silent '$/ and parallel steps emit no findings' "$out"
 rm -rf "$project/.github/actions" "$project/.github/workflows/parallel-and-self-ref.yml"
+
+assert_timeout_finding() {
+  local case="$1" old="$2" new="$3" expected="$4" file="$project/.github/workflows/fleet-runner-labels.yml" original
+  original="$(<"$file")"
+  printf '%s\n' "${original/"$old"/"$new"}" >"$file"
+  assert_contains "$case is reported" "$(lint)" "fleet-runner-labels.yml:$expected"
+  printf '%s\n' "$original" >"$file"
+}
+assert_timeout_finding 'a job without a timeout' $'    timeout-minutes: 5\n' '' \
+  '4:3: "timeout-minutes" is not set in job "build"'
+assert_timeout_finding 'a timeout of zero' 'minutes: 5' 'minutes: 0' \
+  '6:22: value at "timeout-minutes" must be greater than zero'
 
 cp components/actionlint/fixtures/bad/unknown-runner-label.yml "$project/.github/workflows/"
 out="$(lint)"
@@ -84,13 +97,13 @@ assert_contains 'control run reports the review fleet label' "$out" "$review_mes
 
 check_stated_fix() {
   local job=standards-actionlint file=.github/workflows/greet.yml planted
-  planted=$'name: Greet\non: push\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "${{ github.no_such_name }}"'
+  planted=$'name: Greet\non: push\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: echo "${{ github.no_such_name }}"'
   assert_contains "$job says to correct the workflow" "$(stated_text standards-actionlint)" \
     'Correct the workflow at each file:line:column above, or install the missing tool. The name in [brackets] is the check'
   new_hook_consumer "$work"
   mkdir -p "$consumer/.github/workflows"
   printf '%s\n' "$planted" >"$consumer/$file"
-  expect_job_fails 'an unknown property' "$file:7:" "$job" "$file"
+  expect_job_fails 'an unknown property' "$file:8:" "$job" "$file"
   assert_contains "$job names the check in brackets" "$out" '[expression]'
   printf '%s\n' "${planted/no_such_name/event_name}" >"$consumer/$file"
   expect_stated_fix_passes 'the right property' "$job" "$file"

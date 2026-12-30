@@ -1,7 +1,5 @@
 #!/bin/sh
-case "$0" in
-  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 export CHECKS_UNSKIPPABLE=1
-exec sh "${0%[\\/]*}/../../components/lefthook/guardrails/pre-commit-content.sh" "$@"
+exec sh "$standards_root/components/lefthook/guardrails/pre-commit-content.sh" "$@"

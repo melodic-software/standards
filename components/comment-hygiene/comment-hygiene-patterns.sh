@@ -5,6 +5,21 @@ chp::_record_violation() {
   violations=$((violations + 1))
 }
 
+chp::_drop_mentions() {
+  local mention
+  local -a mentions=(
+    'https?://[^[:space:]]+([[:space:]]|$)'
+    '[[:alnum:]_][./]TODO([^[:alnum:]_]|$)'
+    'TODO\.md([^[:alnum:]_]|$)'
+    '(^|[^[:alnum:]_])(an?|the|each|every|any|no)[[:space:]]+TODO([[:space:]]*$|[[:space:]]+[^[:space:]:(]|[^[:alnum:]_[:space:]:(])'
+  )
+  for mention in "${mentions[@]}"; do
+    while [[ "$line" =~ $mention ]]; do
+      line="${line/"${BASH_REMATCH[0]}"/" ${BASH_REMATCH[${#BASH_REMATCH[@]} - 1]}"}"
+    done
+  done
+}
+
 chp::_scan_comment_line() {
   local lineno="${1%%:*}"
   local line="${1#*:}"
@@ -26,10 +41,13 @@ chp::_scan_comment_line() {
     return
   fi
   shopt -s nocasematch
+  local whole_line="$line"
+  chp::_drop_mentions
   if [[ "$line" =~ (^|[^[:alnum:]_])TODO([^[:alnum:]_]|$) ]]; then
     chp::_record_violation "$lineno" warning-marker TODO
     return
   fi
+  line="$whole_line"
 
   if [[ "$line" =~ cc-issue ]]; then
     chp::_record_violation "$lineno" tracker-ref cc-issue
@@ -108,7 +126,8 @@ chp::scan_files() {
   # https://pubs.opengroup.org/onlinepubs/9799919799/utilities/awk.html
   local comment_lines
   comment_lines="$(awk '
-  function is_comment(line) {
+  function is_comment(line, file) {
+    if (tolower(file) ~ /\.md$/) return line ~ /^[[:space:]]*<!--/
     return line ~ /^[[:space:]]*(\/\/|#|\/\*|\*|<!--)/
   }
   function has_marker_word_or_digit(line) {
@@ -120,7 +139,7 @@ chp::scan_files() {
       while ((status = (getline line < ARGV[i])) > 0) {
         number++
         gsub(/\000/, "", line)
-        if (is_comment(line) && has_marker_word_or_digit(line)) print i - 1 ":" number ":" line
+        if (is_comment(line, ARGV[i]) && has_marker_word_or_digit(line)) print i - 1 ":" number ":" line
       }
       if (status < 0) exit 2
       close(ARGV[i])

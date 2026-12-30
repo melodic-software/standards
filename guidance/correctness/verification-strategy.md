@@ -22,6 +22,6 @@
 
 ## Review and operate
 
-- Run only the tests and evals the change affects, with the full suite on the main branch. Choose checks from change history, tool version changes and the changed files' types, not by inspecting content.
+- While editing, run only the tests and evals the change affects. Where the full test suite runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle). Choose checks from change history, tool version changes and the changed files' types, not by inspecting content.
 - In CI, run deterministic tests first, and hand off to agent-driven browser end-to-end verification only when they pass.
 - Apply and test configuration changes from the feature branch before merge, so verification does not wait on the merge.

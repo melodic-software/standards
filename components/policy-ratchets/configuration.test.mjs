@@ -12,19 +12,19 @@ import { findOverrideProblems } from "./lib/defaults.mjs";
 import {
   automation,
   commitFiles,
-  functionOf,
   git,
   removeObject,
   runCommand,
   usePullRequest,
   useRepository,
+  workflowOf,
 } from "./test-repository.mjs";
 
 const OVERRIDES_SCHEMA = JSON.parse(
   fs.readFileSync(path.join(import.meta.dirname, "ratchet-overrides.schema.json"), "utf8"),
 );
-const SAMPLE = "src/a.js";
-const OVER_SHARED_LIMIT = functionOf(DEFAULT_RATCHETS.maxParams + 1);
+const SAMPLE = ".github/workflows/a.yml";
+const OVER_SHARED_LIMIT = workflowOf(DEFAULT_RATCHETS.maxWorkflowLines + 1);
 const EXPLICIT_CONFIG = "ci/automation.json";
 const PROBED_CONFIG = ".github/automation.json";
 
@@ -87,7 +87,7 @@ for (const baseRef of [
     const { parent, rootDir } = useRepository(t);
     commitConfig(rootDir, {});
     git(rootDir, "checkout", "-q", "-b", "trunk");
-    const unmerged = commitFiles(rootDir, { "src/trunk.js": functionOf(1) });
+    const unmerged = commitFiles(rootDir, { "src/trunk.js": workflowOf(1) });
     git(rootDir, "update-ref", "refs/tags/v1", unmerged);
     git(rootDir, "update-ref", "refs/pull/1/head", unmerged);
     const clone = path.join(parent, "clone");
@@ -103,7 +103,7 @@ for (const baseRef of [
 test("a relative base ref beyond a shallow clone resolves after the stated fetch", (t) => {
   const { parent, rootDir } = useRepository(t);
   commitConfig(rootDir, {});
-  commitFiles(rootDir, { [SAMPLE]: functionOf(1) });
+  commitFiles(rootDir, { [SAMPLE]: workflowOf(1) });
   const clone = path.join(parent, "clone");
   git(parent, "clone", "-q", "--depth=1", `file://${rootDir}`, clone);
 
@@ -144,7 +144,7 @@ const UNCHECKABLE = [
   {
     title: "a path without --files",
     args: [SAMPLE],
-    problem: /^policy-ratchets: Unexpected positional argument: src\/a\.js\./u,
+    problem: /^policy-ratchets: Unexpected positional argument: \.github\/workflows\/a\.yml\./u,
   },
   {
     title: "an unknown mode",
@@ -177,7 +177,7 @@ test("a CLI started through a symbolic link still checks", (t) => {
   const linked = path.join(link, "check-policy-ratchets.mjs");
   const run = spawnSync(process.execPath, [linked, "--root", rootDir], { encoding: "utf8" });
   assert.equal(run.status, 1, run.stderr);
-  assert.match(run.stderr, /\[max-params\]/u);
+  assert.match(run.stderr, /\[max-workflow-lines\]/u);
 });
 
 const INVALID_CONFIGS = [
@@ -197,8 +197,9 @@ const INVALID_CONFIGS = [
     problem: "automation.json: checks.ratchets.maxParam is not a known setting",
   },
   {
-    text: automation({ maxParams: "3" }),
-    problem: 'automation.json: checks.ratchets.maxParams is "3", not an integer from 1 to 12',
+    text: automation({ maxWorkflowLines: "3" }),
+    problem:
+      'automation.json: checks.ratchets.maxWorkflowLines is "3", not an integer from 0 to 2000',
   },
   {
     text: automation({ cantFailTests: "none" }),
@@ -231,10 +232,10 @@ for (const { text, problem } of INVALID_CONFIGS) {
   test(`a base with ${text} enforces the shared defaults and warns`, (t) => {
     const rootDir = usePullRequest(t, {
       base: { "automation.json": text },
-      head: { "automation.json": automation({ maxParams: 9 }), [SAMPLE]: OVER_SHARED_LIMIT },
+      head: { "automation.json": automation({ maxWorkflowLines: 9 }), [SAMPLE]: OVER_SHARED_LIMIT },
     });
     const result = runPolicyRatchets({ rootDir, baseRef: "main" });
-    assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
+    assert.deepEqual(rulesOf(result.blockingFindings), ["max-workflow-lines"]);
     assert.equal(
       result.configSource,
       "refs/remotes/origin/main:automation.json (invalid; shipped defaults)",
@@ -279,16 +280,16 @@ for (const configPath of [
 ]) {
   test(`config path ${configPath} is read at the base revision`, (t) => {
     const rootDir = usePullRequest(t, {
-      base: { [EXPLICIT_CONFIG]: automation({ maxParams: 2 }) },
-      head: { [EXPLICIT_CONFIG]: automation({ maxParams: 9 }), [SAMPLE]: functionOf(3) },
+      base: { [EXPLICIT_CONFIG]: automation({ maxWorkflowLines: 2 }) },
+      head: { [EXPLICIT_CONFIG]: automation({ maxWorkflowLines: 9 }), [SAMPLE]: workflowOf(3) },
     });
     const result = runPolicyRatchets({ rootDir, baseRef: "main", configPath });
     assert.equal(result.configSource, `refs/remotes/origin/main:${EXPLICIT_CONFIG}`);
-    assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
+    assert.deepEqual(rulesOf(result.blockingFindings), ["max-workflow-lines"]);
   });
 }
 
-const LOOSE = automation({ maxParams: 9 });
+const LOOSE = automation({ maxWorkflowLines: 900 });
 
 for (const { title, base, head, removed = [], baseRef = "main" } of [
   { title: "without a base ref", base: {}, head: { [PROBED_CONFIG]: LOOSE }, baseRef: "" },
@@ -309,7 +310,7 @@ for (const { title, base, head, removed = [], baseRef = "main" } of [
     const rootDir = usePullRequest(t, { base, head: { ...head, [SAMPLE]: OVER_SHARED_LIMIT } });
     for (const file of removed) git(rootDir, "rm", "-q", file);
     const result = runPolicyRatchets({ rootDir, baseRef, configPath: EXPLICIT_CONFIG });
-    assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
+    assert.deepEqual(rulesOf(result.blockingFindings), ["max-workflow-lines"]);
   });
 }
 
@@ -331,12 +332,12 @@ test("a base without a config holds the head to the shared defaults", (t) => {
     head: { "automation.json": LOOSE, [SAMPLE]: OVER_SHARED_LIMIT },
   });
   const result = runPolicyRatchets({ rootDir, baseRef: "main" });
-  assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
+  assert.deepEqual(rulesOf(result.blockingFindings), ["max-workflow-lines"]);
   assert.equal(result.configSource, "refs/remotes/origin/main (no config file; shipped defaults)");
 });
 
 test("the shared-defaults floor takes the base mode", (t) => {
-  const looseAdvisory = automation({ maxParams: 9, mode: "advisory" });
+  const looseAdvisory = automation({ maxWorkflowLines: 9, mode: "advisory" });
   const evaluate = (baseConfig) => {
     const rootDir = usePullRequest(t, {
       base: { [PROBED_CONFIG]: baseConfig },
@@ -346,41 +347,41 @@ test("the shared-defaults floor takes the base mode", (t) => {
   };
   const underAdvisoryBase = evaluate(looseAdvisory);
   assert.equal(underAdvisoryBase.ok, true);
-  assert.deepEqual(rulesOf(underAdvisoryBase.advisoryFindings), ["max-params"]);
-  assert.deepEqual(rulesOf(evaluate(LOOSE).blockingFindings), ["max-params"]);
+  assert.deepEqual(rulesOf(underAdvisoryBase.advisoryFindings), ["max-workflow-lines"]);
+  assert.deepEqual(rulesOf(evaluate(LOOSE).blockingFindings), ["max-workflow-lines"]);
 });
 
 const ADVISORY_CONFIGS = [
-  automation({ maxParams: 3, mode: "advisory" }),
-  automation({ maxParams: 3, mode: "enforcing" }, { policyRatchetsMode: "advisory" }),
+  automation({ maxWorkflowLines: 3, mode: "advisory" }),
+  automation({ maxWorkflowLines: 3, mode: "enforcing" }, { policyRatchetsMode: "advisory" }),
 ];
 
 for (const advisory of ADVISORY_CONFIGS) {
   test(`${advisory} is advisory from the base and loosens nothing from the head`, (t) => {
-    const change = { [SAMPLE]: functionOf(4) };
+    const change = { [SAMPLE]: workflowOf(4) };
     const fromBase = usePullRequest(t, { base: { "automation.json": advisory }, head: change });
     const baseResult = runPolicyRatchets({ rootDir: fromBase, baseRef: "main" });
     assert.equal(baseResult.ok, true);
-    assert.deepEqual(rulesOf(baseResult.advisoryFindings), ["max-params"]);
+    assert.deepEqual(rulesOf(baseResult.advisoryFindings), ["max-workflow-lines"]);
 
     const fromHead = usePullRequest(t, {
-      base: { "automation.json": automation({ maxParams: 3 }) },
+      base: { "automation.json": automation({ maxWorkflowLines: 3 }) },
       head: { "automation.json": advisory, ...change },
     });
     const headResult = runPolicyRatchets({ rootDir: fromHead, baseRef: "main" });
-    assert.deepEqual(rulesOf(headResult.blockingFindings), ["max-params"]);
+    assert.deepEqual(rulesOf(headResult.blockingFindings), ["max-workflow-lines"]);
   });
 }
 
 test("a head that sets enforcing blocks what the base mode leaves advisory", (t) => {
   const rootDir = usePullRequest(t, {
     base: {
-      "automation.json": automation({ maxParams: 3, mode: "auto" }),
-      [SAMPLE]: functionOf(4),
+      "automation.json": automation({ maxWorkflowLines: 3, mode: "auto" }),
+      [SAMPLE]: workflowOf(4),
     },
-    head: { "automation.json": automation({ maxParams: 3, mode: "enforcing" }) },
+    head: { "automation.json": automation({ maxWorkflowLines: 3, mode: "enforcing" }) },
   });
   const result = runPolicyRatchets({ rootDir, baseRef: "main" });
   assert.equal(result.mode, "enforcing");
-  assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
+  assert.deepEqual(rulesOf(result.blockingFindings), ["max-workflow-lines"]);
 });

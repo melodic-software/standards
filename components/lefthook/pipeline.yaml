@@ -1,6 +1,112 @@
 # No top-level settings or skip: https://lefthook.dev/configuration/remotes/
 pre-commit:
   jobs:
+    # Why: no formatter rewrites what these jobs read, so they need not wait for one.
+    - name: standards-lint-unformatted
+      tags:
+        - lint
+      group:
+        parallel: true
+        jobs:
+          - name: standards-exec-bit
+            tags:
+              - lint
+              - shell
+              - exec-bit
+            script: standards-exec-bit.sh
+            runner: sh
+            args: "{staged_files}"
+            fail_text: "Run each command above. If other scripts only source the file, replace its shebang line with '# shellcheck shell=bash', or shell=sh if an sh script sources it, and stage it instead. Not a fix: removing the shebang of a script that is run directly."
+          - name: standards-markdown-existence
+            tags:
+              - lint
+              - markdown-existence
+            script: standards-markdown-existence.sh
+            runner: sh
+            args: "{staged_files}"
+            fail_text: "Put each decision in an ADR, each word meaning in the glossary and usage in the command's help, delete the rest of each file above, or install the missing tool. Then stage the changes and commit again. Not a fix: an allow entry for a page that restates code."
+          - name: standards-psscriptanalyzer
+            tags:
+              - lint
+              - powershell
+              - psscriptanalyzer
+            script: standards-psscriptanalyzer.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{ps1,psm1,psd1}"
+              - "**/*.{ps1,psm1,psd1}"
+            fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
+          - name: standards-format-gdscript
+            tags:
+              - format
+              - gdscript
+              - gdtoolkit
+            script: standards-format-gdscript.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.gd"
+              - "**/*.gd"
+            fail_text: "Run 'gdformat <file>' for each file that would be reformatted, correct the syntax at each line above that gdformat cannot read, or install the missing tool. Then stage the file and commit again. Not a fix: a gdformatrc with other settings, or excluding the file."
+          - name: standards-lint-gdscript
+            tags:
+              - lint
+              - gdscript
+              - gdtoolkit
+            script: standards-lint-gdscript.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.gd"
+              - "**/*.gd"
+            fail_text: "Fix the code at each file:line above, or install the missing tool. The name in (parentheses) is the rule, and https://github.com/Scony/godot-gdscript-toolkit/wiki/3.-Linter explains it. Then stage the file and commit again. Not a fix: a gdlint: ignore comment without a true reason, a gdlintrc with looser limits, or excluding the file."
+          - name: standards-lint-sql
+            tags:
+              - lint
+              - sql
+              - sqruff
+            script: standards-lint-sql.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.sql"
+              - "**/*.sql"
+            fail_text: "Run 'sqruff fix <file>' and correct by hand what it leaves, or install the missing tool. If the file is not in the ANSI dialect, first set it in a .sqruff file at the repository root: [sqruff], then dialect = <name>. Then stage the file and commit again. Not a fix: a noqa comment, switching a rule off, or excluding the file."
+          - name: standards-hadolint
+            tags:
+              - lint
+              - docker
+              - hadolint
+            script: standards-hadolint.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "{Dockerfile,Dockerfile.*,*.dockerfile}"
+              - "**/{Dockerfile,Dockerfile.*,*.dockerfile}"
+            fail_text: "Fix the Dockerfile finding at each file:line above, or install the missing tool. https://github.com/hadolint/hadolint#rules explains each rule. Not a fix: ignoring a base-image pin rule without a documented reason."
+          - name: standards-lint-jq
+            tags:
+              - lint
+              - jq
+            script: standards-lint-jq.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.jq"
+              - "**/*.jq"
+            fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+          - name: standards-lint-systemd
+            tags:
+              - lint
+              - systemd
+            script: standards-lint-systemd.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{service,socket,timer}"
+              - "**/*.{service,socket,timer}"
+            fail_text: "Correct the setting or section that systemd-analyze names above, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
     - name: standards-pipeline
       group:
         piped: true
@@ -126,15 +232,6 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   fail_text: "Correct the spelling at each place above (a file name counts too), or install the missing tool. Only for a real name or term of this repository, add each whole identifier (letters, digits and _) that contains it to _typos.toml under [default.extend-identifiers] as identifier = 'identifier'. Not a fix: adding a misspelled word there."
-                - name: standards-exec-bit
-                  tags:
-                    - lint
-                    - shell
-                    - exec-bit
-                  script: standards-exec-bit.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  fail_text: "Run each command above. If other scripts only source the file, replace its shebang line with '# shellcheck shell=bash', or shell=sh if an sh script sources it, and stage it instead. Not a fix: removing the shebang of a script that is run directly."
                 - name: standards-max-file-lines
                   tags:
                     - lint
@@ -143,14 +240,6 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   fail_text: "Move one cohesive part of each file above into its own new file, as the lines above say, or install the missing tool. Then stage the files and commit again. Not a fix: a raised limit or an exclusion."
-                - name: standards-markdown-existence
-                  tags:
-                    - lint
-                    - markdown-existence
-                  script: standards-markdown-existence.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  fail_text: "Put each decision in an ADR, each word meaning in the glossary and usage in the command's help, delete the rest of each file above, or install the missing tool. Then stage the changes and commit again. Not a fix: an allow entry for a page that restates code."
                 - name: standards-ast-grep
                   tags:
                     - lint
@@ -162,18 +251,6 @@ pre-commit:
                     - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
                     - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
                   fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: an ast-grep-ignore comment or an exclusion."
-                - name: standards-psscriptanalyzer
-                  tags:
-                    - lint
-                    - powershell
-                    - psscriptanalyzer
-                  script: standards-psscriptanalyzer.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.{ps1,psm1,psd1}"
-                    - "**/*.{ps1,psm1,psd1}"
-                  fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
                 - name: standards-policy-ratchets
                   tags:
                     - lint
@@ -268,76 +345,6 @@ pre-commit:
                     - "*.toml"
                     - "**/*.toml"
                   fail_text: "Correct the TOML at each file:line:column above, or install the missing tool. For keys or tables out of order, put those of one parent together. Then stage the file and commit again. Not a fix: excluding the file, or a tombi: comment directive that switches the rule off."
-                - name: standards-format-gdscript
-                  tags:
-                    - format
-                    - gdscript
-                    - gdtoolkit
-                  script: standards-format-gdscript.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.gd"
-                    - "**/*.gd"
-                  fail_text: "Run 'gdformat <file>' for each file that would be reformatted, correct the syntax at each line above that gdformat cannot read, or install the missing tool. Then stage the file and commit again. Not a fix: a gdformatrc with other settings, or excluding the file."
-                - name: standards-lint-gdscript
-                  tags:
-                    - lint
-                    - gdscript
-                    - gdtoolkit
-                  script: standards-lint-gdscript.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.gd"
-                    - "**/*.gd"
-                  fail_text: "Fix the code at each file:line above, or install the missing tool. The name in (parentheses) is the rule, and https://github.com/Scony/godot-gdscript-toolkit/wiki/3.-Linter explains it. Then stage the file and commit again. Not a fix: a gdlint: ignore comment without a true reason, a gdlintrc with looser limits, or excluding the file."
-                - name: standards-lint-sql
-                  tags:
-                    - lint
-                    - sql
-                    - sqruff
-                  script: standards-lint-sql.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.sql"
-                    - "**/*.sql"
-                  fail_text: "Run 'sqruff fix <file>' and correct by hand what it leaves, or install the missing tool. If the file is not in the ANSI dialect, first set it in a .sqruff file at the repository root: [sqruff], then dialect = <name>. Then stage the file and commit again. Not a fix: a noqa comment, switching a rule off, or excluding the file."
-                - name: standards-hadolint
-                  tags:
-                    - lint
-                    - docker
-                    - hadolint
-                  script: standards-hadolint.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "{Dockerfile,Dockerfile.*,*.dockerfile}"
-                    - "**/{Dockerfile,Dockerfile.*,*.dockerfile}"
-                  fail_text: "Fix the Dockerfile finding at each file:line above, or install the missing tool. https://github.com/hadolint/hadolint#rules explains each rule. Not a fix: ignoring a base-image pin rule without a documented reason."
-                - name: standards-lint-jq
-                  tags:
-                    - lint
-                    - jq
-                  script: standards-lint-jq.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.jq"
-                    - "**/*.jq"
-                  fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
-                - name: standards-lint-systemd
-                  tags:
-                    - lint
-                    - systemd
-                  script: standards-lint-systemd.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.{service,socket,timer}"
-                    - "**/*.{service,socket,timer}"
-                  fail_text: "Correct the setting or section that systemd-analyze names above, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
                 - name: standards-literal-ban
                   tags:
                     - lint

@@ -260,10 +260,10 @@ install_ci_release_tool() {
     install_release_binary "$tool" "$installer" "$work"
 }
 install_sqruff() {
-  local shared="$2/actions/_shared/install-release.sh" installer="$2/actions/check-static-analysis/install-sqruff.sh"
-  mkdir -p "${shared%/*}" "${installer%/*}" && cp "$1" "$shared" &&
+  local installer="$1/actions/check-static-analysis/install-sqruff.sh"
+  mkdir -p "${installer%/*}" &&
     fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/install-sqruff.sh" "$installer" &&
-    install_release_binary sqruff "$installer" "$2"
+    install_release_binary sqruff "$installer" "$1"
 }
 install_hadolint() {
   local work="$1" installer="$1/install-hadolint.sh"
@@ -273,22 +273,26 @@ install_hadolint() {
   install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
 install_ci_release_tools() {
-  local work tool installer
+  local work tool shared script
   if ! work="$(mktemp -d)"; then
     log 'WARN ci-release-tools: mktemp -d failed'
     record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
     return 1
   fi
-  installer="$work/install-release.sh"
-  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
+  # Why: the installers of CI call each other by their place below .github/actions.
+  shared="$work/actions/_shared"
+  mkdir -p "$shared"
+  for script in install-release.sh download-verified.sh; do
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/$script" "$shared/$script"
+  done
   for tool in "${CI_RELEASE_TOOLS[@]}"; do
     (
-      install_ci_release_tool "$tool" "$installer" "$work"
+      install_ci_release_tool "$tool" "$shared/install-release.sh" "$work"
       report_hook_tool "$tool" "$?"
     ) &
   done
   (
-    install_sqruff "$installer" "$work"
+    install_sqruff "$work"
     report_hook_tool sqruff "$?"
   ) &
   (
@@ -428,7 +432,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
+  'melodic-software/gh-preflight|0.15.0|linux-amd64|b4d1f2a2d4171abd18f8efd085c19b8a66add2a06aa64fdf78687fbf348ae74b'
 )
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp

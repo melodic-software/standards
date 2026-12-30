@@ -181,7 +181,17 @@ test("the guide gives each typed form its gh --type flag and each untyped one no
     text,
     /\| Agent-Ready Work Item \| no `--type`: triage sets it \| `agent-ready.yml` \|/,
   );
-  assert.match(text, /\| Decomposed work item \| set by its publisher \| none \|/);
+  const withFormless = structuredClone(contract);
+  withFormless.types["internal-item"] = {
+    ...structuredClone(contract.types.task),
+    form: null,
+    name: "Internal work item",
+    nativeType: null,
+  };
+  assert.match(
+    renderGuide(policy, withFormless),
+    /\| Internal work item \| set by its publisher \| none \|/,
+  );
 });
 
 test("the guide marks required and optional issue fields", () => {

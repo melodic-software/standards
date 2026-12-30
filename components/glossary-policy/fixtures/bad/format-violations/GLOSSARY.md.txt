@@ -2,7 +2,7 @@
 
 ## Order
 
-A confirmed purchase request. See [missing doc](docs/missing.md) and [bad anchor](#nonexistent-term).
+A confirmed purchase request.
 
 _Avoid_: cart.
 

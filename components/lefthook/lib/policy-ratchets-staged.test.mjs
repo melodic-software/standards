@@ -9,20 +9,20 @@ import { fileURLToPath } from "node:url";
 import {
   automation,
   commitFiles,
-  functionOf,
   GIT_ENV,
   git,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "../../policy-ratchets/test-repository.mjs";
 
 const STANDARDS = path.resolve(import.meta.dirname, "../../..");
 const REMOTE = ".git/info/lefthook-remotes/standards-main";
 const HOOK = `${REMOTE}/.lefthook/pre-commit/standards-policy-ratchets.sh`;
-const ON = { "automation.json": automation({ maxParams: 2 }) };
-const OFF = { "automation.json": automation({ maxParams: 2 }, { policyRatchets: false }) };
+const ON = { "automation.json": automation({ maxWorkflowLines: 2 }) };
+const OFF = { "automation.json": automation({ maxWorkflowLines: 2 }, { policyRatchets: false }) };
 const BROKEN = { "automation.json": "{" };
-const FINDING = /^\[error\] src\/a\.js:1: \[max-params\]/u;
+const FINDING = /^\[error\] \.github\/workflows\/a\.yml:1: \[max-workflow-lines\]/u;
 
 function useConsumer(t, files) {
   const { rootDir } = useRepository(t);
@@ -39,7 +39,7 @@ const run = (rootDir, ...command) =>
 const runHook = (rootDir) => run(rootDir, "sh", path.join(rootDir, HOOK));
 
 function runStaged(rootDir, files) {
-  writeFiles(rootDir, { "src/a.js": functionOf(3), ...files });
+  writeFiles(rootDir, { ".github/workflows/a.yml": workflowOf(3), ...files });
   git(rootDir, "add", "-A");
   return runHook(rootDir);
 }

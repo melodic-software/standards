@@ -7,7 +7,10 @@ fetch from this repository at run time (it is not synced): a
 the ci-perf program
 ([melodic-software/github-iac#378](https://github.com/melodic-software/github-iac/issues/378))
 writes literally in `runs-on`, which actionlint would otherwise reject as
-unknown labels.
+unknown labels. It also sets
+[`policy.require-job-timeout`](https://github.com/kjanat/actionlint/blob/v1.17.1/docs/config.md#require-job-timeout),
+so a job without a positive `timeout-minutes` fails; a job that calls a
+reusable workflow is exempt, because GitHub does not allow the key there.
 
 The engine is the [kjanat/actionlint](https://github.com/kjanat/actionlint)
 fork, in CI and on every host. It accepts the `$/` same-release reference,

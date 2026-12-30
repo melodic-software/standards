@@ -1,42 +1,17 @@
 # Ecosystem commands
 
-One file per language or concern, `<ecosystem>.org.yaml`, is the organization's record. It holds the commands that shared CI runs for it, so a repository can run the same checks before a push. A repository's own record, `<ecosystem>.yaml`, then holds only what differs. The `<ecosystem>.yaml` files in this folder are this repository's own.
-
-The files follow the [ecosystem-commands contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/ecosystem-commands.md), which owns the keys, the schema and the order of the layers.
-
-## Readers
-
-- `/toolchain:check` and `/toolchain:lint` run the commands. `/toolchain:check` never runs `yaml` or `cross-cutting`, and `/toolchain:lint` runs no `gates`, so nothing runs a gate of those two records. A check that both skills must run needs a record of its own with a `check-cmd`, as `workflow-policies` has.
-- `code-metrics` reads `globs` as its list of files per language.
-
-## One source
-
-The organization's records are only in this folder. Nothing copies them to another repository: a copy would be a second source. The contract says how a reader finds them.
+`<ecosystem>.org.yaml` holds the organization's shared CI check commands for one language or concern; a repository's `<ecosystem>.yaml` holds only keys that differ (delete the file when none differs). Organization records live only here and are never copied downstream.
 
 ## Change a command
 
-Edit the file here and run the test. Change a command only to follow shared CI: the owner is the action in [`ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions) that runs the tool.
+Change a command only to match the owning action in [`ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions). [`ecosystem-commands.test.mjs`](ecosystem-commands.test.mjs) enforces record shape and checkout parity; judgment rules it cannot decide:
 
-[`ecosystem-commands.test.mjs`](ecosystem-commands.test.mjs) enforces the form of a record, and each failure names its fix. It cannot decide these:
+- **No tests:** `test-cmd` is `null`, except Go, where shared CI runs tests.
+- **Shared configuration:** Where CI layers repository config over shared rules, commands use the same wrappers ([`components/biome/biome.sh`](../../../components/biome/biome.sh), [`components/ruff/ruff.sh`](../../../components/ruff/ruff.sh)).
+- **Overrides:** A list key in `<ecosystem>.yaml` replaces the shared list; overriding a command listed under `requires` must also set that `requires` entry (a list or `null`).
 
-- **No tests.** `test-cmd` is `null`, except for Go, where shared CI runs the tests.
-- **Shared configuration.** Where CI prefers the repository's own file, the command does too. Biome runs through [`components/biome/biome.sh`](../../../components/biome/biome.sh), which puts the repository's own file on top of the shared rules, and Ruff through [`components/ruff/ruff.sh`](../../../components/ruff/ruff.sh), which passes the repository's lowest Python version to the shared rules.
+## Coverage differences
 
-## What a repository sets itself
+Local runs cover only tools named in `install-hint` and report pre-existing findings in checked files. Pull requests run the full [`run-checks.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/run-checks.yml) set and report only new static-analysis findings.
 
-Its `docs/conventions/ecosystems/<ecosystem>.yaml` holds only the keys that differ, and is deleted when none does. A list replaces the shared list. A repository that sets a command listed under `requires` also sets that `requires` entry: its own list, or `null`.
-
-## Not covered
-
-The records cover only the tools that their `install-hint` lines name, and `notes` says what a command leaves out. Shared CI runs more checks, so a clean local run does not mean a green pull request: [`run-checks.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/run-checks.yml) and the `pr-run-checks-*.yml` files beside it run the full shared set.
-
-In a pull request the static-analysis tools report only new findings. A local run reports old ones in the same files too.
-
-## Test
-
-```sh
-npm ci --prefix distribution
-node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
-```
-
-The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root.
+`node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs` requires a `ci-workflows` checkout at `CI_WORKFLOWS_DIR` (or under `ghq.root`) and `distribution/node_modules` installed.

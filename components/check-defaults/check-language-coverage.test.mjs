@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
@@ -241,6 +244,15 @@ test("interpreterOf names the program that runs a script", () => {
   }
 });
 
+test("the check and the shell hooks know the same shells", () => {
+  const rule = path.join(import.meta.dirname, "../lefthook/lib/shell-files.sh");
+  const names = execFileSync("sh", ["-c", '. "$1" && printf %s "$shell_names"', "sh", rule], {
+    encoding: "utf8",
+  });
+  const { interpreters } = readJson(DEFAULT_REGISTRY_PATH).coveredLanguages.shell;
+  assert.deepEqual(new Set(interpreters), new Set(names.split("|")));
+});
+
 test("a template is judged by the type that it renders", () => {
   const files = [
     "bin/setup.sh.tmpl",
@@ -422,4 +434,84 @@ test("a language with interpreters needs a hook job that takes files without an 
   assert.ok(
     findings.some(({ message }) => /shell: no .* runs linter 'shellcheck' on x\./u.test(message)),
   );
+});
+
+const PROGRAM = "vendor/tool/bin";
+const PACKED = "tests/fixtures/pack.txt";
+const PACKED_AT_TOP = "schema.graphql.gz";
+const packed = gzipSync("type Query");
+
+function repositoryWithBinaries(t) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-binaries-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const contents = {
+    [PROGRAM]: Buffer.concat([
+      Buffer.from("7f454c4602010100", "hex"),
+      Buffer.alloc(8),
+      Buffer.from("02003e0001000000", "hex"),
+      Buffer.alloc(40),
+    ]),
+    [PACKED]: packed,
+    [PACKED_AT_TOP]: packed,
+    "vendor/tool/cache.pyc": Buffer.from("2b0e0d0a00000000", "hex"),
+    "vendor/tool/index.js": "export {};\n",
+    "tests/fixtures/nul.txt": "a\0b",
+    "tests/fixtures/icon.png": Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
+  };
+  for (const [name, content] of Object.entries(contents)) {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), content);
+  }
+  return { root, files: Object.keys(contents) };
+}
+
+const rulesByFile = ({ findings }) => findings.map(({ rule, file }) => [rule, file]);
+
+test("a program and a packed file fail in every folder, also under another name", (t) => {
+  const result = evaluateLanguageCoverage(repositoryWithBinaries(t));
+  assert.deepEqual(rulesByFile(result), [
+    ["committed-binary", PROGRAM],
+    ["committed-binary", PACKED],
+    ["committed-binary", PACKED_AT_TOP],
+    ["committed-binary", "vendor/tool/cache.pyc"],
+  ]);
+  for (const { message } of result.findings) {
+    assert.match(message, /Fix:.*Not a fix:/u);
+  }
+});
+
+test("a listed file passes with its checksum, and fails once it has another content", (t) => {
+  const { root } = repositoryWithBinaries(t);
+  const registry = loadLanguageCoverageRegistry();
+  const sha256 = createHash("sha256").update(packed).digest("hex");
+  const reason = "Planted.";
+  registry.raw.binaries.exceptions = [{ file: PACKED_AT_TOP, sha256, reason }];
+  const judge = () => evaluateLanguageCoverage({ files: [PACKED_AT_TOP], root, registry });
+  assert.deepEqual(judge(), { findings: [], stats: { checked: 0, excluded: { [reason]: 1 } } });
+
+  writeFileSync(path.join(root, PACKED_AT_TOP), gzipSync("type Mutation"));
+  assert.deepEqual(rulesByFile(judge()), [["changed-binary", PACKED_AT_TOP]]);
+});
+
+test("the schema refuses an exception without an address or with a short checksum", () => {
+  for (const spoil of [
+    (entry) => {
+      delete entry.url;
+    },
+    (entry) => {
+      entry.sha256 = "abc";
+    },
+  ]) {
+    const registry = readJson(DEFAULT_REGISTRY_PATH);
+    const entry = {
+      file: "a.gz",
+      url: "https://example.com/a.gz",
+      sha256: "0".repeat(64),
+      reason: "Planted.",
+    };
+    registry.binaries.exceptions = [entry];
+    assert.equal(validate(registry), true, JSON.stringify(validate.errors));
+    spoil(entry);
+    assert.equal(validate(registry), false, String(spoil));
+  }
 });

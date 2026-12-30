@@ -2,13 +2,14 @@
 
 Where an automated check (formatter, linter, type check, test, scanner, guard) runs: in the
 editor or agent session, in a git hook, or in CI. Place each check by three things: who it must
-cover, what it costs, and what its output does to the person or agent reading it.
+cover, what it costs, and what its output does to the person or agent reading it. Where the full
+test suite of a change runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle).
 
 ## The rules
 
 1. **Cover every author with git hooks and CI.** An editor or agent-session hook sees only that
    tool's own edits. A check that must hold for humans, other agents and scripts alike runs in a
-   git hook, and CI re-runs it.
+   git hook, and CI re-runs it (rule 7).
 2. **Use a session hook only to act before a change or to rewrite files.** A blocking guard that
    must stop a tool call, and a formatter that rewrites what the session just edited, belong in the
    session. A check that only reports does not.
@@ -22,7 +23,8 @@ cover, what it costs, and what its output does to the person or agent reading it
    1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
       change unless its verdict needs it. Repeat until no further gain is left.
    2. Only then move that check to `pre-push`, which has its own budget of the same size. This is rare.
-   3. If it does not fit there either, run it in CI only, and record the measurement.
+   3. If it does not fit there either, leave it to CI, and record the measurement. In a private
+      repository, where CI can be switched off, `checks.prePrCommand` runs it too.
 5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
    changed lines, so an old finding never stops an unrelated commit. A linter that can only judge
    whole files judges each staged file.
@@ -35,9 +37,11 @@ cover, what it costs, and what its output does to the person or agent reading it
    are strictly check-only and never set `stage_fixed`.
 7. **CI never trusts a local pass.** A hook can be missing, skipped or stale on any machine, so CI
    re-runs every check on the change, and a scheduled full-tree run catches what change scoping
-   misses.
-8. **A skipped check says so.** A local skip names the check on stderr and relies on CI; an agent
-   commit with a missing tool fails with the install command. `SKIP_PLUGIN_GIT_HOOKS` is the one
+   misses. Where [the full test suite runs locally](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle),
+   do not count on either: the local run may be the only one.
+8. **A skipped check says so.** A local skip names the check on stderr and relies on CI, so where
+   the full test suite runs locally it is not a pass. An agent commit with a missing tool fails with
+   the install command. `SKIP_PLUGIN_GIT_HOOKS` is the one
    environment variable that skips formatter and lint entries installed by a Claude Code plugin.
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.

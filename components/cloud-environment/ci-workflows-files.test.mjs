@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -9,9 +9,24 @@ import { ciWorkflows, scratch } from "#harness/checkouts.mjs";
 const SETUP = "components/cloud-environment/setup.sh";
 const THIS_TEST = "components/cloud-environment/ci-workflows-files.test.mjs";
 const SETUP_FILE = path.join(import.meta.dirname, path.basename(SETUP));
+const FAKE_PROGRAMS = {
+  curl: `#!/usr/bin/env bash
+url="\${*: -1}"
+while [[ "$1" != --output ]]; do shift; done
+printf '#!/bin/sh\\necho "%s"\\n' "$url" >"$2"
+`,
+  sha256sum: `#!/usr/bin/env bash
+cat >/dev/null
+echo "\${SHA256:-} -"
+`,
+  tar: `#!/usr/bin/env bash
+install -D -m 0755 "$2" "$4/\${*: -1}"
+`,
+};
+const LIST_STARTED_SCRIPT = "printf 'run\\t%s\\n' \"$0\" >&3\n";
 const RUN_INSTALLERS_WITH_LISTED_DOWNLOADS = `
 MELODIC_SETUP_LIBONLY=1 source "$1"
-LOG="$2/setup.log" HOOK_NPM_DIR="$2/npm" HOOK_BIN_DIR="$2/bin" CI_WORKFLOWS="$3"
+LOG="$2/setup.log" HOOK_NPM_DIR="$2/npm" HOOK_BIN_DIR="$2/bin" CI_WORKFLOWS="$3" PATH="$4:$PATH" LIST_STARTED_SCRIPT="$5"
 exec 3>&1
 for reader in action_default quoted_pin; do
   eval "original_$(declare -f "$reader")" || exit
@@ -42,11 +57,23 @@ fetch_printing_status() {
 timeout() {
   printf 'run\\t%s\\n' "$@" >&3
   [[ -z "\${URL+set}" ]] || printf 'release\\t%s\\t%s\\n' "$BIN" "$URL" >&3
+  [[ "$2" == bash ]] || return 0
+  local output status=0
+  output="$(BASH_ENV="$LIST_STARTED_SCRIPT" "\${@:2}" 2>&1)" || status=$?
+  printf 'exit\\t%s\\t%s\\t%s\\n' "\${BIN:-\${3##*/}}" "$status" "\${output##*$'\\n'}" >&3
+  return "$status"
 }
 ln() { :; }
 report_hook_tool() { :; }
 install_ci_release_tools && install_registry_hook_tools
 `;
+const fakePrograms = path.join(scratch, "programs");
+mkdirSync(fakePrograms);
+for (const [name, script] of Object.entries(FAKE_PROGRAMS)) {
+  writeFileSync(path.join(fakePrograms, name), script, { mode: 0o755 });
+}
+const listStartedScript = path.join(scratch, "list-started-script.sh");
+writeFileSync(listStartedScript, LIST_STARTED_SCRIPT);
 const FOLDER_VARIABLE = /^(?<name>\w+)="\$CI_WORKFLOWS_RAW\/(?<folder>.+)"$/gmu;
 
 function runInstallers(checkout) {
@@ -57,6 +84,8 @@ function runInstallers(checkout) {
     SETUP_FILE,
     scratch,
     checkout,
+    fakePrograms,
+    listStartedScript,
   ];
   const { status, stdout, stderr } = spawnSync("bash", script, { encoding: "utf8" });
   assert.equal(
@@ -76,7 +105,10 @@ function runInstallers(checkout) {
   const releases = events
     .filter(([kind]) => kind === "release")
     .map(([, tool, url]) => ({ tool, url }));
-  return { downloads, releases };
+  const exits = events
+    .filter(([kind]) => kind === "exit")
+    .map(([, tool, code, lastLine]) => ({ tool, code, lastLine }));
+  return { downloads, releases, exits };
 }
 
 function hasContent(file) {
@@ -150,5 +182,19 @@ test("the cloud setup reads a version from every ci-workflows file that pins one
     unpinned,
     [],
     `${SETUP} starts the installer for ${unpinned.map(({ tool }) => tool).join(", ")} with a URL that is empty, incomplete or without the version that it read for that tool from an action.yml in the ci-workflows checkout ${ciWorkflows}, so new cloud sessions lack the tool. Fix: if ci-workflows main has the URL in the form that ${SETUP} reads, update that checkout to main; otherwise change ${SETUP} so that it reads the URL as it stands on main now. If ${SETUP} reads the version with a new function, add it to the reader loop in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}. Not a fix: removing the tool, or writing the URL into ${SETUP}.`,
+  );
+});
+
+test("every ci-workflows installer that the cloud setup runs finds the scripts that it calls", () => {
+  const { exits } = runInstallers(ciWorkflows);
+  assert.ok(
+    exits.length > 0,
+    `This test did not see ${SETUP} run an installer from ci-workflows. Fix: if ${SETUP} starts them without \`timeout <seconds> bash\`, run them the new way in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}. Not a fix: removing this test.`,
+  );
+  const failed = exits.filter(({ code }) => code !== "0");
+  assert.deepEqual(
+    failed,
+    [],
+    `${SETUP} downloads single files of ci-workflows, and with only these files the installers for ${failed.map(({ tool }) => tool).join(", ")} fail, so new cloud sessions lack the tools. lastLine above names the cause. Fix: if a script calls another file that is not there, first make ${SETUP} download that file too and merge that, then change the script in ci-workflows. If an installer now uses a program that FAKE_PROGRAMS of ${THIS_TEST} does not replace, add it there. Not a fix: removing the tool or this test.`,
   );
 });

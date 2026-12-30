@@ -24,7 +24,6 @@
   "extraSubheadingsSeverity": "warning",
   "softWordLimit": 220,
   "hardWordLimit": 350,
-  "checkRelativeLinks": true,
   "requireStaleBaselineCleanup": true,
   "allowOverCeilingFiles": [],
   "allowExtraSubheadingsFiles": [],

@@ -8,7 +8,7 @@ import {
 } from "./lib/evaluator.mjs";
 
 const WORKFLOW = ".github/workflows/sample.yml";
-const NO_TIMEOUT = "jobs:\n  build:\n    runs-on: ubuntu-24.04\n";
+const UNPINNED = "jobs:\n  build:\n    steps:\n      - uses: third-party/action@v1\n";
 
 function blockingRules(input) {
   return evaluatePolicyRatchets(input).blockingFindings.map((finding) => finding.rule);
@@ -75,10 +75,10 @@ for (const path of ["CLAUDE.md", "src/AGENTS.md"]) {
 }
 
 test("true and false turn a rule on and off", () => {
-  const files = [{ path: WORKFLOW, content: NO_TIMEOUT }];
-  assert.deepEqual(blockingRules({ files, ratchets: { requireJobTimeout: false } }), []);
-  assert.deepEqual(blockingRules({ files, ratchets: { requireJobTimeout: true } }), [
-    "require-job-timeout",
+  const files = [{ path: WORKFLOW, content: UNPINNED }];
+  assert.deepEqual(blockingRules({ files, ratchets: { requireShaPins: false } }), []);
+  assert.deepEqual(blockingRules({ files, ratchets: { requireShaPins: true } }), [
+    "require-sha-pins",
   ]);
 });
 
@@ -90,10 +90,10 @@ test("requireShaPinsStrict stays a boolean", () => {
 });
 
 test("an unset mode takes the policy.json mode, and an explicit mode wins", () => {
-  const files = [{ path: WORKFLOW, content: NO_TIMEOUT }];
+  const files = [{ path: WORKFLOW, content: UNPINNED }];
   const unchanged = { files, baseFiles: files };
-  assert.deepEqual(blockingRules(unchanged), ["require-job-timeout"]);
-  assert.deepEqual(blockingRules({ ...unchanged, mode: "auto" }), ["require-job-timeout"]);
+  assert.deepEqual(blockingRules(unchanged), ["require-sha-pins"]);
+  assert.deepEqual(blockingRules({ ...unchanged, mode: "auto" }), ["require-sha-pins"]);
   assert.deepEqual(blockingRules({ ...unchanged, ratchets: { mode: "auto" } }), []);
   assert.deepEqual(blockingRules({ ...unchanged, mode: "advisory" }), []);
 });
@@ -127,10 +127,6 @@ const TWO_LIMITS = [
     file: { path: "AGENTS.md", content: "x".repeat(9_000) },
     advisory: true,
     settings: [1, 2].map((budget) => ({ contextBudgetsKb: { "AGENTS.md": budget } })),
-  },
-  {
-    file: { path: "src/a.js", content: "export function a(p, q, r, s) {}\n" },
-    settings: [2, 3].map((maxParams) => ({ maxParams })),
   },
   {
     file: { path: WORKFLOW, content: workflowOfLines(20) },

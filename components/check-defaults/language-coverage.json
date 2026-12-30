@@ -17,7 +17,6 @@
     {
       "globs": [
         "**/*.epub",
-        "**/*.gz",
         "**/*.jpeg",
         "**/*.jpg",
         "**/*.mp4",
@@ -29,7 +28,7 @@
         "**/*.webp",
         "**/*.woff2"
       ],
-      "reason": "Binary: an image, font, sound, video, document or archive has no text to check."
+      "reason": "Binary: an image, font, sound, video or document has no text to check."
     },
     {
       "globs": ["**/*.svg"],
@@ -176,6 +175,56 @@
       "reason": "Starters of two lines for Windows: they only call another program."
     }
   ],
+  "binaries": {
+    "mediaTypes": [
+      "application/gzip",
+      "application/java-archive",
+      "application/vnd.android.package-archive",
+      "application/vnd.debian.binary-package",
+      "application/vnd.microsoft.portable-executable",
+      "application/vnd.ms-cab-compressed",
+      "application/vnd.rar",
+      "application/wasm",
+      "application/x-7z-compressed",
+      "application/x-apple-diskimage",
+      "application/x-archive",
+      "application/x-bytecode.python",
+      "application/x-bzip2",
+      "application/x-chrome-extension",
+      "application/x-compress",
+      "application/x-coredump",
+      "application/x-cpio",
+      "application/x-dosexec",
+      "application/x-executable",
+      "application/x-iso9660-image",
+      "application/x-java-applet",
+      "application/x-java-jmod",
+      "application/x-lz4",
+      "application/x-lzip",
+      "application/x-lzma",
+      "application/x-lzop",
+      "application/x-mach-binary",
+      "application/x-msi",
+      "application/x-object",
+      "application/x-pie-executable",
+      "application/x-rpm",
+      "application/x-sharedlib",
+      "application/x-snappy-framed",
+      "application/x-tar",
+      "application/x-xar",
+      "application/x-xz",
+      "application/zip",
+      "application/zstd"
+    ],
+    "exceptions": [
+      {
+        "file": "plugins/session-flow/skills/keep-going/scripts/vendor/tzdata-zoneinfo.zip",
+        "url": "https://files.pythonhosted.org/packages/e5/6d/b53b99a9f2766d095985947a5782f1702cabb129a34f7a802d7197af832f/tzdata-2026.3-py2.py3-none-any.whl",
+        "sha256": "40438214aeac6481180e63dc6224b1d803fd56055882bd93ded4083ce59285de",
+        "reason": "The time zone data that a skill in claude-code-plugins needs on Windows. No publisher offers this zip: it was packed by hand from the installed package tzdata 2026.3. The address is the package on PyPI, so its checksum differs, but every file inside is the same except the list of installed files (RECORD). Remove this entry when claude-code-plugins is archived."
+      }
+    ]
+  },
   "hookJobs": {
     "standards-format-shell": {
       "formatter": ["shfmt"]
@@ -259,8 +308,20 @@
         "suppressionRatchet": "policy-ratchets"
       }
     },
-    "javascript-typescript": {
-      "extensions": [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"],
+    "javascript": {
+      "extensions": [".js", ".cjs", ".mjs", ".jsx"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome+ast-grep",
+        "typecheck": {
+          "reason": "No shared check. tsc reads the types only in a repository that sets checkJs, or in a file with @ts-check, because most functions have no type comments."
+        },
+        "deadCode": "knip",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "typescript": {
+      "extensions": [".ts", ".cts", ".mts", ".tsx"],
       "capabilities": {
         "formatter": "biome",
         "linter": "biome+ast-grep",
@@ -420,7 +481,7 @@
       "extensions": [".jq"],
       "capabilities": {
         "formatter": {
-          "reason": "Not evaluated: jqfmt could not be tried."
+          "reason": "None is usable: jqfmt, the only one found on 30 December 2026, deletes comments (https://github.com/noperator/jqfmt/issues/19)."
         },
         "linter": "jq",
         "typecheck": {
@@ -500,7 +561,7 @@
       "extensions": [".service", ".socket", ".timer"],
       "capabilities": {
         "formatter": {
-          "reason": "Not evaluated: 32 short files."
+          "reason": "None has a command line: systemd-lsp, the only one found on 30 December 2026, formats only inside an editor (https://github.com/JFryy/systemd-lsp)."
         },
         "linter": "systemd-analyze",
         "typecheck": {

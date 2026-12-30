@@ -20,6 +20,8 @@ new_consumer() {
   cp "$root/.gitleaks.toml" "$remote/"
   cp "$root/components/gitleaks/findings.tmpl" "$remote/components/gitleaks/"
   cp "$root/.lefthook/pre-commit/standards-gitleaks.sh" "$remote/.lefthook/pre-commit/"
+  mkdir -p "$remote/components/lefthook/lib"
+  cp "$root"/components/lefthook/lib/{shared-hook,missing-tool}.sh "$remote/components/lefthook/lib/"
   printf 'see %s\n' "$app_token" >"$repo/notes.txt"
   git -C "$repo" add notes.txt
 }
