@@ -1,6 +1,6 @@
 # ADR policy
 
-[Architecture decision records](../../standards/engineering/architecture-decision-records.md) defines the standard. See the [defaults](policy.json), [override schema](policy.schema.json), [examples](fixtures/good/docs/adr/) and [preflight provider](../preflight-providers/README.md).
+[Architecture decision records](../../standards/engineering/architecture-decision-records.md) defines the standard and [the template](template.md) the admission test and the format. See the [defaults](policy.json), [override schema](policy.schema.json), [examples](fixtures/good/docs/adr/) and [preflight provider](../preflight-providers/README.md).
 
 ```sh
 node components/adr-policy/check-adrs.mjs --repo .

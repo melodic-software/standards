@@ -29,7 +29,6 @@ const ON_CALLER_FILENAME_PATTERN = /^on-.*\.yml$/;
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const INDEXED_STANDARDS_DIRS = ["engineering", "process"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
-const ADR_REQUIRED_HEADING = "Considered options";
 const ADR_FORBIDDEN_STATUS_HEADING_PATTERN = /^status(?:\b|$)/i;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
@@ -340,13 +339,6 @@ export async function checkAdrFormatContract(root) {
     const h2Headings = lines
       .map((line) => /^##\s+(.+?)\s*$/.exec(line)?.[1])
       .filter((heading) => heading !== undefined);
-    if (!h2Headings.includes(ADR_REQUIRED_HEADING)) {
-      findings.push({
-        rule: "adr-missing-considered-options",
-        file: rel,
-        message: `${rel} is missing required "## ${ADR_REQUIRED_HEADING}" heading per standards/engineering/architecture-decision-records.md.`,
-      });
-    }
     if (h2Headings.some((heading) => ADR_FORBIDDEN_STATUS_HEADING_PATTERN.test(heading))) {
       findings.push({
         rule: "adr-forbidden-status-heading",

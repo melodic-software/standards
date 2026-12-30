@@ -310,7 +310,7 @@ test("guidance index contract enforces bidirectional completeness and unique ent
   });
 });
 
-test("ADR format contract validates filename, unique numbering, H1, and required/forbidden headings", async () => {
+test("ADR format contract validates filename, unique numbering, H1, and forbidden headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
@@ -331,10 +331,6 @@ test("ADR format contract validates filename, unique numbering, H1, and required
       "No heading.\n\n## Considered options\n\n- Option A.\n",
     );
     await writeFile(
-      path.join(adrDir, "0004-missing-options.md"),
-      "# Missing considered options\n\n## Consequences\n\n- None.\n",
-    );
-    await writeFile(
       path.join(adrDir, "0005-forbidden-status.md"),
       "# Has status heading\n\n## Status\n\nAccepted.\n\n## Considered options\n\n- Option A.\n",
     );
@@ -349,19 +345,18 @@ test("ADR format contract validates filename, unique numbering, H1, and required
       "adr-filename",
       "adr-forbidden-status-heading",
       "adr-h1-repeats-number",
-      "adr-missing-considered-options",
       "adr-missing-h1",
     ]);
   });
 });
 
-test("ADR format contract accepts number gaps, optional Consequences, and fenced example headings", async () => {
+test("ADR format contract accepts number gaps, a record without sections, and fenced example headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
     await writeFile(
-      path.join(adrDir, "0002-no-consequences.md"),
-      "# No consequences\n\n## Considered options\n\n- Option A.\n",
+      path.join(adrDir, "0002-no-sections.md"),
+      "# Use one queue\n\nTwo queues lost messages, so we use one.\n",
     );
     await writeFile(
       path.join(adrDir, "0009-with-fence.md"),

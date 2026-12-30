@@ -25,6 +25,9 @@ import { validateAdrs } from "./lib/validate.mjs";
 
 const GOOD = path.join(import.meta.dirname, "fixtures/good");
 const BAD = path.join(import.meta.dirname, "fixtures/bad");
+const TEMPLATE = readFileSync(path.join(import.meta.dirname, "template.md"), "utf8");
+const TEMPLATE_URL_RE =
+  /https:\/\/raw\.githubusercontent\.com\/melodic-software\/standards\/main\/(\S+\.md)$/u;
 const POLICY = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
 const A = "docs/adr/0001-a.md";
 const B = "docs/adr/0001-b.md";
@@ -80,6 +83,48 @@ test("bad fixtures give actionable findings on the original lines", async () => 
     assert.match(item.remediation, /^Fix: \S/u);
     assert.equal(Object.hasOwn(item, "relatedFiles"), false);
   }
+});
+
+test("each finding about the format or name of a record leads to the template", async () => {
+  const { findings: items } = await checkRepository({ repoRoot: BAD });
+  const repoRoot = path.join(import.meta.dirname, "../..");
+  for (const { rule, remediation } of items.filter((item) => item.rule !== "duplicate-number")) {
+    const [, file] = TEMPLATE_URL_RE.exec(remediation) ?? assert.fail(`${rule}: ${remediation}`);
+    assert.equal(readFileSync(path.join(repoRoot, file), "utf8"), TEMPLATE);
+  }
+});
+
+test("a record made from the template passes only without the admission test", () => {
+  const [title, text] = TEMPLATE.match(/\{.+\}/gu);
+  const filled = TEMPLATE.replace(title, "Use one queue").replace(
+    text,
+    "Two queues lost messages.",
+  );
+  for (const start of ["", "\u{feff}"]) {
+    const [item, ...others] = findings({ [A]: start + filled });
+    assert.deepEqual(others, []);
+    assert.deepEqual([item.rule, item.line, item.severity], ["admission-comment", 1, "error"]);
+  }
+  const record = filled.slice(filled.indexOf("-->") + "-->".length).trimStart();
+  assert.equal(record, "# Use one queue\n\nTwo queues lost messages.\n");
+  assert.deepEqual(findings({ [A]: record }), []);
+});
+
+test("a record may quote the admission test or hold another comment", () => {
+  const text = [
+    "# Keep the ADR admission test in the template",
+    "",
+    "<!-- markdownlint-disable MD013 -->",
+    "",
+    "The comment `<!-- ADR admission test` stays in one file.",
+    "",
+    "    <!-- ADR admission test -->",
+    "",
+    "```md",
+    TEMPLATE,
+    "```",
+  ].join("\n");
+  assert.deepEqual(findings({ [A]: text }), []);
 });
 
 test("only matching direct children of the configured directory count as records", () => {

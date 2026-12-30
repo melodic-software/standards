@@ -1,16 +1,10 @@
 # Architecture decision records
 
-Where an architecture decision record (ADR) lives, what qualifies as one, what it contains, how it is confirmed and approved, and what its presence means. Mechanical rules below (filename, unique/non-reused numbers, heading structure, forbidden metadata/dates, relative links) are enforced in CI and preflight by [`components/adr-policy/`](https://github.com/melodic-software/standards/blob/main/components/adr-policy/README.md). Creating, rewriting, or retiring a record is Tier 3 ([autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)).
+Where an architecture decision record (ADR) lives, how it is approved, and what its presence means. Mechanical rules (filename, unique/non-reused numbers, heading structure, forbidden metadata/dates, leftover admission test) are enforced in CI and preflight by [`components/adr-policy/`](https://github.com/melodic-software/standards/blob/main/components/adr-policy/README.md). Creating, rewriting, or retiring a record is Tier 3 ([autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)).
 
 ## Qualification
 
-A decision qualifies as an architecturally significant decision (ASD) only when **all three** hold:
-
-1. **Hard to reverse:** a one-way door, cross-repository or wire contract, security or trust boundary, or high-blast-radius cross-cutting trade-off.
-2. **Real alternatives weighed:** at least one viable alternative was evaluated and rejected for concrete reasons.
-3. **Rationale not derivable from code:** a reader inspecting the code, types, schemas, linters, configuration, or tests cannot infer why this choice beat the rejected alternatives.
-
-Two-way doors, local implementation choices, and rules already expressed or enforced by code, types, schemas, linters, or tests do not earn an ADR.
+Start each record from [the template](https://raw.githubusercontent.com/melodic-software/standards/main/components/adr-policy/template.md). The comment at its top holds the questions that decide whether a decision earns a record, and the format. Read the raw file: GitHub's page for it hides the comment.
 
 ## Place and name
 
@@ -18,16 +12,6 @@ Two-way doors, local implementation choices, and rules already expressed or enfo
 - A number is never reused or changed, even after its record is deleted, so gaps are normal.
 - A record lives in the repository whose code enforces the decision. `melodic-software/control-hub` holds one only when no single repository enforces it.
 - Cite another repository's record by its full URL.
-
-## Content
-
-- The H1 states the decision, without its number, so a reader can apply it from the title alone.
-- Two to four sentences give the situation, the decision and why it won.
-- `## Considered options` gives each rejected option one line saying why it lost, including an earlier approach this decision replaced.
-- `## Consequences` is optional and holds only what a reader would not infer.
-- `## Confirmation` (recommended, aligned with MADR 4.0.0) links the executable fitness function, linter, schema, or test that enforces the decision rather than restating its mechanics.
-- Leave out mechanics such as control flow, constants, file lists and rollout steps.
-- Write no status line, date or amendment log.
 
 ## Active records, challengeable on evidence
 
