@@ -586,6 +586,21 @@ test("the automation event caller receives every event and input of the automati
   );
 });
 
+test("a manual gardening start is read-only unless the operator chooses otherwise", () => {
+  const { on } = workflows["components/automation-event/on-automation-event.yml"];
+  const { capability, mode } = on.workflow_dispatch.inputs;
+  assert.deepEqual([capability.default, mode.default], ["simplify-code", "readonly"]);
+  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
+  assert.deepEqual(capability.options, [
+    "simplify-code",
+    "tidy-code",
+    "perf-hill-climb",
+    "retro-audit",
+    "doc-ablation",
+    "scan-architecture",
+  ]);
+});
+
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
   try {
