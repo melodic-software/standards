@@ -11,6 +11,9 @@ QUOTED_PATH_RE = re.compile(
     r"'((?:[A-Za-z]:[/\\]|/)[^'\r\n]+)'|\"((?:[A-Za-z]:[/\\]|/)[^\"\r\n]+)\""
 )
 
+STAT_FLAGS_AND_THREADS_RE = re.compile(r"\) \S (?:\S+ ){5}(\d+) (?:\S+ ){10}(\d+) ")
+PF_EXITING = 0x4
+
 
 def _source_ok(paths: set[str], partial: list[str] | None = None) -> dict[str, object]:
     out: dict[str, object] = {"checked": True, "error": "", "paths": sorted(paths)}
@@ -52,15 +55,7 @@ def _handle_unreadable_cwd(
     if not (owned and entry.is_dir()):
         return None
     pid = int(entry.name)
-    try:
-        stat_txt = (entry / "stat").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        if not entry.is_dir():
-            return None
-        return f"unreadable proc stat for pid {pid}"
-    if re.search(r"\) [ZX] ", stat_txt):
-        return None
-    if is_user_manager(proc_root, pid, my_uid):
+    if is_user_manager(proc_root, pid, my_uid) or _is_leaving(entry):
         return None
     return f"unreadable cwd for owned pid {pid}"
 
@@ -80,25 +75,26 @@ def _proc_comm(entry: Path) -> str:
         return "?"
 
 
-def _is_vanished_or_zombie(entry: Path) -> bool:
-    if not entry.is_dir():
-        return True
+def _is_leaving(entry: Path) -> bool:
     try:
         stat_txt = (entry / "stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return not entry.is_dir()
-    return bool(re.search(r"\) [ZX] ", stat_txt))
+    if re.search(r"\) [ZX] ", stat_txt):
+        return True
+    fields = STAT_FLAGS_AND_THREADS_RE.search(stat_txt)
+    return bool(fields and int(fields[1]) & PF_EXITING and int(fields[2]) < 2)
 
 
 def _ignore_live_fd_race(entry: Path, proc_root: str, my_uid: int) -> bool:
     if proc_root != "/proc":
         return False
-    if _is_vanished_or_zombie(entry):
-        return True
-    return my_uid >= 0 and (
+    is_exempt = my_uid >= 0 and (
         _is_non_dumpable(entry, my_uid)
         or is_user_manager(proc_root, int(entry.name), my_uid)
     )
+    # Invariant: an exit is final, so it is read last; read earlier, it misses a process that exits before the other reads.
+    return is_exempt or _is_leaving(entry)
 
 
 def _scan_fd_links(
