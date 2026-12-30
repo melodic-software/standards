@@ -1,3 +1,4 @@
+import { appendAll } from "./append-all.mjs";
 import { isRegexStart, skipJsRegexLiteral } from "./cant-fail-js-scope.mjs";
 
 const quote = (open, options = {}) => ({
@@ -317,7 +318,7 @@ function lexPage(page) {
     const [rest, ...next] = lexLines(text, kind);
     const last = lines.at(-1);
     last.code += rest.code;
-    last.comments.push(...rest.comments);
+    appendAll(last.comments, rest.comments);
     last.uncommented += rest.uncommented;
     for (const line of next) lines.push(line);
   }

@@ -440,10 +440,10 @@ export async function scanFiles(root, relativePaths, options = {}) {
       if (result.status === "rejected") {
         throw result.reason;
       }
-      findings.push(...result.value);
+      findings.push(result.value);
     }
   }
-  return findings;
+  return findings.flat();
 }
 
 export function parseNullDelimitedPaths(buffer) {

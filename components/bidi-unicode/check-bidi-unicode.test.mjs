@@ -195,6 +195,13 @@ test("scanFiles reports findings and the first missing file in input order acros
   });
 });
 
+test("scanFiles reports each finding of a large file", async (t) => {
+  const dir = await tempDir(t, "bidi-unicode-large-");
+  const moreThanTheStackHolds = 200_000;
+  const { length } = await scanBytes(dir, "notes.md", Buffer.alloc(moreThanTheStackHolds));
+  assert.equal(length, moreThanTheStackHolds);
+});
+
 test("parseNullDelimitedPaths decodes UTF-8 paths and fails closed on non-UTF-8 filenames", () => {
   const valid = Buffer.from("AGENTS.md\0docs/guide.md\0", "utf8");
   assert.deepEqual(parseNullDelimitedPaths(valid), ["AGENTS.md", "docs/guide.md"]);

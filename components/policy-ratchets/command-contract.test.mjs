@@ -99,3 +99,13 @@ test("settings that are invalid in the working tree exit 2 with an explanation a
   assert.equal(stdout, "");
   assert.match(stderr, /^policy-ratchets: ci\/settings\.json is not valid JSON /u);
 });
+
+test("an unexpected error names the file that caused it", (t) => {
+  const nestedTooDeep = "[".repeat(1_000_000);
+  const { status, stdout, stderr } = runOnPullRequest(t, {
+    head: { "a.md": "text\n", "biome.json": nestedTooDeep, "z.md": "text\n" },
+  });
+  assert.equal(status, 2);
+  assert.equal(stdout, "");
+  assert.match(stderr, /^policy-ratchets: cannot check biome\.json: /u);
+});

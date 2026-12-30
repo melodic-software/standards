@@ -7,6 +7,7 @@ import {
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
+import { evaluateNamingFailingFile } from "./failing-file.mjs";
 import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
@@ -280,6 +281,10 @@ function resolveHelperPool(explicitHelpers, repositoryFiles, fallbackFiles) {
 }
 
 export function evaluatePolicyRatchets(input) {
+  return evaluateNamingFailingFile(evaluateRules, input);
+}
+
+function evaluateRules(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
   const mutationReport = evaluateDiffMutationReport({

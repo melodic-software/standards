@@ -40,7 +40,7 @@ function readEntry({ open, lines, index }, [, lead, , key, tail = ""]) {
   const node = addNode(open, { column, key });
   const value = readValue({ lines, index, column, tail });
   if (!value) return index + 1;
-  node.lines.push(...value.valueLines);
+  node.lines = [...value.valueLines];
   return value.nextIndex;
 }
 
