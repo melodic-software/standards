@@ -18,6 +18,7 @@ import {
   resolveCommit,
 } from "./git-changes.mjs";
 import { GENERATED_HEADER, GUIDANCE, judgeAddedExclusion, judgeFile } from "./judge-file.mjs";
+import { judgeSizes, TOO_LARGE } from "./judge-size.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
@@ -134,6 +135,8 @@ export function validatePolicy(policy, location = "policy") {
       "$schema",
       "schemaVersion",
       "defaultMaxLines",
+      "maxBytes",
+      "maxBytesExclusions",
       "excludeGlobs",
       "excludeExtensions",
       "generatedHeaderPatterns",
@@ -146,6 +149,7 @@ export function validatePolicy(policy, location = "policy") {
     throw new Error(`${location}.schemaVersion must be 1`);
   }
   assertPositiveInteger(policy.defaultMaxLines, `${location}.defaultMaxLines`);
+  assertPositiveInteger(policy.maxBytes, `${location}.maxBytes`);
   if (!Array.isArray(policy.excludeGlobs) || !policy.excludeGlobs.every(isNonEmptyString)) {
     throw new Error(`${location}.excludeGlobs must be an array of non-empty strings`);
   }
@@ -170,12 +174,14 @@ export function validatePolicy(policy, location = "policy") {
   policy.overrides.forEach((entry, index) => {
     validateOverrideEntry(entry, `${location}.overrides[${index}]`, { allowRepo: true });
   });
-  if (!Array.isArray(policy.repositoryExclusions)) {
-    throw new Error(`${location}.repositoryExclusions must be an array`);
+  for (const list of ["repositoryExclusions", "maxBytesExclusions"]) {
+    if (!Array.isArray(policy[list])) {
+      throw new Error(`${location}.${list} must be an array`);
+    }
+    policy[list].forEach((entry, index) => {
+      validateRepositoryExclusion(entry, `${location}.${list}[${index}]`);
+    });
   }
-  policy.repositoryExclusions.forEach((entry, index) => {
-    validateRepositoryExclusion(entry, `${location}.repositoryExclusions[${index}]`);
-  });
   return policy;
 }
 
@@ -331,6 +337,14 @@ export function compileRules({ policy, config, repo = null, configRel = DEFAULT_
   };
 }
 
+function judgeChangedSizes({ root, policy, repo }, changes) {
+  const excludes = policy.maxBytesExclusions
+    .filter((entry) => isForRepository(entry, repo))
+    .flatMap(({ globs }) => globs.map(globToRegExp));
+  const isExcluded = (file) => excludes.some((matcher) => matcher.test(file));
+  return judgeSizes({ root, changes, maxBytes: policy.maxBytes, isExcluded });
+}
+
 function readWorktreeContent(root, file) {
   const full = path.join(root, file);
   return lstatSync(full, { throwIfNoEntry: false })?.isFile()
@@ -428,7 +442,11 @@ function scanAgainstBase(context, baseRef) {
     base: label,
     notes: [...notes, ...base.notes],
     ...judged,
-    findings: [...exclusionFindings, ...judged.findings],
+    findings: [
+      ...exclusionFindings,
+      ...judged.findings,
+      ...judgeChangedSizes(context, listChanges(root, ref, { head: "HEAD" })),
+    ],
   };
 }
 
@@ -453,7 +471,9 @@ function judgeStagedAgainst(context, base, isWanted) {
     const readContent = () => decodeText(contents.get(blob));
     candidates.push({ file, readContent, readBaseContent: readContent });
   }
-  return judgeCandidates({ candidates, rules, baseRules, configRel });
+  const judged = judgeCandidates({ candidates, rules, baseRules, configRel });
+  judged.findings.push(...judgeChangedSizes(context, changes));
+  return judged;
 }
 
 function scanStaged(context, stagedFiles) {
@@ -483,18 +503,16 @@ function scanStaged(context, stagedFiles) {
 async function reportWithoutBase(context, useGit) {
   const { root, configRel } = context;
   const rules = compileRules(context);
-  const tracked = useGit ? listTrackedFiles(root)?.map(({ file }) => file) : null;
-  const files = tracked ?? (await walkFiles(root));
+  const tracked = useGit ? listTrackedFiles(root) : null;
+  const files = tracked?.map(({ file }) => file) ?? (await walkFiles(root));
   const candidates = files.map((file) => ({
     file,
     readContent: () => readWorktreeContent(root, file),
     readBaseContent: () => undefined,
   }));
-  return {
-    base: null,
-    notes: [],
-    ...judgeCandidates({ candidates, rules, baseRules: rules, configRel }),
-  };
+  const judged = judgeCandidates({ candidates, rules, baseRules: rules, configRel });
+  judged.findings.push(...judgeChangedSizes(context, tracked ?? []));
+  return { base: null, notes: [], ...judged };
 }
 
 export async function scanRepository({
@@ -576,6 +594,8 @@ async function readConfigText({ root, configPath, stagedFiles }, configRel) {
   }
 }
 
+const needsSplitGuidance = (findings) => findings.some(({ rule }) => rule !== TOO_LARGE);
+
 function writeTextReport({ mode, base, notes, filesChecked, filesExcluded, findings }) {
   for (const note of notes) {
     process.stderr.write(`max-file-lines: ${note}\n`);
@@ -583,7 +603,7 @@ function writeTextReport({ mode, base, notes, filesChecked, filesExcluded, findi
   for (const { file, line, rule, message } of findings) {
     process.stderr.write(`${file}:${line}: ${rule}: ${message}\n`);
   }
-  if (findings.length > 0) {
+  if (needsSplitGuidance(findings)) {
     process.stderr.write(`${GUIDANCE.join("\n")}\n`);
   }
   process.stdout.write(
@@ -624,7 +644,7 @@ async function main() {
     const mode = result.base === null ? "advisory" : args.mode;
     const ok = result.findings.length === 0 || mode === "advisory";
     if (args.json) {
-      const guidance = result.findings.length > 0 ? GUIDANCE : [];
+      const guidance = needsSplitGuidance(result.findings) ? GUIDANCE : [];
       process.stdout.write(`${JSON.stringify({ ok, mode, ...result, guidance }, null, 2)}\n`);
     } else {
       writeTextReport({ mode, ...result });
