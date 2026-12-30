@@ -337,15 +337,6 @@
         "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
       },
       {
-        "repository": "melodic-software/mcp-servers",
-        "ecosystem": "npm",
-        "directory": "/",
-        "dependency": "tedious",
-        "reviewed": "2026-12-23",
-        "basis": "servers/sql-server/src/adapters/driver/tedious.mjs loads tedious into the MCP server process, and tediousConfig() hands it the SQL login, so a hijacked release receives that login.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
         "repository": "melodic-software/azure-iac",
         "ecosystem": "npm",
         "directory": "/src/lanes-token-broker",
