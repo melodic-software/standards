@@ -216,14 +216,7 @@
       "application/zip",
       "application/zstd"
     ],
-    "exceptions": [
-      {
-        "file": "schemas/github/schema.docs.graphql.gz",
-        "url": "https://raw.githubusercontent.com/github/docs/84e5873ca02ab2b097154aa7815eb4454d11535b/src/graphql/data/fpt/schema.docs.graphql",
-        "sha256": "30c34fc6d1cf4fc392ccf612111068cb73af9faa409a5eddf83ce8afa5340a27",
-        "reason": "The schema that GitHub publishes, packed with gzip -9 -n: packing the download again gives the same checksum."
-      }
-    ]
+    "exceptions": []
   },
   "hookJobs": {
     "standards-format-shell": {
