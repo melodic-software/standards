@@ -53,7 +53,6 @@ for pair in \
   "pre-commit/standards-pre-commit-worktree-guard.sh" \
   "pre-push/standards-pre-push-content.sh" \
   "pre-push/standards-pre-push-identity.sh" \
-  "pre-push/standards-pre-push-shellcheck.sh" \
   "pre-push/standards-pre-push-preflight.sh"; do
   assert_hook_script "$pair"
 done

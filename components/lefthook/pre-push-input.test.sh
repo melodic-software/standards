@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 export INPUT_LOG="$work/input"
 mkdir "$INPUT_LOG"
 
-checks=(guardrails/pre-push-content guardrails/pre-push-identity lib/pre-push-preflight lib/pre-push-shellcheck)
+checks=(guardrails/pre-push-content guardrails/pre-push-identity lib/pre-push-preflight)
 standards="$work/standards"
 make_repo "$standards"
 mkdir -p "$standards/.lefthook/pre-push" "$standards/components/lefthook/"{guardrails,lib}
