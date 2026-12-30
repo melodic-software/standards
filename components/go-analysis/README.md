@@ -58,7 +58,7 @@ each module:
 
 - At a commit, `standards-go` runs `golangci-lint`. It reports findings in changed lines only,
   with the same `golangci-complexity.yml` as CI. `checks.staticAnalysis.tools.golangci` in
-  `automation.json` switches it off, here as in CI.
+  `automation.json` switches it off, here as in CI. Neither takes an `exclude` list.
 - At a push, the check `go-test` of [`gh preflight`](../preflight-providers/README.md) runs the
   tests of these packages. A change that breaks another package shows in CI.
 

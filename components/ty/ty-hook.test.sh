@@ -53,7 +53,7 @@ expect_stated_fix_passes 'a folder that CI leaves out' "$job" fixtures/broken.py
 
 write_app 'asyncio.run(size(1))'
 printf '{ "checks": { "staticAnalysis": { "tools": { "ty": { "enabled": false } } } } }\n' >"$consumer/automation.json"
-expect_job_fails 'a mistake while an unstaged setting switches ty off' 'app.py:9: [invalid-argument-type]' "$job" app.py
+expect_job_fails 'a mistake while an uncommitted setting switches ty off' 'app.py:9: [invalid-argument-type]' "$job" app.py
 rm "$consumer/automation.json"
 git -C "$consumer" rm -q --cached automation.json
 expect_job_fails 'a mistake in a repository without settings' 'app.py:9: [invalid-argument-type]' "$job" app.py

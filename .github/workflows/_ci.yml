@@ -116,6 +116,7 @@ jobs:
               .lefthook/pre-commit/standards-go.sh
               components/go-analysis/**
               components/lefthook/**
+              components/preflight-providers/**
             lua:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml

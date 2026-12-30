@@ -60,6 +60,7 @@ write_sums 'a + b' 'return os.Remove(name)'
 expect_stated_fix_passes 'a returned error' "$job" "$staged"
 exec 8>"${TMPDIR:-/tmp}/golangci-lint.lock"
 perl -MFcntl=:flock -e 'open(my $lock, ">&=", 8) or exit 2; flock($lock, LOCK_EX) or exit 1'
+assert_exit 'the lock of golangci-lint is held' 0 "$?"
 expect_stated_fix_passes 'a returned error while another golangci-lint runs' "$job" "$staged"
 exec 8>&-
 
@@ -78,6 +79,10 @@ expect_tests_pass 'a package for another operating system' tools/app/windows/onl
 expect_tests_pass 'a Go file outside every module' loose.go
 expect_tests_fail 'a failing test in the package of a deleted file' 'this package is not staged' tools/app/other/gone.go
 expect_tests_pass 'a deleted folder' tools/app/gone/gone.go
+
+write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
+printf '{ "checks": { "staticAnalysis": { "tools": { "golangci": { "exclude": [{ "glob": "tools/**", "reason": "planted" }] } } } } }\n' >"$consumer/automation.json"
+expect_job_fails 'an exclusion, which CI refuses too' 'tools.golangci.exclude is not allowed' "$job" "$staged"
 
 printf '{ "checks": { "staticAnalysis": { "mode": "advisory" } } }\n' >"$consumer/automation.json"
 git -C "$consumer" add automation.json

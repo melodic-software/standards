@@ -33,7 +33,7 @@ export async function runGoTest({ repoRoot, files, env }) {
       }),
     );
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (error.code !== "ENOENT" || error.path !== "go") throw error;
     return [
       makeNotCheckedDiagnostic({
         checkId: CHECK_ID,
