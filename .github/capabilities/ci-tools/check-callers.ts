@@ -103,7 +103,11 @@ async function findStaticAnalysisBreaches(
     fs.readFileSync(path.join(standards, CHECK_DEFAULTS), "utf8"),
   );
   const options = resolveRunChecksOptions({ rootDir: caller, checkDefaults });
-  if (options[tool] !== "true") return [];
+  if (options[tool] === "false") return [];
+  const mode = options[`${tool}-mode`];
+  if (options[tool] !== "true" || !mode) {
+    throw new Error(`resolve-run-checks-options returned no switch and mode for ${tool}`);
+  }
 
   const { runStaticAnalysisCheck } = (await importFromCiWorkflows(STATIC_ANALYSIS)) as {
     readonly runStaticAnalysisCheck: (
@@ -115,7 +119,7 @@ async function findStaticAnalysisBreaches(
     rootDir: caller,
     standardsDir: standards,
     env: callerEnv,
-    modesByTool: { [tool]: options[`${tool}-mode`] },
+    modesByTool: { [tool]: mode },
     ...extraOptions,
   });
   if (!Array.isArray(result?.blockingFindings)) {

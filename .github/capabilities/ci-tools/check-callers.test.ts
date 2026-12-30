@@ -225,7 +225,7 @@ test("the Biome check counts the findings of ci-workflows and rejects a result w
   });
   const checkWith = async (directory: string, result: string) => {
     const ciWorkflows = commitFiles(path.join(work, directory), {
-      ...answerOptions('{ biome: "true" }'),
+      ...answerOptions('{ biome: "true", "biome-mode": "auto" }'),
       [STATIC_ANALYSIS]: `export const runStaticAnalysisCheck = () => (${result});`,
     });
     process.env.CI_WORKFLOWS_DIR = ciWorkflows;
@@ -294,7 +294,7 @@ for (const { name, ruleFile, ruleId } of ADDED_STATIC_CHECKS) {
   test(`changing ${name}'s shared rule file fails when a caller gets a new finding`, () => {
     const repo = path.join(work, `standards-${name}`);
     const fakeCi = commitFiles(path.join(work, `ci-${name}`), {
-      ...answerOptions(`{ ${JSON.stringify(name)}: "true" }`),
+      ...answerOptions(`{ ${JSON.stringify(name)}: "true", "${name}-mode": "auto" }`),
       [STATIC_ANALYSIS]: `
 import fs from "node:fs";
 import path from "node:path";
@@ -396,7 +396,7 @@ for (const [name, rule] of [
   });
 }
 
-test("a tool switched off by a caller's automation.json yields zero findings instead of failing", async (t) => {
+test("a tool that a caller switched off has no findings, and an option that ci-workflows renamed is an error", async (t) => {
   const caller = commitFiles(path.join(work, "ty-disabled-caller"), { "app.py": "x = 1\n" });
   const findBlocking = SHARED_CHECKS.find(({ name }) => name === "ty")?.findBlocking;
   const { CI_WORKFLOWS_DIR: before } = process.env;
@@ -404,12 +404,19 @@ test("a tool switched off by a caller's automation.json yields zero findings ins
     if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
     else process.env.CI_WORKFLOWS_DIR = before;
   });
-  const ciWorkflows = commitFiles(path.join(work, "ci-disabled-tool"), {
-    ...answerOptions('{ ty: "false" }'),
-    [STATIC_ANALYSIS]: "export const runStaticAnalysisCheck = () => undefined;",
-  });
-  process.env.CI_WORKFLOWS_DIR = ciWorkflows;
-  assert.deepEqual(await findBlocking?.(ROOT, caller), []);
+  const checkWith = async (directory: string, options: string) => {
+    process.env.CI_WORKFLOWS_DIR = commitFiles(path.join(work, directory), {
+      ...answerOptions(options),
+      [STATIC_ANALYSIS]: "export const runStaticAnalysisCheck = () => ({ blockingFindings: [] });",
+    });
+    return await findBlocking?.(ROOT, caller);
+  };
+  assert.deepEqual(await checkWith("ci-disabled-tool", '{ ty: "false" }'), []);
+  await assert.rejects(checkWith("ci-renamed-switch", "{}"), /no switch and mode for ty/u);
+  await assert.rejects(
+    checkWith("ci-renamed-mode", '{ ty: "true" }'),
+    /no switch and mode for ty/u,
+  );
 });
 
 test("--probe emits only the tool setup flags required by changed rule files", () => {
