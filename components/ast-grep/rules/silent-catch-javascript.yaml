@@ -14,3 +14,4 @@ ignores:
 rule:
   kind: catch_clause
   has: { field: body, regex: '^\{[\s;]*\}' }
+  not: { matches: generated-source }
