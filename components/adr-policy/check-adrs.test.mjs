@@ -95,11 +95,18 @@ test("each finding about the format or name of a record leads to the template", 
 });
 
 test("a record made from the template passes only without the admission test", () => {
-  const [item, ...others] = findings({ [A]: TEMPLATE });
-  assert.deepEqual(others, []);
-  assert.deepEqual([item.rule, item.line, item.severity], ["admission-comment", 1, "error"]);
-  const record = TEMPLATE.slice(TEMPLATE.indexOf("-->") + "-->".length);
-  assert.match(record, /^# /mu);
+  const [title, text] = TEMPLATE.match(/\{.+\}/gu);
+  const filled = TEMPLATE.replace(title, "Use one queue").replace(
+    text,
+    "Two queues lost messages.",
+  );
+  for (const start of ["", "\u{feff}"]) {
+    const [item, ...others] = findings({ [A]: start + filled });
+    assert.deepEqual(others, []);
+    assert.deepEqual([item.rule, item.line, item.severity], ["admission-comment", 1, "error"]);
+  }
+  const record = filled.slice(filled.indexOf("-->") + "-->".length).trimStart();
+  assert.equal(record, "# Use one queue\n\nTwo queues lost messages.\n");
   assert.deepEqual(findings({ [A]: record }), []);
 });
 

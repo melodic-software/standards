@@ -9,7 +9,7 @@ import { analyzeMarkdownLines } from "../../glossary-policy/lib/markdown-mask.mj
 
 const NUMBER_PREFIX_RE = /^(\d{4})-/u;
 const NUMBERED_TITLE_RE = /^(?:\d{4}|ADR(?:-|\s+)\d+)\b/iu;
-const ADMISSION_COMMENT_RE = /^ {0,3}<!--\s*ADR admission test\b/iu;
+const ADMISSION_COMMENT_RE = /^\u{feff}? {0,3}<!--\s*ADR admission test\b/iu;
 const RAW_DATE_RE = /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/u;
 const LEADING_BLOCK_PREFIX_RE = /^\s*(?:(?:[-+*]|\d+[.)]|>)\s+)*/u;
 const TITLE_LEVEL = 1;
