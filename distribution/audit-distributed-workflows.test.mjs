@@ -398,10 +398,10 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(rows.length, Object.keys(fixture.manifest.targets).length + 1);
   const byState = Object.groupBy(rows, (row) => row.state);
   assert.equal(rows.filter((row) => row.mode === "push").length, 2);
-  assert.equal(byState.disabled.length, 3);
+  assert.equal(byState.disabled.length, 4);
   assert.deepEqual(
     byState.absent.map((row) => row.repository),
-    ["melodic-software/asset-library", "melodic-software/ci-workflows"],
+    ["melodic-software/asset-library"],
   );
   assert.equal(
     byState.enabled.length,

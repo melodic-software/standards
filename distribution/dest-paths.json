@@ -69,6 +69,7 @@
       ".github/actions/resolve-run-checks-options/check-defaults.json",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-command-label.yml",
       ".npmrc",
       "lefthook.yml",
@@ -318,6 +319,7 @@
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/ci-workflows": {
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
