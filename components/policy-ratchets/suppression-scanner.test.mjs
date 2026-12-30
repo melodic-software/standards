@@ -137,6 +137,13 @@ test("GDScript, SQL, and WGSL ignore suppression text inside strings and ordinar
   assert.deepEqual(inline("a.wgsl", "// diagnostic(off, derivative_uniformity)"), []);
   assert.deepEqual(inline("a.wgsl", "diagnostic(warning, derivative_uniformity);"), []);
   assert.deepEqual(inline("a.sql", "-- noqa: disable=all"), ["1 sqruff - in the whole file"]);
+  assert.deepEqual(inline("a.wgsl", "diagnostic(", "  off,", "  derivative_uniformity,", ");"), [
+    "1 wgsl derivative_uniformity in the whole file",
+  ]);
+  assert.deepEqual(
+    inline("a.wgsl", "@diagnostic(", "  off,", "  derivative_uniformity", ")", "fn main() {}"),
+    ["1 wgsl derivative_uniformity"],
+  );
 });
 
 test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {
@@ -317,6 +324,11 @@ const NOT_A_DIRECTIVE = {
   ],
   "a cant-fail marker in a file that cant-fail-test does not read": ["a.ts", `// ${EXEMPT} x`],
   "words after a StyLua directive, which StyLua ignores": ["a.lua", "-- stylua: ignore this table"],
+  "re-enabling a sqruff rule": ["a.sql", "-- noqa: enable=CP01"],
+  "re-enabling all sqruff rules": ["a.sql", "-- noqa: enable=all"],
+  "re-enabling a sqruff rule in a block comment": ["a.sql", "/* noqa: enable=CP01 */"],
+  "a multiline SQL single-quoted string": ["a.sql", "SELECT '", "-- noqa: CP01", "';"],
+  "a multiline SQL double-quoted identifier": ["a.sql", 'SELECT "', "-- noqa: CP01", '";'],
 };
 for (const [name, lines] of Object.entries(NOT_A_DIRECTIVE)) {
   test(`${name} holds no suppression`, () => {
@@ -353,6 +365,8 @@ const AFTER_TRICKY_CODE = {
   ],
   "a closed shell string over lines": ["a.sh", 'echo "', 'x"', "# shellcheck disable=SC2086"],
   "an escaped quote in a shell string": ["a.sh", "x=$'it\\'s'", "# shellcheck disable=SC2086"],
+  "a SQL string ending in a backslash": ["a.sql", "SELECT 'C:\\' -- noqa: CP01"],
+  "a SQL quoted identifier ending in a backslash": ["a.sql", 'SELECT "col\\" -- noqa: CP01'],
 };
 for (const [name, [file, ...lines]] of Object.entries(AFTER_TRICKY_CODE)) {
   test(`${name} does not hide the suppression below it`, () => {

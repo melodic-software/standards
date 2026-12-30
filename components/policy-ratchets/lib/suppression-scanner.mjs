@@ -104,20 +104,24 @@ const ATTRIBUTES = {
   },
   wgsl: {
     tool: "wgsl",
-    pattern: /@?\bdiagnostic\s*\(\s*off\s*,/gu,
+    pattern: /@?\bdiagnostic\s*\(/gu,
     isInBrackets: false,
     scopeOf: (opening) => (opening.startsWith("@") ? "" : WHOLE_FILE),
     readFromText: (text) => {
-      const rule = text
-        .replace(/^@?\bdiagnostic\s*\(\s*off\s*,\s*/u, "")
-        .replace(/\s*,?\s*$/u, "")
-        .trim();
+      const open = text.indexOf("(");
+      if (open < 0) return null;
+      const inner = text.slice(open + 1);
+      const comma = inner.indexOf(",");
+      if (comma < 0) return null;
+      if (inner.slice(0, comma).trim() !== "off") return null;
+      let rule = inner.slice(comma + 1).trim();
+      if (rule.endsWith(",")) rule = rule.slice(0, -1).trim();
       return rule ? [rule] : [];
     },
   },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file|gdformat|fmt\s*:\s*off|diagnostic\s*\(\s*off/iu;
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file|gdformat|fmt\s*:\s*off|diagnostic\s*\(/iu;
 
 export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
@@ -285,6 +289,7 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
     const rules = attribute.readFromText
       ? attribute.readFromText(text)
       : attribute.readRules(strings);
+    if (rules === null) return [];
     return [
       {
         tool: attribute.tool,

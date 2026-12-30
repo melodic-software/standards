@@ -340,7 +340,10 @@ function evaluateRules(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
-  classifyBySeverity(evaluateBannedGdtoolkitConfigs(input.files), mode, buckets);
+  const gdtoolkitTargets = input.trackedPaths
+    ? input.trackedPaths.map((filePath) => ({ path: filePath }))
+    : [...input.files, ...(input.fixtureFiles ?? [])];
+  classifyBySeverity(evaluateBannedGdtoolkitConfigs(gdtoolkitTargets), mode, buckets);
   classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
   classifyBySeverity(evaluateKnownAccountIds(input.files, baseFiles, ratchets), mode, buckets);
 

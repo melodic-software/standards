@@ -211,7 +211,7 @@ export const DIRECTIVES = [
     flags: "iu",
     wholeFile: /^/u,
   }),
-  directive("sqruff", ["sql"], NOQA, {
+  directive("sqruff", ["sql"], String.raw`${NOQA}(?!\s*:\s*enable\b)`, {
     rules: String.raw`\s*:\s*(?<rules>[A-Za-z]+[0-9]+(?:[\s,]+[A-Za-z]+[0-9]+)*)`,
     flags: "iu",
     reasonHome: "anywhere",

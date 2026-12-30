@@ -80,7 +80,10 @@ const LANGUAGES = {
   },
   gdscript: { quotes: [...TRIPLE_QUOTES, DOUBLE, SINGLE], comments: [HASH] },
   sql: {
-    quotes: [RAW_SINGLE, DOUBLE],
+    quotes: [
+      quote("'", { escapeMark: "", isMultiline: true }),
+      quote('"', { escapeMark: "", isMultiline: true }),
+    ],
     comments: [{ mark: "--", separator: /(?<=\S)\s+--/u }],
     block: C_BLOCK_COMMENT,
   },
