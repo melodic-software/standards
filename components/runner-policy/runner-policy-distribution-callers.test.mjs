@@ -24,6 +24,7 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/automation-console", "public"],
   ["melodic-software/ci-workflows", "public"],
   ["melodic-software/claude-code-account-rotation", "public"],
+  ["melodic-software/claude-code-plugins", "public"],
   ["melodic-software/gh-preflight", "public"],
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
