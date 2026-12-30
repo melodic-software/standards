@@ -93,7 +93,7 @@ export async function runFilterCoverage({ repoRoot, files, baseRef, env = proces
   if (steps.length === 0) {
     return [];
   }
-  const actionFile = findInCiWorkflows(`${ACTION_DIR}/action.yml`, env);
+  const actionFile = findInCiWorkflows(`${ACTION_DIR}/action.yml`, env, repoRoot);
   if (!actionFile) {
     return [
       makeNotCheckedDiagnostic({
