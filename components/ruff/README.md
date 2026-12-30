@@ -1,9 +1,8 @@
 # Ruff
 
-Strict linting and formatting policy for Python. The exported payload is the
-root-canonical [`ruff.toml`](../../ruff.toml); it lives at the tool-mandated root
-path exactly once, while this component owns its documentation and contract
-tests.
+Strict linting and formatting policy for Python. The settings are in the
+root [`ruff.toml`](../../ruff.toml); this component owns its documentation and
+contract tests.
 
 Ruff owns lint, formatting, imports, modernization, security heuristics, and
 unused-symbol findings. [ty](../ty/README.md#type-checker-choice) states which
@@ -19,15 +18,17 @@ Ruff configuration the shared git hooks, CI and [`ruff.sh`](ruff.sh), which the
 field and pass `--target-version`. Without that declaration, Ruff's documented fallback applies
 instead of repository policy.
 
-Each repository needs its own copy, because Ruff takes the
-[closest configuration file](https://docs.astral.sh/ruff/configuration/#config-file-discovery)
-and its [editor server](https://docs.astral.sh/ruff/editors/settings/#configuration)
-reads the one in the project folder.
+A repository without its own Ruff configuration needs no copy: the git hooks, CI
+and `gh preflight` read this file. For VS Code, `dotfiles` sets
+[`ruff.configuration`](https://docs.astral.sh/ruff/editors/settings/#configuration)
+to this file in the clone of standards, with `filesystemFirst`, so that a
+repository's own configuration comes first.
 
-Managed consumers do not edit the synced file. A nested Python project may use
+In a repository with its own root configuration, a nested Python project may use
 Ruff's native `extend` plus `extend-select` and
-`extend-per-file-ignores` for additive policy. A repository that needs root
-settings of its own receives the shared file as `.ruff-standards.toml` (a
+`extend-per-file-ignores` for additive policy. Without one, the git hooks, CI and
+`gh preflight` pass this file with `--config`, so Ruff ignores a nested
+configuration. A repository that needs root settings of its own receives the shared file as `.ruff-standards.toml` (a
 `dest-overrides` entry in the
 [sync manifest](../../distribution/sync-manifest.yml)) and extends it from its
 own `ruff.toml`:

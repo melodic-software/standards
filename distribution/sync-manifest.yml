@@ -84,9 +84,6 @@ components:
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
-  psscriptanalyzer:
-    files:
-      PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
@@ -202,7 +199,6 @@ targets:
       - lefthook-config-extras
       - npm-config
       - policy-ratchets-schema
-      - psscriptanalyzer
       - vendor-module-purity
     dest-overrides:
       lefthook-config-extras:
@@ -317,9 +313,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - psscriptanalyzer
       - red-main-recovery-caller
-      - ruff
       - security-scan-caller
       - telemetry-schedule-caller
       - winget-exit-codes
@@ -435,7 +429,6 @@ targets:
       - pr-check-contract-hosted-caller
       - pr-review-caller
       - pr-unblock-caller
-      - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller

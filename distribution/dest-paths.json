@@ -83,7 +83,6 @@
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/workflows/on-command-label.yml",
       ".npmrc",
-      "PSScriptAnalyzerSettings.psd1",
       "lefthook.yml",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
@@ -153,9 +152,7 @@
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
-      "PSScriptAnalyzerSettings.psd1",
       "lefthook.yml",
-      "ruff.toml",
       "tools/user-packages/WinGetExitCodes.json"
     ],
     "melodic-software/game-studio": [
@@ -253,7 +250,6 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
-      "PSScriptAnalyzerSettings.psd1",
       "data/WinGetExitCodes.json"
     ],
     "melodic-software/songwriting": [
@@ -371,7 +367,6 @@
       "lefthook.yml": "components/lefthook/lefthook-extras.yaml",
       ".npmrc": ".npmrc",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
-      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
     },
     "melodic-software/claude-code-account-rotation": {
@@ -436,9 +431,7 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      "ruff.toml": "ruff.toml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       "tools/user-packages/WinGetExitCodes.json": "components/winget-exit-codes/WinGetExitCodes.json",
@@ -536,7 +529,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract-hosted.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
@@ -610,7 +602,6 @@
     "components/pr-review/on-pull-request-review-status.yml": "100644",
     "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md": "100644",
     "components/pr-unblock/on-pull-request-unblock.yml": "100644",
-    "PSScriptAnalyzerSettings.psd1": "100644",
     "components/red-main-recovery/on-red-main-recovery.yml": "100644",
     ".gitattributes": "100644",
     "ruff.toml": "100644",
@@ -635,7 +626,8 @@
     "melodic-software/ci-workflows": {
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh",
-      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json"
+      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
@@ -644,12 +636,19 @@
     "melodic-software/claude-code-plugins": {
       ".node-version": ".node-version"
     },
+    "melodic-software/dotfiles": {
+      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
+      "ruff.toml": "ruff.toml"
+    },
     "melodic-software/game-studio": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
       ".github/workflows/on-merge-group-review-status.yml": "components/pr-review/on-merge-group-review-status.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/provisioning": {
+      "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
     },
     "melodic-software/tools": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
@@ -666,6 +665,17 @@
       "60ade1ae01e833a5c291c47883bf26fb031f7727",
       "ca5c350055ccb6dacb495a786f60c8232abed8f2",
       "1dd37d53743d1a6b8d2c3aca12be5f9f340fe2c4"
+    ],
+    "PSScriptAnalyzerSettings.psd1": [
+      "5cd2c416ae390ac090ef35a9dac970a35f6d7858",
+      "1465a417c9d400716cbbb8dd7708d74e78046f23",
+      "e839e92738cf0b972ee91f9135439dde8804ed79",
+      "92a27709a88b19e648680ff9a342802f35e25f95",
+      "3389f6682866e38367ff40371e77b0169824eb7b",
+      "4a0a7cee3bd94ff30bf84d3acb8601a3c912971f",
+      "71237705fc6b7ab81cfc855591498ae401a0a551",
+      "8b5027f2361aa01db22fc6df51562faa9dc10fbb",
+      "10942486e93f1c45d3e55779946a62e8ed6d218d"
     ],
     "components/comment-hygiene/comment-hygiene-patterns.sh": [
       "fa20b52802255ebe96dd8381cbc79690b683280c",
@@ -711,6 +721,21 @@
       "12253aa0edb3e1102d2a34938de8890b20fc9d6a",
       "8824724eb22e6eba37c09ce81b87810236e62f8a",
       "7ad10e6a50242ac1e659190e2ff440a1f0586832"
+    ],
+    "ruff.toml": [
+      "3c26fb0ccb818466dea12e10c4ef8ce6ec2acffd",
+      "c0d2e20ead67a16ec467406e985a07bfb7a3a4c9",
+      "2ad6ee6fc9e393aaf9d598ad22e82a152166e096",
+      "0834b0130f377f5385bc32c724f14668052d841d",
+      "7f7861309669ac2f28868cc793bbea9d9c2748d0",
+      "2b65835db0036af68deaaf30941080bf8637da97",
+      "87307650d89d8ab8160006b909b9099faf2dc5d8",
+      "031f783fb3bac218a7be443120d70d7e203b075b",
+      "a769a2e5b72dba060ccde02ba5bce6e6273c0c40",
+      "00daa5504b1f290b1132ee699b8d656fa1819e27",
+      "93c89a2455d45873369f8de7f43bbb673c24fde6",
+      "f38ca9dbe357b150279ad5c2ad4f77f653ef1ac1",
+      "2165449e0e2cc3e35b9b4c19a4a7fea5d83a2ed1"
     ]
   }
 }
