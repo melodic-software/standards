@@ -40,10 +40,10 @@ fi
 [ -n "$subject_ere" ] || exit 0
 
 comment_char="" cleanup=""
-while read -r setting value; do
+while IFS= read -r setting; do
   case "$setting" in
-    core.commentchar) comment_char="$value" ;;
-    commit.cleanup) cleanup="$value" ;;
+    "core.commentchar "*) comment_char="${setting#* }" ;;
+    "commit.cleanup "*) cleanup="${setting#* }" ;;
     *) ;;
   esac
 done <<EOF

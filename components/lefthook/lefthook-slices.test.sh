@@ -93,7 +93,11 @@ group_settings="$(printf '%s\t%s\n' \
   standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}')"
 for slice in pipeline default; do
   assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, standards-format, standards-lint and standards-lint-unformatted run in parallel, and only the last two have a tag. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
-    '' "$(differing_names "$group_settings" "$(slice_groups "$slice")")"
+    '' "$(differing_names "$group_settings" "$(slice_groups "$slice" | grep -v '^standards-commit-msg')")"
+done
+for slice in guardrails guardrails-hooks default; do
+  assert_eq "$slice.yaml keeps the group settings: standards-commit-msg only runs its jobs in parallel. Fix: remove the extra key from the group, or restore parallel: true. Not a fix: an exclude or a glob on the group, which switches off every check in it" \
+    $'standards-commit-msg\t{"name":"standards-commit-msg","group":{"parallel":true}}' "$(slice_groups "$slice" | grep '^standards-commit-msg')"
 done
 
 pre_commit_job_names() {
