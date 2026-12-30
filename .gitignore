@@ -32,5 +32,5 @@ lefthook-local.yml
 bin/
 obj/
 
-# Personal overrides beside tracked convention layers (docs/conventions/work-items.local.yaml)
+# Personal overrides beside tracked convention layers (e.g. docs/conventions/ecosystems/bash.local.yaml)
 docs/conventions/**/*.local.*
