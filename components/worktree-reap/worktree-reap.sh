@@ -123,8 +123,8 @@ or renames the clones of archived and renamed repositories; see the README.
 
 Platforms: Linux, WSL included, and Windows bash (uname -s MINGW*, MSYS* or
 CYGWIN*). Windows bash's /proc lists only its own processes, so there the reap
-also reads every native process's executable path and command line through
-PowerShell's Win32_Process and keeps a worktree either one names. When that
+also reads every native process's executable path, command line (PowerShell's
+Win32_Process) and loaded modules (Get-Process) and keeps a worktree either one names. When that
 query reads no process, a reap or --dry-run refuses with exit 3; --report still
 runs. Before each removal it renames the worktree with git worktree move, which
 Windows refuses while any process has its current directory or an open file
