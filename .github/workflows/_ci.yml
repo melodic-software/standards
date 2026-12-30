@@ -79,8 +79,11 @@ jobs:
               .lefthook/pre-commit/standards-ty.sh
               .gitignore
               .gitattributes
+              components/check-defaults/**
               components/comment-policy/**
               components/lefthook/**
+              components/literal-ban-policy/**
+              components/max-file-lines/**
               components/preflight-providers/**
               components/ruff/**
               components/ty/**
@@ -114,8 +117,11 @@ jobs:
               go.work
               go.work.sum
               .lefthook/pre-commit/standards-go.sh
+              components/check-defaults/**
               components/go-analysis/**
               components/lefthook/**
+              components/literal-ban-policy/**
+              components/max-file-lines/**
               components/preflight-providers/**
             lua:
               .github/workflows/pr-require-checks.yml
@@ -247,6 +253,8 @@ jobs:
               .lefthook/pre-commit/standards-psscriptanalyzer.sh
               components/lefthook/lib/**
               components/lefthook/pipeline.yaml
+              components/literal-ban-policy/**
+              components/max-file-lines/**
               components/psscriptanalyzer/**
               **/*.ps1
               **/*.psm1

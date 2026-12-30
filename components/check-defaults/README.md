@@ -29,6 +29,7 @@ A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read
 - **Ratchets:** the defaults of `checks.ratchets` are in [`policy.json`](../policy-ratchets/policy.json).
 - **`checks.tools`:** this list says which tools an agent run installs. It is not a CI toggle, so do not trim it from an `automation.json` as a repeat of these defaults.
 - **Detected checks:** `tsc`, `pyright`, `shfmt`, `psscriptanalyzer` and `dotnetFormat` have no fixed default. Each runs where the repository has the config or source files it needs.
+- **`goTest`:** `run-checks` runs no Go tests. The key switches off only the check `go-test` of [`gh preflight`](../preflight-providers/README.md), which is on where a repository sets nothing.
 
 ## Delivery
 

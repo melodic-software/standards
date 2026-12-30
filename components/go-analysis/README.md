@@ -63,6 +63,9 @@ each module:
   `automation.json` switches it off, here as in CI. Neither takes an `exclude` list.
 - At a push, the check `go-test` of [`gh preflight`](../preflight-providers/README.md) runs the
   tests of these packages. A change that breaks another package shows in CI.
+  `checks.runChecks.goTest` in `automation.json` switches it off, for example where the tests need
+  a service. A test that hangs is stopped and named after three quarters of the `timeoutSeconds`
+  in the [manifest](../preflight-providers/manifest.json).
 
 The first run after a new Go version or an emptied cache compiles the dependencies too, which
 took 5 to 23 seconds.

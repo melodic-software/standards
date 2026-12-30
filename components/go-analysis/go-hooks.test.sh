@@ -93,6 +93,25 @@ expect_tests_fail 'a failing test while the linters only advise' '1 + 2 is not 3
 write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
 expect_stated_fix_passes 'a dropped error while the linters only advise' "$job" "$staged"
 
+write_sums 'a - b' 'return os.Remove(name)'
+printf '{ "checks": { "runChecks": { "goTest": { "enabled": false, "reason": "planted" } } } }\n' >"$consumer/automation.json"
+expect_tests_pass 'a failing test where the repository switches go-test off' "$staged"
+printf '{ "checks": {} }\n' >"$consumer/automation.json"
+expect_tests_fail 'a failing test where the repository sets nothing' '1 + 2 is not 3' "$staged"
+
+write_test other Hanging '\tselect {}\n'
+cp -R "$root/components/preflight-providers" "$remote/components/"
+jq '(.providers[] | select(.id == "go-test")).timeoutSeconds = 4' "$root/components/preflight-providers/manifest.json" \
+  >"$remote/components/preflight-providers/manifest.json"
+out="$(node --input-type=module -e '
+const [provider, repoRoot] = process.argv.slice(1);
+const { runGoTest } = await import(provider);
+console.log(JSON.stringify(await runGoTest({ repoRoot, files: ["tools/app/other/other_test.go"], env: {} })));
+' "$remote/components/preflight-providers/go-test.mjs" "$consumer")"
+assert_contains 'a hanging test ends before the time limit of the check' "$out" 'test timed out after 3s'
+assert_contains 'a hanging test is named' "$out" 'TestHanging'
+
+write_sums 'a + b' 'return os.Remove(name)'
 printf '%b\n' \
   'package sums' \
   '' \
