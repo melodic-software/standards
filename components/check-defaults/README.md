@@ -32,8 +32,12 @@ The sync copies the file into `melodic-software/ci-workflows`, next to the `reso
 
 ## Language coverage registry
 
-[`language-coverage.json`](language-coverage.json) (validated by [`language-coverage.schema.json`](language-coverage.schema.json) and enforced by [`check-language-coverage.mjs`](check-language-coverage.mjs)) maps every supported source extension to its deterministic formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet, plus explicit `advisoryLanguages` and `nonCodeExtensions`. Any unmapped tracked extension fails closed with an onboarding fix message.
+[`language-coverage.json`](language-coverage.json) decides for every tracked file: a check reads it, or it is excluded with a reason. [`language-coverage.schema.json`](language-coverage.schema.json) defines the format, and [`check-language-coverage.mjs`](check-language-coverage.mjs) enforces it: a file that is in neither group fails. The check prints how many files are checked, and how many are excluded for each reason.
 
-A `.tmpl` file is judged by the extension before `.tmpl`, so a template of an unknown type fails too.
+- **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`.
+- **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded.
 
-A file without an extension passes in two cases only: its first line names a program in the `interpreters` of a language, or its name is listed in `filenames` or `nonCodeFilenames`. Only shell has `interpreters`, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
+Two cases need more than a name:
+
+- A `.tmpl` file fails when the extension before `.tmpl` is unknown.
+- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.

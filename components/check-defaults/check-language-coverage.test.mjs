@@ -21,18 +21,73 @@ import {
 
 const SCHEMA_PATH = path.join(import.meta.dirname, "language-coverage.schema.json");
 
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const validate = new Ajv2020({ allErrors: true, strict: true }).compile(readJson(SCHEMA_PATH));
+
 test("language-coverage.json conforms to language-coverage.schema.json with zero overlaps", () => {
-  const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-  const data = JSON.parse(readFileSync(DEFAULT_REGISTRY_PATH, "utf8"));
-  const ajv = new Ajv2020({ allErrors: true, strict: true });
-  const validate = ajv.compile(schema);
-  assert.equal(validate(data), true, JSON.stringify(validate.errors));
+  assert.equal(validate(readJson(DEFAULT_REGISTRY_PATH)), true, JSON.stringify(validate.errors));
   const registry = loadLanguageCoverageRegistry();
   assert.ok(registry.coveredExtensions.has(".ts"));
   assert.ok(registry.coveredExtensions.has(".py"));
   assert.ok(registry.coveredExtensions.has(".go"));
   assert.ok(registry.coveredExtensions.has(".cs"));
   assert.ok(registry.coveredFilenames.has("dockerfile"));
+});
+
+test("the schema refuses a missing check and an exclusion without a reason", () => {
+  for (const spoil of [
+    ({ coveredLanguages }) => {
+      coveredLanguages.yaml.capabilities.formatter = "none";
+    },
+    ({ coveredLanguages }) => {
+      coveredLanguages.yaml.capabilities.formatter = { reason: " " };
+    },
+    ({ exclude }) => {
+      exclude.push({ globs: ["**/*.rs"] });
+    },
+    ({ exclude }) => {
+      exclude.push({ globs: ["**/*.rs"], reason: "" });
+    },
+    (registry) => {
+      registry.nonCodeExtensions = [".rs"];
+    },
+  ]) {
+    const registry = readJson(DEFAULT_REGISTRY_PATH);
+    spoil(registry);
+    assert.equal(validate(registry), false, String(spoil));
+  }
+});
+
+test("a registry with an exclusion without a reason, or of a checked type, does not load", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-registry-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const load = (entry) => {
+    const registry = readJson(DEFAULT_REGISTRY_PATH);
+    registry.exclude.push(entry);
+    const file = path.join(root, "registry.json");
+    writeFileSync(file, JSON.stringify(registry));
+    return loadLanguageCoverageRegistry(file);
+  };
+  assert.ok(load({ globs: ["**/*.rs"], reason: "Planted." }));
+  assert.throws(() => load({ globs: ["**/*.rs"] }), /has no reason/u);
+  assert.throws(
+    () => load({ globs: ["**/*.PY"], reason: "Planted." }),
+    /both checked and excluded/u,
+  );
+});
+
+test("every file counts as checked, or as excluded under its reason", () => {
+  const { exclude } = loadLanguageCoverageRegistry();
+  const reasonOf = (glob) =>
+    exclude.find(({ matchers }) => matchers.some((m) => m.test(glob))).reason;
+  const { findings, stats } = evaluateLanguageCoverage({
+    files: ["src/app.ts", "logo.PNG", "icon.jpg", "tests/fixtures/app.ts", "bin/setup.sh.tmpl"],
+  });
+  assert.deepEqual(findings, []);
+  assert.deepEqual(stats, {
+    checked: 1,
+    excluded: { [reasonOf("a.png")]: 2, [reasonOf("fixtures/a")]: 1, [reasonOf("a.tmpl")]: 1 },
+  });
 });
 
 test("extractNormalizedExtension handles dotfiles, nested paths, and extensionless files", () => {
@@ -52,7 +107,7 @@ test("extractNormalizedExtension handles dotfiles, nested paths, and extensionle
 });
 
 test("evaluateLanguageCoverage fails closed with A2 Fix message on unmapped source extensions", () => {
-  const findings = evaluateLanguageCoverage({
+  const { findings } = evaluateLanguageCoverage({
     files: [
       "src/app.ts",
       "scripts/run.sh",
@@ -74,8 +129,8 @@ test("evaluateLanguageCoverage fails closed with A2 Fix message on unmapped sour
   }
 });
 
-test("evaluateLanguageCoverage passes cleanly on all covered, advisory, and non-code files", () => {
-  const findings = evaluateLanguageCoverage({
+test("evaluateLanguageCoverage passes cleanly on covered and excluded files", () => {
+  const { findings } = evaluateLanguageCoverage({
     files: [
       "src/index.mjs",
       "pkg/main.go",
@@ -117,7 +172,7 @@ test("a template is judged by the type that it renders", () => {
     "dot_gitconfig.tmpl",
     "src/engine.unknowntype.tmpl",
   ];
-  const findings = evaluateLanguageCoverage({ files });
+  const { findings } = evaluateLanguageCoverage({ files });
   assert.deepEqual(
     findings.map(({ rule, file, extension }) => [rule, file, extension]),
     [["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"]],
@@ -134,6 +189,7 @@ test("a file without an extension passes only with a covered interpreter or a kn
     LICENSE: "MIT\n",
     ".gitignore": "dist\n",
     ".profile": "# shellcheck shell=sh\n",
+    "docs/LICENSE": "#!/usr/bin/env node\n",
     "bin/tool": "#!/usr/bin/env node\nconsole.log(1)\n",
     "bin/report": "#!/usr/bin/python3\nprint(1)\n",
     Makefile: "all:\n\techo ok\n",
@@ -146,11 +202,12 @@ test("a file without an extension passes only with a covered interpreter or a kn
   }
   symlinkSync("tool", path.join(root, "bin/link"));
   const files = [...Object.keys(contents), "bin/link", "bin/deleted"];
-  const findings = evaluateLanguageCoverage({ files, root });
+  const { findings } = evaluateLanguageCoverage({ files, root });
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
     [
       ["uncovered-script-interpreter", ".profile"],
+      ["uncovered-script-interpreter", "docs/LICENSE"],
       ["uncovered-script-interpreter", "bin/tool"],
       ["uncovered-script-interpreter", "bin/report"],
       ["uncovered-filename", "Makefile"],
@@ -197,7 +254,11 @@ const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
       raw: {
         hookJobs: hookJobs ?? { "lint-x": { linter: ["xlint"] } },
         coveredLanguages: {
-          x: { extensions, noCommitHook, capabilities: { formatter: "none", linter: "xlint" } },
+          x: {
+            extensions,
+            noCommitHook,
+            capabilities: { formatter: { reason: "None." }, linter: "xlint" },
+          },
         },
       },
     },
