@@ -44,3 +44,13 @@ func ReadAndBranch(path string, code int) ([]byte, int) {
 		return data, 0
 	}
 }
+
+func JoinSix(a, b, c, d, e, f string) string {
+	return a + b + c + d + e + f
+}
+
+type Joiner struct{}
+
+func (Joiner) JoinSix(a, b, c, d, e, f string) string {
+	return a + b + c + d + e + f
+}

@@ -10,7 +10,7 @@ export function makeTempWorkspace(files) {
   return dir;
 }
 
-export function makeBrokenLinkFixture(t, source, file) {
+export function useRenamedFixture(t, source, file) {
   const dir = makeTempWorkspace({});
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(source, dir, { recursive: true });

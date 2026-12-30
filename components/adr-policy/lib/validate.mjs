@@ -1,4 +1,3 @@
-import { validateRelativeLinks } from "../../glossary-policy/lib/links.mjs";
 import {
   compareFindings,
   filterFindingsForChangedFiles,
@@ -132,7 +131,6 @@ export function validateAdrs({
   const matches = adrFileMatcher(config);
   const records = [];
   const findings = [];
-  const slugCache = new Map();
   const unused = new Map(
     [CEILING, SUBHEADINGS, DUPLICATES].map((key) => [key, new Set(config[key])]),
   );
@@ -157,14 +155,6 @@ export function validateAdrs({
     const record = parseAdr({ content: fileMap.get(file), config });
     checkContent({ file, record, config, exempt, findings });
     checkLength({ file, wordCount: record.wordCount, config, exempt, findings });
-    const links = validateRelativeLinks({
-      sourceFile: file,
-      links: record.links,
-      fileMap,
-      allPaths,
-      slugCache,
-    });
-    for (const link of links) findings.push({ ...link, severity: "error" });
   }
   records.sort((a, b) => a.localeCompare(b));
   checkNumbers({ records, config, retiredNumbers, exempt, findings });

@@ -16,7 +16,7 @@ import { discoverGlossaryTargets } from "./lib/discovery.mjs";
 import { createGitTreeSource } from "./lib/git-tree-source.mjs";
 import {
   listRepoFiles,
-  loadReferencedFiles,
+  loadFiles,
   readRegularTextIfExists,
   readTextIfExists,
 } from "./lib/markdown-files.mjs";
@@ -87,7 +87,7 @@ async function checkWithPorts({
   const seedPaths = [...targets.activeGlossaries];
   if (targets.hasMap) seedPaths.push(targets.mapPath);
   if (config.requireReadmePointer && tracked.has(README_PATH)) seedPaths.push(README_PATH);
-  const files = await loadReferencedFiles({ repoRoot, trackedPaths, seedPaths, readFilePort });
+  const files = await loadFiles({ repoRoot, paths: seedPaths, readFilePort });
   const { findings, stats, terms } = validateGlossaries({ files, trackedPaths, config, targets });
   const inScope = (items) =>
     filterFindingsForChangedFiles(items, changedFiles, [

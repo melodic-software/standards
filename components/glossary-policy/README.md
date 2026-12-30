@@ -13,16 +13,16 @@ Options:
 - `--repo <dir>` (alias `--root <dir>`): repository root to scan (defaults to `.`).
 - `--config <file>`: explicit JSON override file conforming to [`policy.schema.json`](policy.schema.json).
 - `--ref <git-ref>`: check the tree of a ref, such as `origin/HEAD`, instead of the working tree. See [Checking a ref](#checking-a-ref).
-- `--files-stdin`: read newline-delimited repo-relative paths from stdin and scope reported findings to changed glossaries, linked Markdown targets, or repo-wide config/map edits.
+- `--files-stdin`: read newline-delimited repo-relative paths from stdin and scope reported findings to changed glossaries or repo-wide config/map edits.
 - `--json`: emit `{ ok, stats, findings }` JSON output.
 - `--format text|json|preflight`: choose human-readable text, JSON summary, or [`preflight.provider.v1`](../preflight-providers/README.md) diagnostics JSON.
 
 ## Checking a ref
 
-With `--ref`, the file list, glossaries, term uses, linked files and repository config come from the ref through [`git-tree-source.mjs`](lib/git-tree-source.mjs). To check the staged tree, pass `--ref "$(git write-tree)"`. The component defaults and an explicit `--config` file are still read from disk.
+With `--ref`, the file list, glossaries, term uses and repository config come from the ref through [`git-tree-source.mjs`](lib/git-tree-source.mjs). To check the staged tree, pass `--ref "$(git write-tree)"`. The component defaults and an explicit `--config` file are still read from disk.
 
 - The whole tree of the ref is checked, also when `--repo` is a subdirectory.
-- Symlinks and submodules are skipped, so a link to one is reported as broken.
+- Symlinks and submodules are skipped.
 - A partial clone is not fetched. A missing blob fails the run and names the path and object ID. This relies on `GIT_NO_LAZY_FETCH`, which older Git releases ignore.
 
 ## Default-on rules
@@ -58,7 +58,8 @@ See the [schema](policy.schema.json) for each budget's scope and the [boundary t
 - [Term format and individual glossary size](lib/parse-glossary.mjs)
 - [Unreferenced terms](lib/term-usage.mjs) (`unreferenced-term`, enabled by default through `forbidUnreferencedTerms`). Each entry needs a use in a text file outside the glossaries and map. The check skips ignored directories and matches whole words case-insensitively, splitting `camelCase`, `PascalCase` and `snake_case`. A multiword term matches consecutive words in one file. For example, `nextBillingCycle` counts for “Billing cycle”. With `--files-stdin`, the checker searches the full tree for terms from in-scope glossaries.
 - [Map coverage and shared terms](lib/validate-map.mjs)
-- [Local links and anchors](lib/links.mjs)
+
+[Lychee](../lychee/README.md) checks the links and anchors of these files, as of every other Markdown file.
 
 ## Admission evidence
 

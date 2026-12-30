@@ -4,8 +4,6 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { readWorktreeStatus } from "../../max-file-lines/git-changes.mjs";
-import { MARKDOWN_EXT_RE, resolveRelativeTarget } from "./links.mjs";
-import { extractRelativeLinks } from "./markdown.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const CHECKED_OUT_REGULAR_FILE = /^H 100/u;
@@ -68,45 +66,13 @@ export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
   return out.sort((a, b) => a.localeCompare(b));
 }
 
-export async function loadReferencedFiles({
-  repoRoot,
-  trackedPaths,
-  seedPaths,
-  readFilePort,
-  checkRelativeLinks = true,
-}) {
-  const trackedSet = new Set(trackedPaths);
+export async function loadFiles({ repoRoot, paths, readFilePort }) {
   const files = new Map();
-  const loadPaths = async (paths) => {
-    await Promise.all(
-      paths.map(async (relPath) => {
-        const text = await readFilePort(path.join(repoRoot, relPath));
-        if (text !== null) {
-          files.set(relPath, text);
-        }
-      }),
-    );
-  };
-
-  await loadPaths(seedPaths);
-  if (!checkRelativeLinks) return files;
-  const extraTargets = new Set();
-  for (const [sourceFile, content] of files.entries()) {
-    for (const link of extractRelativeLinks(content)) {
-      if (link.anchor === "" || link.filePart === "") {
-        continue;
-      }
-      const resolved = resolveRelativeTarget(sourceFile, link.filePart);
-      if (
-        resolved &&
-        trackedSet.has(resolved) &&
-        MARKDOWN_EXT_RE.test(resolved) &&
-        !files.has(resolved)
-      ) {
-        extraTargets.add(resolved);
-      }
-    }
-  }
-  await loadPaths([...extraTargets]);
+  await Promise.all(
+    paths.map(async (relPath) => {
+      const text = await readFilePort(path.join(repoRoot, relPath));
+      if (text !== null) files.set(relPath, text);
+    }),
+  );
   return files;
 }

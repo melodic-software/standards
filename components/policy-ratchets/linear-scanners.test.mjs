@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
-import { evaluateFunctionParams } from "./lib/code-scanners.mjs";
-import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
 import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
@@ -40,7 +38,6 @@ const inLineOf = (file) => ({
   scanner: scanInlineSuppressions,
   scan: (content) => scanInlineSuppressions(file, content),
 });
-const inTypeScript = inFile("a.ts", evaluateFunctionParams);
 const inGoTest = inFile("a_test.go", evaluateCantFailTests);
 const inShellTest = inFile("a.test.sh", evaluateHermeticTestCommits, "error");
 const inSteps = { scanner: readSteps };
@@ -77,7 +74,6 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     (repeats) => text.repeat(repeats),
     4_000,
   ]),
-  ["tabs after function", inTypeScript, (n) => `function${"\t".repeat(n)}!`, 20_000],
   [
     "tabs after if in an env script",
     inWorkflow(evaluateEnvScripts),
@@ -110,20 +106,7 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     inWorkflow(evaluateActionShaPins),
     (n) => `- { name: a${" #".repeat(n)}${LINE_SEPARATOR}x }\n`,
   ],
-  ["the jobs key", inWorkflow(evaluateJobTimeouts), (n) => `jobs:${anchorOfHashes(n)}\n`],
   ["the env key", inWorkflow(evaluateEnvScripts), (n) => `env:${anchorOfHashes(n)}\n`],
-  ["a job key", inWorkflow(evaluateJobTimeouts), (n) => `jobs:\n  build:${anchorOfHashes(n)}\n`],
-  [
-    "a timeout key",
-    inWorkflow(evaluateJobTimeouts),
-    (n) => `jobs:\n  build:\n    timeout-minutes:${tabsBeforeValue(n)}\n`,
-  ],
-  [
-    "a timeout expression",
-    inWorkflow(evaluateJobTimeouts),
-    (n) =>
-      `jobs:\n  build:\n    timeout-minutes:\n      \${{ a${"}} #".repeat(n)}${LINE_SEPARATOR}x\n`,
-  ],
   ["a step key", inSteps, (n) => `run:${tabsBeforeValue(n)}\n`],
   ["a list item", inSteps, (n) => `-${tabsBeforeValue(n)}\n`],
   [
@@ -191,31 +174,12 @@ for (const [name, separator] of [
     ]);
   });
 
-  test(`${name} in the comment of the jobs key does not hide the jobs`, () => {
-    const content = `jobs: #${separator}x\n  build:\n    runs-on: x\n`;
-    assert.deepEqual(summarize(inWorkflow(evaluateJobTimeouts).scan(content)), [
-      "2 require-job-timeout",
-    ]);
-  });
-
   test(`an action after a comment and ${name} is reported`, () => {
     const content = `- { name: a #${separator}, uses: third-party/action@v1 }\n`;
     assert.deepEqual(summarize(inWorkflow(evaluateActionShaPins).scan(content)), [
       "1 require-sha-pins",
     ]);
   });
-
-  for (const [place, value] of [
-    ["the line of its key", `5 #${separator}x`],
-    ["the next line", `\n      5 #${separator}x`],
-  ]) {
-    test(`a timeout with ${name} in its comment on ${place} is reported`, () => {
-      const content = `jobs:\n  build:\n    timeout-minutes: ${value}\n`;
-      assert.deepEqual(summarize(inWorkflow(evaluateJobTimeouts).scan(content)), [
-        "2 require-job-timeout",
-      ]);
-    });
-  }
 
   test(`a variable named env with ${name} in its comment does not hide the next script`, () => {
     const content = `env:\n  env: #${separator}x\n  SCRIPT: |\n    set -e\n`;

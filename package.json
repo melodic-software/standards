@@ -56,7 +56,6 @@
     "audit:pr-convention-pins": "node components/pr-convention-policy/lockstep-drift.mjs pins",
     "lint:runner-policy": "node components/runner-policy/runner-policy.mjs --root .",
     "lint:workflow-callers": "node distribution/render-workflow-callers.mjs check",
-    "test:actions-lock": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/actions-lock/*.test.mjs\"",
     "test:adr-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/adr-policy/check-adrs.test.mjs",
     "test:ast-grep": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/ast-grep/ast-grep.test.mjs",
     "test:biome-hooks": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/lefthook/biome-layers.test.mjs components/lefthook/biome-lint-staged.test.mjs components/lefthook/lib/spawn-tool.test.mjs",

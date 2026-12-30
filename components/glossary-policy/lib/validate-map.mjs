@@ -1,4 +1,4 @@
-import { resolveRelativeTarget, validateRelativeLinks } from "./links.mjs";
+import { resolveRelativeTarget } from "./links.mjs";
 import { escapeRegExp, normalizeTermKey, stripInlineMarkdown } from "./markdown.mjs";
 import { parseGlossaryMap } from "./parse-map.mjs";
 
@@ -81,9 +81,7 @@ export function validateGlossaryMapFile({
   canonicalGlossaries,
   allGlossarySet,
   parsedByPath,
-  fileMap,
   allPaths,
-  slugCache,
   config,
 }) {
   const findings = [];
@@ -115,16 +113,6 @@ export function validateGlossaryMapFile({
       });
     }
   }
-
-  findings.push(
-    ...validateRelativeLinks({
-      sourceFile: mapPath,
-      links: parsedMap.allLinks,
-      fileMap,
-      allPaths,
-      slugCache,
-    }),
-  );
 
   for (const glossaryPath of canonicalGlossaries) {
     if (mappedSet.has(glossaryPath)) {

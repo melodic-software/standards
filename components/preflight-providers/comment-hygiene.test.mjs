@@ -56,6 +56,21 @@ test("the number of programs started does not grow with the number of files", as
   assert.deepEqual(readFileSync(log, "utf8").split("\n").filter(Boolean), ["awk"]);
 });
 
+test("binary files are not read, and the text files beside them are", async (t) => {
+  const repoRoot = makeTempDir(t);
+  const files = ["talk.mp4", "PHOTO.JPG", "a.ts"];
+  for (const file of files) {
+    writeFileSync(path.join(repoRoot, file), `// ${MARKER}: later\n`, "utf8");
+  }
+
+  const diagnostics = await runCommentHygiene({ repoRoot, files, env: {} });
+
+  assert.deepEqual(
+    diagnostics.map(({ file }) => file),
+    ["a.ts"],
+  );
+});
+
 test("a scan that could not read the files is an error, not a pass", async (t) => {
   const repoRoot = makeTempDir(t);
   const programs = makeTempDir(t);

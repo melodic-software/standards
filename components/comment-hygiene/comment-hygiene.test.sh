@@ -43,7 +43,7 @@ assert_exit 'nocasematch does not leak from the scan' 1 "$?"
 tracked_out="$(chp::scan_text "$(printf '%s\n' '# TODO(#12): later' '// TODO(owner-name/repo#7) later')")"
 assert_exit 'TODO(#n) and TODO(owner/repo#n) are not flagged' 0 "$?"
 assert_eq 'TODO(#n) prints no row' '' "$tracked_out"
-chp::scan_text '# TODO(#12) and a TODO later' >/dev/null
+chp::scan_text '# TODO(#12) and TODO later' >/dev/null
 assert_exit 'a bare TODO beside a tracked one is flagged' 1 "$?"
 chp::scan_text '# todo(#12): later' >/dev/null
 assert_exit 'lowercase todo(#n) is flagged' 1 "$?"
@@ -53,6 +53,40 @@ chp::scan_text '# TODO(example.com/page#2): later' >/dev/null
 assert_exit 'TODO naming a dotted owner is flagged' 1 "$?"
 chp::scan_text '# TODO(#12) fixes #12' >/dev/null
 assert_exit 'a tracker reference beside a tracked TODO is flagged' 1 "$?"
+
+mentions=(
+  '# TD003 flags a TODO that names none'
+  '# each TODO, in the order of the file'
+  '# see https://docs.example.com/rules/line-contains-todo/'
+  '# docs/TODO/list.md holds the plan'
+  '# TODO.md holds the plan'
+)
+markers=(
+  '# a TODO: drop this'
+  '# the TODO (kyle) drop this'
+  '# TODO drop this, see https://example.com/a'
+  '# https://example.com/TODO TODO drop this'
+  '# a TODO TODO drop this'
+  '# https://example.com/a TODO: drop this'
+)
+comment_lint_flags() {
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=components/lefthook/comment-lint python3 -c \
+    'import sys, todo_comments; sys.exit(not todo_comments.names_no_issue(sys.argv[1]))' "$1"
+}
+for text in "${mentions[@]}"; do
+  chp::scan_text "$text" >/dev/null
+  assert_exit "a mention is not a marker: $text" 0 "$?"
+  comment_lint_flags "$text"
+  assert_exit "the comment lint agrees: $text" 1 "$?"
+done
+for text in "${markers[@]}"; do
+  chp::scan_text "$text" >/dev/null
+  assert_exit "a marker is flagged: $text" 1 "$?"
+  comment_lint_flags "$text"
+  assert_exit "the comment lint agrees: $text" 0 "$?"
+done
+chp::scan_text '# a TODO that names none, see owner-name/repo#7' >/dev/null
+assert_exit 'a tracker reference beside a mention is flagged' 1 "$?"
 
 chp::scan_text '# XXX revisit this' >/dev/null
 assert_exit 'uppercase XXX is flagged' 1 "$?"
@@ -120,6 +154,9 @@ in_dir="$(cd "$files_dir/nested" && chp::scan_files 'page=1.html')"
 assert_eq 'scan_files reads a relative name that holds =' $'page=1.html\t3:tracker-ref:repo-issue' "$in_dir"
 shopt -q nocasematch
 assert_exit 'nocasematch does not leak from scan_files' 1 "$?"
+printf '%s\n' '# Corrections for PR #5' '**Bold.** Issue #7 allowed it.' '* fixes #8' '<!-- TODO: later -->' >"$files_dir/guide.md"
+in_markdown="$(chp::scan_files "$files_dir/guide.md")"
+assert_eq 'in Markdown only an HTML comment is a comment' "$files_dir/guide.md"$'\t4:warning-marker:TODO' "$in_markdown"
 chp::scan_files "$files_dir/good.sh" "$files_dir/empty.py" >/dev/null
 assert_exit 'scan_files passes clean files' 0 "$?"
 chp::scan_files "$files_dir/missing.sh" >/dev/null
