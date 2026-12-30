@@ -418,3 +418,6 @@ jobs:
           package-manager-cache: false
       - name: Test the shared files tool
         run: bash harness/shell/with-test-git-settings.sh node --test components/shared-files/*.test.mjs
+      - name: Test the worktree reaper against Windows processes
+        if: ${{ runner.os == 'Windows' }}
+        run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh
