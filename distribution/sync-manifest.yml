@@ -368,7 +368,7 @@ targets:
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
-          the organization's admin App. A session fixes a failed check. Central merge stays on.
+          the organization's admin App. A session fixes a failed check.
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
