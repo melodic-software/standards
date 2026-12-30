@@ -23,21 +23,19 @@ const ASCII_PUNCTUATION_RE = /^[!"#$%&'()*+,-./:;<=>?@[\\\]^_`{|}~]$/u;
 const BLANK_LINE_RE = /^[ \t]*$/u;
 export const HEADING_RE = /^[ ]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/u;
 const EMPTY_ATX_HEADING_RE = /^[ ]{0,3}#{1,6}[ \t]*$/u;
-export const SETEXT_UNDERLINE_RE = /^[ ]{0,3}(=+|-+)[ \t]*$/u;
-export const THEMATIC_BREAK_RE = /^[ ]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
-export const BLOCK_QUOTE_RE = /^[ ]{0,3}>/u;
-export const UNORDERED_LIST_ITEM_RE = /^[ ]{0,3}[-+*](?:[ \t]+|$)/u;
+const SETEXT_UNDERLINE_RE = /^[ ]{0,3}(=+|-+)[ \t]*$/u;
+const THEMATIC_BREAK_RE = /^[ ]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
+const BLOCK_QUOTE_RE = /^[ ]{0,3}>/u;
 const UNORDERED_LIST_INTERRUPT_RE = /^[ ]{0,3}[-+*][ \t]+\S/u;
-export const ORDERED_LIST_ITEM_RE = /^[ ]{0,3}\d{1,9}[.)](?:[ \t]+|$)/u;
 const ORDERED_LIST_INTERRUPT_RE = /^[ ]{0,3}1[.)][ \t]+\S/u;
 const LIST_ITEM_PREFIX_RE = /^([ ]{0,3}(?:[-+*]|\d{1,9}[.)]))([ \t]+|$)/u;
-export const INDENTED_CODE_RE = /^(?:[ ]{4}|\t)/u;
-export const HTML_BLOCK_START_RE =
+const INDENTED_CODE_RE = /^(?:[ ]{4}|\t)/u;
+const HTML_BLOCK_START_RE =
   /^[ ]{0,3}(?:<!DOCTYPE\b|<!\[CDATA\[|<\?|<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$))/iu;
 const TYPE1_HTML_BLOCK_START_RE = /^[ ]{0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/iu;
 const TYPE1_HTML_BLOCK_CLOSE_RE = /<\/(?:pre|script|style|textarea)>/iu;
 
-export function isParagraphInterruptingBlock(line) {
+function isParagraphInterruptingBlock(line) {
   return (
     BLOCK_QUOTE_RE.test(line) ||
     UNORDERED_LIST_INTERRUPT_RE.test(line) ||
