@@ -45,6 +45,8 @@ A file that a repository leaves out of a tool under `checks.staticAnalysis.tools
 
 The same holds for a file that `files.includes` in the repository's Biome file leaves out with `!`. An exclusion that the editor must know too belongs there. Its reason is the comment directly above the entry, in the form that [`no-suppression-growth`](../policy-ratchets/README.md) asks for. An entry without a reason fails once it leaves out a tracked file. An override that switches off only the formatter or the linter leaves the file checked.
 
+Both kinds of entry fail when they match no tracked file, because a stale entry would hide the next file that it fits. A run with `--changed` or `--files-stdin` does not see all files, so it does not judge this.
+
 Two cases need more than a name:
 
 - A `.tmpl` file fails when the extension before `.tmpl` is unknown.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -165,6 +166,40 @@ test("a Biome entry without a reason fails once it leaves out a file, and lets n
   );
   const plain = await run(["old/a.js"], "biome.json");
   assert.match(plain.findings[0].message, /'!old' .*first rename biome\.json to biome\.jsonc/u);
+});
+
+test("a repository's exclusion that matches no tracked file fails when all files are read", async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-stale-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const reason = "outside-limit: the build writes it: https://example.com/build";
+  const exclude = ["old/**", "gone/**"].map((glob) => ({ glob, reason: "Frozen." }));
+  const settings = { checks: { staticAnalysis: { tools: { ruff: { exclude } } } } };
+  mkdirSync(path.join(root, "old"));
+  writeFileSync(path.join(root, "old/app.py"), "");
+  writeFileSync(path.join(root, "automation.json"), JSON.stringify(settings));
+  writeFileSync(
+    path.join(root, "biome.jsonc"),
+    `{ "files": { "includes": ["**",\n// ${reason}\n"!old",\n// ${reason}\n"!moved"] } }`,
+  );
+  execFileSync("git", ["-C", root, "init", "--quiet"]);
+  execFileSync("git", ["-C", root, "add", "."]);
+  const run = async (...args) => {
+    let out = "";
+    await main(["--root", root, "--json", ...args], {
+      stdin: Readable.from(["automation.json\n"]),
+      stdout: { write: (chunk) => (out += chunk) },
+    });
+    return JSON.parse(out).findings.map(({ rule, file, message }) => [
+      rule,
+      file,
+      /'([^']+)'/u.exec(message)[1],
+    ]);
+  };
+  assert.deepEqual(await run(), [
+    ["stale-exclusion", "automation.json", "gone/**"],
+    ["stale-exclusion", "biome.jsonc", "!moved"],
+  ]);
+  assert.deepEqual(await run("--files-stdin"), []);
 });
 
 test("extractNormalizedExtension handles dotfiles, nested paths, and extensionless files", () => {

@@ -101,16 +101,38 @@ function readBiomeExclude(root) {
     .map((pattern) => {
       const reason = reasonByPattern.get(pattern);
       const verdict = reason ? { reason } : { finding: describeUnexplained(config, pattern) };
-      return { ...verdict, matches: ({ file }) => isLeftOutByBiome(file, pattern) };
+      return {
+        ...verdict,
+        entry: { config, setting: "files.includes", pattern },
+        matches: ({ file }) => isLeftOutByBiome(file, pattern),
+      };
     });
 }
 
 function readRepositoryExclude(root) {
   const checks = readWorktreeChecks(root) ?? {};
   const byTool = Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
-    listWholeFileExclusions(tool, checks),
+    listWholeFileExclusions(tool, checks).map((exclusion) => ({
+      ...exclusion,
+      entry: {
+        config: "automation.json",
+        setting: `checks.staticAnalysis.tools.${tool}.exclude`,
+        pattern: exclusion.glob,
+      },
+    })),
   );
   return [...byTool, ...readBiomeExclude(root)];
+}
+
+function findStaleExclusions(files, repositoryExclude) {
+  return repositoryExclude
+    .filter(({ matches }) => !files.some((file) => matches({ file })))
+    .map(({ entry: { config, setting, pattern } }) => ({
+      rule: "stale-exclusion",
+      file: config,
+      extension: "",
+      message: `${config}: '${pattern}' in ${setting} matches no tracked file, so it would hide the next file that it fits. Fix: delete the entry, or correct the pattern if the files moved. Not a fix: a wider pattern.`,
+    }));
 }
 
 function reasonToExclude(file, exclude) {
@@ -436,12 +458,16 @@ export async function main(argv = process.argv.slice(2), io = process) {
   const files = values["files-stdin"]
     ? await readStdinLines(stdin)
     : listGitFiles(root, values.changed);
+  const repositoryExclude = readRepositoryExclude(root);
   const { findings, stats } = evaluateLanguageCoverage({
     files,
     root,
     registry,
-    repositoryExclude: readRepositoryExclude(root),
+    repositoryExclude,
   });
+  if (!(values.changed || values["files-stdin"])) {
+    findings.push(...findStaleExclusions(files, repositoryExclude));
+  }
   if (path.relative(STANDARDS_ROOT, root) === "") {
     findings.push(...evaluateHookCoverage({ registry, pipeline: await loadPipeline() }));
   }
