@@ -269,26 +269,33 @@ assert_contains "partial base-window: affected worktree reports incomplete base 
 IFS=$'\t' read -r REPO_MERGE _ < <(mkrepo_with_origin) || exit 2
 ROOT_MERGE="$TEST_TMPDIR/root-merge"
 mkdir -p "$ROOT_MERGE"
-for name in own-content no-own-content; do
+printf '[submodule "sub"]\n\tpath = sub\n\turl = https://example.invalid/sub.git\n\tignore = all\n' >"$REPO_MERGE/.gitmodules"
+git -C "$REPO_MERGE" update-index --add --cacheinfo "160000,$(printf '1%.0s' {1..40}),sub"
+commit_paths_at_old "$REPO_MERGE" "submodule" .gitmodules
+for name in own-content own-submodule no-own-content; do
   git -C "$REPO_MERGE" worktree add -q --no-track -b "feat/$name" "$ROOT_MERGE/$name" origin/main >/dev/null 2>&1
-  commit_at "$ROOT_MERGE/$name" "work.txt" "work" "work" "$OLD_PARTIAL_TS"
+  commit_at "$ROOT_MERGE/$name" "first.txt" "first" "first" "$OLD_PARTIAL_TS"
+  commit_at "$ROOT_MERGE/$name" "second.txt" "second" "second" "$OLD_PARTIAL_TS"
 done
 commit_at "$REPO_MERGE" "main.txt" "main" "main" "$OLD_PARTIAL_TS"
-for name in own-content no-own-content; do
+for name in own-content own-submodule no-own-content; do
   git -C "$ROOT_MERGE/$name" merge -q --no-ff --no-commit main >/dev/null 2>&1
 done
 printf 'only in the merge\n' >"$ROOT_MERGE/own-content/merge.txt"
-for name in own-content no-own-content; do
-  git -C "$ROOT_MERGE/$name" add -A
+git -C "$ROOT_MERGE/own-content" add merge.txt
+git -C "$ROOT_MERGE/own-submodule" update-index --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub"
+for name in own-content own-submodule no-own-content; do
   git -C "$ROOT_MERGE/$name" commit -qm "merge main"
 done
-commit_at "$REPO_MERGE" "work.txt" "work" "work" "$OLD_PARTIAL_TS"
+commit_at "$REPO_MERGE" "first.txt" "first" "first" "$OLD_PARTIAL_TS"
+commit_at "$REPO_MERGE" "second.txt" "second" "second" "$OLD_PARTIAL_TS"
 git -C "$REPO_MERGE" push -q origin main >/dev/null 2>&1
 merge_verdict() {
-  bash "$SCRIPT_DIR/landed-work.sh" --worktree "$ROOT_MERGE/$1" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $5 }'
+  bash "$SCRIPT_DIR/landed-work.sh" --worktree "$ROOT_MERGE/$1" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $5, $6 }'
 }
-assert_eq "merge commit: a branch whose merge holds its own content is not landed" "no" "$(merge_verdict own-content)"
-assert_eq "merge commit: a branch whose content is all on the base is landed" "yes" "$(merge_verdict no-own-content)"
+assert_eq "merge commit: a branch whose merge holds its own content is not landed" "no two-dot" "$(merge_verdict own-content)"
+assert_eq "merge commit: a branch whose merge moves a submodule with ignore = all is not landed" "no two-dot" "$(merge_verdict own-submodule)"
+assert_eq "merge commit: a branch whose content is all on the base is landed" "yes two-dot-empty" "$(merge_verdict no-own-content)"
 
 if [[ $(uname -s) == Linux ]]; then
   LANE_WT="$(physical_dir "$ROOT_PIPE/wt-2")"

@@ -421,7 +421,7 @@ classify_landed() {
   fi
 
   touched="$WORKDIR/touched"
-  if ! git -C "$p" diff --name-only --no-renames -z "$mb..HEAD" >"$touched" 2>/dev/null; then
+  if ! git -C "$p" diff --name-only --no-renames --ignore-submodules=none -z "$mb..HEAD" >"$touched" 2>/dev/null; then
     L_REASON="touched-paths-unreadable"
     return 0
   fi
@@ -442,7 +442,7 @@ classify_landed() {
   local -a chunk=()
   for ((i = 0; i < ${#specs[@]}; i += 200)); do
     chunk=("${specs[@]:i:200}")
-    git -C "$p" diff --quiet --no-renames "$base_sha..HEAD" -- "${chunk[@]}" 2>/dev/null
+    git -C "$p" diff --quiet --no-renames --ignore-submodules=none "$base_sha..HEAD" -- "${chunk[@]}" 2>/dev/null
     rc=$?
     if [[ "$rc" -eq 1 ]]; then
       differs=1
