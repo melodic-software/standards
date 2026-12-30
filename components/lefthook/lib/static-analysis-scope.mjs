@@ -7,9 +7,13 @@ import { pathToFileURL } from "node:url";
 import { DEFAULT_CONFIG_PATH } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
 import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
+import skippedFolders from "./static-analysis-skipped-folders.json" with { type: "json" };
 
-const FOLDERS_SKIPPED_BY_CI =
-  /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
+const isInSkippedFolder = (file) =>
+  file
+    .split("/")
+    .slice(0, -1)
+    .some((folder) => skippedFolders.includes(folder));
 
 const TOOLS_WITH_THEIR_OWN_ACTION = new Set(["psscriptanalyzer"]);
 const runsWithSharedScope = (tool) => !TOOLS_WITH_THEIR_OWN_ACTION.has(tool);
@@ -117,7 +121,7 @@ export function openScope(tool) {
   const matchers = exclusions.map(matcherOf);
   const isKept = (finding) => !matchers.some((matches) => matches(finding));
   const isInScope = (file) =>
-    !(runsWithSharedScope(tool) && FOLDERS_SKIPPED_BY_CI.test(file)) &&
+    !(runsWithSharedScope(tool) && isInSkippedFolder(file)) &&
     isKept({ file }) &&
     fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
   return {
