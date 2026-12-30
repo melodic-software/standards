@@ -11,6 +11,7 @@
 /docs/conventions/ecosystems/ @kyle-sexton
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
+/lefthook.yml @kyle-sexton
 /distribution/ @kyle-sexton
 /harness/checkouts.mjs @kyle-sexton
 /components/check-defaults/ @kyle-sexton

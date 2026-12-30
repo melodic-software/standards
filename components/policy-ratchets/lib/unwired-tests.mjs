@@ -6,12 +6,11 @@ import {
 } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { TEST_FILE_PATTERNS } from "./test-files.mjs";
-import { findRunTests } from "./test-runners.mjs";
+import { findRunTests, isLefthookFile } from "./test-runners.mjs";
 import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const RULE = "unwired-test";
 const WORKFLOW_PREFIX = ".github/workflows/";
-const LEFTHOOK_FILES = new Set(["lefthook.yml", "lefthook.yaml", ".lefthook/repository.yml"]);
 const SCRIPT_TEST_RE = /(?:^|\/)[^/]+\.test\.(?:sh|bash|ps1|py)$/u;
 const TEST_FILE_RES = [...Object.values(TEST_FILE_PATTERNS), SCRIPT_TEST_RE];
 
@@ -36,7 +35,7 @@ export function evaluateUnwiredTests(files, settings = {}) {
   const run = findRunTests({
     files,
     tests,
-    runners: paths.filter((path) => isWorkflowOrAction(path) || LEFTHOOK_FILES.has(path)),
+    runners: paths.filter((path) => isWorkflowOrAction(path) || isLefthookFile(path)),
     listedRunners: paths.filter((path) => matchesAny(path, testRunnerFiles)),
   });
   return tests

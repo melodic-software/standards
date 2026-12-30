@@ -78,10 +78,12 @@ const cases = [
     unwired: ["hooks/pull.test.sh"],
   },
   {
-    name: "a job of the repository's own hook file names",
+    name: "a job of the repository's own hook file runs from the root, but not one that its path filter names,",
     contents: {
       ...runs("echo ok"),
-      ".lefthook/repository.yml": "pre-push:\n  jobs:\n    - run: bash hooks/push.test.sh\n",
+      ".lefthook/repository.yml":
+        'pre-push:\n  jobs:\n    - glob: "hooks/pull.test.sh"\n      run: npm test\n',
+      "package.json": packageJson({ test: "bash hooks/push.test.sh" }),
     },
     run: ["hooks/push.test.sh"],
     unwired: ["hooks/pull.test.sh"],
