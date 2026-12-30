@@ -102,14 +102,6 @@ esac
 STUB
 chmod +x "$bin_dir/gh"
 
-section_lines() {
-  awk -v h="$1" '
-    $0 == h { in_sec = 1; next }
-    in_sec && /^## / { exit }
-    in_sec && /[^[:space:]]/ { print }
-  ' "$2"
-}
-
 assert_bug_body() {
   local label="$1" body_file="$2"
   assert_file_exists "$label body file created" "$body_file"
@@ -120,23 +112,6 @@ assert_bug_body() {
   assert_eq "$label line 1 is exact dedup marker" "$marker" "$first_line"
   assert_not_contains "$label omits _No response_ sentinel" "$body" "_No response_"
 
-  local heading section_content
-  for heading in \
-    "## Steps to reproduce" \
-    "## Expected behavior" \
-    "## Actual behavior" \
-    "## Fix" \
-    "## Severity" \
-    "## Severity justification"; do
-    assert_contains "$label includes $heading" "$body" "$heading"
-    section_content="$(section_lines "$heading" "$body_file")"
-    if [[ -n "$section_content" ]]; then
-      pass "$label $heading has non-empty content"
-    else
-      fail "$label $heading has non-empty content" "section is empty"
-    fi
-  done
-
   local check
   for check in "Audit with zizmor" "Check action pins" "Check Dependabot policy"; do
     assert_contains "$label names the check $check" "$body" "**$check**"
@@ -146,18 +121,9 @@ assert_bug_body() {
   assert_contains "$label says what is not a fix" "$body" "Not a fix:"
   assert_not_contains "$label does not call the audit a zizmor sweep" "$body" "zizmor sweep"
 
-  local actual_section severity_section
-  actual_section="$(section_lines "## Actual behavior" "$body_file")"
-  assert_contains "$label Actual behavior names failed checks" "$actual_section" \
-    "Audit with zizmor and Check Dependabot policy"
-  assert_contains "$label Actual behavior includes job URL" "$actual_section" "$sample_url"
-
-  severity_section="$(section_lines "## Severity" "$body_file")"
-  severity_section="${severity_section%%$'\n'*}"
-  case "$severity_section" in
-    low | medium | high | critical) pass "$label Severity is valid contract option ($severity_section)" ;;
-    *) fail "$label Severity is valid contract option" "got '$severity_section'" ;;
-  esac
+  assert_contains "$label names the failed checks" "$body" \
+    "failed on the default branch at: Audit with zizmor and Check Dependabot policy."
+  assert_contains "$label includes the job URL" "$body" "Latest failing job: $sample_url"
 }
 
 title='Daily fleet audit fails on the default branch'
@@ -201,12 +167,12 @@ assert_nonzero "empty failed/url entry fails closed" "$rc"
 assert_contains "empty failed/url entry prints validation error" "$out" "incomplete flagged entry"
 assert_file_absent "empty failed/url entry does not invoke gh issue create" "$body_path"
 
-failing_cat="$scratch/failing-cat"
-mkdir -p "$failing_cat"
-printf '#!/bin/sh\nexit 1\n' >"$failing_cat/cat"
-chmod +x "$failing_cat/cat"
+failing_node="$scratch/failing-node"
+mkdir -p "$failing_node"
+printf '#!/bin/sh\nexit 1\n' >"$failing_node/node"
+chmod +x "$failing_node/node"
 for mode in create open; do
-  PATH="$failing_cat:$PATH" run_flow "unrendered-$mode" "$mode"
+  PATH="$failing_node:$PATH" run_flow "unrendered-$mode" "$mode"
   assert_nonzero "$mode flow fails when the issue body cannot be rendered" "$rc"
   assert_contains "$mode flow with an unrendered body emits an error annotation" "$out" \
     "::error::could not file the issue in melodic-software/sample-repo"
