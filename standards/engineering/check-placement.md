@@ -38,8 +38,7 @@ cover, what it costs, and what its output does to the person or agent reading it
    misses.
 8. **A skipped check says so.** A local skip names the check on stderr and relies on CI; an agent
    commit with a missing tool fails with the install command. `SKIP_PLUGIN_GIT_HOOKS` is the one
-   environment variable that skips formatter and lint entries installed by a Claude Code plugin
-   ([named bypass](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md#named-bypass-without---no-verify)).
+   environment variable that skips formatter and lint entries installed by a Claude Code plugin.
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
 9. **Every blocking check records a reason and proves an allowed case.** See
@@ -74,9 +73,3 @@ a list of what is not a fix only where people really use a false fix, such as a 
 
 Test the stated fix, not the words of the message: plant the violation, do what the message says,
 and see the check pass.
-
-## Implementation
-
-The Claude Code implementation, with per-hook measured durations and the git-hook registration
-contract:
-[check-placement contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md).
