@@ -435,9 +435,6 @@ err="$( (cd "$REPO" && printf 'feat: x\n' >"$WORK/msg" && PATH="$no_reader" "$SH
 expect "a jq that fails to run is named, the consequence comes first and the fix is not cut" "yes|yes|no" \
   "$(says "$err" 'enforcement disabled: automation.json was not read, because the jq on PATH failed to run')|$(says "$err" 'Fix: install a working jq')|$(says "$err" '(cut at ')"
 
-expect "the sentinel marker stays on line 2 of the source" yes \
-  "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"
-
 standalone="$WORK/standalone-rcp"
 mkdir -p "$standalone"
 cp "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/standards-checkout.sh" "$HERE/../lib/automation-conventions.sh" "$HERE/../lib/automation-conventions-query.jq" "$HERE/../lib/automation-conventions-query.mjs" "$standalone/"

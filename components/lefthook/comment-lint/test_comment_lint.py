@@ -25,11 +25,11 @@ lint._CENSUS._ShellComments.STRICT = True
 NECESSARY = (
     "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
     "a test, or state a concise local invariant (Why: / Invariant:) or cite the outside "
-    "source that forces this code in at most 2 comment lines; /code-tidying:remove-comments fixes it"
+    "source that forces this code in at most 2 comment lines"
 )
 NONE = (
     "comment outside the none posture: delete it and hold its rule in a name, a type or a "
-    "test; /code-tidying:remove-comments fixes it"
+    "test"
 )
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 

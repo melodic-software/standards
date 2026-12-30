@@ -102,7 +102,7 @@ for repo in $inventory_list; do
   assert_not_contains "private inventory excludes melodic-software/$repo" \
     "$dump_out" "https://github.com/melodic-software/$repo"
 done
-for repo in claude-code-plugins standards; do
+for repo in tools standards; do
   assert_contains "public melodic-software/$repo stays checked" \
     "$dump_out" "https://github.com/melodic-software/$repo"
 done
@@ -111,7 +111,7 @@ assert_not_contains 'private raw-content URL is excluded' \
 assert_not_contains 'private raw-content URL is excluded for a prefixed name' \
   "$dump_out" 'https://raw.githubusercontent.com/melodic-software/medley-archive/'
 assert_contains 'public raw-content URL stays checked' \
-  "$dump_out" 'https://raw.githubusercontent.com/melodic-software/claude-code-plugins/'
+  "$dump_out" 'https://raw.githubusercontent.com/melodic-software/tools/'
 assert_not_contains 'current Medium article is excluded' "$dump_out" \
   'https://medium.com/@ziobrando/the-rise-and-fall-of-the-dungeon-master-c2d511eed12f'
 assert_not_contains 'Fortmatic postmortem is excluded' "$dump_out" \

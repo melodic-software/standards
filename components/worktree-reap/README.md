@@ -26,15 +26,14 @@ bash components/worktree-reap/worktree-reap.sh --root ~/worktrees --reap-after-h
 
 ## Configuration
 
-Neutral environment variables take precedence, with fallback to legacy
-`CLAUDE_PLUGIN_OPTION_*` names for backward compatibility:
+Environment variables (overridden by CLI flags where applicable):
 
-- `WORKTREE_REAP_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS`, default `48`; overridden by `--reap-after-hours N`)
-- `WORKTREE_GONE_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_GONE_AFTER_HOURS`, default `1`; overridden by `--gone-after-hours N`): minimum age in hours for `[gone]` upstream branches
-- `WORKTREE_STALE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS`, default `14`)
-- `WORKTREE_HELD_RELEASE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS`, defaults to `WORKTREE_STALE_DAYS`)
-- `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `1024`)
-- `WORKTREE_RECOVERY_MIN_FREE_PERCENT` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT`, default `10`)
+- `WORKTREE_REAP_AFTER_HOURS` (default `48`; overridden by `--reap-after-hours N`)
+- `WORKTREE_GONE_AFTER_HOURS` (default `1`; overridden by `--gone-after-hours N`): minimum age in hours for `[gone]` upstream branches
+- `WORKTREE_STALE_DAYS` (default `14`)
+- `WORKTREE_HELD_RELEASE_DAYS` (defaults to `WORKTREE_STALE_DAYS`)
+- `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (default `1024`)
+- `WORKTREE_RECOVERY_MIN_FREE_PERCENT` (default `10`)
 - `WORKTREE_RECOVERY_REF_DAYS` sets how long both scripts keep recovery refs in days. Use a positive integer. The [recovery library](lib/worktree-recovery.sh) defaults to 90 days. Worktree refs survive at least 30 days even if the archive directory moves. An archive still present protects its ref until the archive expires.
 - `WORKTREE_ARCHIVED_REGENERABLE` (default empty): names of ignored folders, separated by spaces, that do not hold a worktree but still go into its archive
 - `WORKTREE_PRUNE_GONE_BRANCHES` (default `0`): set to `1` to run [`prune-gone-branches.sh`](prune-gone-branches.sh) across discovered canonical repos after reaping worktrees (forwards `--dry-run` and uses `--merged-pr-proof` unless `--no-pr-proof` or rate-limited)
@@ -61,12 +60,9 @@ variable names no file, the reaper exits 2 and removes nothing.
 
 ## Copies
 
-The source-control plugin in
-[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships these files
-and [fetches](../shared-files/README.md) them from here. `lib/yaml-subset.awk` is a copy of
-`components/lefthook/lib/yaml-subset.awk`, kept byte-identical here for the self-contained archive
-layout below. Behavior that only the plugin needs belongs in
-its own extension script. Every script finds its helpers relative to its own folder.
+`lib/yaml-subset.awk` is a copy of `components/lefthook/lib/yaml-subset.awk`, kept byte-identical
+here for the self-contained archive layout below. Every script finds its helpers relative to its
+own folder.
 
 ## Pruning `[gone]` local branches
 
