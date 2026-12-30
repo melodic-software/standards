@@ -4,9 +4,7 @@ const READ_ONLY_INSIDE_A_REPOSITORY = [
   ".editorconfig",
   ".gitattributes",
   ".github/dependabot.yml",
-  ".node-version",
   ".npmrc",
-  "global.json",
   "lefthook.yml",
   "nuget.config",
 ];
@@ -34,7 +32,6 @@ const READ_WITHOUT_A_FETCH = [
   "eng/dotnet-analysis/dotnet.tests.globalconfig",
   "ruff.toml",
   "schemas/v1/ratchet-overrides.schema.json",
-  "src/lanes-token-broker/test/vendor-module-purity.mjs",
   "tools/user-packages/WinGetExitCodes.json",
 ];
 

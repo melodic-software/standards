@@ -11,10 +11,10 @@
 /docs/conventions/source-control.yaml @kyle-sexton
 /docs/conventions/standards.yaml @kyle-sexton
 /docs/conventions/ecosystems/ @kyle-sexton
-/docs/conventions/ecosystem-test-helpers/ @kyle-sexton
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
 /distribution/ @kyle-sexton
+/harness/checkouts.mjs @kyle-sexton
 /components/check-defaults/ @kyle-sexton
 /components/cloud-environment/ @kyle-sexton
 /components/codeql-scan/ @kyle-sexton

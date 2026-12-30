@@ -343,7 +343,6 @@ if $use_log; then
     }
     fallbacks+=("flock: perl")
   fi
-  lock_fd9() { worktree_lock_fd 9; }
   # shellcheck source=lib/worktree-reap-log.sh
   . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
   reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"

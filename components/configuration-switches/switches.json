@@ -57,7 +57,7 @@
       "name": "WORKFLOWS_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
-      "kind": "circuit-breaker",
+      "kind": "kill-switch",
       "polarity": "disabled",
       "failClosed": false,
       "unsetState": "enabled",
@@ -90,18 +90,18 @@
       "name": "ANTHROPIC_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
-      "kind": "circuit-breaker",
+      "kind": "kill-switch",
       "polarity": "disabled",
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled."
+      "description": "Kill switch disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled."
     },
     {
       "name": "OPENAI_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
-      "kind": "circuit-breaker",
+      "kind": "kill-switch",
       "polarity": "disabled",
       "failClosed": false,
       "unsetState": "enabled",
@@ -112,12 +112,12 @@
       "name": "GOOGLE_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
-      "kind": "circuit-breaker",
+      "kind": "kill-switch",
       "polarity": "disabled",
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled."
+      "description": "Kill switch disabling the Google provider across automation runs; unset keeps Google enabled."
     }
   ]
 }

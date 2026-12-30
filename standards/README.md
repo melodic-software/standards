@@ -76,7 +76,6 @@ resolves relative to this directory.
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Handoff contract (`<!-- factory-handoff:v1 -->`):** [`../components/factory-handoff-contract/schema.json`](../components/factory-handoff-contract/schema.json) (validator and trust-boundary notes in [`../components/factory-handoff-contract/README.md`](../components/factory-handoff-contract/README.md)).
 - **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`.
 
 ## Changing a normative file

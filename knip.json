@@ -4,6 +4,7 @@
     ".": {
       "entry": [
         "components/actions-lock/verify-actions-lock.mjs",
+        "components/command-timing/compare-times.mjs",
         "components/lefthook/lib/{automation-conventions-query,biome-run,policy-ratchets-staged}.mjs",
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",
@@ -21,5 +22,14 @@
     }
   },
   "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
-  "ignoreBinaries": ["gawk", "go", "golangci-lint", "lychee", "ruff", "sha256sum", "ty"]
+  "ignoreBinaries": [
+    "gawk",
+    "go",
+    "golangci-lint",
+    "hyperfine",
+    "lychee",
+    "ruff",
+    "sha256sum",
+    "ty"
+  ]
 }

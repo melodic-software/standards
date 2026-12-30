@@ -50,9 +50,13 @@ An entry that the `policy-ratchets` refuse, such as one without a category or a 
 
 For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.
 
-`org-var-vendor-leak` permits canonical per-provider circuit breakers (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `claude-code-plugins` and `github-iac` migrate that switch.
+`org-var-vendor-leak` permits canonical per-provider kill switches (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `claude-code-plugins` and `github-iac` migrate that switch.
 
 `switch-inverted-polarity` bans inverted comparisons against `'false'` on `*_DISABLED` (`== 'false'`, `!= 'false'`) and `*_ENABLED` (`== 'false'`) Actions variables in `.github/workflows/*.{yml,yaml}` so switches use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED`), while carrying the same `vars.CLAUDE_EVALS_DISABLED` baseline exception until that switch migrates.
+
+## Artifact branches
+
+`legacy-artifact-branch-ref`: attach sanitized logs, reports and verification bundles to the issue as native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), never on a Git branch that exists only to hold them.
 
 ## Shell rules
 

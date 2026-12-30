@@ -16,10 +16,14 @@ reap_log_open() {
   mkdir -p -- "$state_dir" || exit 2
   if $default_log; then reap_log_check_path "$state_dir" "$log.lock" "$prog"; fi
   exec 9>>"$log.lock" || exit 2
-  if ! lock_fd9; then
+  worktree_lock_fd 9 || {
+    (($? == 1)) || {
+      printf '%s: cannot lock %s\n' "$prog" "$log.lock" >&2
+      exit 2
+    }
     printf '%s another reap run holds %s; exiting\n' "$(date -Is)" "$log.lock"
     exit 0
-  fi
+  }
   if $default_log; then
     reap_log_check_path "$state_dir" "$log" "$prog"
     if ! $dry_run && [[ -f "$log" ]]; then

@@ -130,13 +130,12 @@ async function runPolicySuites(): Promise<void> {
     "test:vendor-module-purity",
     "test:shared-files",
     "test:global-agent-instructions",
+    "test:global-agent-settings",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
-    "test:factory-handoff-contract",
-    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -278,6 +277,8 @@ function runDistributionLane(): void {
     "--test",
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
+    "components/command-timing/compare-times.test.mjs",
+    "components/command-timing/time-git-hooks.test.mjs",
   ]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);

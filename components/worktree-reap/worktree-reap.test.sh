@@ -228,6 +228,15 @@ OUT_FLOCK="$(
 assert_exit "flock contention exits 0 quietly" 0 "$?"
 assert_contains "flock contention logs lock message" "$OUT_FLOCK" "another reap run holds"
 
+BROKEN_FLOCK_BIN="$TEST_TMPDIR/broken-flock"
+mkdir -p "$BROKEN_FLOCK_BIN"
+printf '#!/usr/bin/env bash\nexit 71\n' >"$BROKEN_FLOCK_BIN/flock"
+chmod +x "$BROKEN_FLOCK_BIN/flock"
+OUT_BROKEN_FLOCK="$(PATH="$BROKEN_FLOCK_BIN:$PATH" CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
+  bash "$REAP" --root "$ROOT_PROC" --log "$TEST_TMPDIR/broken-flock.log" --no-pr-proof 2>&1)"
+assert_exit "a lock command that fails is not taken for a held lock" 2 "$?"
+assert_contains "a lock command that fails is named" "$OUT_BROKEN_FLOCK" "cannot lock"
+
 LOG_STATE="$TEST_TMPDIR/log state"
 DEFAULT_LOG="$LOG_STATE/worktree-reap/reap.log"
 mkdir -p "$LOG_STATE/worktree-reap"
