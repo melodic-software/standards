@@ -20,7 +20,10 @@ missing reasons. Once merged, sync never touches that file.
 Every [engine command](README.md#commands) validates the complete manifest
 first (`validate` accepts no target filters). Run
 `distribution/sync-manifest.sh --help` for target filter flags (`--targets`,
-`--target`, `--target-root`).
+`--target`, `--target-root`). `update-shared-files` also requires
+`--target OWNER/REPO --target-root DIR`; both `apply` and `update-shared-files`
+verify that the checkout's `origin` matches the target before writing, and
+`apply` deletes unchanged [retired copies](README.md#lifecycle).
 
 ## Skipping Lefthook lanes
 

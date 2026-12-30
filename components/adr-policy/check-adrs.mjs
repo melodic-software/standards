@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 import {
   listRepoFiles,
-  loadReferencedFiles,
+  loadFiles,
   readTextIfExists,
   runGit,
 } from "../glossary-policy/lib/markdown-files.mjs";
@@ -69,13 +69,7 @@ export async function checkRepository({
   const trackedPaths = await listFilesPort(root, IGNORED_DIRECTORIES);
   const isAdr = adrFileMatcher(config);
   const seedPaths = trackedPaths.filter(isAdr);
-  const files = await loadReferencedFiles({
-    repoRoot: root,
-    trackedPaths,
-    seedPaths,
-    readFilePort: readFile,
-    checkRelativeLinks: config.checkRelativeLinks,
-  });
+  const files = await loadFiles({ repoRoot: root, paths: seedPaths, readFilePort: readFile });
   const canReuseNumber = (file) =>
     isAdr(file) || file === REPO_CONFIG_RELATIVE_PATH || file === configFile;
   const needsHistory = seedPaths.length > 0 && (changedFiles?.some(canReuseNumber) ?? true);

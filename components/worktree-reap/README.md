@@ -19,9 +19,13 @@ a folder while a program has a file open or watches a subfolder in it, and that 
 ## Usage and configuration
 
 Run `bash components/worktree-reap/worktree-reap.sh --help` for CLI flags,
-environment variables, defaults, recovery behavior, and the
-`WORKTREE_REAP_EXTENSION` protocol (`WORKTREE_REAP_EXTENSION` cannot force
-removal of a kept worktree; an unreadable path exits `2` and removes nothing).
+recovery behavior, and the `WORKTREE_REAP_EXTENSION` protocol
+(`WORKTREE_REAP_EXTENSION` cannot force removal of a kept worktree; a path that
+names no file exits `2` and removes nothing). Additional environment overrides
+not spelled out in `--help`: `WORKTREE_STALE_DAYS` (default `14`),
+`WORKTREE_HELD_RELEASE_DAYS` (defaults to `WORKTREE_STALE_DAYS`),
+`WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (default `1024`), and
+`WORKTREE_RECOVERY_MIN_FREE_PERCENT` (default `10`).
 
 ## Copies
 

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 
+import { BINARY_EXTENSIONS } from "../bidi-unicode/check-bidi-unicode.mjs";
 import {
   filterExcludedFiles,
   getRunCheckOption,
@@ -17,8 +18,6 @@ const PATTERNS_SCRIPT = path.join(
   getStandardsRoot(),
   "components/comment-hygiene/comment-hygiene-patterns.sh",
 );
-const BINARY_EXT_RE =
-  /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
 const FINDING_LINE_RE = /^([^\t]+)\t(\d+):([^:]+):(.+)$/u;
 const BASH_SCAN_DRIVER = `
 source "$1" || exit 2
@@ -46,7 +45,7 @@ function collectCandidateFiles(repoRoot, files, excludeGlobs) {
     return [];
   }
   const filtered = filterExcludedFiles(
-    files.filter((file) => !BINARY_EXT_RE.test(file)),
+    files.filter((file) => !BINARY_EXTENSIONS.has(path.extname(file).toLowerCase())),
     excludeGlobs,
   );
   return keepRegularFiles(repoRoot, filtered);
@@ -84,7 +83,10 @@ export async function runCommentHygiene({ repoRoot, files, env }) {
     return [];
   }
 
-  const excludes = parseExcludePatterns(getRunCheckOption(automation, "commentHygieneExclude"));
+  const excludes = [
+    ...parseExcludePatterns(automation.data?.conventions?.commentPolicy?.exclude),
+    ...parseExcludePatterns(getRunCheckOption(automation, "commentHygieneExclude")),
+  ];
   const targets = collectCandidateFiles(repoRoot, files, excludes);
   if (targets.length === 0) {
     return [];

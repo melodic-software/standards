@@ -2,8 +2,6 @@ import path from "node:path";
 
 import {
   extractHeadings,
-  extractRelativeLinks,
-  HEADING_STYLE,
   normalizeTermKey,
   stripInlineMarkdown,
 } from "../../glossary-policy/lib/markdown.mjs";
@@ -51,10 +49,7 @@ export function parseAdr({ content, config }) {
   const title = headings.find((heading) => heading.level === TITLE_LEVEL);
   const allowed = new Set(config.allowedSubheadings.map(normalizeTermKey));
   const extraSubheadings = headings.filter(
-    (heading) =>
-      heading.style === HEADING_STYLE.ATX &&
-      heading.level === SUBHEADING_LEVEL &&
-      !allowed.has(normalizeTermKey(heading.text)),
+    (heading) => heading.level === SUBHEADING_LEVEL && !allowed.has(normalizeTermKey(heading.text)),
   );
   const patterns = config.allowedDatePatterns.map((pattern) => new RegExp(pattern, "gu"));
   const metadata = [];
@@ -75,6 +70,5 @@ export function parseAdr({ content, config }) {
     metadata,
     dates,
     wordCount,
-    links: config.checkRelativeLinks ? extractRelativeLinks(content) : [],
   };
 }

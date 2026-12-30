@@ -89,7 +89,6 @@ export function automation(ratchets, runChecks) {
   return JSON.stringify({ schemaVersion: 1, checks: { ratchets, runChecks } });
 }
 
-export function functionOf(parameterCount) {
-  const names = Array.from({ length: parameterCount }, (_, index) => `p${String(index)}`);
-  return `export function sample(${names.join(", ")}) {}\n`;
+export function workflowOf(lineCount, name = "Sample") {
+  return `name: ${name}${"\n".repeat(lineCount)}`;
 }

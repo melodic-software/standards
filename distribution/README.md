@@ -10,7 +10,7 @@ Owns standards files that must physically exist in downstream repositories rathe
 
 ## Ownership model
 
-Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). See [`GLOSSARY.md`](../GLOSSARY.md) and [`sync-manifest.schema.json`](sync-manifest.schema.json) for `managed`, `locally-owned`, `dest-overrides`, and `automerge` semantics.
+Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths and `automerge: false` (default `true`) to opt out of sync PR auto-merge. See [`GLOSSARY.md`](../GLOSSARY.md) and [`sync-manifest.schema.json`](sync-manifest.schema.json) for `managed` and `locally-owned` semantics and schema types.
 
 - Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
 - Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
@@ -62,7 +62,7 @@ A repository that leaves the manifest as a whole gets no sync pull request. Remo
 
 ## Commands
 
-Every command validates the full manifest first (`apply` reconciles bytes and mode only; it never commits, pushes, or merges). Run `distribution/sync-manifest.sh --help` for subcommands and flags.
+Every command validates the full manifest first (`apply` reconciles bytes and mode and deletes unchanged retired copies; it never commits, pushes, or merges). Run `distribution/sync-manifest.sh --help` for subcommands and flags.
 
 ## Adopting a new repository
 
@@ -87,9 +87,9 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller`, `pr-review-status-caller` and `pr-review-version-bump-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
-The version-bump variant maps to the same destination via `dest-overrides` and adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`.
+The other two variants map to the same destination via `dest-overrides`. The version-bump variant adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`. The status variant reports the review as a commit status, for a repository whose ruleset requires it.
 
 ## Wave 1 private repository cloud automation rollout contract
 

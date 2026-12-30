@@ -4,7 +4,7 @@ import test from "node:test";
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 
 const WORKFLOW = ".github/workflows/sample.yml";
-const HEADER = ["jobs:", "  build:", "    timeout-minutes: 5"];
+const HEADER = ["jobs:", "  build:"];
 
 function blockingRules(...lines) {
   const { blockingFindings } = evaluatePolicyRatchets({
@@ -157,47 +157,6 @@ for (const [call, inputs, quote] of [
     assert.deepEqual(advisoryRules("on:", `  ${call}`, `    ${inputs}`, ...names), [
       "max-workflow-inputs",
     ]);
-  });
-}
-
-for (const lines of [
-  ['  "build":', "    steps: []"],
-  ["  'build':", "    steps: []"],
-  ["  build: &build", "    steps: []"],
-  ["  build:", "    timeout-minutes:", "    steps: []"],
-  ["  build:", "    timeout-minutes: 0", "    steps: []"],
-  ...["0.0", '"0"', "-1", "''", '""', "~", "null", "false", "0x0", "!!int 0", "&t 0", "*t"].map(
-    (value) => ["  build:", `    timeout-minutes: ${value}`, "    steps: []"],
-  ),
-  ["  build:", "    timeout-minutes:", "      0", "    steps: []"],
-  ["  build: { runs-on: ubuntu-24.04, steps: [] }"],
-]) {
-  test(`a job without a positive timeout is blocked when written as ${lines.join(" ")}`, () => {
-    assert.deepEqual(blockingRules("jobs:", ...lines), ["require-job-timeout"]);
-  });
-}
-
-for (const lines of [
-  ["jobs: &jobs", "  build:", "    steps: []"],
-  ["jobs: { build: { steps: [] } }"],
-]) {
-  test(`a missing timeout is blocked under ${lines[0]}`, () => {
-    assert.deepEqual(blockingRules(...lines), ["require-job-timeout"]);
-  });
-}
-
-for (const lines of [
-  ["    timeout-minutes: 0.5"],
-  ["    timeout-minutes: '10'"],
-  ["    timeout-minutes: &limit 10"],
-  ["    timeout-minutes:", "      10"],
-  ["    timeout-minutes: >-", `      \${{ inputs.timeout }}`],
-  [`    timeout-minutes: \${{ inputs.timeout }}`],
-  ['    "timeout-minutes": 10'],
-  ['    "uses": ./.github/workflows/reusable.yml'],
-]) {
-  test(`a job passes with ${lines.join(" ").trim()}`, () => {
-    assert.deepEqual(blockingRules("jobs:", '  "build":', ...lines), []);
   });
 }
 

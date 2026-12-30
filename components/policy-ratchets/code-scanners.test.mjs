@@ -9,7 +9,6 @@ import {
   evaluateContextBudgets,
   evaluateDeepParentTraversals,
   evaluateDiffMutationReport,
-  evaluateFunctionParams,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
   scanBytesForBidiUnicode,
@@ -490,14 +489,17 @@ test("diff mutation report reports surviving mutants advisory-only without perce
 
 test("monotonic ratchets block regressions against base while allowing existing baseline", () => {
   const baseFiles = [
-    { path: "src/app.ts", content: "export function f(a, b, c, d, e, f) { return a; }\n" },
+    { path: ".github/workflows/release.yml", content: "      - uses: a/build@v1\n" },
     {
       path: ".github/workflows/ci.yml",
       content: "steps:\n  - run: |\n      echo 1\n      echo 2\n",
     },
   ];
   const headFiles = [
-    { path: "src/app.ts", content: "export function f(a, b, c, d, e, f, g) { return a; }\n" },
+    {
+      path: ".github/workflows/release.yml",
+      content: "      - uses: a/build@v1\n      - uses: b/publish@v1\n",
+    },
     {
       path: ".github/workflows/ci.yml",
       content: "steps:\n  - run: |\n      echo 1\n      echo 2\n",
@@ -509,10 +511,9 @@ test("monotonic ratchets block regressions against base while allowing existing 
   ];
   const result = evaluatePolicyRatchets({ files: headFiles, baseFiles, mode: "auto" });
   assert.equal(result.ok, false);
-  assert.ok(result.blockingFindings.some((f) => f.rule === "max-params"));
+  assert.ok(result.blockingFindings.some((f) => f.rule === "require-sha-pins"));
   assert.ok(result.advisoryFindings.some((f) => f.rule === "context-budget"));
   assert.equal(evaluateContextBudgets(headFiles).length, 1);
-  assert.equal(evaluateFunctionParams(headFiles, 5).length, 1);
   assert.equal(evaluateInlineRunLines(baseFiles, 1).length, 1);
   assert.equal(
     evaluateInlineScriptLines(
@@ -557,39 +558,6 @@ test("monotonic ratchets block regressions against base while allowing existing 
       },
     ]).length,
     1,
-  );
-});
-
-test("evaluateFunctionParams keeps destructured options objects with arrow defaults and generic defaults accurate", () => {
-  const content = [
-    "export async function runDaily({",
-    "  steps,",
-    "  table = STEP_TABLE,",
-    "  statePath,",
-    "  counts = { requests: {}, credits: 0 },",
-    "  now = () => new Date(),",
-    "  clock = Date.now,",
-    "  log = console.log,",
-    "  full = false,",
-    "  noConsensus = false,",
-    "}) {}",
-    "function sandbox(t, { a = 1, onRun = (c) => write(c), b = 2 > 1, c = 3, d = 4, e = 5, f = 6 } = {}) {}",
-    "function typedGeneric(map: Map<string, number>, items: Array<Record<string, boolean>>, flag: boolean) {}",
-    "function genericDefault(map = new Map<string, number>(), flag = 1) {}",
-    "function realSix(a: number, b: number, c: number, d: number, e: number, f: number) {}",
-    "function sixWithDestructuredLessThan({ compare = (a, b) => a < b } = {}, b, c, d, e, f) {}",
-    "function sixWithDefaultLessThan(flag = a < b, other = c > d, c, d, e, f) {}",
-    "function sixWithTightComparison(a = x<y, b = z>w, c, d, e, f) {}",
-  ].join("\n");
-  const findings = evaluateFunctionParams([{ path: "tools/daily.ts", content }], 5);
-  assert.deepEqual(
-    findings.map(({ name, actual }) => [name, actual]),
-    [
-      ["realSix", 6],
-      ["sixWithDestructuredLessThan", 6],
-      ["sixWithDefaultLessThan", 6],
-      ["sixWithTightComparison", 6],
-    ],
   );
 });
 

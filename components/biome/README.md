@@ -9,7 +9,7 @@ repository holds only its scope and the rules it changes:
 ```json
 {
   "root": true,
-  "files": { "includes": ["**", "!vendor/generated.js"] }
+  "files": { "includes": ["**", "!src/generated.js"] }
 }
 ```
 
@@ -18,6 +18,9 @@ reason. A list of what to check, such as `["src/**", "tests/**"]`, would leave a
 file in any other folder unchecked without a message, so `biome-layers.mjs` refuses it,
 also in a file that the repository file extends. Leave `files` out to check everything
 that Git does not ignore. An override may name its files.
+
+Third-party files belong in a `vendor/` folder. `biome-layers.mjs` leaves out every
+folder of that name, so no repository needs an entry for it.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
 For YAML it owns only the format, and yamllint stays the linter. Write a mapping in

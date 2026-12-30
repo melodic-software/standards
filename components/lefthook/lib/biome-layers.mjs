@@ -102,6 +102,7 @@ export function writeLayeredConfig({
     files: {
       includes: [
         ...includes,
+        "!**/vendor",
         ...excludedGlobs.map((glob) => `!${glob}`),
         "!!.claude/worktrees",
         ...excludeNeighboringWorktrees(repositoryRoot),
