@@ -254,13 +254,13 @@ test("the lint hands the private workflows of the repository to the rule", async
   await mkdir(directory, { recursive: true });
   const header = "on: workflow_call\njobs:\n";
   for (const caller of ["$", "."]) {
-    const call = job("sync", { uses: `${caller}/.github/workflows/_lane.yml` });
+    const call = job("sync", { uses: `${caller}/.github/workflows/_automation.yml` });
     await writeFile(path.join(directory, "sync-standards.yml"), header + call);
     for (const [condition, reported] of [
       [SWITCH, 0],
       [undefined, 1],
     ]) {
-      await writeFile(path.join(directory, "_lane.yml"), header + job("a", { condition }));
+      await writeFile(path.join(directory, "_automation.yml"), header + job("a", { condition }));
       const findings = await lintRepository({
         root,
         vocabulary: await loadVocabulary(),

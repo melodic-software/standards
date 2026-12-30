@@ -5,13 +5,12 @@ import {
   GARDENING_MODES,
 } from "./render-opt-in-callers.mjs";
 
-const LANES = [
+const AUTOMATIONS = [
   "command-label",
   "gardening-schedule",
   "issue-triage",
   "pull-request-unblock",
   "red-main-recovery",
-  "telemetry-schedule",
   "work-admission",
   "work-implement",
 ];
@@ -20,13 +19,12 @@ const SECRETS = [
   "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
   "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
 ];
-const TELEMETRY_CRON = "13 5 * * 1";
 const WORK_ADMISSION_CRON = "23 4 * * *";
 
 const renderChoice = (options, indent) => options.map((name) => `${indent}- ${name}`).join("\n");
 
 export function renderAutomationEvent(ciUses, { gateName, reviewName }) {
-  const crons = [...GARDENING_LANES.map(({ cron }) => cron), TELEMETRY_CRON, WORK_ADMISSION_CRON];
+  const crons = [...GARDENING_LANES.map(({ cron }) => cron), WORK_ADMISSION_CRON];
   return `name: On Automation Event
 
 on:
@@ -40,12 +38,12 @@ on:
 ${crons.map((cron) => `    - cron: "${cron}"`).join("\n")}
   workflow_dispatch:
     inputs:
-      lane:
-        description: Lane to start.
+      automation:
+        description: Automation to start.
         required: true
         type: choice
         options:
-${renderChoice(LANES, "          ")}
+${renderChoice(AUTOMATIONS, "          ")}
       issue-number:
         description: Issue number, required for command-label and issue-triage.
       command-label:
@@ -79,15 +77,12 @@ ${renderChoice(GARDENING_CAPABILITIES, "          ")}
       close-cleared:
         description: Close open demotion issues when the default branch is green.
         type: boolean
-      lookback-days:
-        description: Lookback window of telemetry-schedule in days (1 to 90).
-        default: "14"
 
 permissions: {}
 
 jobs:
-  run-lanes:
-    name: Run Lanes
+  run-automations:
+    name: Run Automations
     cache-mode: none
     permissions:
       actions: read
@@ -96,9 +91,9 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: ${ciUses(".github/workflows/run-automation-lanes.yml")}
+    uses: ${ciUses(".github/workflows/run-automations.yml")}
     with:
-      lanes: \${{ format(' {0} ', vars.AUTOMATION_LANES) }}
+      allowlist: \${{ format(' {0} ', vars.AUTOMATIONS_ALLOWLIST) }}
     secrets:
 ${SECRETS.map((name) => `      ${name}: \${{ secrets.${name} }}`).join("\n")}
 `;

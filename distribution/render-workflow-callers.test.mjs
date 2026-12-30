@@ -214,7 +214,7 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["implement-work-item", claudeSecrets],
     ["run-gardening-schedule", claudeSecrets],
     [
-      "run-lanes",
+      "run-automations",
       [
         "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
@@ -254,7 +254,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
     ["run-gardening-schedule", ["id-token"]],
-    ["run-lanes", ["id-token", "issues", "pull-requests"]],
+    ["run-automations", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -283,8 +283,8 @@ test("each lane checks both switches locally or through a shared workflow", () =
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
       continue;
     }
-    if (id === "run-lanes") {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automation-lanes.yml@v1`, source);
+    if (id === "run-automations") {
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automations.yml@v1`, source);
       continue;
     }
     if (id === "resolve-review-trigger") {
@@ -649,10 +649,10 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
   }
 });
 
-test("the automation event caller receives every event and input of the lanes it can start", () => {
+test("the automation event caller receives every event and input of the automations it can start", () => {
   const { on } = workflows["components/automation-event/on-automation-event.yml"];
-  const { lane, ...inputs } = on.workflow_dispatch.inputs;
-  const triggers = lane.options.map((name) => {
+  const { automation, ...inputs } = on.workflow_dispatch.inputs;
+  const triggers = automation.options.map((name) => {
     const folder = name.replace("pull-request-unblock", "pr-unblock");
     return workflows[`components/${folder}/on-${name}.yml`].on;
   });

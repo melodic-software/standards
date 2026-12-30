@@ -13,12 +13,11 @@ on:
     - cron: "17 6 * * 3"
     - cron: "17 6 * * 4"
     - cron: "17 6 * * 5"
-    - cron: "13 5 * * 1"
     - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
-      lane:
-        description: Lane to start.
+      automation:
+        description: Automation to start.
         required: true
         type: choice
         options:
@@ -27,7 +26,6 @@ on:
           - issue-triage
           - pull-request-unblock
           - red-main-recovery
-          - telemetry-schedule
           - work-admission
           - work-implement
       issue-number:
@@ -68,15 +66,12 @@ on:
       close-cleared:
         description: Close open demotion issues when the default branch is green.
         type: boolean
-      lookback-days:
-        description: Lookback window of telemetry-schedule in days (1 to 90).
-        default: "14"
 
 permissions: {}
 
 jobs:
-  run-lanes:
-    name: Run Lanes
+  run-automations:
+    name: Run Automations
     cache-mode: none
     permissions:
       actions: read
@@ -85,9 +80,9 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/run-automation-lanes.yml@v1
+    uses: melodic-software/ci-workflows/.github/workflows/run-automations.yml@v1
     with:
-      lanes: ${{ format(' {0} ', vars.AUTOMATION_LANES) }}
+      allowlist: ${{ format(' {0} ', vars.AUTOMATIONS_ALLOWLIST) }}
     secrets:
       AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
