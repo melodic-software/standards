@@ -117,9 +117,6 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
-  stateful-verify-caller:
-    files:
-      components/stateful-verify/pr-verify-stateful.yml: .github/workflows/pr-verify-stateful.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
@@ -198,7 +195,6 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - stateful-verify-caller
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -569,7 +565,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - stateful-verify-caller
       - tsconfig
       - work-implement-caller
     dest-overrides:

@@ -245,7 +245,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["run-gardening-schedule", ["id-token"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
-    ["verify-stateful", ["pull-requests"]],
   ]);
   for (const { source, id, job } of callerJobs) {
     const writes = Object.keys(job.permissions).filter(
@@ -260,7 +259,6 @@ test("each lane checks both switches locally or through a shared workflow", () =
     "maintenance-scan-codeql",
     "maintenance-scan-secrets-and-code",
     "pr-check-contract",
-    "verify-stateful",
   ]);
   const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
   assert.ok(laneStarts.length > 0);
