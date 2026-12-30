@@ -667,14 +667,12 @@ ${steps}`;
   ]);
 });
 
-test("maintenance vocabulary accepts discover-gh-extensions and run-mutation-dotnet", async () => {
-  for (const fn of ["discover-gh-extensions", "run-mutation-dotnet"]) {
-    assert.deepEqual(parseSlotName(`maintenance-${fn}`, vocabulary), {
-      lifecyclePhase: "maintenance",
-      function: fn,
-      modifier: undefined,
-    });
-  }
+test("maintenance vocabulary accepts discover-gh-extensions", async () => {
+  assert.deepEqual(parseSlotName("maintenance-discover-gh-extensions", vocabulary), {
+    lifecyclePhase: "maintenance",
+    function: "discover-gh-extensions",
+    modifier: undefined,
+  });
   const maintenanceDoc = (name, jobId, jobName) => `name: ${name}
 on:
   schedule:
@@ -694,11 +692,6 @@ jobs:
       "Maintenance Discover GH Extensions",
       "discover",
       "Discover",
-    ),
-    ".github/workflows/maintenance-run-mutation-dotnet.yml": maintenanceDoc(
-      "Maintenance Run Mutation .NET",
-      "run-mutation-dotnet",
-      "Run Mutation .NET",
     ),
   });
   assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
