@@ -200,17 +200,10 @@ targets:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
     locally-owned:
-      node-runtime:
-        reason: >-
-          CI there still reads the file. The pull request there reads package.json and deletes the copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and this repository deploys that broker.
           A session fixes a failed check here.
-      vendor-module-purity:
-        reason: >-
-          Moves to the file in standards at a recorded commit. The pull request there deletes the
-          copy.
   melodic-software/ci-workflows:
     managed:
       - check-defaults
@@ -268,7 +261,6 @@ targets:
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -381,10 +373,6 @@ targets:
     dest-overrides:
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
-    locally-owned:
-      node-runtime:
-        reason: >-
-          CI there still reads the file. The pull request there reads package.json and deletes the copy.
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
@@ -420,9 +408,6 @@ targets:
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
-      node-runtime:
-        reason: >-
-          CI there still reads the file. The pull request there reads package.json and deletes the copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
@@ -508,10 +493,6 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: data/WinGetExitCodes.json
-    locally-owned:
-      node-runtime:
-        reason: >-
-          CI there still reads the file. The pull request there reads package.json and deletes the copy.
   melodic-software/songwriting:
     managed:
       - ad-hoc-agent-caller
