@@ -189,8 +189,8 @@
       "purpose": "Run multi-engine pull request code and security review lanes."
     },
     {
-      "name": "run-automation-lanes",
-      "purpose": "Start the automation lanes that belong to an event and are on in the calling repository."
+      "name": "run-automations",
+      "purpose": "Start the automations that belong to an event and are on the allowlist of the calling repository."
     },
     {
       "name": "run-checks",
