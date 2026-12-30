@@ -14,7 +14,7 @@ well_known="docs/conventions/source-control/commit-convention.yml"
 resolver="$root/components/lefthook/guardrails/resolve-convention-pattern.sh"
 hook="$root/components/lefthook/guardrails/commit-msg-convention.sh"
 policy="$root/components/pr-convention-policy/policy.json"
-yaml_package="$root/components/pr-convention-policy/package.json"
+yaml_package="$root/package.json"
 
 node_eval() {
   node -e "const yaml = require('module').createRequire(process.argv[1])('yaml');

@@ -47,12 +47,14 @@ if [[ $(uname -s) == Linux ]]; then
   UNDUMP_DIR="$TEST_TMPDIR/non-dumpable"
   UNDUMP_ARG="$TEST_TMPDIR/non-dumpable-arg"
   mkdir -p "$UNDUMP_DIR" "$UNDUMP_ARG"
-  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, time; PR_SET_DUMPABLE = 4; p = ctypes.CDLL(None).prctl; p.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]; p(PR_SET_DUMPABLE, 0, 0, 0, 0); time.sleep(300)' "$UNDUMP_ARG") &
+  mkfifo "$TEST_TMPDIR/non-dumpable-ready"
+  exec {undump_ready}<>"$TEST_TMPDIR/non-dumpable-ready"
+  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, time; PR_SET_DUMPABLE = 4; p = ctypes.CDLL(None).prctl; p.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]; print(p(PR_SET_DUMPABLE, 0, 0, 0, 0), flush=True); time.sleep(300)' "$UNDUMP_ARG") >&"$undump_ready" &
   UNDUMP_PID=$!
-  for _ in $(seq 600); do
-    [[ -e "/proc/$UNDUMP_PID/environ" && ! -O "/proc/$UNDUMP_PID/environ" ]] && break
-    sleep 0.1
-  done
+  undump_set=""
+  read -r -t 60 -u "$undump_ready" undump_set
+  exec {undump_ready}>&-
+  assert_eq "non-dumpable owned process: the helper is non-dumpable" 0 "$undump_set"
   UNDUMP_RPT="$TEST_TMPDIR/non-dumpable-report.json"
   undump_rc=0
   WORKTREE_IN_USE_CLAUDE_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
@@ -60,6 +62,7 @@ if [[ $(uname -s) == Linux ]]; then
   undump_verify=0
   undump_notes="$(in_use_verify_report "$UNDUMP_RPT" 2>&1 >/dev/null)" || undump_verify=$?
   assert_eq "non-dumpable owned process: the in-use report stays complete" "0:0" "$undump_rc:$undump_verify"
+  ((undump_verify == 0)) || printf '%s\n' "$undump_notes" >&2
   undump_named=no
   [[ "$undump_notes" == *"in-use: partly checked: processes: pid $UNDUMP_PID "*"non-dumpable"* ]] && undump_named=yes
   assert_eq "non-dumpable owned process: the run names the process it could only partly check" yes "$undump_named"
