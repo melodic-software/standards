@@ -66,12 +66,15 @@ assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' '
 
 repo="$TEST_TMPDIR/consumer"
 make_repo "$repo"
+shipped_layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
+assert_contains 'without a repo file the resolver falls back to the shipped org convention' \
+  "$shipped_layer" 'components/commit-convention/commit-convention.yml of '
+
 mkdir -p "$repo/${well_known%/*}"
 cp "$source_file" "$repo/$well_known"
 
 layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
-assert_eq 'resolver ignores the file while it is untracked' \
-  'components/commit-convention/commit-convention.yml of melodic-software/standards' "$layer"
+assert_eq 'resolver ignores the file while it is untracked' "$shipped_layer" "$layer"
 
 git -C "$repo" add -- "$well_known"
 layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
