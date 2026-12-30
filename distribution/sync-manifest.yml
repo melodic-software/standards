@@ -458,7 +458,6 @@ targets:
   melodic-software/tools:
     managed:
       - ad-hoc-agent-caller
-      - codeql-scan
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller

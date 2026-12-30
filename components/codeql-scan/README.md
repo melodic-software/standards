@@ -12,6 +12,9 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
 - Public consumer targets enroll the single `codeql-scan` component in
   `distribution/sync-manifest.yml`, which materializes directly to
   `.github/workflows/maintenance-scan-codeql.yml` with zero `dest-overrides`.
+- `melodic-software/tools` does not get it: GitHub's
+  [default setup](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning)
+  scans that repository. `github-iac` checks that it stays on.
 - `melodic-software/standards` carries the byte-exact copy at
   `.github/workflows/maintenance-scan-codeql.yml`.
 - The `locally-owned` entries for `codeql-scan` in
