@@ -925,11 +925,19 @@ assert_contains 'the pull request names the removed copy' "$out" '- `legacy/gone
 target_with_leftover retired-changed 'their own rule'
 git -C "$target_repo" add legacy
 git -C "$target_repo" commit -qm own
-out="$(run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
+: >"$tmp_root/kept-env"
+out="$(GITHUB_ENV="$tmp_root/kept-env" GITHUB_STEP_SUMMARY="$tmp_root/kept-summary" \
+  run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" 2>&1)"
 assert_exit 'apply succeeds beside a changed copy' 0 "$?"
 assert_contains 'the log says why a changed copy stays' "$out" \
   'kept legacy/gone.txt: this repository changed it'
 assert_file_exists 'a file that the repository made its own stays' "$target_repo/legacy/gone.txt"
+assert_contains 'the run summary names the changed copy' "$(<"$tmp_root/kept-summary")" '- `legacy/gone.txt`'
+assert_not_contains 'the run summary does not name the repository' "$(<"$tmp_root/kept-summary")" 'alpha/one'
+out="$(STANDARDS_SYNC_KEPT_COPIES="$(sed 's/^[^=]*=//' "$tmp_root/kept-env")" \
+  run_engine "$retired_source" mappings --target alpha/one)"
+assert_contains 'the pull request names the changed copy' "$out" 'kept because the target repository changed them:'
+assert_contains 'the pull request gives its path' "$out" '- `legacy/gone.txt`'
 
 target_with_leftover retired-untracked 'old v2'
 run_engine "$retired_source" apply --target alpha/one --target-root "$target_repo" >/dev/null 2>&1
