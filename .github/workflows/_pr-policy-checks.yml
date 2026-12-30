@@ -83,6 +83,17 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: "true"
+      - name: Set up uv for tombi schema tests
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install pinned tombi for schema tests
+        if: ${{ !cancelled() }}
+        run: |
+          version=$(sed -nE 's/^const PINNED_TOMBI_VERSION = "([0-9][0-9.]*)";$/\1/p' .work/ci-workflows/.github/actions/check-static-analysis/tools/tombi.mjs)
+          uv tool install "tombi==${version:?missing PINNED_TOMBI_VERSION}"
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
