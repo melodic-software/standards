@@ -174,30 +174,27 @@ test("rendered template keeps conditional sections inside HTML comments so requi
   assert.deepEqual(headings, policy.body.requiredSections);
 });
 
-test("the guide gives each typed form its gh --type flag and each untyped one none", () => {
-  const text = renderGuide(policy, contract);
-  assert.match(text, /\| Bug Report \| `--type Bug` \| `bug-report.yml` \|/);
-  assert.match(
-    text,
-    /\| Agent-Ready Work Item \| no `--type`: triage sets it \| `agent-ready.yml` \|/,
-  );
-  const withFormless = structuredClone(contract);
-  withFormless.types["internal-item"] = {
-    ...structuredClone(contract.types.task),
-    form: null,
-    name: "Internal work item",
-    nativeType: null,
-  };
-  assert.match(
-    renderGuide(policy, withFormless),
-    /\| Internal work item \| set by its publisher \| none \|/,
-  );
-});
-
-test("the guide marks required and optional issue fields", () => {
-  const text = renderGuide(policy, contract);
-  assert.match(text, /- `Steps to reproduce` \(required\): /);
-  assert.match(text, /- `Environment` \(optional\): /);
+test("the guide defines a section once and names the types that use it", () => {
+  const text = renderGuide(policy, {
+    headingLevels: [2],
+    sections: {
+      shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
+      one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
+    },
+    types: {
+      a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
+      b: {
+        name: "B",
+        about: "Second.",
+        template: "b.md",
+        nativeType: "Task",
+        sections: ["shared", "one"],
+      },
+    },
+  });
+  assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
+  assert.ok(text.includes("- `One` (optional; B; folded in a `<details>` block): Single."));
+  assert.ok(text.includes("| A | First. | `a.md` | `Bug` |"));
 });
 
 test("check passes on the committed copies", async () => {

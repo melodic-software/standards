@@ -1,203 +1,120 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "headingLevels": [2, 3],
-  "emptyAnswer": "_No response_",
+  "sections": {
+    "goal": {
+      "heading": "Goal",
+      "requiredFrom": "filing",
+      "description": "The result and why it matters, in one to three sentences. No solution. Only the owner changes this."
+    },
+    "questions-for-person": {
+      "heading": "Questions for @[person]",
+      "requiredFrom": "never",
+      "description": "Decisions and steps only this person can make or do, each with a recommendation."
+    },
+    "open-questions": {
+      "heading": "Open questions",
+      "requiredFrom": "never",
+      "description": "What an agent must still find out, as a plain list. An answer moves to \"Decisions\"."
+    },
+    "acceptance-criteria": {
+      "heading": "Acceptance criteria",
+      "requiredFrom": "ready",
+      "description": "One result per item with its proof: \"Result. Proof: how it is checked.\""
+    },
+    "constraints": {
+      "heading": "Constraints",
+      "requiredFrom": "never",
+      "description": "Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone."
+    },
+    "out-of-scope": {
+      "heading": "Out of scope",
+      "requiredFrom": "never",
+      "description": "What a reader could reasonably expect here but this issue does not do."
+    },
+    "expected-behavior": {
+      "heading": "Expected behavior",
+      "requiredFrom": "filing",
+      "description": "What should happen, with a link to where it was agreed. If there is none: \"Not agreed yet.\""
+    },
+    "actual-behavior": {
+      "heading": "Actual behavior",
+      "requiredFrom": "filing",
+      "description": "What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code."
+    },
+    "steps-to-reproduce": {
+      "heading": "Steps to reproduce",
+      "requiredFrom": "never",
+      "description": "The shortest command or steps that show it."
+    },
+    "root-cause": {
+      "heading": "Root cause",
+      "requiredFrom": "never",
+      "description": "The checked cause. A guess belongs in \"Open questions\"."
+    },
+    "context": {
+      "heading": "Context",
+      "requiredFrom": "never",
+      "description": "Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked."
+    },
+    "decisions": {
+      "heading": "Decisions",
+      "requiredFrom": "never",
+      "folded": true,
+      "description": "What was decided, by whom, when and why, newest first. Includes the approval of the goal."
+    }
+  },
   "types": {
     "bug": {
-      "form": "bug-report.yml",
-      "name": "Bug Report",
-      "description": "Report an unexpected problem or behavior.",
+      "name": "Bug",
+      "about": "Something works differently than agreed.",
+      "template": "bug.md",
       "nativeType": "Bug",
-      "labels": [],
-      "fields": [
-        {
-          "id": "steps",
-          "heading": "Steps to reproduce",
-          "kind": "textarea",
-          "required": true,
-          "description": "Minimal steps that reproduce the behavior.",
-          "placeholder": "1. ...\n2. ...\n3. ..."
-        },
-        {
-          "id": "expected",
-          "heading": "Expected behavior",
-          "kind": "textarea",
-          "required": true,
-          "description": "What should happen?"
-        },
-        {
-          "id": "actual",
-          "heading": "Actual behavior",
-          "kind": "textarea",
-          "required": true,
-          "description": "What actually happens? Include error messages, stack traces, or screenshots."
-        },
-        {
-          "id": "severity",
-          "heading": "Severity",
-          "kind": "dropdown",
-          "required": true,
-          "description": "How bad is it? Say why under Severity justification.",
-          "options": ["low", "medium", "high", "critical"]
-        },
-        {
-          "id": "severity-justification",
-          "heading": "Severity justification",
-          "kind": "textarea",
-          "required": true,
-          "description": "One sentence: the blast radius, what it blocks, or the data at risk."
-        },
-        {
-          "id": "fix-location",
-          "heading": "Suggested fix location",
-          "kind": "input",
-          "required": false,
-          "description": "The file and function or class where the fix likely belongs, if known. No patch."
-        },
-        {
-          "id": "environment",
-          "heading": "Environment",
-          "kind": "input",
-          "required": false,
-          "description": "OS, runtime and tool versions, and anything else relevant."
-        }
+      "sections": [
+        "goal",
+        "questions-for-person",
+        "open-questions",
+        "acceptance-criteria",
+        "constraints",
+        "out-of-scope",
+        "expected-behavior",
+        "actual-behavior",
+        "steps-to-reproduce",
+        "root-cause",
+        "context",
+        "decisions"
       ]
     },
     "feature": {
-      "form": "feature-request.yml",
-      "name": "Feature Request",
-      "description": "Propose a new feature or enhancement.",
+      "name": "Feature",
+      "about": "Something new for a user.",
+      "template": "feature.md",
       "nativeType": "Feature",
-      "labels": [],
-      "fields": [
-        {
-          "id": "user-story",
-          "heading": "User story",
-          "kind": "textarea",
-          "required": true,
-          "description": "Who benefits and why?",
-          "placeholder": "As a [role], I want [capability] so that [benefit]."
-        },
-        {
-          "id": "acceptance-criteria",
-          "heading": "Acceptance criteria",
-          "kind": "textarea",
-          "required": true,
-          "description": "How do we know this is done? One verifiable, command-proof or observable check per line.",
-          "placeholder": "- [ ] Criterion 1\n- [ ] Criterion 2"
-        },
-        {
-          "id": "area",
-          "heading": "Affected area / component",
-          "kind": "input",
-          "required": false,
-          "description": "Which part of the project would this affect?"
-        }
+      "sections": [
+        "goal",
+        "questions-for-person",
+        "open-questions",
+        "acceptance-criteria",
+        "constraints",
+        "out-of-scope",
+        "context",
+        "decisions"
       ]
     },
     "task": {
-      "form": "task.yml",
       "name": "Task",
-      "description": "A chore, maintenance task, audit, or other housekeeping item.",
+      "about": "Everything else.",
+      "template": "task.md",
       "nativeType": "Task",
-      "labels": [],
-      "fields": [
-        {
-          "id": "context",
-          "heading": "Context",
-          "kind": "textarea",
-          "required": true,
-          "description": "What surfaced this, and what leaving it costs."
-        },
-        {
-          "id": "proposed-work",
-          "heading": "Proposed work",
-          "kind": "textarea",
-          "required": true,
-          "description": "The concrete next actions.",
-          "placeholder": "- ..."
-        },
-        {
-          "id": "acceptance-criteria",
-          "heading": "Acceptance criteria",
-          "kind": "textarea",
-          "required": true,
-          "description": "One verifiable, command-proof or observable check per line.",
-          "placeholder": "- [ ] ..."
-        },
-        {
-          "id": "references",
-          "heading": "References",
-          "kind": "textarea",
-          "required": false,
-          "description": "Rules, files, pull requests, split-issue links (`Part of #<n>`, `Siblings: #<n>`), or docs this relates to."
-        }
-      ]
-    },
-    "agent-ready": {
-      "form": "agent-ready.yml",
-      "name": "Agent-Ready Work Item",
-      "description": "Work written as an agent brief. Triage decides its type and whether it is agent-ready.",
-      "nativeType": null,
-      "labels": [],
-      "fields": [
-        {
-          "id": "summary",
-          "heading": "Summary",
-          "kind": "input",
-          "required": true,
-          "description": "The change, in one line."
-        },
-        {
-          "id": "root-cause",
-          "heading": "Root cause",
-          "kind": "input",
-          "required": false,
-          "description": "Bugs only: unknown, or known: the cause in one line."
-        },
-        {
-          "id": "current-behavior",
-          "heading": "Current behavior",
-          "kind": "textarea",
-          "required": true,
-          "description": "What the code does today."
-        },
-        {
-          "id": "desired-behavior",
-          "heading": "Desired behavior",
-          "kind": "textarea",
-          "required": true,
-          "description": "What is true once this lands, edge cases and failure handling included. The end state, not edit instructions."
-        },
-        {
-          "id": "key-interfaces",
-          "heading": "Key interfaces",
-          "kind": "textarea",
-          "required": false,
-          "description": "The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line."
-        },
-        {
-          "id": "scope",
-          "heading": "Scope",
-          "kind": "input",
-          "required": false,
-          "description": "For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`)."
-        },
-        {
-          "id": "acceptance-criteria",
-          "heading": "Acceptance criteria",
-          "kind": "textarea",
-          "required": true,
-          "description": "Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).",
-          "placeholder": "- [ ] ..."
-        },
-        {
-          "id": "out-of-scope",
-          "heading": "Out of scope",
-          "kind": "textarea",
-          "required": true,
-          "description": "The neighboring code and features this change leaves as they are."
-        }
+      "sections": [
+        "goal",
+        "questions-for-person",
+        "open-questions",
+        "acceptance-criteria",
+        "constraints",
+        "out-of-scope",
+        "context",
+        "decisions"
       ]
     }
   }

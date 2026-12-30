@@ -3,10 +3,9 @@
   "targets": {
     "melodic-software/.github": [
       ".editorconfig",
-      ".github/ISSUE_TEMPLATE/agent-ready.yml",
-      ".github/ISSUE_TEMPLATE/bug-report.yml",
-      ".github/ISSUE_TEMPLATE/feature-request.yml",
-      ".github/ISSUE_TEMPLATE/task.yml",
+      ".github/ISSUE_TEMPLATE/bug.md",
+      ".github/ISSUE_TEMPLATE/feature.md",
+      ".github/ISSUE_TEMPLATE/task.md",
       ".github/PULL_REQUEST_TEMPLATE.md",
       ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
@@ -297,10 +296,9 @@
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/ISSUE_TEMPLATE/agent-ready.yml": "components/issue-body-contract/forms/agent-ready.yml",
-      ".github/ISSUE_TEMPLATE/bug-report.yml": "components/issue-body-contract/forms/bug-report.yml",
-      ".github/ISSUE_TEMPLATE/feature-request.yml": "components/issue-body-contract/forms/feature-request.yml",
-      ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml",
+      ".github/ISSUE_TEMPLATE/bug.md": "components/issue-body-contract/templates/bug.md",
+      ".github/ISSUE_TEMPLATE/feature.md": "components/issue-body-contract/templates/feature.md",
+      ".github/ISSUE_TEMPLATE/task.md": "components/issue-body-contract/templates/task.md",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -596,10 +594,9 @@
     ".editorconfig": "100644",
     "components/gardening-schedule/on-gardening-schedule.yml": "100644",
     "components/github-actions-conventions/workflow-yaml.mjs": "100644",
-    "components/issue-body-contract/forms/agent-ready.yml": "100644",
-    "components/issue-body-contract/forms/bug-report.yml": "100644",
-    "components/issue-body-contract/forms/feature-request.yml": "100644",
-    "components/issue-body-contract/forms/task.yml": "100644",
+    "components/issue-body-contract/templates/bug.md": "100644",
+    "components/issue-body-contract/templates/feature.md": "100644",
+    "components/issue-body-contract/templates/task.md": "100644",
     "components/issue-triage/on-issue-triage.yml": "100644",
     "lefthook.yml": "100644",
     "components/lychee-online/targets/claude-code-plugins.yml": "100644",
@@ -624,6 +621,12 @@
     "components/work-implement/on-work-implement.yml": "100644"
   },
   "retired": {
+    "melodic-software/.github": {
+      ".github/ISSUE_TEMPLATE/agent-ready.yml": "components/issue-body-contract/forms/agent-ready.yml",
+      ".github/ISSUE_TEMPLATE/bug-report.yml": "components/issue-body-contract/forms/bug-report.yml",
+      ".github/ISSUE_TEMPLATE/feature-request.yml": "components/issue-body-contract/forms/feature-request.yml",
+      ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml"
+    },
     "melodic-software/agent-prompts": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
@@ -697,6 +700,29 @@
       "f0e376597e56aa017bf6643f9826674e7a3f3ad7",
       "d857419e38721f5e3c276afa1b7267d1b9b0f68e",
       "e713dec5f7c85b80a66ec3348ee1ed78ffb0e043"
+    ],
+    "components/issue-body-contract/forms/agent-ready.yml": [
+      "2c2615e3b54787c5c022d20a09c72218a813b883",
+      "430b5ea9a8144d522861f50b41a83487ea8d8834",
+      "3de0b2240d7ee419faec45c99307f6439cdced4c",
+      "0168e61e42863f89ca79dd2947e046d89bab1f47"
+    ],
+    "components/issue-body-contract/forms/bug-report.yml": [
+      "11984e0e7c260d67eb64100d8f42f357ab2d42f2",
+      "715bb2f07cf9e44ad6eec55546ac8cf6bbc2f657",
+      "09355312c37532cdcc3f140130084bae1a94277e"
+    ],
+    "components/issue-body-contract/forms/feature-request.yml": [
+      "0de1e579964396b865086b352d8f7669808ffe19",
+      "216282ad991d3fb703cedee8367296e35508b662",
+      "b20f59ed044be3fe85684834d7b8c80f9238ceac",
+      "37dfe913f98d6529cdafd365fe1abf1aa4ab07ba"
+    ],
+    "components/issue-body-contract/forms/task.yml": [
+      "6d7fdc4319d9b820363a5e57c7bbf5afd748ccbd",
+      "2ad947aa847da646027e4155bccb049506cd6aad",
+      "341dec865be0768848441646b8c0e947927c4935",
+      "09875ad6288e5baec704f616566040ce9ea7f86b"
     ],
     "components/path-detection/machine-path-patterns.sh": [
       "1822eb7ba26b6a3fa10d16b6f418c3687e170672",

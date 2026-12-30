@@ -182,22 +182,22 @@ function codeList(items, separator = ", ") {
   return items.map((item) => `\`${item}\``).join(separator);
 }
 
-function renderIssueType(type) {
-  const fields = type.fields
-    .map(
-      (field) =>
-        `- \`${field.heading}\` (${field.required ? "required" : "optional"}): ${field.description}`,
-    )
-    .join("\n");
-  const form = type.form === null ? "" : ` Form: \`${type.form}\`.`;
-  return `### ${type.name}\n\n${type.description}${form}\n\n${fields}\n`;
+const REQUIRED_FROM = {
+  filing: "required when filing",
+  ready: "required before work starts",
+  never: "optional",
+};
+
+function renderIssueSection([key, section], types) {
+  const users = types.filter((type) => type.sections.includes(key));
+  const usedBy =
+    users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
+  const folded = section.folded ? "; folded in a `<details>` block" : "";
+  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}): ${section.description}`;
 }
 
 function renderTypeRow(type) {
-  let flag = `\`--type ${type.nativeType}\``;
-  if (type.form === null) flag = "set by its publisher";
-  else if (type.nativeType === null) flag = "no `--type`: triage sets it";
-  return `| ${type.name} | ${flag} | ${type.form === null ? "none" : `\`${type.form}\``} |`;
+  return `| ${type.name} | ${type.about} | \`${type.template}\` | \`${type.nativeType}\` |`;
 }
 
 function renderLifecycleSection(policy) {
@@ -245,6 +245,9 @@ export function renderGuide(policy, contract, issueFields) {
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
+  const issueSections = Object.entries(contract.sections)
+    .map((entry) => renderIssueSection(entry, types))
+    .join("\n");
   const workStatusSummary = renderWorkStatusSummary(issueFields);
   const sections = body.requiredSections
     .map((name) => `### ${name}\n\n${sectionGuidance(body, name, "guide").replaceAll("\n", " ")}\n`)
@@ -272,7 +275,7 @@ export function renderGuide(policy, contract, issueFields) {
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
 writing one, whatever tool, harness or model writes it. The rules are generated from the three
-records that the gates, forms, and issue-field checks read:
+records that the gates, templates, and issue-field checks read:
 [\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests,
 [\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issue bodies,
 and [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json) for organization issue
@@ -280,9 +283,9 @@ types and fields.
 How labels, fields and triage work is the
 [issue-tracker playbook](${STANDARDS_BLOB}/standards/process/issue-tracker.md)'s.
 
-This guide is the organization default. Where a repository's own PR template, issue forms or
+This guide is the organization default. Where a repository's own PR template, issue templates or
 \`AGENTS.md\` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own template and forms over the organization's.
+own templates over the organization's.
 
 ## Pull request title
 
@@ -316,22 +319,34 @@ ${renderLifecycleSection(policy)}
 ## Issues
 
 Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).
-Set the Issue Type at filing: \`gh issue create --type <Type>\`.
+Set the Issue Type at filing: the \`type\` of the template.
 
-| Kind | \`gh issue create\` | Issue form |
-|---|---|---|
+| Kind | Use it for | Template | Issue Type |
+|---|---|---|---|
 ${types.map(renderTypeRow).join("\n")}
+
+To file an issue:
+
+1. Get the native templates of the target repository. This also returns the organization's
+   templates for a repository without its own:
+
+   \`\`\`sh
+   gh api graphql -f query='{repository(owner:"OWNER",name:"REPO"){issueTemplates{name body}}}'
+   \`\`\`
+
+2. Fill the template of its kind. Keep each heading as written (${levels.join(" or ")}) and write
+   the answer below it. Delete an optional section that you do not use. Automated and bot-filed
+   issues follow the same template.
+3. Check the filled text and create the issue with \`gh preflight issue create --type <Issue Type>\`.
 
 A new issue opens with its \`Work status\` field unset, which is the triage floor: no label marks
 it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
 it.
 ${workStatusSummary}
-Write each field as a heading (${levels.join(" or ")}) followed by its answer, including automated
-and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
-or answered \`${contract.emptyAnswer}\`. For a \`Bug Report\`, \`Steps to reproduce\`,
-\`Expected behavior\`, and \`Actual behavior\` together serve as the verifiable acceptance criteria.
+The sections, each defined once:
 
-${types.map(renderIssueType).join("\n")}
+${issueSections}
+
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
@@ -352,7 +367,7 @@ see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner)
   when the lane cannot make the required change (such as a lockfile or interactive environment
   fix). It is not an owner stop.
 
-Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
+Otherwise leave the issue to the automation lanes: file it with the sections above and no routing
 label, and intake triage takes it from there.
 
 ## Named readers

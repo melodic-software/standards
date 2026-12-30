@@ -4,7 +4,7 @@
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
 writing one, whatever tool, harness or model writes it. The rules are generated from the three
-records that the gates, forms, and issue-field checks read:
+records that the gates, templates, and issue-field checks read:
 [`policy.json`](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json) for pull requests,
 [`contract.json`](https://github.com/melodic-software/standards/blob/main/components/issue-body-contract/contract.json) for issue bodies,
 and [`fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json) for organization issue
@@ -12,9 +12,9 @@ types and fields.
 How labels, fields and triage work is the
 [issue-tracker playbook](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md)'s.
 
-This guide is the organization default. Where a repository's own PR template, issue forms or
+This guide is the organization default. Where a repository's own PR template, issue templates or
 `AGENTS.md` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own template and forms over the organization's.
+own templates over the organization's.
 
 ## Pull request title
 
@@ -89,14 +89,27 @@ expected. Draft from the repository's PR template, else the
 ## Issues
 
 Title an issue per [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles).
-Set the Issue Type at filing: `gh issue create --type <Type>`.
+Set the Issue Type at filing: the `type` of the template.
 
-| Kind | `gh issue create` | Issue form |
-|---|---|---|
-| Bug Report | `--type Bug` | `bug-report.yml` |
-| Feature Request | `--type Feature` | `feature-request.yml` |
-| Task | `--type Task` | `task.yml` |
-| Agent-Ready Work Item | no `--type`: triage sets it | `agent-ready.yml` |
+| Kind | Use it for | Template | Issue Type |
+|---|---|---|---|
+| Bug | Something works differently than agreed. | `bug.md` | `Bug` |
+| Feature | Something new for a user. | `feature.md` | `Feature` |
+| Task | Everything else. | `task.md` | `Task` |
+
+To file an issue:
+
+1. Get the native templates of the target repository. This also returns the organization's
+   templates for a repository without its own:
+
+   ```sh
+   gh api graphql -f query='{repository(owner:"OWNER",name:"REPO"){issueTemplates{name body}}}'
+   ```
+
+2. Fill the template of its kind. Keep each heading as written (`## <heading>` or `### <heading>`) and write
+   the answer below it. Delete an optional section that you do not use. Automated and bot-filed
+   issues follow the same template.
+3. Check the filled text and create the issue with `gh preflight issue create --type <Issue Type>`.
 
 A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
@@ -104,52 +117,20 @@ it.
 
 The canonical `Work status` values (SSOT: [`fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json)) are `needs-triage`, `confirmed`, `needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `ready`, `agent-ready`, `needs-human`, `deferred`. For the two-stage intake and admission funnel and direct owner fast-path rules, see [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#axis-2-trusted-lane-admission-and-holds-work-status).
 
-Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer, including automated
-and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
-or answered `_No response_`. For a `Bug Report`, `Steps to reproduce`,
-`Expected behavior`, and `Actual behavior` together serve as the verifiable acceptance criteria.
+The sections, each defined once:
 
-### Bug Report
-
-Report an unexpected problem or behavior. Form: `bug-report.yml`.
-
-- `Steps to reproduce` (required): Minimal steps that reproduce the behavior.
-- `Expected behavior` (required): What should happen?
-- `Actual behavior` (required): What actually happens? Include error messages, stack traces, or screenshots.
-- `Severity` (required): How bad is it? Say why under Severity justification.
-- `Severity justification` (required): One sentence: the blast radius, what it blocks, or the data at risk.
-- `Suggested fix location` (optional): The file and function or class where the fix likely belongs, if known. No patch.
-- `Environment` (optional): OS, runtime and tool versions, and anything else relevant.
-
-### Feature Request
-
-Propose a new feature or enhancement. Form: `feature-request.yml`.
-
-- `User story` (required): Who benefits and why?
-- `Acceptance criteria` (required): How do we know this is done? One verifiable, command-proof or observable check per line.
-- `Affected area / component` (optional): Which part of the project would this affect?
-
-### Task
-
-A chore, maintenance task, audit, or other housekeeping item. Form: `task.yml`.
-
-- `Context` (required): What surfaced this, and what leaving it costs.
-- `Proposed work` (required): The concrete next actions.
-- `Acceptance criteria` (required): One verifiable, command-proof or observable check per line.
-- `References` (optional): Rules, files, pull requests, split-issue links (`Part of #<n>`, `Siblings: #<n>`), or docs this relates to.
-
-### Agent-Ready Work Item
-
-Work written as an agent brief. Triage decides its type and whether it is agent-ready. Form: `agent-ready.yml`.
-
-- `Summary` (required): The change, in one line.
-- `Root cause` (optional): Bugs only: unknown, or known: the cause in one line.
-- `Current behavior` (required): What the code does today.
-- `Desired behavior` (required): What is true once this lands, edge cases and failure handling included. The end state, not edit instructions.
-- `Key interfaces` (optional): The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line.
-- `Scope` (optional): For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`).
-- `Acceptance criteria` (required): Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
-- `Out of scope` (required): The neighboring code and features this change leaves as they are.
+- `Goal` (required when filing; every type): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
+- `Questions for @[person]` (optional; every type): Decisions and steps only this person can make or do, each with a recommendation.
+- `Open questions` (optional; every type): What an agent must still find out, as a plain list. An answer moves to "Decisions".
+- `Acceptance criteria` (required before work starts; every type): One result per item with its proof: "Result. Proof: how it is checked."
+- `Constraints` (optional; every type): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
+- `Out of scope` (optional; every type): What a reader could reasonably expect here but this issue does not do.
+- `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. If there is none: "Not agreed yet."
+- `Actual behavior` (required when filing; Bug): What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code.
+- `Steps to reproduce` (optional; Bug): The shortest command or steps that show it.
+- `Root cause` (optional; Bug): The checked cause. A guess belongs in "Open questions".
+- `Context` (optional; every type): Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked.
+- `Decisions` (optional; every type; folded in a `<details>` block): What was decided, by whom, when and why, newest first. Includes the approval of the goal.
 
 ## Routing labels
 
@@ -171,7 +152,7 @@ see the [owner stop contract](https://github.com/melodic-software/standards/blob
   when the lane cannot make the required change (such as a lockfile or interactive environment
   fix). It is not an owner stop.
 
-Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
+Otherwise leave the issue to the automation lanes: file it with the sections above and no routing
 label, and intake triage takes it from there.
 
 ## Named readers

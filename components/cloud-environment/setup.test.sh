@@ -243,6 +243,8 @@ assert_contains 'a set PAGES_PUBLISH_* names its replacement' "$ri_log" \
   'PAGES_PUBLISH_PRIVATE_ENDPOINT is set but ignored; pages-publish reads its config from Key Vault secret pages-publish-config'
 assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
+assert_eq 'every gh extension pin has a repository, a version, an asset and a checksum' '' \
+  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+\|[^| ]+\|[0-9a-f]{64}'$")"
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
