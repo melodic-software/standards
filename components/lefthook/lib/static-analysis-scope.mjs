@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { DEFAULT_CONFIG_PATH } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
-import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
@@ -18,6 +18,7 @@ const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
+  "biome",
   "gdscript",
   "hadolint",
   "jq",
@@ -89,8 +90,10 @@ function resolveScope(tool) {
   };
 }
 
+const withoutDotSlash = (glob) => glob.replace(/^\.\//u, "");
+
 const matcherOf = ({ glob, rule }) => {
-  const pattern = globToRegExp(glob.replace(/^\.\//u, ""));
+  const pattern = globToRegExp(withoutDotSlash(glob));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
 };
 
@@ -100,6 +103,14 @@ export function listWholeFileExclusions(tool, checks) {
     .exclusions.filter(isWholeFile)
     .map((entry) => ({ ...entry, matches: matcherOf(entry) }));
 }
+
+const listGlobs = (exclusions) => exclusions.map(({ glob }) => withoutDotSlash(glob));
+
+export const listCommitExclusions = (tool) =>
+  listGlobs(resolveScope(tool).exclusions.filter(isWholeFile));
+
+export const listWorktreeExclusions = (tool) =>
+  listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);
