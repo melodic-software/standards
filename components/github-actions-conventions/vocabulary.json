@@ -462,12 +462,6 @@
       "reason": "Hold labels such as needs-human must block a merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
     },
     {
-      "path": ".github/workflows/pr-require-checks-queue-holds.yml",
-      "repository": "melodic-software/ci-workflows",
-      "rules": ["workflows-switch-missing"],
-      "reason": "Hold labels must also block a queued merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
-    },
-    {
       "path": ".github/workflows/on-ci-budget-failover.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflows-switch-missing"],
