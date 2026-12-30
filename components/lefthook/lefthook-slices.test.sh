@@ -82,9 +82,9 @@ differing_names() {
   comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
 }
 
-single_slice_jobs="$(for slice in security comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
-assert_contains 'the slices security, comment-lint and guardrails hold jobs' "$single_slice_jobs" 'standards-'
-assert_eq 'security.yaml, comment-lint.yaml and guardrails.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
+single_slice_jobs="$(for slice in security comment-lint guardrails lua; do slice_jobs "$slice"; done | sort)"
+assert_contains 'the slices security, comment-lint, guardrails and lua hold jobs' "$single_slice_jobs" 'standards-'
+assert_eq 'security.yaml, comment-lint.yaml, guardrails.yaml and lua.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
   '' "$(differing_names "$single_slice_jobs" "$(comm -12 <(printf '%s\n' "$single_slice_jobs") <(slice_jobs default))")"
 group_settings="$(printf '%s\t%s\n' \
   standards-format '{"name":"standards-format","group":{"parallel":true}}' \

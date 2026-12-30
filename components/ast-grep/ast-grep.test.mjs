@@ -68,6 +68,11 @@ const NEGATED_CONDITION_LANGUAGES = {
     rules: ["positive-condition-first-shell"],
     language: "Bash",
   },
+  lua: {
+    file: "positive-condition-first-lua.yaml",
+    rules: ["positive-condition-first-lua"],
+    language: "Lua",
+  },
 };
 const byText = (left, right) => left.localeCompare(right);
 const GO_ERROR_CHECK_RULE = "positive-condition-first-go-error-check";

@@ -23,13 +23,16 @@ echo "\${SHA256:-} -"
   tar: `#!/usr/bin/env bash
 install -D -m 0755 "$2" "$4/\${*: -1}"
 `,
+  unzip: `#!/usr/bin/env bash
+install -D -m 0755 "$4" "$7/$5"
+`,
 };
 const LIST_STARTED_SCRIPT = "printf 'run\\t%s\\n' \"$0\" >&3\n";
 const RUN_INSTALLERS_WITH_LISTED_DOWNLOADS = `
 MELODIC_SETUP_LIBONLY=1 source "$1"
 LOG="$2/setup.log" HOOK_NPM_DIR="$2/npm" HOOK_BIN_DIR="$2/bin" CI_WORKFLOWS="$3" PATH="$4:$PATH" LIST_STARTED_SCRIPT="$5"
 exec 3>&1
-for reader in action_default quoted_pin; do
+for reader in action_default action_env quoted_pin; do
   eval "original_$(declare -f "$reader")" || exit
   eval "$reader() { list_read original_$reader \\"\\$@\\"; }"
 done
@@ -118,7 +121,10 @@ function hasContent(file) {
 
 function holdsPinOf(tool, { file, pins }) {
   const isActionOfTool = path.basename(path.dirname(file)) === tool;
-  return isActionOfTool || pins.some(({ name }) => name === `${tool}-version`);
+  return (
+    isActionOfTool ||
+    pins.some(({ name }) => name === `${tool}-version` || name.toLowerCase() === `${tool}_version`)
+  );
 }
 
 function hasPinnedUrl({ tool, url }, downloads) {

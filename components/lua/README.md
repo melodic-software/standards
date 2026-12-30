@@ -13,8 +13,9 @@ correctness.
 
 These files are not synced. The CI check and the tool version pins belong to the
 `ci-workflows` repository, and the [runner policy](../runner-policy/policy.json)
-lists the inputs its `pr-run-checks-lua.yml` may take. The commit hook is the
-opt-in slice [`lua.yaml`](../lefthook/lua.yaml).
+lists the inputs its `pr-run-checks-lua.yml` may take. The commit hook runs by
+default in [`pipeline.yaml`](../lefthook/pipeline.yaml) (`default.yaml`), with
+[`lua.yaml`](../lefthook/lua.yaml) kept as a standalone slice.
 
 One StyLua pass does not always settle: a second pass can still rewrite a nested
 call. The hook repeats it. After reformatting by hand, repeat it until
