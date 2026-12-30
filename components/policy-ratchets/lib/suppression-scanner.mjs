@@ -158,6 +158,7 @@ function lastLineAboveTarget({ line, index }) {
 
 function readDirectives(place, directives) {
   const { line, isTop } = place;
+  const lastLine = lastLineAboveTarget(place);
   let reasonOfOthers;
   const readOthers = (own) => {
     reasonOfOthers ??= readReasonsOfOthers(line.comments);
@@ -180,7 +181,7 @@ function readDirectives(place, directives) {
         tool: found.tool,
         canNameRule: found.canNameRule,
         scope: isWholeFile ? WHOLE_FILE : "",
-        lastLine: lastLineAboveTarget(place),
+        lastLine,
         rules: found.readRules(match.groups?.rules),
         reasonHome: found.reasonHome,
         needsLink: found.needsLink,
