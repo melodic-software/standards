@@ -12,7 +12,7 @@ import { automation, usePullRequest } from "./test-repository.mjs";
 const WORKFLOW = ".github/workflows/sample.yml";
 const FORM = ".github/ISSUE_TEMPLATE/task.yml";
 const SCRIPT = "scripts/sample.sh";
-const [KNOWN_ACCOUNT] = trustedActors.actors;
+const [KNOWN_ACCOUNT, OTHER_ACCOUNT] = trustedActors.actors;
 
 const step = (line) => ({
   path: WORKFLOW,
@@ -153,7 +153,7 @@ test("disabled literal rules preserve missing and empty bases", () => {
     const sources = { files: [ALIAS_SCRIPT], baseFiles, fixtureFiles: [], baseFixtureFiles: [] };
     const pairs = collectOrgLiteralPairs(sources, ratchets);
     assert.deepEqual(
-      pairs.slice(0, -1),
+      pairs,
       Object.keys(REMEDIES).map(() => [[], baseFiles && []]),
     );
   }
@@ -319,10 +319,18 @@ for (const [name, content, base, path] of [
   });
 }
 
-test("blocks one more copy of a known account ID beside an old one", () => {
-  const { blocked, advised } = judge(`${ACCOUNT}${ACCOUNT}`, ACCOUNT);
-  assert.deepEqual([blocked.length, advised.length], [1, 1]);
-});
+const list = (...ids) => `const reviewers = [${ids.join(", ")}];\n`;
+for (const [name, content, advisedCount] of [
+  ["on a line of its own", `${ACCOUNT}${ACCOUNT}`, 1],
+  ["on the same line", list(KNOWN_ACCOUNT.id, KNOWN_ACCOUNT.id), 1],
+  ["of another account on the same line", list(KNOWN_ACCOUNT.id, OTHER_ACCOUNT.id), 1],
+  ["of another account in its place", list(OTHER_ACCOUNT.id), 0],
+]) {
+  test(`blocks one more copy of a known account ID ${name}`, () => {
+    const { blocked, advised } = judge(content, ACCOUNT);
+    assert.deepEqual([blocked.length, advised.length], [1, advisedCount]);
+  });
+}
 
 for (const [name, content, base] of [
   ["an old copy", ACCOUNT, ACCOUNT],

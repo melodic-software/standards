@@ -1,3 +1,4 @@
+import { evaluateKnownAccountIds, evaluateModelVersions } from "./added-names.mjs";
 import {
   evaluateBidiUnicode,
   evaluateCantFailTests,
@@ -8,7 +9,6 @@ import {
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
 import { evaluateNamingFailingFile } from "./failing-file.mjs";
-import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -340,6 +340,7 @@ function evaluateRules(input) {
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
   classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
+  classifyBySeverity(evaluateKnownAccountIds(input.files, baseFiles, ratchets), mode, buckets);
 
   return {
     ok: buckets.blockingFindings.length === 0,

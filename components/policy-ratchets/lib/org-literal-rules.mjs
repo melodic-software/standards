@@ -5,16 +5,11 @@ import {
   scanFile,
   selectRules,
 } from "../../literal-ban-policy/check-literal-bans.mjs";
-import {
-  DEFAULT_POLICY_PATH,
-  KNOWN_ACCOUNT_ID_POLICY_PATH,
-} from "../../literal-ban-policy/lib/exceptions.mjs";
+import { DEFAULT_POLICY_PATH } from "../../literal-ban-policy/lib/exceptions.mjs";
 import { normalizePath } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { resolveSeverity } from "./workflow-yaml.mjs";
 
-const readRules = (policyPath) => compileRules(JSON.parse(readFileSync(policyPath, "utf8")));
-const BANNED_LITERALS = readRules(DEFAULT_POLICY_PATH);
-const KNOWN_ACCOUNT_IDS = readRules(KNOWN_ACCOUNT_ID_POLICY_PATH);
+const BANNED_LITERALS = compileRules(JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8")));
 
 function toRatchetFindings(findings, mode) {
   return findings.map(({ rule, file, line, message }) => ({
@@ -27,12 +22,12 @@ function toRatchetFindings(findings, mode) {
   }));
 }
 
-function findBannedLiterals(files, compiledRules, { bannedLiterals, bannedLiteralExceptions }) {
-  const byRule = new Map(compiledRules.map(({ id }) => [id, []]));
+function findBannedLiterals(files, { bannedLiterals, bannedLiteralExceptions }) {
+  const byRule = new Map(BANNED_LITERALS.map(({ id }) => [id, []]));
   if (bannedLiterals === "off") return byRule;
   for (const { path, content } of files) {
     const file = normalizePath(path);
-    const rules = selectRules(file, compiledRules).filter(
+    const rules = selectRules(file, BANNED_LITERALS).filter(
       ({ id }) => !Object.hasOwn(bannedLiteralExceptions[id] ?? {}, file),
     );
     if (rules.length === 0) continue;
@@ -48,17 +43,7 @@ export function collectOrgLiteralPairs(
   { files, baseFiles, fixtureFiles, baseFixtureFiles },
   ratchets,
 ) {
-  const pairByRule = (compiledRules, headFiles, filesAtBase) => {
-    const head = findBannedLiterals(headFiles, compiledRules, ratchets);
-    const base = baseFiles && findBannedLiterals(filesAtBase, compiledRules, ratchets);
-    return compiledRules.map(({ id }) => [head.get(id), base?.get(id) ?? null]);
-  };
-  return [
-    ...pairByRule(
-      BANNED_LITERALS,
-      [...files, ...fixtureFiles],
-      [...(baseFiles ?? []), ...(baseFixtureFiles ?? [])],
-    ),
-    ...pairByRule(KNOWN_ACCOUNT_IDS, files, baseFiles).map((pair) => [...pair, "auto"]),
-  ];
+  const head = findBannedLiterals([...files, ...fixtureFiles], ratchets);
+  const base = baseFiles && findBannedLiterals([...baseFiles, ...baseFixtureFiles], ratchets);
+  return BANNED_LITERALS.map(({ id }) => [head.get(id), base?.get(id) ?? null]);
 }
