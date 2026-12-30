@@ -79,6 +79,8 @@ A check that a changed file needs fails when its tool is missing, and says how t
 
 `ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them: as errors when `uv` or the `ci-workflows` checkout is missing, and as warnings after a failed download. It still fails on every other type error.
 
+In a worktree without `node_modules`, `knip` and `biome` install the packages of the lockfile once and keep them in `static-analysis-packages` in the Git folder that all worktrees share. An install after a changed lockfile removes what no check used for seven days.
+
 ## Validation
 
 ```sh

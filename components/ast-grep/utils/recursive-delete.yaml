@@ -5,6 +5,6 @@ rule:
   any:
     - all:
         - has: { field: name, regex: '^(\S*/|\\)?rm$' }
-        - has: { field: argument, regex: '^(-[a-zA-Z]*[rR][a-zA-Z]*|--r[a-z]*)$' }
+        - has: { field: argument, regex: "^(-[a-zA-Z]*[rR][a-zA-Z]*|--r[a-z]*)$" }
     - matches: launcher
       regex: '\brm\s([^;&|]*\s)?(-[a-zA-Z]*[rR][a-zA-Z]*|--r[a-z]*)\s'

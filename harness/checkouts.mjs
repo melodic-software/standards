@@ -12,7 +12,7 @@ for (const name of localGitVariables.trim().split("\n")) {
   delete process.env[name];
 }
 
-export function findCheckout(repository, variable, needed) {
+function findCheckout(repository, variable, needed) {
   const configured = process.env[variable];
   const ghqRoot = () => {
     try {

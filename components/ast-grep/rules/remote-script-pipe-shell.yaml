@@ -44,7 +44,8 @@ rule:
               any:
                 - kind: heredoc_redirect
                 - kind: herestring_redirect
-                - { kind: file_redirect, regex: '^[03]?<' }
+                - { kind: file_redirect, regex: "^[03]?<" }
         any:
           - follows: { stopBy: end, matches: download-stage }
-          - inside: { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }
+          - inside:
+              { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }

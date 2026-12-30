@@ -8,6 +8,11 @@ The config carries the small organization-wide vocabulary union. One-off false
 positives use the documented inline ignore directives; a broadly valid word
 goes upstream.
 
+Third-party files keep the spelling of their authors, so `extend-exclude` in
+the policy leaves out every `vendor/` folder and `prompts/upstream/`, where
+`ci-workflows` keeps prompts synced from their publisher. Put a third-party
+file into `vendor/`; no repository needs an entry of its own for it.
+
 `fixtures/` and `typos.test.sh` prove clean and failing input plus every blessed
 inline directive. Typos exits `2` for spelling findings; the contract test
 distinguishes that from engine errors.

@@ -8,5 +8,5 @@ languageInjections:
     rule:
       kind: block_mapping_pair
       all:
-        - has: { field: key, regex: "^[\"']?run[\"']?$" }
+        - has: { field: key, regex: '^["'']?run["'']?$' }
         - has: { field: value, pattern: $CONTENT }

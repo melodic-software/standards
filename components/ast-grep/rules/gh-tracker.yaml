@@ -13,7 +13,7 @@ files:
   - ".github/scripts/**"
 rule:
   matches: gh-create
-  has: { field: argument, regex: '^label$' }
+  has: { field: argument, regex: "^label$" }
 ---
 id: issue-title-bracket-prefix
 language: Bash
@@ -32,10 +32,10 @@ files:
 rule:
   matches: gh-create
   all:
-    - has: { field: argument, regex: '^issue$' }
+    - has: { field: argument, regex: "^issue$" }
     - has:
         field: argument
         any:
           - regex: '^(--title=|-t=?)["'']?\[[A-Za-z0-9_-]+\]'
           - regex: '^["'']?\[[A-Za-z0-9_-]+\]'
-            follows: { regex: '^(-t|--title)$' }
+            follows: { regex: "^(-t|--title)$" }

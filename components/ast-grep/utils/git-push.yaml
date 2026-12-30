@@ -5,6 +5,6 @@ rule:
   any:
     - all:
         - has: { field: name, regex: '^(\S*/)?git$' }
-        - has: { field: argument, regex: '^push$' }
+        - has: { field: argument, regex: "^push$" }
     - matches: launcher
       regex: '\bgit\s([^;&|]*\s)?push([\s"'')]|$)'

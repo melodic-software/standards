@@ -8,6 +8,11 @@ env_prefix="env[[:blank:]]+($env_argument|$env_joined_split)*$directory_prefix"
 shell_shebang="^#![[:blank:]]*/$directory_prefix($env_prefix)?(sh|bash|dash)([[:space:]]|\$)"
 shell_directive="^#[[:blank:]]*shellcheck[[:blank:]]([^#]*[[:blank:]])?shell=(sh|bash|dash)([[:space:]]|\$)"
 
+# Why: Linux reads 256 bytes of a file for its shebang, and a binary can have a first line of many megabytes.
+read_first_line() {
+  head -c 256 | tr -d '\000' | head -n 1
+}
+
 is_shell_first_line() {
   case "$1" in
     '#!'* | '#'*shellcheck*) printf '%s\n' "$1" | grep -qE -e "$shell_shebang" -e "$shell_directive" ;;
@@ -22,7 +27,5 @@ is_shell_file() {
     *) ;;
   esac
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
-  first_line=
-  IFS= read -r first_line <"$1" || :
-  is_shell_first_line "$first_line"
+  is_shell_first_line "$(read_first_line <"$1")"
 }

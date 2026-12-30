@@ -23,14 +23,13 @@ checks_init pre-push "$@" || exit 0
 repo_root="$PWD"
 
 is_tip_shell_file() {
-  local tip="$1" path="$2" first_line=""
+  local tip="$1" path="$2"
   case "${path##*/}" in
     *.sh | *.bash) checks_regular_file --tip "$tip" "$path" ;;
     *.*) return 1 ;;
     *)
       checks_regular_file --tip "$tip" "$path" || return 1
-      IFS= read -r first_line < <(git show "$tip:$path" 2>/dev/null) || :
-      is_shell_first_line "$first_line"
+      is_shell_first_line "$(git show "$tip:$path" 2>/dev/null | read_first_line)"
       ;;
   esac
 }

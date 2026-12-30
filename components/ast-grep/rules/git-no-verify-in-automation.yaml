@@ -27,8 +27,8 @@ rule:
         - has: { field: name, regex: '^(\S*/)?git$' }
         - has:
             field: argument
-            regex: '^--no-verify$'
-            not: { follows: { regex: '^(-m|-F|-o|--message|--file)$' } }
+            regex: "^--no-verify$"
+            not: { follows: { regex: "^(-m|-F|-o|--message|--file)$" } }
     - matches: launcher
       regex: '\bgit\s([^;&|]*\s)?--no-verify([\s"'')]|$)'
     - kind: variable_assignment

@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions). All other agent harness configuration stays at native defaults.
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions) and [settings](#global-agent-settings).
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -23,7 +23,7 @@ Do this once for each claude.ai account. One environment per account is enough: 
    - `/opt/melodic-env-setup.done` exists. If not, the build stopped early: read `/var/log/melodic-env-setup.log`, then change the setup script field to start it again.
    - `/opt/melodic-env-setup-status.json` lists no degraded tools.
    - `gh --version` prints the [pinned version](#pins-network-prerequisite-and-verification-stamp).
-   - `setup.sh` wrote no `~/.claude/settings.json`.
+   - `/permissions` lists `Bash(git credential fill*)` as denied: the session uses the shared settings.
    - `echo "$GH_TOKEN"` prints `proxy-injected`, not a token.
 
 ## Repo root resolution
@@ -43,6 +43,10 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 ## Global agent instructions
 
 `setup.sh` writes the [global agent instructions](../global-agent-instructions/README.md) to `~/.claude/CLAUDE.md`, because [a cloud session does not get the file of the user's computer](https://code.claude.com/docs/en/cloud-environments#add-personal-preferences-without-committing-to-the-repo). A failed download keeps the last text. Without one, the file tells the agent to read the source or to report the gap.
+
+## Global agent settings
+
+`setup.sh` merges the [global agent settings](../global-agent-settings/README.md) into `~/.claude/settings.json`. Keys that they do not name stay as they are, and deny rules are combined. A failed download changes nothing.
 
 A change arrives when [the cache is rebuilt](https://code.claude.com/docs/en/cloud-environments#environment-caching), after about two days. To get it at once, change the setup script field of the environment.
 
@@ -74,7 +78,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 ## Calling contract
 
 - Every step is best-effort and `setup.sh` always exits `0`.
-- Must remain repo-agnostic, harness-agnostic (never installs plugins or changes agent settings or agent hooks), and secret-free. Git hooks are allowed and installed: they belong to the repository and run without any agent tool.
+- Must remain repo-agnostic, harness-agnostic (never installs plugins or agent hooks; the global instructions and settings are the only files of one agent tool), and secret-free. Git hooks are allowed and installed: they belong to the repository and run without any agent tool.
 
 ## Pins, network prerequisite, and verification stamp
 
