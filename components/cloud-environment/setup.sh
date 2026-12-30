@@ -273,16 +273,15 @@ install_hadolint() {
   install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
 install_golangci_lint() {
-  local actions="$2/golangci-lint-actions" action="$2/golangci-lint.yml"
-  local shared="$actions/_shared/install-release.sh" folder="$actions/install-golangci-lint"
-  mkdir -p "${shared%/*}" "$folder" && cp "$1" "$shared" &&
+  local folder="$1/actions/install-golangci-lint" action="$1/actions/install-golangci-lint/action.yml"
+  mkdir -p "$folder" &&
     fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/action.yml" "$action" &&
     fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/install-linux.sh" "$folder/install-linux.sh" || return 1
   GOLANGCI_LINT_VERSION="$(action_default "$action" version)" \
   GOLANGCI_LINT_SHA256="$(action_default "$action" sha256)" \
   GOLANGCI_LINT_SHA256_ARM64="$(action_default "$action" sha256-arm64)" \
-  GITHUB_OUTPUT="$2/github-output" \
-    install_release_binary golangci-lint "$folder/install-linux.sh" "$2"
+  GITHUB_OUTPUT="$1/github-output" \
+    install_release_binary golangci-lint "$folder/install-linux.sh" "$1"
 }
 install_ci_release_tools() {
   local work tool shared script
@@ -308,7 +307,7 @@ install_ci_release_tools() {
     report_hook_tool sqruff "$?"
   ) &
   (
-    install_golangci_lint "$installer" "$work"
+    install_golangci_lint "$work"
     report_hook_tool golangci-lint "$?"
   ) &
   (

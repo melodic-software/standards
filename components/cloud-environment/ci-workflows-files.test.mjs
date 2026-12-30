@@ -13,7 +13,8 @@ const FAKE_PROGRAMS = {
   curl: `#!/usr/bin/env bash
 url="\${*: -1}"
 while [[ "$1" != --output ]]; do shift; done
-printf '#!/bin/sh\\necho "%s"\\n' "$url" >"$2"
+version="\${url#*/download/v}"
+printf '#!/bin/sh\\n[ "$*" != "version --short" ] || exec echo "%s"\\necho "%s"\\n' "\${version%%/*}" "$url" >"$2"
 `,
   sha256sum: `#!/usr/bin/env bash
 echo "\${SHA256:-} -"
