@@ -64,7 +64,7 @@
     "test:concurrency-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs components/configuration-switches/switch-docs.test.mjs",
     "test:ecosystem-radar": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/ecosystem-radar/check-ecosystem-radar.test.mjs",
-    "test:contract-docs": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/contract-docs.test.mjs",
+    "test:contract-docs": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/contract-docs.test.mjs components/pr-convention-policy/policy-schema.test.mjs",
     "test:dependabot-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
     "test:dest-paths": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/dest-paths.test.mjs",
     "test:distributed-workflows": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/audit-distributed-workflows.test.mjs",
