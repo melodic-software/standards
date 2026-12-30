@@ -180,6 +180,13 @@
       "reason": "Starters of two lines for Windows: they only call another program."
     }
   ],
+  "repositoryExclusions": [
+    {
+      "repo": "melodic-software/asset-library",
+      "globs": ["assets/*/versions/**"],
+      "reason": "Stored versions of media: data in Git LFS that never changes. A record with its SHA-256 lies beside each file."
+    }
+  ],
   "binaries": {
     "mediaTypes": [
       "application/gzip",

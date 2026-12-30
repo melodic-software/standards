@@ -484,6 +484,28 @@ test("a program and a packed file fail in every folder, also under another name"
   }
 });
 
+test("the registry excludes stored data of any type only in the repository that it names", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-data-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args]);
+  const [{ repo, globs, reason }] = readJson(DEFAULT_REGISTRY_PATH).repositoryExclusions;
+  const stored = globs[0].replace("**", "scene.zip").replace("*", "a");
+  const beside = "assets/scene.zip";
+  mkdirSync(path.join(root, path.dirname(stored)), { recursive: true });
+  for (const file of [stored, beside]) writeFileSync(path.join(root, file), packed);
+  const run = () => evaluateLanguageCoverage({ files: [stored, beside], root });
+  const refusedBeside = [["committed-binary", beside]];
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/melodic-software/other");
+  assert.deepEqual(rulesByFile(run()), [["committed-binary", stored], ...refusedBeside]);
+  for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
+    git("remote", "set-url", "origin", url);
+    const result = run();
+    assert.deepEqual(rulesByFile(result), refusedBeside);
+    assert.deepEqual(result.stats, { checked: 0, excluded: { [reason]: 1 } });
+  }
+});
+
 test("a listed file passes with its checksum, and fails once it has another content", (t) => {
   const { root } = repositoryWithBinaries(t);
   const registry = loadLanguageCoverageRegistry();

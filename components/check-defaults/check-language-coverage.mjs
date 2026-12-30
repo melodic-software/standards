@@ -12,6 +12,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { readRepositoryName } from "../max-file-lines/git-changes.mjs";
 import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
 import { createBinaryJudge } from "./committed-binaries.mjs";
 
@@ -57,13 +58,13 @@ function indexCoveredLanguages(coveredLanguages, registryPath) {
 }
 
 function indexExclude(exclude, registryPath) {
-  return exclude.map(({ globs, reason }) => {
+  return exclude.map(({ globs, reason, ...rest }) => {
     if (!reason?.trim()) {
       throw new Error(
         `The exclude entry for '${globs.join(", ")}' in ${registryPath} has no reason`,
       );
     }
-    return { reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
+    return { ...rest, reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
   });
 }
 
@@ -134,7 +135,13 @@ export function loadLanguageCoverageRegistry(registryPath = DEFAULT_REGISTRY_PAT
   }
   const exclude = indexExclude(raw.exclude, registryPath);
   requireNoOverlap(raw.coveredLanguages, exclude, registryPath);
-  return { raw, exclude, ...indexCoveredLanguages(raw.coveredLanguages, registryPath) };
+  const repositoryExclusions = indexExclude(raw.repositoryExclusions, registryPath);
+  return {
+    raw,
+    exclude,
+    repositoryExclusions,
+    ...indexCoveredLanguages(raw.coveredLanguages, registryPath),
+  };
 }
 
 export function extractNormalizedExtension(relPath) {
@@ -262,19 +269,34 @@ function hasKnownType(file, { coveredExtensions, exclude }) {
   return coveredExtensions.has(ext) || reasonToExclude(base, exclude) !== undefined;
 }
 
+function readRepositoryData(root, { repositoryExclusions }) {
+  const repository = readRepositoryName(root)?.toLowerCase();
+  return repositoryExclusions.filter(({ repo }) => repo.toLowerCase() === repository);
+}
+
 export function evaluateLanguageCoverage({
   files,
   root = process.cwd(),
   registry = loadLanguageCoverageRegistry(),
   repositoryExclude = [],
 }) {
-  const tracked = files
+  const named = files
     .map((file) =>
       String(file ?? "")
         .replaceAll("\\", "/")
         .replace(/^\.\//u, ""),
     )
     .filter(Boolean);
+  const data = readRepositoryData(root, registry);
+  const excluded = {};
+  const count = (reason) => {
+    excluded[reason] = (excluded[reason] ?? 0) + 1;
+  };
+  const tracked = named.filter((file) => {
+    const reason = reasonToExclude(file, data);
+    if (reason !== undefined) count(reason);
+    return reason === undefined;
+  });
   const unexplained = repositoryExclude.filter(
     ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
   );
@@ -285,7 +307,6 @@ export function evaluateLanguageCoverage({
     isKnownType: (file) => hasKnownType(file, registry),
   });
   const findings = new Set(unexplained.map(({ finding }) => finding));
-  const excluded = {};
   let checked = 0;
   for (const file of tracked) {
     const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry });
@@ -298,7 +319,7 @@ export function evaluateLanguageCoverage({
     } else if (reason === undefined) {
       checked += 1;
     } else {
-      excluded[reason] = (excluded[reason] ?? 0) + 1;
+      count(reason);
     }
   }
   return { findings: [...findings], stats: { checked, excluded } };
