@@ -20,7 +20,6 @@ const OPTIONAL_MANIFEST_KEYS = ["tool"];
 const TOOL_KEYS = ["repository", "commit", "path"];
 const HOME_KEYS = ["repository", "commit", "to", "paths"];
 const OPTIONAL_HOME_KEYS = ["digest"];
-const WHOLE_REPOSITORY = ".";
 const COMMIT = /^[0-9a-f]{40}$/u;
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const HOME_PROTOCOLS = ["https:", "file:"];
@@ -51,10 +50,9 @@ const STRING_FIELD = new RegExp(
   "gu",
 );
 
-const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | changes <ref> | update]
+const USAGE = `Usage: ${START_COMMAND} [fetch | check-commits | changes <ref> | update]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
-  check-files    fetches none of those files; fails when one is missing, old or edited
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
@@ -130,7 +128,7 @@ function staysInside(relativePath) {
 }
 
 function covers(folder, file) {
-  return folder === WHOLE_REPOSITORY || file === folder || file.startsWith(`${folder}/`);
+  return file === folder || file.startsWith(`${folder}/`);
 }
 
 function requireKeys(name, value, required, optional = []) {
@@ -160,14 +158,15 @@ const isCleanPath = (value) =>
   isText(value) &&
   !INVISIBLE.test(value) &&
   staysInside(value) &&
-  path.posix.join(value, WHOLE_REPOSITORY) === value;
+  value !== "." &&
+  path.posix.join(value, ".") === value;
 
 function requireHome(name, home) {
   const wrong = (problem) => new Error(`${MANIFEST}: ${name} ${problem}`);
   requireKeys(name, home, HOME_KEYS, OPTIONAL_HOME_KEYS);
   requireSource(name, home);
   const { to, paths, digest } = home;
-  if (!isCleanPath(to) || to === WHOLE_REPOSITORY) {
+  if (!isCleanPath(to)) {
     throw wrong(`needs a folder beside ${MANIFEST} as its to, such as .shared-files/parts`);
   }
   if (!Array.isArray(paths) || paths.length === 0 || !paths.every(isCleanPath)) {
@@ -181,7 +180,7 @@ function requireHome(name, home) {
 function requireTool(tool) {
   requireKeys("tool", tool, TOOL_KEYS);
   requireSource("tool", tool);
-  if (!isCleanPath(tool.path) || tool.path === WHOLE_REPOSITORY) {
+  if (!isCleanPath(tool.path)) {
     throw new Error(`${MANIFEST}: tool needs a file as its path`);
   }
 }
@@ -429,21 +428,6 @@ function fetchHome(root, home) {
   });
 }
 
-function checkHome(root, home) {
-  refuseTrackedFolder(root, home.to);
-  const folder = path.join(root, home.to);
-  const record = readRecord(folder);
-  if (!record) throw new Error(`${home.to} is not there. Run ${START_COMMAND}.`);
-  refuseEdits(folder, home, record.files);
-  if (!holdsWhatIsWanted(record, home)) {
-    throw new Error(
-      `${home.to} is from ${record.commit}, but ${MANIFEST} names other files or commit ${home.commit}. Run ${START_COMMAND}.`,
-    );
-  }
-  refuseWrongDigest(home, record.files);
-  return describe(home, record.files);
-}
-
 const historyOf = (store, commit) =>
   new Set(git(store, ["rev-list", commit], { encoding: "utf8" }).split("\n"));
 
@@ -542,10 +526,9 @@ function writeTreeOf(store, source) {
   if (source) {
     const { commit, paths } = source;
     refuseAbsentPaths(listFilesAt(store, commit), source);
-    const wanted = paths.includes(WHOLE_REPOSITORY) ? [] : paths;
     const entries = git(store, [
       "--literal-pathspecs",
-      ...["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...wanted],
+      ...["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...paths],
     ]);
     git(store, ["update-index", "-z", "--index-info"], { ...inOwnIndex, input: entries });
   }
@@ -754,7 +737,6 @@ const COMMANDS = {
   changes,
   update: (root, list) => [() => reportUpdate(root, list)],
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
-  "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
   "check-commits": (root, manifest, earlier) => {
     const byRepository = Map.groupBy(sourcesByFolder(manifest), ([, { repository }]) => repository);
     return [

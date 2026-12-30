@@ -279,7 +279,6 @@ targets:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - gardening-schedule-caller
@@ -295,9 +294,11 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
-    dest-overrides:
+    locally-owned:
       configuration-switches:
-        components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
+        reason: >-
+          Moves to the file in standards at a recorded commit. The pull request there deletes the
+          copy.
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
@@ -356,13 +357,10 @@ targets:
       - ad-hoc-agent-caller
       - command-label-caller
       - editorconfig
-      - go-analysis
       - issue-triage-caller
       - lefthook-config
-      - markdownlint-home
       - node-runtime
       - npm-config
-      - pages-publish
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - pr-unblock-caller
@@ -376,14 +374,20 @@ targets:
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
-      markdownlint-home:
-        components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
-      pages-publish:
-        components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
+    locally-owned:
+      go-analysis:
+        reason: >-
+          CI reads its Go rules from standards. The pull request there deletes the copy.
+      markdownlint-home:
+        reason: >-
+          chezmoi downloads the file from standards. The pull request there deletes the copy.
+      pages-publish:
+        reason: >-
+          chezmoi downloads the file from standards. The pull request there deletes the copy.
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
@@ -421,7 +425,6 @@ targets:
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - lefthook-config
@@ -433,19 +436,24 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - trusted-actors
     dest-overrides:
-      configuration-switches:
-        components/configuration-switches/switches.json: .github/governance-verify/switches.json
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
+      configuration-switches:
+        reason: >-
+          Moves to the file in standards at a recorded commit. The pull request there deletes the
+          copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
           the organization's admin App. A session fixes a failed check. Central merge stays on.
+      trusted-actors:
+        reason: >-
+          Moves to the file in standards at a recorded commit. The pull request there deletes the
+          copy.
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller

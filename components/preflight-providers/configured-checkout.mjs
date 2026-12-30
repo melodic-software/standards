@@ -11,6 +11,10 @@ export function configuredStandardsRoot(env = process.env) {
   return configured ? path.resolve(configured, "../..") : "";
 }
 
+export function adviseOnMissingDependency(env = process.env) {
+  return `Run 'npm ci' inside ${configuredStandardsRoot(env) || "melodic-software/standards"}.`;
+}
+
 export function resolvePackagesFromConfiguredCheckout(env = process.env) {
   const root = configuredStandardsRoot(env);
   if (!root) {

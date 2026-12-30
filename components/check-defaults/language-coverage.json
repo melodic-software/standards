@@ -1,7 +1,162 @@
 {
   "$schema": "./language-coverage.schema.json",
-  "schemaVersion": 1,
-  "defaultExcludeGlobs": ["**/fixtures/**", "**/testdata/**", "**/vendor/**", "**/node_modules/**"],
+  "schemaVersion": 2,
+  "exclude": [
+    {
+      "globs": ["**/fixtures/**", "**/testdata/**"],
+      "reason": "Test data: the test needs the file exactly as it is, mistakes included."
+    },
+    {
+      "globs": ["**/vendor/**", "**/node_modules/**"],
+      "reason": "Third-party code, kept as its publisher released it."
+    },
+    {
+      "globs": ["**/*.tmpl", "**/*.json.template", "**/.chezmoitemplates/**"],
+      "reason": "A template is valid only after a tool has rendered it."
+    },
+    {
+      "globs": [
+        "**/*.epub",
+        "**/*.glb",
+        "**/*.gz",
+        "**/*.jpeg",
+        "**/*.jpg",
+        "**/*.mp4",
+        "**/*.ogg",
+        "**/*.pdf",
+        "**/*.png",
+        "**/*.ttf",
+        "**/*.wav",
+        "**/*.webp",
+        "**/*.woff2"
+      ],
+      "reason": "Binary: an image, font, sound, video, model, document or archive has no text to check."
+    },
+    {
+      "globs": ["**/*.excalidraw", "**/*.svg"],
+      "reason": "A drawing: a person judges it by looking at it."
+    },
+    {
+      "globs": ["**/*.txt", "**/*.vtt"],
+      "reason": "Plain text has no syntax to check."
+    },
+    {
+      "globs": [
+        "**/*.baseline",
+        "**/*.exit",
+        "**/*.fixture",
+        "**/*.managed",
+        "**/*.out",
+        "**/*.sha256"
+      ],
+      "reason": "Stored test data or expected output: a test reads or compares it."
+    },
+    {
+      "globs": ["**/*.jsonl", "**/*.tsv"],
+      "reason": "Rows of data, one on each line, for one program."
+    },
+    {
+      "globs": ["**/*.c4", "**/*.cfg", "**/*.dot", "**/*.mmd", "**/*.tla"],
+      "reason": "Models and diagrams, most of them test data that the tests of their plugin compare."
+    },
+    {
+      "globs": [
+        "**/*.config",
+        "**/*.csproj",
+        "**/*.globalconfig",
+        "**/*.props",
+        "**/*.slnx",
+        "**/*.targets"
+      ],
+      "reason": "The .NET build reads the file and stops at an error."
+    },
+    {
+      "globs": [
+        "**/*.code-workspace",
+        "**/*.conf",
+        "**/*.env",
+        "**/*.ere",
+        "**/*.fragments",
+        "**/*.godot",
+        "**/*.hujson",
+        "**/*.import",
+        "**/*.in",
+        "**/*.inc",
+        "**/*.mml",
+        "**/*.npmrc",
+        "**/*.sources",
+        "**/*.tscn",
+        "**/*.uid",
+        "**/*.uproject",
+        "**/*.user-data",
+        "**/*.version",
+        "**/*.winget",
+        "**/*.xml",
+        "**/.chezmoiversion",
+        "**/.coveragerc",
+        "**/.editorconfig",
+        "**/.node-version",
+        "**/.npmrc",
+        "**/.python-version",
+        "**/.shellcheckrc",
+        "**/52unattended-upgrades-updates",
+        "**/CODEOWNERS",
+        "**/dot_minttyrc",
+        "**/sshd_config",
+        "**/wslconfig"
+      ],
+      "reason": "Settings or input of one program, which reports an error in them itself."
+    },
+    {
+      "globs": [
+        "**/.chezmoiignore",
+        "**/.chezmoiremove",
+        "**/.git-blame-ignore-revs",
+        "**/.gitattributes",
+        "**/.gitignore",
+        "**/.gitleaksignore",
+        "**/.lycheeignore",
+        "**/.semgrepignore",
+        "**/.worktreeinclude",
+        "**/ignore"
+      ],
+      "reason": "A list of paths, patterns or commits, one on each line."
+    },
+    {
+      "globs": ["**/.gitkeep", "**/empty_dot_hushlogin"],
+      "reason": "An empty file: only its name counts."
+    },
+    {
+      "globs": ["**/*.license", "**/LICENSE"],
+      "reason": "License text: it stays as its author wrote it."
+    },
+    {
+      "globs": [
+        "**/*.asc",
+        "**/*.hex",
+        "**/authorized_keys",
+        "**/github_known_hosts",
+        "**/*known_hosts.fleet"
+      ],
+      "reason": "Public keys: the program that uses them verifies them."
+    },
+    {
+      "globs": ["**/*.lock", "**/*.mod", "**/*.sum"],
+      "reason": "The package tool writes the file and verifies it."
+    },
+    {
+      "globs": ["**/*.wgsl", "**/*.gdshader"],
+      "reason": "Shaders: only a graphics device or the Godot engine can compile them, so the game that uses them checks them."
+    },
+    {
+      "globs": ["**/*.pl", "**/*.java"],
+      "reason": "One small helper for a test or a script in each language: a tool for one file costs more than it finds."
+    },
+    {
+      "globs": ["**/*.cmd"],
+      "reason": "Starters of two lines for Windows: they only call another program."
+    }
+  ],
   "hookJobs": {
     "standards-format-shell": {
       "formatter": ["shfmt"]
@@ -75,7 +230,9 @@
       "capabilities": {
         "formatter": "shfmt",
         "linter": "shellcheck",
-        "typecheck": "none",
+        "typecheck": {
+          "reason": "Shell has no types."
+        },
         "deadCode": "shellcheck",
         "suppressionRatchet": "policy-ratchets"
       }
@@ -95,8 +252,12 @@
       "capabilities": {
         "formatter": "biome",
         "linter": "biome",
-        "typecheck": "none",
-        "deadCode": "none",
+        "typecheck": {
+          "reason": "The language has no types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused styles or markup."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
@@ -113,7 +274,9 @@
       "capabilities": {
         "formatter": "biome",
         "linter": "biome",
-        "typecheck": "none",
+        "typecheck": {
+          "reason": "No repository has such a file."
+        },
         "deadCode": "knip",
         "suppressionRatchet": "policy-ratchets"
       }
@@ -207,7 +370,9 @@
       "capabilities": {
         "formatter": "stylua",
         "linter": "selene",
-        "typecheck": "none",
+        "typecheck": {
+          "reason": "No type checker is chosen."
+        },
         "deadCode": "selene",
         "suppressionRatchet": "policy-ratchets"
       }
@@ -216,31 +381,51 @@
       "extensions": [".dockerfile"],
       "filenames": ["Dockerfile"],
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen: only a few files."
+        },
         "linter": "hadolint",
-        "typecheck": "none",
-        "deadCode": "none",
+        "typecheck": {
+          "reason": "The language has no types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused build stages."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
     "jq": {
       "extensions": [".jq"],
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen."
+        },
         "linter": "jq",
-        "typecheck": "none",
-        "deadCode": "none",
+        "typecheck": {
+          "reason": "jq has no static types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused functions."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
     "sql": {
       "extensions": [".sql"],
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen."
+        },
         "linter": "sqruff",
-        "typecheck": "none",
-        "deadCode": "none",
-        "suppressionRatchet": "none"
+        "typecheck": {
+          "reason": "Only a database with the schema can check the types."
+        },
+        "deadCode": {
+          "reason": "Unused tables and columns show only in the code that queries them."
+        },
+        "suppressionRatchet": {
+          "reason": "The ratchet does not count the comments that switch off sqruff."
+        }
       }
     },
     "awk": {
@@ -251,11 +436,19 @@
         }
       },
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen."
+        },
         "linter": "gawk",
-        "typecheck": "none",
-        "deadCode": "none",
-        "suppressionRatchet": "none"
+        "typecheck": {
+          "reason": "Awk has no static types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused functions."
+        },
+        "suppressionRatchet": {
+          "reason": "gawk has no comment that switches a finding off."
+        }
       }
     },
     "systemd": {
@@ -266,11 +459,19 @@
         }
       },
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen."
+        },
         "linter": "systemd-analyze",
-        "typecheck": "none",
-        "deadCode": "none",
-        "suppressionRatchet": "none"
+        "typecheck": {
+          "reason": "The format has no types."
+        },
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
+        "suppressionRatchet": {
+          "reason": "systemd-analyze has no comment that switches a finding off."
+        }
       }
     },
     "gdscript": {
@@ -278,9 +479,15 @@
       "capabilities": {
         "formatter": "gdformat",
         "linter": "gdlint",
-        "typecheck": "none",
-        "deadCode": "none",
-        "suppressionRatchet": "none"
+        "typecheck": {
+          "reason": "Only the Godot engine checks the types, and no shared check runs it."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused functions."
+        },
+        "suppressionRatchet": {
+          "reason": "The ratchet does not count the comments that switch off gdlint."
+        }
       }
     },
     "markdown": {
@@ -293,8 +500,12 @@
       "capabilities": {
         "formatter": "markdownlint-cli2",
         "linter": "markdownlint-cli2+lychee",
-        "typecheck": "none",
-        "deadCode": "none",
+        "typecheck": {
+          "reason": "The format has no types."
+        },
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
@@ -306,10 +517,14 @@
         }
       },
       "capabilities": {
-        "formatter": "none",
+        "formatter": {
+          "reason": "No formatter is chosen."
+        },
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
-        "deadCode": "none",
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
@@ -319,7 +534,9 @@
         "formatter": "biome",
         "linter": "biome",
         "typecheck": "schema",
-        "deadCode": "none",
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     },
@@ -328,142 +545,14 @@
       "capabilities": {
         "formatter": "tombi",
         "linter": "tombi",
-        "typecheck": "none",
-        "deadCode": "none",
+        "typecheck": {
+          "reason": "No shared check validates TOML against a schema."
+        },
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
         "suppressionRatchet": "policy-ratchets"
       }
     }
-  },
-  "advisoryLanguages": {
-    "godot-shader": {
-      "extensions": [".gdshader"],
-      "reason": "Compiled by the engine checks of the repositories with Godot games."
-    },
-    "wgsl": {
-      "extensions": [".wgsl"],
-      "reason": "WebGPU shaders verified in game-studio shader build checks."
-    },
-    "perl": {
-      "extensions": [".pl"],
-      "reason": "Bounded legacy POSIX helper scripts in claude-code-plugins."
-    },
-    "java-oracle": {
-      "extensions": [".java"],
-      "reason": "Formal-verification TLA+ test oracle under claude-code-plugins chart tests."
-    },
-    "windows-batch": {
-      "extensions": [".cmd", ".bat"],
-      "reason": "Minimal Windows shim/test wrapper scripts."
-    }
-  },
-  "nonCodeExtensions": [
-    ".absent",
-    ".asc",
-    ".baseline",
-    ".c4",
-    ".cfg",
-    ".code-workspace",
-    ".conf",
-    ".config",
-    ".cpuprofile",
-    ".csproj",
-    ".csv",
-    ".diff",
-    ".dot",
-    ".env",
-    ".epub",
-    ".ere",
-    ".err",
-    ".excalidraw",
-    ".exit",
-    ".fixture",
-    ".fleet",
-    ".fragments",
-    ".glb",
-    ".globalconfig",
-    ".godot",
-    ".gz",
-    ".headers",
-    ".heapsnapshot",
-    ".hex",
-    ".hujson",
-    ".import",
-    ".in",
-    ".inc",
-    ".info",
-    ".ini",
-    ".jpeg",
-    ".jpg",
-    ".jsonl",
-    ".license",
-    ".lock",
-    ".log",
-    ".managed",
-    ".mmd",
-    ".mml",
-    ".mod",
-    ".mp4",
-    ".npmrc",
-    ".ogg",
-    ".out",
-    ".pdf",
-    ".pem",
-    ".png",
-    ".props",
-    ".sha256",
-    ".sln",
-    ".slnx",
-    ".sources",
-    ".stderr",
-    ".sum",
-    ".svg",
-    ".targets",
-    ".template",
-    ".tla",
-    ".tmpl",
-    ".tscn",
-    ".tsv",
-    ".ttf",
-    ".txt",
-    ".uid",
-    ".uproject",
-    ".user-data",
-    ".version",
-    ".vtt",
-    ".wav",
-    ".webp",
-    ".winget",
-    ".woff2",
-    ".xml",
-    ".zip"
-  ],
-  "nonCodeFilenames": [
-    ".chezmoiignore",
-    ".chezmoiremove",
-    ".chezmoiversion",
-    ".coveragerc",
-    ".editorconfig",
-    ".git-blame-ignore-revs",
-    ".gitattributes",
-    ".gitignore",
-    ".gitkeep",
-    ".gitleaksignore",
-    ".lycheeignore",
-    ".node-version",
-    ".npmrc",
-    ".python-version",
-    ".semgrepignore",
-    ".shellcheckrc",
-    ".worktreeinclude",
-    "52unattended-upgrades-updates",
-    "CODEOWNERS",
-    "LICENSE",
-    "authorized_keys",
-    "dot_minttyrc",
-    "empty_dot_hushlogin",
-    "github_known_hosts",
-    "ignore",
-    "sshd_config",
-    "wslconfig"
-  ]
+  }
 }

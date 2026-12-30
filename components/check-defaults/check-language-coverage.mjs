@@ -7,17 +7,18 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
 export const DEFAULT_PIPELINE_PATH = path.join(import.meta.dirname, "../lefthook/pipeline.yaml");
 const STANDARDS_ROOT = path.join(import.meta.dirname, "../..");
 const HOOK_ROLES = ["formatter", "linter"];
 
-const EXCLUDED_SEGMENT_RE = /(?:^|\/)(?:fixtures|testdata|vendor|node_modules)(?:\/|$)/u;
+const SCHEMA_VERSION = 2;
 const TEMPLATE_EXTENSION = ".tmpl";
-
-// Why: chezmoi reads every file in this folder as a template, so none needs a .tmpl extension.
-const TEMPLATE_FOLDER_RE = /(?:^|\/)\.chezmoitemplates\//u;
+const NO_CONTENT = "A symbolic link or a submodule: it has no content of its own.";
+const NAME_ONLY = "x";
 const FIRST_LINE_BYTES = 256;
 const SHEBANG_RE = /^#!\s*(\S+)\s*(.*)$/u;
 const SHELLCHECK_SHELL_RE = /^#\s*shellcheck\s(?:[^#]*\s)?shell=(\w+)/u;
@@ -49,76 +50,38 @@ function indexCoveredLanguages(coveredLanguages, registryPath) {
   };
 }
 
-function indexAdvisoryLanguages(advisoryLanguages, coveredExtensions, registryPath) {
-  const advisoryExtensions = new Map();
-  for (const [lang, entry] of Object.entries(advisoryLanguages ?? {})) {
-    for (const ext of entry.extensions ?? []) {
-      const normalized = ext.toLowerCase();
-      if (coveredExtensions.has(normalized) || advisoryExtensions.has(normalized)) {
-        throw new Error(`Duplicate advisory extension '${normalized}' in ${registryPath}`);
-      }
-      advisoryExtensions.set(normalized, lang);
+function indexExclude(exclude, registryPath) {
+  return exclude.map(({ globs, reason }) => {
+    if (!reason?.trim()) {
+      throw new Error(
+        `The exclude entry for '${globs.join(", ")}' in ${registryPath} has no reason`,
+      );
     }
-  }
-  return advisoryExtensions;
+    return { reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
+  });
 }
 
-function indexNonCodeFilenames(rawFilenames, coveredFilenames, registryPath) {
-  const nonCodeFilenames = new Set((rawFilenames ?? []).map((name) => name.toLowerCase()));
-  for (const name of nonCodeFilenames) {
-    if (coveredFilenames.has(name)) {
-      throw new Error(`File name '${name}' overlaps nonCodeFilenames in ${registryPath}`);
-    }
-  }
-  return nonCodeFilenames;
+function reasonToExclude(file, exclude) {
+  const name = file.toLowerCase();
+  return exclude.find(({ matchers }) => matchers.some((matcher) => matcher.test(name)))?.reason;
 }
 
-function indexNonCodeExtensions(
-  rawExtensions,
-  coveredExtensions,
-  advisoryExtensions,
-  registryPath,
-) {
-  const nonCodeExtensions = new Set();
-  for (const ext of rawExtensions ?? []) {
-    const normalized = ext.toLowerCase();
-    if (coveredExtensions.has(normalized) || advisoryExtensions.has(normalized)) {
-      throw new Error(`Extension '${normalized}' overlaps nonCodeExtensions in ${registryPath}`);
+function requireNoOverlap(coveredLanguages, exclude, registryPath) {
+  for (const sample of Object.values(coveredLanguages).flatMap(languageSamples)) {
+    if (reasonToExclude(sample, exclude) !== undefined) {
+      throw new Error(`'${sample}' is both checked and excluded in ${registryPath}`);
     }
-    nonCodeExtensions.add(normalized);
   }
-  return nonCodeExtensions;
 }
 
 export function loadLanguageCoverageRegistry(registryPath = DEFAULT_REGISTRY_PATH) {
   const raw = JSON.parse(readFileSync(registryPath, "utf8"));
-  if (raw?.schemaVersion !== 1) {
+  if (raw?.schemaVersion !== SCHEMA_VERSION) {
     throw new Error(`Unsupported language-coverage schemaVersion in ${registryPath}`);
   }
-  const { coveredExtensions, coveredFilenames, coveredInterpreters } = indexCoveredLanguages(
-    raw.coveredLanguages,
-    registryPath,
-  );
-  const advisoryExtensions = indexAdvisoryLanguages(
-    raw.advisoryLanguages,
-    coveredExtensions,
-    registryPath,
-  );
-  const nonCodeExtensions = indexNonCodeExtensions(
-    raw.nonCodeExtensions,
-    coveredExtensions,
-    advisoryExtensions,
-    registryPath,
-  );
-  return {
-    raw,
-    coveredExtensions,
-    coveredFilenames,
-    coveredInterpreters,
-    advisoryExtensions,
-    nonCodeExtensions,
-    nonCodeFilenames: indexNonCodeFilenames(raw.nonCodeFilenames, coveredFilenames, registryPath),
-  };
+  const exclude = indexExclude(raw.exclude, registryPath);
+  requireNoOverlap(raw.coveredLanguages, exclude, registryPath);
+  return { raw, exclude, ...indexCoveredLanguages(raw.coveredLanguages, registryPath) };
 }
 
 export function extractNormalizedExtension(relPath) {
@@ -172,61 +135,73 @@ export function interpreterOf(firstLine) {
   return path.posix.basename(rest.split(/\s/u, 1)[0]);
 }
 
-function evaluateFileWithoutExtension({ file, base, root, registry }) {
+const CHECKED = {};
+
+function uncovered(rule, { file, extension = "" }, problem) {
+  return { finding: { rule, file, extension, message: `${file}: ${problem}` } };
+}
+
+function judgeFileWithoutExtension({ file, base, root, registry }) {
   const firstLine = readFirstLine(path.join(root, file));
   if (firstLine === null) {
-    return null;
+    return { reason: NO_CONTENT };
   }
   const interpreter = interpreterOf(firstLine);
   if (interpreter !== null) {
     const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
     return isRead
-      ? null
-      : {
-          rule: "uncovered-script-interpreter",
-          file,
-          extension: "",
-          message: `${file}: it has no extension and holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to nonCodeFilenames in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
-        };
+      ? CHECKED
+      : uncovered(
+          "uncovered-script-interpreter",
+          { file },
+          `it has no extension and holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
+        );
   }
-  return registry.nonCodeFilenames.has(base.toLowerCase())
-    ? null
-    : {
-        rule: "uncovered-filename",
-        file,
-        extension: "",
-        message: `${file}: it has no extension, and standards/components/check-defaults/language-coverage.json does not know the name '${base}'. Fix: give the file its language's extension, or, for a name that a tool requires, add it in melodic-software/standards to the filenames of the language that checks it, or to nonCodeFilenames when it holds no code. Not a fix: moving the file into fixtures/.`,
-      };
+  const reason = reasonToExclude(file, registry.exclude);
+  return reason === undefined
+    ? uncovered(
+        "uncovered-filename",
+        { file },
+        `it has no extension, and standards/components/check-defaults/language-coverage.json does not know the name '${base}'. Fix: give the file its language's extension, or, for a name that a tool requires, add it in melodic-software/standards to the filenames of the language that checks it, or to exclude with the reason why it needs no check. Not a fix: moving the file into fixtures/.`,
+      )
+    : { reason };
 }
 
-function evaluateExtension({ file, ext, registry }) {
-  const isKnown =
-    registry.coveredExtensions.has(ext) ||
-    registry.advisoryExtensions.has(ext) ||
-    registry.nonCodeExtensions.has(ext);
-  return isKnown
-    ? null
-    : {
-        rule: "uncovered-language-extension",
-        file,
-        extension: ext,
-        message: `${file}: extension '${ext}' has no entry in standards/components/check-defaults/language-coverage.json. Fix: enroll '${ext}' with its formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet in melodic-software/standards (components/check-defaults/language-coverage.json and ci-workflows run-checks), or add '${ext}' to nonCodeExtensions if it is non-executable data or an asset. Not a fix: renaming the file extension, moving source code into fixtures/, or disabling the coverage gate.`,
-      };
+function uncoveredExtension(file, extension) {
+  return uncovered(
+    "uncovered-language-extension",
+    { file, extension },
+    `extension '${extension}' has no entry in standards/components/check-defaults/language-coverage.json. Fix: enroll '${extension}' with its formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet in melodic-software/standards (components/check-defaults/language-coverage.json and ci-workflows run-checks), or add it to exclude there with the reason why it needs no check. Not a fix: renaming the file extension, moving source code into fixtures/, or disabling the coverage gate.`,
+  );
 }
 
-function evaluateFile({ file, root, registry }) {
+function judgeFile({ file, root, registry }) {
+  const folder = path.posix.dirname(file);
+  const folderReason = reasonToExclude(path.posix.join(folder, NAME_ONLY), registry.exclude);
+  if (folderReason !== undefined) {
+    return { reason: folderReason };
+  }
   const { base, ext } = extractNormalizedExtension(file);
   if (registry.coveredFilenames.has(base.toLowerCase())) {
-    return null;
+    return CHECKED;
   }
-  if (ext) {
-    const rendered = extractNormalizedExtension(base.slice(0, -ext.length));
-    const isTypedTemplate = ext === TEMPLATE_EXTENSION && rendered.ext !== "";
-    return evaluateExtension({ file, ext: isTypedTemplate ? rendered.ext : ext, registry });
+  if (ext === "") {
+    return judgeFileWithoutExtension({ file, base, root, registry });
   }
-  return TEMPLATE_FOLDER_RE.test(file)
-    ? null
-    : evaluateFileWithoutExtension({ file, base, root, registry });
+  if (ext === TEMPLATE_EXTENSION) {
+    const rendered = extractNormalizedExtension(base.slice(0, -ext.length)).ext;
+    const isKnown =
+      registry.coveredExtensions.has(rendered) ||
+      reasonToExclude(file.slice(0, -ext.length), registry.exclude) !== undefined;
+    if (rendered !== "" && !isKnown) {
+      return uncoveredExtension(file, rendered);
+    }
+  }
+  if (registry.coveredExtensions.has(ext)) {
+    return CHECKED;
+  }
+  const reason = reasonToExclude(file, registry.exclude);
+  return reason === undefined ? uncoveredExtension(file, ext) : { reason };
 }
 
 export function evaluateLanguageCoverage({
@@ -234,15 +209,26 @@ export function evaluateLanguageCoverage({
   root = process.cwd(),
   registry = loadLanguageCoverageRegistry(),
 }) {
-  return files
-    .map((rawFile) =>
-      String(rawFile ?? "")
-        .replaceAll("\\", "/")
-        .replace(/^\.\//u, ""),
-    )
-    .filter((file) => file && !EXCLUDED_SEGMENT_RE.test(file))
-    .map((file) => evaluateFile({ file, root, registry }))
-    .filter((finding) => finding !== null);
+  const findings = [];
+  const excluded = {};
+  let checked = 0;
+  for (const rawFile of files) {
+    const file = String(rawFile ?? "")
+      .replaceAll("\\", "/")
+      .replace(/^\.\//u, "");
+    if (file === "") {
+      continue;
+    }
+    const { finding, reason } = judgeFile({ file, root, registry });
+    if (finding) {
+      findings.push(finding);
+    } else if (reason === undefined) {
+      checked += 1;
+    } else {
+      excluded[reason] = (excluded[reason] ?? 0) + 1;
+    }
+  }
+  return { findings, stats: { checked, excluded } };
 }
 
 export async function loadPipeline(pipelinePath = DEFAULT_PIPELINE_PATH) {
@@ -267,17 +253,16 @@ function jobCovers(job, sample) {
 
 function claimedTools(capabilities) {
   return HOOK_ROLES.flatMap((role) =>
-    capabilities[role]
-      .split("+")
-      .filter((tool) => tool !== "none")
-      .map((tool) => ({ role, tool })),
+    typeof capabilities[role] === "string"
+      ? capabilities[role].split("+").map((tool) => ({ role, tool }))
+      : [],
   );
 }
 
 function languageSamples(entry) {
-  const withoutExtension = entry.interpreters ? ["x"] : [];
+  const withoutExtension = entry.interpreters ? [NAME_ONLY] : [];
   return [
-    ...entry.extensions.map((ext) => `x${ext}`),
+    ...entry.extensions.map((ext) => `${NAME_ONLY}${ext}`),
     ...(entry.filenames ?? []),
     ...withoutExtension,
   ];
@@ -358,6 +343,17 @@ async function readStdinLines(stream) {
     .filter(Boolean);
 }
 
+function formatStats({ checked, excluded }) {
+  const reasons = Object.entries(excluded).sort(([, a], [, b]) => b - a);
+  const total = reasons.reduce((sum, [, count]) => sum + count, 0);
+  return [
+    `language-coverage: ${checked} file(s) checked, ${total} excluded.`,
+    ...reasons.map(([reason, count]) => `  ${count}: ${reason}`),
+  ]
+    .map((line) => `${line}\n`)
+    .join("");
+}
+
 export async function main(argv = process.argv.slice(2), io = process) {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
@@ -379,15 +375,14 @@ export async function main(argv = process.argv.slice(2), io = process) {
   const files = values["files-stdin"]
     ? await readStdinLines(stdin)
     : listGitFiles(root, values.changed);
-  const findings = evaluateLanguageCoverage({ files, root, registry });
+  const { findings, stats } = evaluateLanguageCoverage({ files, root, registry });
   if (path.relative(STANDARDS_ROOT, root) === "") {
     findings.push(...evaluateHookCoverage({ registry, pipeline: await loadPipeline() }));
   }
   if (values.json) {
-    stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings }, null, 2)}\n`);
-  } else if (findings.length === 0) {
-    stdout.write(`language-coverage: ok (${files.length} file(s) checked, 0 uncovered).\n`);
+    stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings, stats }, null, 2)}\n`);
   } else {
+    stdout.write(formatStats(stats));
     for (const item of findings) {
       stderr.write(`${item.message}\n`);
     }

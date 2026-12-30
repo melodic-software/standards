@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { GIT_ENV, writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
+import { adviseOnMissingDependency } from "./configured-checkout.mjs";
 import { main } from "./provider.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -74,6 +75,14 @@ test("packages come from the configured clone, never from the checked repository
   assert.equal(ajv.stderr, "");
   assert.equal(ajv.status, 1);
   assert.match(ajv.stdout, /must have required property 'schemaVersion'/u);
+});
+
+test("the advice for a missing package names the clone that holds the packages", () => {
+  assert.equal(adviseOnMissingDependency({}), "Run 'npm ci' inside melodic-software/standards.");
+  assert.equal(
+    adviseOnMissingDependency({ GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: import.meta.dirname }),
+    `Run 'npm ci' inside ${STANDARDS_ROOT}.`,
+  );
 });
 
 test("ci-workflows is also found beside the configured clone", (t) => {

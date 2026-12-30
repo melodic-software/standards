@@ -35,7 +35,7 @@ It needs Git and Node, and no packages.
 | `repository` | Address of the home. A private home uses the login that Git or `gh` has; never put one here |
 | `commit` | Full commit ID on the home's default branch |
 | `to` | Folder for the files. They keep the paths they have in the home |
-| `paths` | Files and folders to fetch; `"."` is everything. Links, submodules and tracked `node_modules` or `__pycache__` files are refused |
+| `paths` | Files and folders to fetch. Links, submodules and tracked `node_modules` or `__pycache__` files are refused |
 | `digest` | Optional. SHA-256 of the fetched files, as the tool prints it. When present, it must match |
 
 ## Commands
@@ -43,7 +43,6 @@ It needs Git and Node, and no packages.
 | Command | Use |
 | --- | --- |
 | `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there |
-| `node shared-files.mjs check-files` | Before other work: fails when a file is missing, old or edited. Fetches none of them, and needs a network only when the tool itself is not there yet |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
 | `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working list and the list at `<ref>` |
 | `node shared-files.mjs update` | Records the latest default branch commit only where listed files changed and updates an unedited starter with the tool. A home with a `digest` stays as it is. When it is behind, the command says so: review its files, then record both by hand |
