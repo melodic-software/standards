@@ -142,24 +142,6 @@ jobs:
 `;
 }
 
-function renderVersionBumpAutomerge(appSlug) {
-  return `
-  pr-automerge-version-bump:
-    name: PR Automerge Version Bump
-    needs: [resolve-review-trigger, review-pull-request]
-    if: \${{ !cancelled() && needs.review-pull-request.outputs.pipeline-outcome == 'pass' && needs.resolve-review-trigger.outputs.pr-author == '${appSlug}[bot]' && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: write
-    cache-mode: none
-    uses: ${ciUses(".github/workflows/pr-automerge-version-bump.yml")}
-    with:
-      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
-      app-slug: ${appSlug}
-`;
-}
-
 function renderPrUnblock() {
   return `name: On Pull Request Unblock
 
@@ -247,7 +229,7 @@ const REPORT_STATUS_JOB = `
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
-function renderPrReview({ versionBumpApp, reportsStatus = false } = {}) {
+function renderPrReview({ reportsStatus = false } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
@@ -303,7 +285,7 @@ ${RESOLVE_JOB}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${reportsStatus ? REPORT_STATUS_JOB : ""}${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
+${reportsStatus ? REPORT_STATUS_JOB : ""}`;
 }
 
 function renderTelemetrySchedule() {
@@ -423,6 +405,7 @@ export function renderAllCallers() {
   const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
+  const prReview = renderPrReview();
   const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
@@ -440,16 +423,11 @@ export function renderAllCallers() {
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-review/on-pull-request-review.yml": renderPrReview(),
+    "components/pr-review/on-pull-request-review.yml": prReview,
     "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
       reportsStatus: true,
     }),
-    "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
-      versionBumpApp: "melodic-ai",
-    }),
-    ".github/workflows/on-pull-request-review.yml": renderPrReview({
-      versionBumpApp: "melodic-standards-sync",
-    }),
+    ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),

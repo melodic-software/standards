@@ -97,7 +97,6 @@ Set the Issue Type at filing: `gh issue create --type <Type>`.
 | Feature Request | `--type Feature` | `feature-request.yml` |
 | Task | `--type Task` | `task.yml` |
 | Agent-Ready Work Item | no `--type`: triage sets it | `agent-ready.yml` |
-| Decomposed work item | set by its publisher | none |
 
 A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
@@ -152,15 +151,6 @@ Work written as an agent brief. Triage decides its type and whether it is agent-
 - `Acceptance criteria` (required): Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
 - `Out of scope` (required): The neighboring code and features this change leaves as they are.
 
-### Decomposed work item
-
-A vertical slice /work-items:decompose publishes, born triaged; no public form.
-
-- `Outcome` (required): The one observable change a user gets when this slice merges, end to end.
-- `Key interfaces` (required): The design this slice touches, named by contract, or None.
-- `Done when` (required): The slice's acceptance criteria, each a check with a pass or fail answer.
-- `Out of scope` (required): Adjacent work this slice must not change.
-
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
@@ -189,4 +179,3 @@ label, and intake triage takes it from there.
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs` (`npm run lint:contract-docs`): generates this file from `components/pr-convention-policy/policy.json`, `components/issue-body-contract/contract.json`, and `components/issue-fields/fields.json`.
 - `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): links contributors and agents here for full PR rules.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.
-- `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`.

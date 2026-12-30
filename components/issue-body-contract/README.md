@@ -4,8 +4,7 @@
 type (bug, feature, task, agent-ready work item): its fields and their headings, which are
 required, the labels a new issue gets (none today), and
 its native issue type. A
-type with `form: null` is a body shape with no public form: `decomposed-item` is a vertical
-slice of a larger issue, born triaged. Everything that writes or checks an issue body reads it:
+type with `form: null` is a body shape with no public form. Everything that writes or checks an issue body reads it:
 
 | Consumer | How it gets the contract |
 | --- | --- |

@@ -69,7 +69,12 @@ const SYNC_ISSUES =
 function runNightly(
   t,
   responses,
-  { schedule = DAILY_SCHEDULE, targets = ["alpha", "vault"], privateTargetsPaused = "" } = {},
+  {
+    schedule = DAILY_SCHEDULE,
+    targets = ["alpha", "vault"],
+    privateTargetsPaused = "",
+    targetOptions = "",
+  } = {},
 ) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
@@ -82,7 +87,7 @@ components:
     files:
       base.txt: base.txt
 targets:
-${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n`).join("")}`,
+${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n${targetOptions}`).join("")}`,
   );
   writeFileSync(
     path.join(temp, "distribution", "dest-paths.json"),
@@ -130,6 +135,8 @@ const ALPHA_RUNS = "repos/melodic-software/alpha/actions/runs?head_sha=abc123&pe
 const ALPHA_PULL = {
   html_url: "https://github.com/melodic-software/alpha/pull/7",
   head: { sha: "abc123" },
+  auto_merge: { merge_method: "squash" },
+  created_at: "2026-01-01T00:00:00Z",
 };
 const ALPHA_PASSING_RUNS = {
   workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "success" }],
@@ -334,23 +341,58 @@ test("the Monday run skips no target, because a newer action in its lock may be 
     { schedule: MONDAY_SCHEDULE },
   );
   assert.equal(monday.status, 0, monday.stderr);
-  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
-  assert.doesNotMatch(monday.stdout, /::warning::/u);
+  assert.match(
+    monday.output,
+    /^run=true\ntargets=melodic-software\/alpha,melodic-software\/vault\n/u,
+  );
 });
 
-test("a failing sync pull request with older files is synced again, because the newer files may fix it", (t) => {
+function readIssueUpdates({ status, stderr, output }) {
+  assert.equal(status, 0, stderr);
+  return JSON.parse(/^issue-updates=(.*)$/mu.exec(output)?.[1] ?? "[]");
+}
+
+const ALPHA_ISSUE = { body: "<!-- report-failure-issue: stuck-sync melodic-software/alpha -->" };
+
+test("a failing sync pull request with older files is synced again, and gets an issue in case the newer files do not fix it", (t) => {
   const responses = { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE };
-  const issue = { body: "<!-- report-failure-issue: skipped-sync melodic-software/alpha -->" };
   for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
-    for (const openIssues of [[], [issue]]) {
+    for (const openIssues of [[], [ALPHA_ISSUE]]) {
       const nightly = runNightly(t, { ...responses, [SYNC_ISSUES]: openIssues }, { schedule });
-      assert.equal(nightly.status, 0, nightly.stderr);
-      assert.equal(
+      assert.match(
         nightly.output,
-        "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n",
+        /^run=true\ntargets=melodic-software\/alpha,melodic-software\/vault\n/u,
       );
+      assert.equal(readIssueUpdates(nightly).length, 1 - openIssues.length);
     }
   }
+});
+
+test("a sync pull request that passes but that nothing merges for a day gets an issue", (t) => {
+  const nightlyWith = (pull, openIssues = [], targetOptions = "") =>
+    readIssueUpdates(
+      runNightly(
+        t,
+        {
+          [ALPHA_PULLS]: [{ ...ALPHA_PULL, ...pull }],
+          [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
+          [alphaTree("abc123")]: CURRENT_TREE,
+          [SYNC_ISSUES]: openIssues,
+        },
+        { targetOptions },
+      ),
+    );
+  const isRemovedFromQueue = { auto_merge: null };
+
+  const [opened] = nightlyWith(isRemovedFromQueue);
+  assert.equal(opened.failed, true);
+  assert.match(opened.body, /alpha\/pull\/7\. .* turn auto-merge on again/u);
+  assert.deepEqual(nightlyWith(isRemovedFromQueue, [ALPHA_ISSUE]), []);
+  const isYoung = { ...isRemovedFromQueue, created_at: new Date().toISOString() };
+  assert.deepEqual(nightlyWith(isYoung), []);
+  assert.deepEqual(nightlyWith(isYoung, [ALPHA_ISSUE]), []);
+  assert.deepEqual(nightlyWith(isRemovedFromQueue, [], "    automerge: false\n"), []);
+  assert.equal(nightlyWith({}, [ALPHA_ISSUE])[0].failed, false);
 });
 
 test("the nightly run still syncs when the open issues cannot be read", (t) => {
@@ -364,15 +406,9 @@ test("the nightly run still syncs when the open issues cannot be read", (t) => {
   assert.match(nightly.stdout, /^::warning::The sync goes on, .*HTTP 404/mu);
 });
 
-test("a skipped target gets one issue, which closes once its sync pull request passes", (t) => {
-  const readUpdates = (responses) => {
-    const { status, stderr, output } = runNightly(t, {
-      [alphaTree("abc123")]: CURRENT_TREE,
-      ...responses,
-    });
-    assert.equal(status, 0, stderr);
-    return JSON.parse(/^issue-updates=(.*)$/mu.exec(output)?.[1] ?? "[]");
-  };
+test("a failing sync pull request gets one issue, which closes once it passes", (t) => {
+  const readUpdates = (responses) =>
+    readIssueUpdates(runNightly(t, { [alphaTree("abc123")]: CURRENT_TREE, ...responses }));
   const passes = { [ALPHA_PULLS]: [ALPHA_PULL], [ALPHA_RUNS]: ALPHA_PASSING_RUNS };
 
   const [opened, ...others] = readUpdates(ALPHA_FAILS);
@@ -383,6 +419,12 @@ test("a skipped target gets one issue, which closes once its sync pull request p
 
   const issue = { body: `## Summary\n\n<!-- report-failure-issue: ${opened.marker} -->` };
   assert.deepEqual(readUpdates({ ...ALPHA_FAILS, [SYNC_ISSUES]: [issue] }), []);
+  assert.doesNotMatch(opened.body, /turn it on again/u);
+  const [withoutAutoMerge] = readUpdates({
+    ...ALPHA_FAILS,
+    [ALPHA_PULLS]: [{ ...ALPHA_PULL, auto_merge: null }],
+  });
+  assert.match(withoutAutoMerge.body, /Fix the cause\. .* turn it on again\./u);
   assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [{ body: null }] }), []);
   const closed = [{ ...opened, failed: false, body: "" }];
   const isRerunning = {
@@ -395,9 +437,9 @@ test("a skipped target gets one issue, which closes once its sync pull request p
   assert.deepEqual(readUpdates({ ...isMerged, [SYNC_ISSUES]: [issue] }), closed);
 });
 
-test("only the job that reports skipped targets may write issues, and the sync does not wait for it", () => {
+test("only the job that reports stuck pull requests may write issues, and the sync does not wait for it", () => {
   const { jobs, permissions } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
-  const { "report-skipped-targets": report, ...others } = jobs;
+  const { "report-stuck-pull-requests": report, ...others } = jobs;
 
   assert.deepEqual(report.permissions, { issues: "write" });
   for (const scope of [permissions, ...Object.values(others).map((job) => job.permissions)]) {

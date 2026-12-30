@@ -39,11 +39,7 @@ const evaluateWorkflowValue = (value, contexts) =>
     ...contexts,
   });
 const STATUS_CALLER = "components/pr-review/on-pull-request-review-status.yml";
-const SYNCED_REVIEW_CALLERS = [
-  "components/pr-review/on-pull-request-review.yml",
-  STATUS_CALLER,
-  "components/pr-review/on-pull-request-review-version-bump.yml",
-];
+const SYNCED_REVIEW_CALLERS = ["components/pr-review/on-pull-request-review.yml", STATUS_CALLER];
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
 const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
 const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
@@ -243,7 +239,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
     ["maintenance-scan-codeql", ["security-events"]],
-    ["pr-automerge-version-bump", ["contents", "pull-requests"]],
     ["pr-check-contract", ["pull-requests"]],
     ["report-review-status", ["id-token"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
@@ -355,29 +350,6 @@ test("only the status variant reports the review, also for a hold label and a me
   assert.equal(starts({ event: "pull_request", actor: person }, "pass"), true);
   assert.equal(starts({ event: "pull_request", actor: { login: "sync[bot]" } }), true);
   assert.equal(starts({ event: "merge_group", actor: person }), true);
-});
-
-test("only the version-bump variants merge, and only their own app's version bumps", () => {
-  for (const [source, app] of [
-    ["components/pr-review/on-pull-request-review.yml", undefined],
-    ["components/pr-review/on-pull-request-review-status.yml", undefined],
-    ["components/pr-review/on-pull-request-review-version-bump.yml", "melodic-ai"],
-    [".github/workflows/on-pull-request-review.yml", "melodic-standards-sync"],
-  ]) {
-    const job = jobsOf(source)["pr-automerge-version-bump"];
-    assert.equal(job !== undefined, app !== undefined, source);
-    if (app) {
-      assert.deepEqual(job.needs, ["resolve-review-trigger", "review-pull-request"], source);
-      assert.equal(job.with["app-slug"], app, source);
-      for (const guard of [
-        "needs.review-pull-request.outputs.pipeline-outcome == 'pass'",
-        `needs.resolve-review-trigger.outputs.pr-author == '${app}[bot]'`,
-        "startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/')",
-      ]) {
-        assert.ok(job.if.includes(guard), `${source}: ${guard}`);
-      }
-    }
-  }
 });
 
 for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
