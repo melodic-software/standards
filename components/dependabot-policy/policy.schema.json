@@ -137,6 +137,12 @@
         "own": { "$ref": "#/$defs/publisherGlobs" }
       }
     },
+    "actionsOnlyRepositories": {
+      "description": "Repositories without a dependabot.yml, because they depend only on actions that the standards sync moves in the lock file.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" }
+    },
     "maxOpenPullRequests": { "type": "integer", "minimum": 1 },
     "requireGroups": { "type": "boolean" },
     "trustTiers": {

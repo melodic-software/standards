@@ -55,9 +55,6 @@ assert_eq 'dotfiles enrolls the managed Python component exactly once: ruff' '1'
     '[.targets."melodic-software/dotfiles".managed[] | select(. == "ruff")] | length' \
     "$actual_manifest")"
 
-assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
-  '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
-  "$(managing_targets dependabot-github-actions)"
 assert_eq 'gardening-schedule-caller goes only to the approved targets' \
   '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
   "$(managing_targets gardening-schedule-caller)"

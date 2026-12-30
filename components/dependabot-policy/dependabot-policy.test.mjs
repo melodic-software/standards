@@ -106,6 +106,28 @@ test("a missing dependabot config is flagged at the path that was read", async (
   assert.deepEqual(custom, ["custom.yml:dependabot-config-missing"]);
 });
 
+test("only a named repository whose actions the standards sync all moves needs no config", async () => {
+  const synced = ["actions/checkout@v7", "melodic-software/ci-workflows@main"];
+  const audit = async (lockedActions, name = "control-hub") =>
+    auditRepository({
+      root: await repository({ lockedActions }),
+      repository: `melodic-software/${name}`,
+    });
+  const missing = [".github/dependabot.yml:dependabot-config-missing"];
+  assert.deepEqual(await audit(synced), []);
+  assert.deepEqual(rules(await audit(synced, "tools")), missing);
+  assert.deepEqual(rules(await audit([])), missing);
+
+  for (const other of [
+    "astral-sh/setup-uv@v7",
+    "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d",
+  ]) {
+    const [found, ...rest] = await audit([...synced, other]);
+    assert.deepEqual([found.rule, rest], ["dependabot-config-missing", []]);
+    assert.ok(found.message.includes(`does not move ${other}.`), found.message);
+  }
+});
+
 test("a non-weekly schedule is flagged", async () => {
   const entry = CONFORMANT.replace("interval: weekly", "interval: daily");
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:schedule-not-standard"]);

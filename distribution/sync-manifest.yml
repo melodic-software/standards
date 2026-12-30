@@ -145,7 +145,6 @@ targets:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
-      - dependabot-github-actions
       - editorconfig
       - gardening-schedule-caller
       - issue-forms
@@ -340,7 +339,6 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
-      - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - pr-check-contract-caller
@@ -350,6 +348,10 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+    locally-owned:
+      dependabot-github-actions:
+        reason: >-
+          The standards sync moves its actions. The pull request there deletes the copy.
   melodic-software/dotfiles:
     managed:
       - ad-hoc-agent-caller
@@ -458,7 +460,6 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
-      - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - pr-check-contract-caller
@@ -470,6 +471,9 @@ targets:
       - work-admission-caller
       - work-implement-caller
     locally-owned:
+      dependabot-github-actions:
+        reason: >-
+          The standards sync moves its actions. The pull request there deletes the copy.
       repository-text:
         reason: >-
           Its .gitattributes stores media in Git LFS and keeps captured sources byte for byte. The
@@ -499,7 +503,6 @@ targets:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
-      - dependabot-github-actions
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
