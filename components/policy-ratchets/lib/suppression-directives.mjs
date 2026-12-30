@@ -183,6 +183,7 @@ export const DIRECTIVES = [
     reasonHome: "nextComment",
   }),
   directive("gocyclo", ["go"], "gocyclo:ignore", { allowsLead: false }),
+  directive("gocognit", ["go"], "gocognit:ignore", { allowsLead: false }),
   directive(GENERATED_HEADER, ["go"], String.raw`(?://)? Code generated .* DO NOT EDIT\.$`, {
     allowsLead: false,
     isReadOnlyAtTop: true,

@@ -84,16 +84,16 @@ fi
 
 lint_module "$good" "$complexity_config" >/dev/null
 rc=$?
-assert_exit 'golangci-lint complexity config: good fixture passes' 0 "$rc"
+assert_exit 'golangci-lint complexity config: good fixture passes, with a flat switch of 16 cases' 0 "$rc"
 
 out="$(lint_module "$bad_complexity" "$complexity_config")"
 rc=$?
-assert_nonzero 'golangci-lint complexity config: gocyclo, depguard and revive violations fail' "$rc"
-assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
+assert_nonzero 'golangci-lint complexity config: gocognit, depguard and revive violations fail' "$rc"
+assert_contains 'golangci-lint complexity config: gocognit diagnostic is visible' "$out" '(gocognit)'
 assert_contains 'golangci-lint complexity config: depguard diagnostic is visible' "$out" '(depguard)'
 assert_contains 'golangci-lint complexity config: depguard names root-cause replacement' "$out" 'Use os or io standard-library functions'
-assert_contains 'golangci-lint complexity config: a function with six parameters is reported' "$out" 'violations.go:48:1: argument-limit'
-assert_contains 'golangci-lint complexity config: a method with six parameters is reported' "$out" 'violations.go:54:1: argument-limit'
+assert_contains 'golangci-lint complexity config: a function with six parameters is reported' "$out" 'violations.go:29:1: argument-limit'
+assert_contains 'golangci-lint complexity config: a method with six parameters is reported' "$out" 'violations.go:35:1: argument-limit'
 
 other_rules="$tmp/other-rules"
 mkdir -p "$other_rules"
