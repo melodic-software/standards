@@ -17,6 +17,7 @@ version="\${url#*/download/v}"
 printf '#!/bin/sh\\n[ "$*" != "version --short" ] || exec echo "%s"\\necho "%s"\\n' "\${version%%/*}" "$url" >"$2"
 `,
   sha256sum: `#!/usr/bin/env bash
+cat >/dev/null
 echo "\${SHA256:-} -"
 `,
   tar: `#!/usr/bin/env bash

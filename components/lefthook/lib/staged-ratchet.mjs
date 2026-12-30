@@ -7,54 +7,45 @@ import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-
 import { openScope } from "./static-analysis-scope.mjs";
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
-const parentKey = (parent, key) => `${String(parent)}\0${key}`;
 
 function listChangesByParent() {
   const parents = ["HEAD", "MERGE_HEAD"].filter((ref) => resolveCommit(".", ref) !== null);
   return parents.map((ref) => listChanges(".", ref, { staged: true }));
 }
 
-function copyFilesBefore(folder, changesByParent, files) {
-  const known = changesByParent.flatMap((changes, parent) =>
-    changes
-      .filter(({ file, baseBlob }) => baseBlob !== null && files.includes(file))
-      .map(({ file, baseBlob }) => ({ parent, file, baseBlob })),
-  );
+const scanAsPosix = (scan, files, root) =>
+  scan(files, root).map((finding) => ({
+    ...finding,
+    file: finding.file.replaceAll(path.sep, "/"),
+  }));
+
+// Why: a rule that names folders finds an old text only below the path that it had.
+function scanFilesBefore(scan, changes) {
   const contents = readBlobs(
     ".",
-    known.map(({ baseBlob }) => baseBlob),
+    changes.map(({ baseBlob }) => baseBlob),
   );
-  return new Map(
-    known.map(({ parent, file, baseBlob }, index) => {
-      const name = `${path.basename(folder)}-${String(index)}${path.extname(file)}`;
-      fs.writeFileSync(path.join(folder, name), contents.get(baseBlob));
-      return [name, { parent, file }];
-    }),
-  );
-}
-
-function scanWithFilesBefore(scan, files, changesByParent) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "staged-ratchet-"));
   try {
-    const originByCopy = copyFilesBefore(folder, changesByParent, files);
-    const copies = [...originByCopy.keys()].map((name) => path.join(folder, name));
-    const originOf = ({ file }) => originByCopy.get(path.basename(file));
-    const findings = scan([...files, ...copies]);
-    return {
-      now: findings
-        .filter((finding) => originOf(finding) === undefined)
-        .map((finding) => ({ ...finding, file: finding.file.replaceAll(path.sep, "/") })),
-      before: Map.groupBy(
-        findings.filter((finding) => originOf(finding) !== undefined),
-        (finding) => {
-          const { parent, file } = originOf(finding);
-          return parentKey(parent, groupKey({ file, rule: finding.rule }));
-        },
-      ),
-    };
+    for (const { baseFile, baseBlob } of changes) {
+      const copy = path.join(folder, baseFile);
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.writeFileSync(copy, contents.get(baseBlob));
+    }
+    const fileByBase = new Map(changes.map(({ file, baseFile }) => [baseFile, file]));
+    return scanAsPosix(scan, [...fileByBase.keys()], folder).map((finding) => ({
+      ...finding,
+      file: fileByBase.get(finding.file),
+    }));
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
+}
+
+function countBefore(scan, changes, files) {
+  const known = changes.filter(({ file, baseBlob }) => baseBlob !== null && files.has(file));
+  const findings = known.length === 0 ? [] : scanFilesBefore(scan, known);
+  return new Map([...Map.groupBy(findings, groupKey)].map(([key, group]) => [key, group.length]));
 }
 
 function findRisenGroups(stagedFiles, { tool, scan }) {
@@ -66,14 +57,15 @@ function findRisenGroups(stagedFiles, { tool, scan }) {
     changesByParent.every((changes) => changes.some((change) => change.file === file)),
   );
   if (files.length === 0) return [];
-  const { now, before } = scanWithFilesBefore(scan, files, changesByParent);
-  return [...Map.groupBy(now.filter(isKept), groupKey)]
+  const now = scanAsPosix(scan, files, ".").filter(isKept);
+  const filesWithFindings = new Set(now.map(({ file }) => file));
+  const countsByParent = changesByParent.map((changes) =>
+    countBefore(scan, changes, filesWithFindings),
+  );
+  return [...Map.groupBy(now, groupKey)]
     .map(([key, group]) => ({
       group,
-      allowed: Math.max(
-        0,
-        ...changesByParent.map((_, parent) => before.get(parentKey(parent, key))?.length ?? 0),
-      ),
+      allowed: Math.max(0, ...countsByParent.map((counts) => counts.get(key) ?? 0)),
     }))
     .filter(({ group, allowed }) => group.length > allowed);
 }

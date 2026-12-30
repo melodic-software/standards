@@ -25,7 +25,6 @@ import {
   requirePinScanToken,
   resolveConsumerArtifact,
 } from "./lockstep-github.mjs";
-import { parseUniqueJson } from "./pr-convention-policy.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
 const POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
@@ -68,7 +67,7 @@ export function parseMode(argv) {
 }
 
 async function readPolicy() {
-  return parseUniqueJson(await readFile(POLICY_PATH, "utf8"), POLICY_PATH);
+  return JSON.parse(await readFile(POLICY_PATH, "utf8"));
 }
 
 export async function runCopyCheck() {

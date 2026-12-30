@@ -1,6 +1,5 @@
 import { analyzeBodies } from "./lockstep-analyzer.mjs";
 import { DriftError } from "./lockstep-constants.mjs";
-import { runPrPreflight } from "./pr-preflight.mjs";
 
 export const CLAUSE_DELIMITERS = [".", "!", "?", ";", ","];
 export const NON_DELIMITERS = [":", "-", "(", ")", '"', "/", "[", "]", "*", "&"];
@@ -21,7 +20,7 @@ export const UNTERMINATED_MASKINGS = [
   ["an unclosed backtick fence", (text) => `\`\`\`\n${text}`],
   ["an unclosed tilde fence", (text) => `~~~\n${text}`],
 ];
-// GitHub's closing keywords, every inflection both copies accept.
+// GitHub's closing keywords, every inflection check-contract accepts.
 // https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue
 export const GITHUB_CLOSING_KEYWORDS = [
   "close",
@@ -488,44 +487,4 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
     compositeMismatchCache.set(key, mismatches);
   }
   reportMismatches(compositeMismatchCache.get(key), location);
-}
-
-function preflightVerdict(findings) {
-  const triggerMatch = findings
-    .filter((item) => item.rule === "negated-closing-keyword")
-    .map((item) => /\(trigger "([^"]+)"\)/u.exec(item.message)?.[1] ?? null)
-    .find((trigger) => trigger !== null);
-  return {
-    linked: !findings.some((item) => item.rule === "closing-keyword-missing"),
-    negated: triggerMatch ?? null,
-  };
-}
-
-export function checkPreflightBehavior(policy, location = "pr-preflight (behavior)") {
-  const show = (verdict) =>
-    `${verdict.linked ? "linked" : "unlinked"}${verdict.negated ? ` + negated by "${verdict.negated}"` : ""}`;
-  const validTitle = `${policy.title.allowedTypes[0]}: verify lockstep`;
-  const mismatches = [];
-
-  for (const { line, body, expect } of linkageMatrix(policy)) {
-    const findings = runPrPreflight({ title: validTitle, body, policy });
-    const actual = preflightVerdict(findings);
-    const expected = {
-      linked: expect.closing || expect.nonClosing || expect.noIssue,
-      negated: expect.negated,
-    };
-    if (show(actual) !== show(expected)) {
-      mismatches.push({ line, expected: show(expected), actual: show(actual) });
-    }
-  }
-  for (const { line, body, expected } of sectionAliasSamples(policy.body)) {
-    const rules = runPrPreflight({ title: validTitle, body, policy })
-      .filter((item) => item.field === "body")
-      .map((item) => item.rule);
-    const actual = sectionOutcome(rules);
-    if (actual !== expected) {
-      mismatches.push({ line, expected, actual });
-    }
-  }
-  reportMismatches(mismatches, location);
 }

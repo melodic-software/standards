@@ -1,17 +1,7 @@
 #!/bin/sh
-src=$0
-case "$src" in
-  *\\*) src=$(printf '%s\n' "$src" | tr '\134' '/') ;;
-  *) ;;
-esac
-case "$src" in
-  */info/lefthook-remotes/*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 [ "$#" -gt 0 ] || exit 0
-standards_root=${src%/.lefthook/pre-commit/*}
-# shellcheck source=../../components/lefthook/lib/missing-tool.sh
-. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 checks_require_tool hadolint 'brew install hadolint, winget install hadolint.hadolint, or the binary from https://github.com/hadolint/hadolint/releases/latest' 'the Dockerfile lint'
 # shellcheck source=../../components/lefthook/lib/tool-scope.sh
 . "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1

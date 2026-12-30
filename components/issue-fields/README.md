@@ -1,41 +1,8 @@
 # Issue fields
 
-Single-source manifest ([`fields.json`](fields.json)), JSON Schema ([`fields.schema.json`](fields.schema.json)), and validator ([`fields.mjs`](fields.mjs)) declaring the canonical organization Issue Types, single-select Issue Fields, option sets, and valid `Work status` transitions.
+Single-source manifest ([`fields.json`](fields.json)), JSON Schema ([`fields.schema.json`](fields.schema.json)), and validator ([`fields.mjs`](fields.mjs)) declaring the canonical organization Issue Types, single-select Issue Fields, option sets, and valid `Work status` transitions (`issueTypes` must match every non-null `nativeType` in [`components/issue-body-contract/contract.json`](../issue-body-contract/contract.json)).
 
 Private organization numeric field and option IDs are intentionally excluded from this public repository; `melodic-software/github-iac` maps these canonical names to live organization IDs in `.github/governance-verify/expected-org-security.json`.
-
-## Issue Types
-
-| Issue Type | Meaning |
-| --- | --- |
-| `Task` | A chore, maintenance item, audit, or operational work item. |
-| `Bug` | An unexpected defect or broken behavior. |
-| `Feature` | A new capability or user-facing enhancement. |
-
-## Organization Issue Fields
-
-| Field | Data type | Options | Notes |
-| --- | --- | --- | --- |
-| `Work status` | `single_select` | `needs-triage`, `confirmed`, `needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `ready`, `agent-ready`, `needs-human`, `deferred` | Unset is the triage floor; `transitions` defines valid moves including the two-stage funnel (`triage -> ready`, `admission -> agent-ready`) and direct owner fast-path to `agent-ready`. |
-| `Size` | `single_select` | `small`, `medium`, `large` | `large` carries `requiresSplit: true` and must be decomposed into smaller native sub-issues before admission. |
-| `Priority` | `single_select` | `critical`, `high`, `medium`, `low` | Ranked 1 (highest) to 4 (lowest); leave unset rather than setting a placeholder. |
-| `Complexity` | `single_select` | `low`, `medium`, `high` | Ranked 1 to 3. |
-| `Uncertainty` | `single_select` | `known`, `knowable`, `unknown` | Ranked 1 to 3. |
-
-## Contract invariants
-
-- Every option name is lowercase kebab-case (`schemas/v1/domain-enums.schema.json#/$defs/kebabCase`).
-- No field, option, or issue type entry may carry a private numeric organization ID.
-- `Work status` declares `unsetMeaning: "triage-floor"` and a complete, self-loop-free `transitions` table covering `unset` and all 10 options, preserving Stage 1 triage (`needs-triage -> ready`), Stage 2 admission (`ready -> agent-ready`), and direct owner fast-path (`unset` / `needs-triage -> agent-ready`).
-- `Size` option `large` declares `requiresSplit: true`.
-- Declared `issueTypes` match every non-null `nativeType` in [`components/issue-body-contract/contract.json`](../issue-body-contract/contract.json).
-
-## Validation
-
-```sh
-node --test components/issue-fields/fields.test.mjs
-node components/issue-fields/fields.mjs --root .
-```
 
 ## Admission evidence
 
