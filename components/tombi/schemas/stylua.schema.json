@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/stylua.schema.json",
+  "title": "StyLua configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "syntax": {
+      "type": "string",
+      "enum": ["All", "Lua51", "Lua52", "Lua53", "Lua54", "LuaJIT", "Luau", "CfxLua"]
+    },
+    "column_width": { "type": "integer", "minimum": 1 },
+    "line_endings": { "type": "string", "enum": ["Unix", "Windows"] },
+    "indent_type": { "type": "string", "enum": ["Tabs", "Spaces"] },
+    "indent_width": { "type": "integer", "minimum": 1 },
+    "quote_style": {
+      "type": "string",
+      "enum": ["AutoPreferDouble", "AutoPreferSingle", "ForceDouble", "ForceSingle"]
+    },
+    "call_parentheses": {
+      "type": "string",
+      "enum": ["Always", "NoSingleString", "NoSingleTable", "None", "Input"]
+    },
+    "collapse_simple_statement": {
+      "type": "string",
+      "enum": ["Never", "FunctionOnly", "ConditionalOnly", "Always"]
+    },
+    "space_after_function_names": {
+      "type": "string",
+      "enum": ["Never", "Definitions", "Calls", "Always"]
+    },
+    "block_newline_gaps": { "type": "string", "enum": ["Never", "Preserve"] },
+    "sort_requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    }
+  }
+}

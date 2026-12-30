@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/gitleaks.schema.json",
+  "title": "Gitleaks configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string" },
+    "minVersion": { "type": "string" },
+    "extend": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "useDefault": { "type": "boolean" },
+        "path": { "type": "string" },
+        "disabledRules": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "allowlist": { "$ref": "#/$defs/allowlist" },
+    "allowlists": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/allowlist" }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "regex": { "type": "string" },
+          "path": { "type": "string" },
+          "secretGroup": { "type": "integer", "minimum": 0 },
+          "entropy": { "type": "number", "minimum": 0 },
+          "keywords": { "$ref": "#/$defs/stringArray" },
+          "tags": { "$ref": "#/$defs/stringArray" },
+          "skipReport": { "type": "boolean" },
+          "allowlist": { "$ref": "#/$defs/allowlist" },
+          "allowlists": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/allowlist" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "allowlist": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "condition": { "type": "string", "enum": ["AND", "OR"] },
+        "commits": { "$ref": "#/$defs/stringArray" },
+        "paths": { "$ref": "#/$defs/stringArray" },
+        "regexTarget": { "type": "string", "enum": ["match", "line", "secret"] },
+        "regexes": { "$ref": "#/$defs/stringArray" },
+        "stopwords": { "$ref": "#/$defs/stringArray" }
+      }
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/ty.schema.json",
+  "title": "ty configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "python-version": { "type": "string" },
+        "python-platform": { "type": "string" },
+        "python": { "type": "string" },
+        "extra-paths": { "$ref": "#/$defs/stringArray" },
+        "root": { "$ref": "#/$defs/stringArray" },
+        "typeshed": { "type": "string" }
+      }
+    },
+    "src": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include": { "$ref": "#/$defs/stringArray" },
+        "exclude": { "$ref": "#/$defs/stringArray" },
+        "respect-ignore-files": { "type": "boolean" }
+      }
+    },
+    "rules": { "$ref": "#/$defs/rulesTable" },
+    "terminal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output-format": { "type": "string", "enum": ["full", "concise", "github", "gitlab"] },
+        "error-on-warning": { "type": "boolean" }
+      }
+    },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "include": { "$ref": "#/$defs/stringArray" },
+          "exclude": { "$ref": "#/$defs/stringArray" },
+          "rules": { "$ref": "#/$defs/rulesTable" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "rulesTable": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": ["ignore", "warn", "error"]
+      }
+    }
+  }
+}

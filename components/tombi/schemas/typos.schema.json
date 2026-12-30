@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/typos.schema.json",
+  "title": "typos configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extend-exclude": { "$ref": "#/$defs/stringArray" },
+        "ignore-hidden": { "type": "boolean" },
+        "ignore-files": { "type": "boolean" },
+        "ignore-dot": { "type": "boolean" },
+        "ignore-vcs": { "type": "boolean" },
+        "ignore-global": { "type": "boolean" },
+        "ignore-parent": { "type": "boolean" }
+      }
+    },
+    "default": { "$ref": "#/$defs/engineConfig" },
+    "type": {
+      "type": "object",
+      "additionalProperties": {
+        "allOf": [
+          { "$ref": "#/$defs/engineConfig" },
+          {
+            "type": "object",
+            "properties": {
+              "extend-glob": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "engineConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binary": { "type": "boolean" },
+        "check-filename": { "type": "boolean" },
+        "check-file": { "type": "boolean" },
+        "unicode": { "type": "boolean" },
+        "ignore-link": { "type": "boolean" },
+        "locale": {
+          "type": "string",
+          "enum": ["en", "en-us", "en-gb", "en-ca", "en-au"]
+        },
+        "extend-ignore-re": { "$ref": "#/$defs/stringArray" },
+        "extend-ignore-identifiers-re": { "$ref": "#/$defs/stringArray" },
+        "extend-ignore-words-re": { "$ref": "#/$defs/stringArray" },
+        "extend-identifiers": { "$ref": "#/$defs/stringMap" },
+        "extend-words": { "$ref": "#/$defs/stringMap" },
+        "identifier-leading-digits": { "type": "boolean" },
+        "extend-glob": { "$ref": "#/$defs/stringArray" }
+      }
+    }
+  }
+}

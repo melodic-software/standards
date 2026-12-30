@@ -30,6 +30,7 @@
     "lychee",
     "ruff",
     "sha256sum",
+    "tombi",
     "ty"
   ]
 }

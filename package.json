@@ -55,7 +55,7 @@
     "test:adr-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/adr-policy/check-adrs.test.mjs",
     "test:ast-grep": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/ast-grep/ast-grep.test.mjs",
     "test:biome-hooks": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/lefthook/biome-layers.test.mjs components/lefthook/biome-lint-staged.test.mjs components/lefthook/lib/spawn-tool.test.mjs",
-    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles && npm run test:issue-fields && npm run test:ecosystem-radar",
+    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles && npm run test:issue-fields && npm run test:ecosystem-radar && npm run test:tombi",
     "test:bidi-unicode": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/bidi-unicode/check-bidi-unicode.test.mjs",
     "test:concurrency-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs components/configuration-switches/switch-docs.test.mjs",
@@ -81,6 +81,7 @@
     "test:runner-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/shared-files/*.test.mjs",
+    "test:tombi": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/tombi/tombi-schemas.test.mjs",
     "test:vendor-module-purity": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/render-workflow-callers.test.mjs distribution/caller-conditions.test.mjs"
   },
