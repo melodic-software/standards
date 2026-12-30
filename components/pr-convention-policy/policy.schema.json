@@ -129,7 +129,7 @@
             },
             "triggerSuffixes": {
               "type": "array",
-              "description": "The composite implements exactly one suffix test, which the lockstep extractor reads; widening this needs both copies and the extractors to change together.",
+              "description": "check-contract implements exactly one suffix test, which lockstep-parsers.mjs reads from it, so both must change before this may hold more. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
               "maxItems": 1,
               "uniqueItems": true,
@@ -137,7 +137,7 @@
             },
             "affirmativePhrases": {
               "type": "array",
-              "description": "Both linkage copies implement exactly one affirmative exception, which the lockstep extractors read; widening this needs both copies and the extractors to change together.",
+              "description": "check-contract implements exactly one affirmative exception, which lockstep-parsers.mjs reads from it, so both must change before this may hold more. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
               "maxItems": 1,
               "uniqueItems": true,

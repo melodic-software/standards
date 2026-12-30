@@ -4,8 +4,6 @@
 
 - `policy.json`: canonical allowed title types, required body sections, and
   closing-keyword rules.
-- `pr-convention-policy.mjs`: read-only validator; reports findings and exit
-  status, never mutates inputs.
 
 ## Trust boundaries
 
@@ -18,13 +16,7 @@
 
 ## Guarantees
 
-- The validator is deterministic and side-effect free for a given title, body,
-  and policy file.
-- Policy structure is validated against `policy.schema.json` before any PR
-  content is checked.
-- HTML comments are stripped with a rendered-comment model (comments, fences,
-  indented code and inline code), so template instructional text cannot satisfy
-  the gate.
+- A test validates `policy.json` against `policy.schema.json` before a change merges.
 
 ## Residual risks
 
@@ -36,7 +28,5 @@
 
 ## Review triggers
 
-Re-review when adding new policy axes, changing comment-stripping semantics,
-executing a fetched source from outside the org or with a weaker sandbox, or
-wiring the validator into a `pull_request_target` reusable that reads policy
-from a path outside `.github/standards/pr-convention-policy/`.
+Re-review when adding new policy axes, or executing a fetched source from
+outside the org or with a weaker sandbox.
