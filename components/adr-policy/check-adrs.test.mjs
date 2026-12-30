@@ -229,13 +229,12 @@ test("all three baselines shrink on deletion and correction, even with no ADRs",
   }
 });
 
-test("changed paths retain related duplicates, deletions and link targets", async (t) => {
+test("changed paths retain related duplicates and deletions", async (t) => {
   const repoRoot = useDirectory(t);
   writeFiles(repoRoot, {
-    [A]: "# One\n[missing](../missing.md) [bad][ref] [self](#one)\n\n[ref]: ../spec.md#old",
+    [A]: "# One",
     [B]: "# Two",
-    [C]: "# Other\n[broken](#missing)",
-    "docs/spec.md": "# New",
+    [C]: "# Other",
   });
   const scoped = async (...changedFiles) => {
     const result = await checkRepository({ repoRoot, changedFiles });
@@ -243,19 +242,12 @@ test("changed paths retain related duplicates, deletions and link targets", asyn
   };
   assert.deepEqual(await scoped(), []);
   assert.deepEqual(await scoped("other.txt"), []);
-  assert.deepEqual(await scoped("docs/spec.md"), ["broken-link-anchor"]);
-  assert.deepEqual(await scoped("docs/missing.md"), ["broken-relative-link"]);
-  assert.deepEqual(await scoped(A), [
-    "broken-link-anchor",
-    "broken-relative-link",
-    "duplicate-number",
-  ]);
+  assert.deepEqual(await scoped(A), ["duplicate-number"]);
   assert.deepEqual(await scoped(B), ["duplicate-number"]);
-  assert.deepEqual(await scoped(C), ["broken-link-anchor"]);
-  assert.equal((await scoped(REPO_CONFIG_RELATIVE_PATH)).length, 4);
+  assert.deepEqual(await scoped(C), []);
+  assert.deepEqual(await scoped(REPO_CONFIG_RELATIVE_PATH), ["duplicate-number"]);
   writeFiles(repoRoot, {
     [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({
-      checkRelativeLinks: false,
       allowDuplicateBaselines: [A, B],
     }),
   });

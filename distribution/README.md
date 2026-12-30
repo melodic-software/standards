@@ -119,9 +119,9 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller`, `pr-review-status-caller` and `pr-review-version-bump-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
-The version-bump variant maps to the same destination via `dest-overrides` and adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`.
+The other two variants map to the same destination via `dest-overrides`. The version-bump variant adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`. The status variant reports the review as a commit status, for a repository whose ruleset requires it.
 
 ## pr-unblock caller component
 

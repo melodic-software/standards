@@ -1,7 +1,6 @@
 import {
   extractHeadings,
   extractRelativeLinks,
-  HEADING_STYLE,
   maskIgnoredMarkdown,
   normalizeTermKey,
 } from "./markdown.mjs";
@@ -32,11 +31,9 @@ function sliceSectionText(maskedLines, range) {
 
 export function extractMapSections({ content, config }) {
   const rawLines = content.split(/\r?\n/u);
-  const atxHeadings = extractHeadings(content).filter(
-    (heading) => heading.style === HEADING_STYLE.ATX,
-  );
+  const headings = extractHeadings(content);
   const sections = [config.mapSections.contexts, config.mapSections.relationships]
-    .map((title) => findSectionRange(atxHeadings, rawLines.length, title))
+    .map((title) => findSectionRange(headings, rawLines.length, title))
     .filter(Boolean)
     .map((range) =>
       rawLines
@@ -50,21 +47,15 @@ export function extractMapSections({ content, config }) {
 export function parseGlossaryMap({ filePath, content, config }) {
   const maskedLines = maskIgnoredMarkdown(content);
   const headings = extractHeadings(content);
-  const atxHeadings = headings.filter((heading) => heading.style === HEADING_STYLE.ATX);
-  const contextsRange = findSectionRange(
-    atxHeadings,
-    maskedLines.length,
-    config.mapSections.contexts,
-  );
+  const contextsRange = findSectionRange(headings, maskedLines.length, config.mapSections.contexts);
   const relationshipsRange = findSectionRange(
-    atxHeadings,
+    headings,
     maskedLines.length,
     config.mapSections.relationships,
   );
 
-  const allLinks = extractRelativeLinks(content);
   const contextLinks = contextsRange
-    ? allLinks.filter(
+    ? extractRelativeLinks(content).filter(
         (link) => link.line >= contextsRange.startLine && link.line <= contextsRange.endLine,
       )
     : [];
@@ -72,13 +63,11 @@ export function parseGlossaryMap({ filePath, content, config }) {
 
   return {
     filePath,
-    headings,
     hasContextsSection: contextsRange !== null,
     contextsLine: contextsRange?.heading.line ?? null,
     contextLinks,
     hasRelationshipsSection: relationshipsRange !== null,
     relationshipsLine: relationshipsRange?.heading.line ?? null,
     relationshipsText,
-    allLinks,
   };
 }

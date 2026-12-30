@@ -223,17 +223,40 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-function renderPrReview({ versionBumpApp } = {}) {
+const REPORT_STATUS_JOB = `
+  report-review-status:
+    name: Report Review Status
+    needs: [resolve-review-trigger, review-pull-request]
+    if: >-
+      \${{ !cancelled()
+      && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.label.name == 'needs-human'
+      || github.event.workflow_run.event == 'merge_group'
+      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+      pull-requests: read
+      statuses: read
+    uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
+    with:
+      review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
+`;
+
+function renderPrReview({ versionBumpApp, reportsStatus = false } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
     workflows: [${GATE_NAME}]
-    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
-    types: [completed]
+${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -280,7 +303,7 @@ ${RESOLVE_JOB}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
+${reportsStatus ? REPORT_STATUS_JOB : ""}${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
 }
 
 function renderTelemetrySchedule() {
@@ -418,6 +441,9 @@ export function renderAllCallers() {
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
+    "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
+      reportsStatus: true,
+    }),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
     }),

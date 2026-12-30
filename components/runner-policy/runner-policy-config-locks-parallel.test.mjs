@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { symlink, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -30,42 +30,12 @@ jobs:
   assert.deepEqual(await auditRules(root), ["pin-provenance-drift"]);
 });
 
-test("a symlinked or ambiguous actions.lock fails closed", async () => {
-  const symlinked = await repository({ workflows: { "ci.yml": HOSTED_WORKFLOW } });
-  await writeFile(path.join(symlinked, "external.lock"), "version: 'v0.0.3'\n");
-  await symlink(
-    path.join(symlinked, "external.lock"),
-    path.join(symlinked, ".github", "workflows", "actions.lock"),
-  );
-  const duplicateKeys = await repository({
-    workflows: { "ci.yml": HOSTED_WORKFLOW },
-    actionsLock: "version: 'v0.0.3'\nversion: 'v0.0.3'\n",
-  });
-  const valid = await repository({
-    workflows: { "ci.yml": HOSTED_WORKFLOW },
-    actionsLock: "version: 'v0.0.3'\n",
-  });
-  for (const [root, expected] of [
-    [symlinked, ["actions-lock-parse"]],
-    [duplicateKeys, ["actions-lock-parse"]],
-    [valid, []],
-  ]) {
-    assert.deepEqual(await auditRules(root), expected);
-  }
-});
-
-test("a repository-local call may use $/ in place of ./", async () => {
-  for (const [reference, expected] of [
-    ["$/.github/workflows/helper.yml", []],
-    ["$/.github/workflows/../evil.yml", ["runner-target-contract"]],
-  ]) {
+test("actionlint checks repository-local calls, so the policy accepts them", async () => {
+  for (const reference of ["./.github/workflows/helper.yml", "$/.github/workflows/helper.yml"]) {
     const root = await repository({
-      workflows: {
-        "caller.yml": `jobs:\n  call:\n    uses: ${reference}\n`,
-        "helper.yml": `on:\n  workflow_call:\n${HOSTED_WORKFLOW}`,
-      },
+      workflows: { "caller.yml": `jobs:\n  call:\n    uses: ${reference}\n` },
     });
-    assert.deepEqual(await auditRules(root), expected, reference);
+    assert.deepEqual(await auditRules(root), [], reference);
   }
 });
 

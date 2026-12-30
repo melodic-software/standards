@@ -7,19 +7,19 @@ import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   automation,
   commitFiles,
-  functionOf,
   git,
   runCommand,
   usePullRequest,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "./test-repository.mjs";
 
-const SAMPLE = "src/a.js";
-const LIMITS = { "automation.json": automation({ maxParams: 2 }) };
-const OVER_LIMIT = { [SAMPLE]: functionOf(3) };
-const WITHIN_LIMIT = { [SAMPLE]: functionOf(2) };
-const FINDING = [["max-params", SAMPLE]];
+const SAMPLE = ".github/workflows/a.yml";
+const LIMITS = { "automation.json": automation({ maxWorkflowLines: 2 }) };
+const OVER_LIMIT = { [SAMPLE]: workflowOf(3) };
+const WITHIN_LIMIT = { [SAMPLE]: workflowOf(2) };
+const FINDING = [["max-workflow-lines", SAMPLE]];
 const unused = (name) => `import ${name}  # noqa: F401\n`;
 const UNUSED_OS = unused("os");
 const UNUSED_SYS = unused("sys");
@@ -52,12 +52,15 @@ test("--staged reads what is staged, not what the working tree holds", (t) => {
 test("--staged reads the staged settings, and a looser one waits for its own commit", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, LIMITS);
-  stage(rootDir, { [SAMPLE]: functionOf(3), "automation.json": automation({ maxParams: 3 }) });
+  stage(rootDir, {
+    [SAMPLE]: workflowOf(3),
+    "automation.json": automation({ maxWorkflowLines: 3 }),
+  });
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 
   git(rootDir, "reset", "-q", "--hard");
   stage(rootDir, WITHIN_LIMIT);
-  writeFiles(rootDir, { "automation.json": automation({ maxParams: 1 }) });
+  writeFiles(rootDir, { "automation.json": automation({ maxWorkflowLines: 1 }) });
   assert.deepEqual(blockingPairs(rootDir), []);
   git(rootDir, "add", "automation.json");
   assert.deepEqual(blockingPairs(rootDir), FINDING);
@@ -249,7 +252,7 @@ test("--staged does not judge what the other side of a merge brings", (t) => {
   });
   stage(rootDir, { "notes.txt": "both\n" });
   assert.deepEqual(blockingPairs(rootDir), []);
-  stage(rootDir, { [SAMPLE]: functionOf(4) });
+  stage(rootDir, { [SAMPLE]: workflowOf(4) });
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 });
 
@@ -277,5 +280,8 @@ test("the command takes --staged and exits 1 on a staged violation", (t) => {
   stage(rootDir, OVER_LIMIT);
   const run = runCommand("--root", rootDir, "--staged");
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /^\[error\] src\/a\.js:1: \[max-params\] .*Fix: /u);
+  assert.match(
+    run.stderr,
+    /^\[error\] \.github\/workflows\/a\.yml:1: \[max-workflow-lines\] .*Fix: /u,
+  );
 });

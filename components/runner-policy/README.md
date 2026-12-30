@@ -26,7 +26,7 @@ Every cross-repository reusable workflow requires an entry in `policy.json#appro
 - **`allowedCallerPermissions`:** the exact permission map, for a workflow that writes. Its secrets map `NAME: ${{ secrets.NAME }}`, or `NAME: ${{ secrets.<ROLE>_NAME }}` when the contract declares a literal `role` (or `roleDefault: true`) or a `roles` allowlist.
 - **`minimumCallerPermissions`:** a `read`-only floor.
 - A contract without `allowedCallerPermissions` lists no write, so a caller that grants `write-all` or any `write` scope fails.
-- **Repository-local calls (`./.github/workflows/<file>.yml` or `$/.github/workflows/<file>.yml`):** the called file must exist as a regular file, declare every input and secret it is given, and get every one it requires. Path traversal, symlinks and call cycles fail.
+- **Repository-local calls (`./.github/workflows/<file>.yml` or `$/.github/workflows/<file>.yml`):** [actionlint](../actionlint/README.md) compares them with the inputs, secrets and permissions that the called file declares, and zizmor reports `secrets: inherit` ([`secrets-inherit`](https://docs.zizmor.sh/audits/#secrets-inherit)).
 - **`pin-provenance-drift`:** a trailing comment on a 40-hex `uses:` pin (including nested `parallel:` steps) that looks like a short or full SHA must match a prefix of the pinned SHA.
 
 ## Shared action contracts

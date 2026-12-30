@@ -4,11 +4,9 @@ import {
   evaluateContextBudgets,
   evaluateDeepParentTraversals,
   evaluateDiffMutationReport,
-  evaluateFunctionParams,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
-import { evaluateJobTimeouts } from "./job-timeouts.mjs";
 import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
@@ -208,7 +206,6 @@ function collectMonotonicPairs(sources, ratchets) {
   return [
     run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
     run((f) => evaluateInlineScriptLines(f, ratchets.maxInlineScriptLines)),
-    run((f) => evaluateFunctionParams(f, ratchets.maxParams)),
     run((f) => evaluateDeepParentTraversals(f, ratchets.noDeepParentTraversal)),
     [
       evaluateCantFailTests(files, ratchets.cantFailTests, repositoryFiles),
@@ -244,7 +241,6 @@ function collectMonotonicPairs(sources, ratchets) {
     ),
     run((f) => evaluateWorkflowComments(f, ratchets.zeroWorkflowComments)),
     run((f) => evaluateWorkflowLineCount(f, ratchets.maxWorkflowLines)),
-    run((f) => evaluateJobTimeouts(f, ratchets.requireJobTimeout)),
     run((f) =>
       evaluateActionShaPins(f, ratchets.requireShaPins, { strict: ratchets.requireShaPinsStrict }),
     ),

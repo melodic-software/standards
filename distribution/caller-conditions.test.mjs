@@ -27,6 +27,7 @@ const CONDITIONS_WITH_SWITCHES = [
   {
     sources: [
       "components/pr-review/on-pull-request-review.yml",
+      "components/pr-review/on-pull-request-review-status.yml",
       "components/pr-review/on-pull-request-review-version-bump.yml",
       ".github/workflows/on-pull-request-review.yml",
     ],
