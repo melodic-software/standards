@@ -17,7 +17,6 @@
     {
       "globs": [
         "**/*.epub",
-        "**/*.gz",
         "**/*.jpeg",
         "**/*.jpg",
         "**/*.mp4",
@@ -29,7 +28,7 @@
         "**/*.webp",
         "**/*.woff2"
       ],
-      "reason": "Binary: an image, font, sound, video, document or archive has no text to check."
+      "reason": "Binary: an image, font, sound, video or document has no text to check."
     },
     {
       "globs": ["**/*.svg"],
@@ -176,6 +175,56 @@
       "reason": "Starters of two lines for Windows: they only call another program."
     }
   ],
+  "binaries": {
+    "mediaTypes": [
+      "application/gzip",
+      "application/java-archive",
+      "application/vnd.android.package-archive",
+      "application/vnd.debian.binary-package",
+      "application/vnd.microsoft.portable-executable",
+      "application/vnd.ms-cab-compressed",
+      "application/vnd.rar",
+      "application/wasm",
+      "application/x-7z-compressed",
+      "application/x-apple-diskimage",
+      "application/x-archive",
+      "application/x-bytecode.python",
+      "application/x-bzip2",
+      "application/x-chrome-extension",
+      "application/x-compress",
+      "application/x-coredump",
+      "application/x-cpio",
+      "application/x-dosexec",
+      "application/x-executable",
+      "application/x-iso9660-image",
+      "application/x-java-applet",
+      "application/x-java-jmod",
+      "application/x-lz4",
+      "application/x-lzip",
+      "application/x-lzma",
+      "application/x-lzop",
+      "application/x-mach-binary",
+      "application/x-msi",
+      "application/x-object",
+      "application/x-pie-executable",
+      "application/x-rpm",
+      "application/x-sharedlib",
+      "application/x-snappy-framed",
+      "application/x-tar",
+      "application/x-xar",
+      "application/x-xz",
+      "application/zip",
+      "application/zstd"
+    ],
+    "exceptions": [
+      {
+        "file": "schemas/github/schema.docs.graphql.gz",
+        "url": "https://raw.githubusercontent.com/github/docs/84e5873ca02ab2b097154aa7815eb4454d11535b/src/graphql/data/fpt/schema.docs.graphql",
+        "sha256": "30c34fc6d1cf4fc392ccf612111068cb73af9faa409a5eddf83ce8afa5340a27",
+        "reason": "The schema that GitHub publishes, packed with gzip -9 -n: packing the download again gives the same checksum."
+      }
+    ]
+  },
   "hookJobs": {
     "standards-format-shell": {
       "formatter": ["shfmt"]
