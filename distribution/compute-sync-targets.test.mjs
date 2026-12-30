@@ -407,6 +407,12 @@ test("a failing sync pull request gets one issue, which closes once it passes", 
 
   const issue = { body: `## Summary\n\n<!-- report-failure-issue: ${opened.marker} -->` };
   assert.deepEqual(readUpdates({ ...ALPHA_FAILS, [SYNC_ISSUES]: [issue] }), []);
+  assert.doesNotMatch(opened.body, /turn it on again/u);
+  const [withoutAutoMerge] = readUpdates({
+    ...ALPHA_FAILS,
+    [ALPHA_PULLS]: [{ ...ALPHA_PULL, auto_merge: null }],
+  });
+  assert.match(withoutAutoMerge.body, /Fix the cause\. .* turn it on again\./u);
   assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [{ body: null }] }), []);
   const closed = [{ ...opened, failed: false, body: "" }];
   const isRerunning = {

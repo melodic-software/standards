@@ -176,11 +176,11 @@ function writeOutput(key, value) {
   }
 }
 
-function describeStuckPullRequest({ target, url, runs }) {
+function describeStuckPullRequest({ target, url, runs, hasAutoMerge }) {
   if (!hasFailingWorkflow(runs)) {
     return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.`;
   }
-  return `The sync pull request of ${target} cannot merge, because the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the fix is in an action that actions.lock pins, the Monday run brings it; to send it sooner, start the same way with advance-own on too. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow. This issue closes once the pull request passes. Not a fix: closing that pull request, or editing the synced files in it.`;
+  return `The sync pull request of ${target} cannot merge, because the newest run of a workflow on it failed or was cancelled: ${url}. Fix the cause. When the fix changes a synced file in standards, the next nightly run brings it to ${target}; to send it sooner, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. When the fix is in an action that actions.lock pins, the Monday run brings it; to send it sooner, start the same way with advance-own on too. When the cause was elsewhere, or the workflow was cancelled, rerun the workflow.${hasAutoMerge ? "" : " Auto-merge is off too, so turn it on again."} This issue closes once the pull request passes with auto-merge on. Not a fix: closing that pull request, or editing the synced files in it.`;
 }
 
 function readOpenIssueBodies() {
