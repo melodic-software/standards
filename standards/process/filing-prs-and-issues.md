@@ -154,7 +154,7 @@ Work written as an agent brief. Triage decides its type and whether it is agent-
 
 ### Decomposed work item
 
-A vertical slice /work-items:decompose publishes, born triaged; no public form.
+A vertical slice of a larger issue, born triaged; no public form.
 
 - `Outcome` (required): The one observable change a user gets when this slice merges, end to end.
 - `Key interfaces` (required): The design this slice touches, named by contract, or None.
@@ -189,4 +189,3 @@ label, and intake triage takes it from there.
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs` (`npm run lint:contract-docs`): generates this file from `components/pr-convention-policy/policy.json`, `components/issue-body-contract/contract.json`, and `components/issue-fields/fields.json`.
 - `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): links contributors and agents here for full PR rules.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.
-- `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`.

@@ -203,7 +203,7 @@
     "decomposed-item": {
       "form": null,
       "name": "Decomposed work item",
-      "description": "A vertical slice /work-items:decompose publishes, born triaged; no public form.",
+      "description": "A vertical slice of a larger issue, born triaged; no public form.",
       "nativeType": null,
       "labels": [],
       "fields": [

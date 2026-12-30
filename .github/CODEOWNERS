@@ -8,7 +8,6 @@
 # (e) workflows, actions, and this file.
 
 /.github/ @kyle-sexton
-/docs/conventions/standards.yaml @kyle-sexton
 /docs/conventions/ecosystems/ @kyle-sexton
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
