@@ -92,17 +92,6 @@ function resolveScope(tool) {
 
 const withoutDotSlash = (glob) => glob.replace(/^\.\//u, "");
 
-const listGlobs = ({ exclusions }) =>
-  exclusions.filter(isWholeFile).map(({ glob }) => withoutDotSlash(glob));
-
-export const listCommitExclusions = (tool) => listGlobs(resolveScope(tool));
-
-export function listWorktreeExclusions(tool) {
-  const checks = readWorktreeChecks() ?? {};
-  requireExclusions(tool, { staged: checks, stagedFile: DEFAULT_CONFIG_PATH });
-  return listGlobs(readScope(tool, checks));
-}
-
 const matcherOf = ({ glob, rule }) => {
   const pattern = globToRegExp(withoutDotSlash(glob));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
@@ -114,6 +103,14 @@ export function listWholeFileExclusions(tool, checks) {
     .exclusions.filter(isWholeFile)
     .map((entry) => ({ ...entry, matches: matcherOf(entry) }));
 }
+
+const listGlobs = (exclusions) => exclusions.map(({ glob }) => withoutDotSlash(glob));
+
+export const listCommitExclusions = (tool) =>
+  listGlobs(resolveScope(tool).exclusions.filter(isWholeFile));
+
+export const listWorktreeExclusions = (tool) =>
+  listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);
