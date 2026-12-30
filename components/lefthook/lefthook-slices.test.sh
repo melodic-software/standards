@@ -40,6 +40,9 @@ assert_hook_script() {
   fi
 }
 
+assert_eq 'only lib/shared-hook.sh tells the shared hooks from a copy in a repository. Fix: start the script named here with the line that loads lib/shared-hook.sh, as standards-typos.sh does. Not a fix: a second copy of that check' \
+  '' "$(cd "$root" && grep -lE 'lefthook-remotes|^src=' .lefthook/*/*.sh)"
+
 while IFS= read -r script; do
   assert_hook_script "pre-commit/$script"
 done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,pipeline,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
@@ -108,6 +111,9 @@ unformatted_types="$(file_types_of default standards-lint-unformatted)"
 assert_contains 'standards-lint-unformatted holds jobs with a glob' "$unformatted_types" 'ps1'
 assert_eq 'no formatter rewrites a file type that standards-lint-unformatted reads. Fix: move the job for the type named here to standards-lint, which waits for the formatters. Not a fix: a narrower glob' \
   '' "$(comm -12 <(printf '%s\n' "$formatted_types") <(printf '%s\n' "$unformatted_types"))"
+assert_eq 'only jobs that read the Git index run without a glob in standards-lint-unformatted, because such a job also gets the files that a formatter rewrites. Fix: move the job named here to standards-lint. Not a fix: naming it in this test while it reads files from the working tree' \
+  'standards-exec-bit standards-markdown-existence ' \
+  "$(slice_jobs default standards-lint-unformatted | cut -f2 | jq -r 'select(.glob == null) | .name' | sort | tr '\n' ' ')"
 
 check_hadolint_files() {
   local repo="$work/dockerfiles" file ran
