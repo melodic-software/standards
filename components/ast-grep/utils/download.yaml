@@ -1,0 +1,7 @@
+id: download
+language: Bash
+rule:
+  kind: command
+  any:
+    - has: { field: name, regex: '^(\S*/)?(curl|wget)$' }
+    - { matches: launcher, regex: '\s(curl|wget)\s' }

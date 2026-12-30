@@ -1,0 +1,10 @@
+id: launcher
+language: Bash
+rule:
+  kind: command
+  not: { regex: '^command\s+-p?[vV]' }
+  has:
+    field: name
+    any:
+      - regex: '^(\S*/)?(bash|dash|ksh|zsh|sh|sudo|doas|su|runuser|env|exec|eval|trap|command|nohup|setsid|nice|ionice|time|timeout|stdbuf|xargs|find|watch|flock|chroot|ssh|wsl|docker|docker-compose|podman|kubectl|pwsh|powershell)$'
+      - regex: '^["''][^"'']*\s'

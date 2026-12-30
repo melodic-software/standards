@@ -38,20 +38,9 @@
             "pattern": "^[dgimsuvy]*$"
           },
           "analyzer": {
-            "description": "Name of a statement or shell command analyzer in check-literal-bans.mjs (CONTENT_ANALYZERS).",
+            "description": "Name of an analyzer in lib/statement-analyzers.mjs.",
             "type": "string",
-            "enum": [
-              "actions-lock-narrow",
-              "adhoc-gh-label-create",
-              "broad-process-kill",
-              "floating-runner-latest",
-              "git-no-verify-in-automation",
-              "git-push-unpinned-force",
-              "issue-title-bracket-prefix",
-              "raw-git-push-force",
-              "remote-script-pipe-shell",
-              "rm-unguarded-variable-path"
-            ]
+            "enum": ["actions-lock-narrow", "floating-runner-latest"]
           },
           "pathGlobs": {
             "type": "array",

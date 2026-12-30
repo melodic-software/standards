@@ -113,8 +113,8 @@ test("--staged blocks a suppression that the merge base does not hold", (t) => {
 
 test("--staged counts a literal-ban marker in a fixtures folder against the merge base too", (t) => {
   const fixture = "scripts/fixtures/label.sh";
-  const marker = ["# literal-ban", " allow adhoc-gh-label-create as before"].join(":");
-  const marked = `gh label create a ${marker}\n`;
+  const marker = ["# literal-ban", " allow legacy-switch-alias as before"].join(":");
+  const marked = `seal "$SCAN_SEAL_PUBLIC_KEY" ${marker}\n`;
   const rootDir = startBranch(t, { base: { [fixture]: marked }, feature: { [fixture]: "true\n" } });
   stage(rootDir, { [fixture]: marked });
   assert.deepEqual(blockingPairs(rootDir), []);

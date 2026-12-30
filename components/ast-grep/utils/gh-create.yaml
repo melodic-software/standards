@@ -1,0 +1,9 @@
+id: gh-create
+language: Bash
+rule:
+  kind: command
+  has: { field: argument, regex: '^create$' }
+  any:
+    - has: { field: name, regex: '^(\S*/)?gh$' }
+    - matches: launcher
+      has: { field: argument, regex: '^gh$' }

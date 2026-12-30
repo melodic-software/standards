@@ -1,0 +1,50 @@
+id: remote-script-pipe-shell
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This pipes a downloaded script straight into a shell or an interpreter.
+  Fix: install the tool as a pinned dependency, or download a pinned version to a file and verify its
+  checksum before running it, per standards/process/agent-safety.md in melodic-software/standards.
+  Not a fix: a second program in the pipe, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+rule:
+  any:
+    - matches: launcher
+      regex: '(curl|wget)\s[^;&|]*\|\s*(sudo\s+(-\S+\s+)*)?(\S*/)?(bash|dash|zsh|sh)\b'
+    - kind: pipeline
+      has:
+        stopBy: end
+        kind: command
+        regex: |-
+          (?x)
+          ^ (?: \w+=\S*\s+ )*
+          (?: (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+ (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )* )*
+          (?:\S*/)?
+          (?:
+            (?:bash|dash|ksh|zsh|sh) (?: \s+-[abd-z]* | \s+--[a-z-]+ )* (?: \s+-[a-z]*s\b [\s\S]* | \s+- )?
+            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+- (?: \s[\s\S]* )? )?
+          )
+          \s* $
+        not:
+          inside:
+            kind: redirected_statement
+            has:
+              any:
+                - kind: heredoc_redirect
+                - kind: herestring_redirect
+                - { kind: file_redirect, regex: '^[03]?<' }
+        any:
+          - follows: { stopBy: end, matches: download-stage }
+          - inside: { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }

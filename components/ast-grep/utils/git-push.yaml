@@ -1,0 +1,10 @@
+id: git-push
+language: Bash
+rule:
+  kind: command
+  any:
+    - all:
+        - has: { field: name, regex: '^(\S*/)?git$' }
+        - has: { field: argument, regex: '^push$' }
+    - matches: launcher
+      regex: '\bgit\s([^;&|]*\s)?push([\s"'')]|$)'

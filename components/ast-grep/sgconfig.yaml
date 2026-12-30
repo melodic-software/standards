@@ -2,3 +2,11 @@ ruleDirs:
   - rules
 utilDirs:
   - utils
+languageInjections:
+  - hostLanguage: yaml
+    injected: bash
+    rule:
+      kind: block_mapping_pair
+      all:
+        - has: { field: key, regex: "^[\"']?run[\"']?$" }
+        - has: { field: value, pattern: $CONTENT }

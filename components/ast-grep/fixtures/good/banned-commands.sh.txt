@@ -1,0 +1,24 @@
+git push origin main # git push --force
+git push --force-with-lease="topic:$sha" origin topic
+git push --force-with-lease=refs/heads/topic:${sha:?} origin topic
+git push --force-with-lease=topic:0123456789abcdef0123456789abcdef01234567 origin topic
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+git commit -m 'never use --no-verify or git push --force'
+echo "git push --force"
+kill "$pid"
+pkill -P "$pid" worker
+command -v pkill
+gh label list
+gh issue create --title "Fix the build" --body "[CI]"
+rm -rf "${work:?}/cache"
+rm -rf "${work:-/srv/scratch}/cache"
+rm -rf "$work"
+rm -rf build/cache
+rm -f "$work/cache"
+curl -fsS "$url" | jq -r .sha
+curl -fsS "$url" | python3 -c 'import json'
+curl -fsS "$url" | bash summarize.sh
+curl -fsS "$url" || bash fallback.sh
+cat <<'EOF'
+git push --force
+EOF

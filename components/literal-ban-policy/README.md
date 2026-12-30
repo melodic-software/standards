@@ -19,17 +19,9 @@ The pre-commit hook of a repository that does not run [`policy-ratchets`](../pol
 A rule reads the files that its `pathGlobs` name and its `excludeGlobs` do not. Globs are case-sensitive. A rule has a `pattern` or an `analyzer`.
 
 - **`pattern`** is a regular expression for one line, or for the lines that a `\` at the end joins. A line that is only a comment is left out.
-- **`analyzer`** names a [statement analyzer](lib/statement-analyzers.mjs) that reads the same lines as a pattern or a [shell analyzer](lib/shell-analyzers.mjs) that reads parsed commands. The [scanner](check-literal-bans.mjs) and [policy ratchets](../policy-ratchets/lib/org-literal-rules.mjs) batch applicable rules so each file is parsed once per revision.
+- **`analyzer`** names a [statement analyzer](lib/statement-analyzers.mjs) that reads the same lines.
 
-The shell analyzers read commands in the following places.
-
-- [`lib/shell-sources.mjs`](lib/shell-sources.mjs) reads `jobs.<id>.steps[*].run` in workflows and `runs.steps[*].run` in composite actions. A fragment with a top-level `steps:` list uses `steps[*].run`. A `run` key in `env` or `with` is data. The step's `shell` or the job or workflow default selects PowerShell. Without an explicit shell, a Windows runner defaults to PowerShell. A step shared through an alias is read once per shell.
-- Among files matched by a rule's globs, the analyzers read scripts ending in `.sh`, `.bash`, `.dash`, `.zsh`, `.ksh`, `.ps1`, `.psm1` or `.psd1` in any letter case, and extensionless scripts unless their first line names another language. The script globs for `rm-unguarded-variable-path` match only `*.sh` and `*.bash`, so they skip `clean.SH`, `clean.zsh` and `clean`.
-- Nested commands include `$(…)`, `<(…)`, `trap`, `eval`, `bash -c`, `su -c`, `runuser`, `flock -c`, `find -exec`, `ssh` and a single command string passed to `watch` without `--exec`. The analyzers read PowerShell strings passed to `iex`, `Invoke-Expression` and the `-Command` option of `pwsh` or `powershell`, including abbreviations such as `-c`.
-- The analyzers follow Docker and Podman `create`, `exec` and `run`, plus `exec` and `run` in `docker compose`, `podman compose` and `docker-compose`. They also follow `kubectl exec`, `kubectl run … --`, `kubectl debug … --` and `wsl`. [Enforceability tiers](../../standards/engineering/enforceability-tiers.md#where-each-recurring-rule-is-enforced) gives examples of launchers and arguments left to review.
-- A shell can read a here-document or here-string as its standard input, directly or through a filter such as `cat`, `tee` or `sed`. Bash also runs the `$(…)` in a here-document whose delimiter has no quotes.
-
-[`lib/yaml-reader.mjs`](lib/yaml-reader.mjs) reads the workflows, because consumers run this scanner from a checkout without `node_modules`. [`shell-sources.test.mjs`](shell-sources.test.mjs) compares it with the `yaml` package.
+Rules for shell commands, such as a forced push, are [ast-grep rules](../ast-grep/README.md#banned-commands), because a command needs a parser.
 
 ## Adding a rule
 
@@ -58,21 +50,7 @@ For `model-version`, only the comment counts, and not in a workflow or action fi
 
 `legacy-artifact-branch-ref`: attach sanitized logs, reports and verification bundles to the issue as native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), never on a Git branch that exists only to hold them.
 
-## Shell rules
-
-`rm-unguarded-variable-path` reports only a variable with more path after it, because only there does an empty value reach another folder: `rm -rf "$work"` deletes nothing when `work` is empty. ShellCheck reports this only for `/*` and system folders ([SC2115](https://www.shellcheck.net/wiki/SC2115)). [Bash](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html) stops on an empty `${work:?}` and replaces it in `${work:-/srv/scratch}`, so both pass; `${work?}`, `${work-/srv/scratch}`, `${work:-}`, `${work:-$other}` and `${work:+$work}` can still be empty, and so can a command substitution. The rule trusts `GITHUB_WORKSPACE` and `RUNNER_TEMP`, which [the runner always sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables), only in the commands that a `run` step itself executes, and not after the step assigns or unsets them or in the child shell of `env -i`, `env -u`, `sudo` or an assignment in front. After `export -n` only a child shell loses them, and a change inside `( … )` or one stage of a pipeline ends there. In `env -i rm -rf "$RUNNER_TEMP/cache"` the step expands the path before `env` runs, so that passes. A script, a here-document and a command for `ssh` or a container can run elsewhere, so there they need a guard. In a here-document whose delimiter has no quotes, the step itself writes the path into the text, so an unescaped `$RUNNER_TEMP` passes there and `\$RUNNER_TEMP` does not.
-
-The following rules report the command's first line, even when its options continue on another line.
-
-- `adhoc-gh-label-create` reports `gh label create`.
-- `issue-title-bracket-prefix` checks the `--title` or `-t` argument of `gh issue create` for a leading tag such as `[CI]`.
-- `raw-git-push-force` reports `git push --force` and short options containing `f`, such as `-uf`. Option values and operands after `--` do not count as flags.
-- `git-no-verify-in-automation` reports the Git option `--no-verify`, PowerShell's `$env:LEFTHOOK = 0` and `LEFTHOOK=0` in assignments, writes to `GITHUB_ENV` and container environment options.
-- `broad-process-kill` reports `killall` and any `pkill` without a parent PID supplied by `-P` or `--parent`.
-
-`git-push-unpinned-force` accepts a [lease](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-leaserefnameexpect) only as `<branch>:<sha>` with the 40 characters of a SHA, `$sha`, `${sha}` or `${sha:?}`. Any other expansion, such as `${sha:0:7}` or `${sha:-HEAD}`, can yield something that is no full SHA. The rule also reports a `+` refspec, but not a `+` in the value of an option. Whether that variable holds the SHA from the start of the rewrite stays with review.
-
-`remote-script-pipe-shell` reports a shell or interpreter only when it runs what it reads from the pipe: `curl … | python3 -c '…'` and `curl … | bash summarize.sh` read data. In PowerShell, both `(iwr $url).Content | iex` and `irm ($base + '/a.ps1') | iex` pass the download to the interpreter. A stage that writes its output to a file, as in `curl … | cat >log | sh`, sends nothing further down the pipe. The commands inside `bash -c '…'`, `{ … }`, `( … )` and `>(…)` decide what those pass on: `curl … | bash -c 'cat >/dev/null' | sh` passes and `curl … | bash -c 'cat' | sh` does not. A here-document follows the same path: `cat <<'EOF' | bash` runs its text, and `cat >log <<'EOF' | bash` does not.
+## Machine-specific paths
 
 Machine-specific paths have no rule here, because the [home folder rule](../lefthook/guardrails/README.md#the-home-folder-rule) finds them.
 
@@ -81,8 +59,8 @@ Machine-specific paths have no rule here, because the [home folder rule](../left
 - **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`.
-- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `gh label create`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
+- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
 - **Operational fit:** Read-only, with no network calls.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
-- **Verification:** `check-literal-bans.test.mjs` fires every rule and checks the allow comments. `shell-rules.test.mjs` checks the shell spellings and the time budget, and `shell-sources.test.mjs` what is read from a workflow. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.
+- **Verification:** `check-literal-bans.test.mjs` fires every rule and checks the allow comments. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.

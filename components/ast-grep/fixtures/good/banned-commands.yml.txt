@@ -1,0 +1,12 @@
+jobs:
+  a:
+    env:
+      TEXT: git push --force
+    steps:
+      - name: git push --force
+        run: |
+          git push --force-with-lease="topic:$sha" origin topic
+          rm -rf "$RUNNER_TEMP/cache" "${GITHUB_WORKSPACE}/out"
+      - uses: ./a
+        with:
+          script: git push --force

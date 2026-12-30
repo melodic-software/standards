@@ -24,9 +24,24 @@ The rule reports a loop only when all of this holds, and review judges every oth
 - **It polls:** `until`, `while true`, `while :`, or a `while` whose condition holds a negation, a test, `kill` or `pgrep`. A `while` on any other command can work through a finite input, and `read`, `inotifywait` and `wait` wait for their input or event.
 - **Its condition holds no limit.** A limit compares a clock (`SECONDS`, `EPOCHSECONDS`, `date +%s`) or a counter that the condition itself changes, in the direction that ends the loop, with a value on the other side that does not move along: `SECONDS < SECONDS + 5` and `++i < i + 5` never end. The comparison can be in `((…))`, `[[…]]`, `[…]` or `test`. A counter changes by `++`, `--`, or `+=` or `-=` with a written number above zero or a named step: `(i += 0) < 5` never ends. A `shift` in the condition is a limit too, because it fails when too few arguments are left, but `shift 0` never fails. The limit must also be able to end the loop alone: behind `&&` in a `while`, behind `||` in an `until`, and in the last command of the condition, because Bash ignores the result of the commands before it. Other arithmetic, or `SECONDS` in another place, is no limit.
 
-[`workflow-shell-sleep`](../literal-ban-policy/policy.json) covers workflow files.
+[`workflow-shell-sleep`](../literal-ban-policy/policy.json) also reports `sleep` alone in workflow files.
 
 Other languages have no such rule: a C# `CancellationToken` or a Python method such as `expired()` can hold the limit where the syntax does not show it.
+
+## Banned commands
+
+`languageInjections` in [`sgconfig.yaml`](sgconfig.yaml) reads the `run` steps of workflows and composite actions as Bash. These rules read them and the shell scripts in `scripts/` and `.github/scripts/`:
+
+- `raw-git-push-force` and `git-push-unpinned-force`: a lease counts only as `<branch>:<sha>` with the 40 characters of a SHA, `$sha`, `${sha}` or `${sha:?}`.
+- `git-no-verify-in-automation`: `--no-verify` and `LEFTHOOK=0`.
+- `broad-process-kill`: `killall`, and `pkill` without a parent process.
+- `adhoc-gh-label-create` and `issue-title-bracket-prefix`.
+- `remote-script-pipe-shell`: a download piped into a shell or interpreter that runs its input.
+- `rm-unguarded-variable-path`: a recursive delete of a path below a variable that can be empty. [Bash](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html) stops on an empty `${work:?}`; ShellCheck [SC2115](https://www.shellcheck.net/wiki/SC2115) covers only `/*` and system folders. `rm-unguarded-variable-path-in-step` is the same rule for `run` steps, where [the runner always sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables) `RUNNER_TEMP` and `GITHUB_WORKSPACE`.
+
+A command behind a [launcher](utils/launcher.yaml) such as `sudo`, `bash -c '…'` or `docker exec` counts too. There the text decides, so `docker exec c echo pkill x` is a false finding.
+
+Review these, which no rule reads: PowerShell, the text of a here-document that a shell runs, a step whose text is one folded command over several lines, and a `run` step that empties `RUNNER_TEMP` first.
 
 ## Boolean comparisons in other tools
 
@@ -50,7 +65,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever and banned shell commands. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch, and ShellCheck has none for a wait without a limit. `ast-grep` fills that gap without custom plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.

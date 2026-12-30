@@ -21,7 +21,7 @@ const SPLIT_WORDS = "# shellcheck disable=SC2086";
 const EXPLAINED_SPLIT = `${SPLIT_WORDS} # false-positive: the words are split on purpose`;
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
-const ALLOW_LABEL = ["# literal-ban", " allow adhoc-gh-label-create"].join(":");
+const ALLOW_ALIAS = ["# literal-ban", " allow legacy-switch-alias"].join(":");
 const shell = (name, ...suppressions) =>
   [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
     "\n",
@@ -554,7 +554,7 @@ test("the message for a workflow leads to an entry that clears every rule", () =
 for (const folder of ["fixtures", "testdata"]) {
   test(`only the literal-ban markers of a ${folder} folder are counted`, (t) => {
     const file = `scripts/${folder}/label.sh`;
-    const marked = (name) => `gh label create ${name} ${ALLOW_LABEL} as before\n`;
+    const marked = (name) => `seal "$SCAN_SEAL_PUBLIC_KEY" ${name} ${ALLOW_ALIAS} as before\n`;
     const base = { [file]: marked("a"), "scripts/moved.sh": marked("b") };
     const head = {
       [file]: `${marked("a")}${SPLIT_WORDS}\nls $a\n${marked("b")}${marked("c")}`,
@@ -569,10 +569,10 @@ for (const folder of ["fixtures", "testdata"]) {
 }
 
 test("a new literal-ban marker blocks until it gives a category and a reason", () => {
-  const withMarker = (reason) => `${ALLOW_LABEL} ${reason}\ngh label create a\n`;
+  const withMarker = (reason) => `${ALLOW_ALIAS} ${reason}\nseal "$SCAN_SEAL_PUBLIC_KEY"\n`;
   const [finding, ...others] = growthOf("a.sh", "", withMarker("x"));
   assert.deepEqual(others, []);
-  assert.match(finding.message, /^new literal-ban suppression of adhoc-gh-label-create without/u);
+  assert.match(finding.message, /^new literal-ban suppression of legacy-switch-alias without/u);
   assert.match(finding.message, /write "<category>: <why>" on the same line or/u);
   assert.deepEqual(growthOf("a.sh", "", withMarker("false-positive: the test prints it")), []);
   assert.deepEqual(growthOf("a.sh", "", "gh api repos/o/r/labels\n"), []);

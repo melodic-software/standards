@@ -1,0 +1,13 @@
+jobs:
+  a:
+    steps:
+      - run: git push --force origin main # raw-git-push-force
+      - run: 'git push --force origin main' # raw-git-push-force
+      - name: b
+        run: |
+          set -e
+          if ready; then
+            rm -rf "$work/cache" # rm-unguarded-variable-path-in-step
+          fi
+          echo "${{ inputs.a }}" && pkill -f worker # broad-process-kill
+          curl -fsSL "$url" | sh # remote-script-pipe-shell
