@@ -297,6 +297,20 @@ assert_eq "merge commit: a branch whose merge holds its own content is not lande
 assert_eq "merge commit: a branch whose merge moves a submodule with ignore = all is not landed" "no two-dot" "$(merge_verdict own-submodule)"
 assert_eq "merge commit: a branch whose content is all on the base is landed" "yes two-dot-empty" "$(merge_verdict no-own-content)"
 
+for name in submodule-left-out submodule-landed; do
+  git -C "$REPO_MERGE" worktree add -q --no-track -b "feat/$name" "$ROOT_MERGE/$name" origin/main >/dev/null 2>&1
+  git -C "$ROOT_MERGE/$name" update-index --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub"
+  commit_at "$ROOT_MERGE/$name" "$name.txt" "$name" "$name" "$OLD_PARTIAL_TS"
+done
+commit_at "$REPO_MERGE" "submodule-left-out.txt" "submodule-left-out" "file only" "$OLD_PARTIAL_TS"
+git -C "$REPO_MERGE" push -q origin main >/dev/null 2>&1
+assert_eq "submodule with ignore = all: a commit whose submodule change is not on the base is not landed" "no two-dot" "$(merge_verdict submodule-left-out)"
+git -C "$REPO_MERGE" update-index --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub"
+commit_at "$REPO_MERGE" "submodule-landed.txt" "submodule-landed" "file and submodule" "$OLD_PARTIAL_TS"
+commit_at "$REPO_MERGE" "submodule-landed.txt" "changed later" "later" "$OLD_PARTIAL_TS"
+git -C "$REPO_MERGE" push -q origin main >/dev/null 2>&1
+assert_eq "submodule with ignore = all: a commit that is on the base with its submodule change is landed" "yes range-patchid" "$(merge_verdict submodule-landed)"
+
 if [[ $(uname -s) == Linux ]]; then
   LANE_WT="$(physical_dir "$ROOT_PIPE/wt-2")"
   LANE_CFG="$TEST_TMPDIR/lane-cfg"
