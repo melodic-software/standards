@@ -49,7 +49,9 @@ done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,pipelin
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
+  "commit-msg/standards-commit-msg-refused-text.sh" \
   "pre-commit/standards-pre-commit-content.sh" \
+  "pre-commit/standards-pre-commit-refused-text.sh" \
   "pre-commit/standards-pre-commit-worktree-guard.sh" \
   "pre-push/standards-pre-push-content.sh" \
   "pre-push/standards-pre-push-identity.sh" \
