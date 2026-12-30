@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -85,4 +85,21 @@ test("a scan that could not read the files is an error, not a pass", async (t) =
     }),
     /comment-hygiene scan failed/u,
   );
+});
+
+test("files that the comment policy leaves out are not scanned for markers", async (t) => {
+  const repoRoot = makeTempDir(t);
+  const files = ["saved/page.html", "own.html"];
+  mkdirSync(path.join(repoRoot, "saved"));
+  for (const file of files) {
+    writeFileSync(path.join(repoRoot, file), `// ${MARKER}: later\n`, "utf8");
+  }
+  const scan = async () =>
+    (await runCommentHygiene({ repoRoot, files, env: {} })).map(({ file }) => file);
+
+  assert.deepEqual(await scan(), files);
+
+  const conventions = { commentPolicy: { exclude: ["saved/**/*.html"] } };
+  writeFileSync(path.join(repoRoot, "automation.json"), JSON.stringify({ conventions }), "utf8");
+  assert.deepEqual(await scan(), ["own.html"]);
 });

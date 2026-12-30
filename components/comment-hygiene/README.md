@@ -33,5 +33,9 @@ comment, because `#` starts a heading there and `*` starts bold text or a list i
 holds a marker word or a digit, because every rule needs one of the two; a new
 rule that needs neither extends `has_marker_word_or_digit`.
 
+`gh preflight check` leaves out the files that `conventions.commentPolicy.exclude` in
+`automation.json` names, the list that the comment lint reads. The option
+`commentHygieneExclude` adds to it.
+
 `fixtures/` and `comment-hygiene.test.sh` cover warnings, tracker forms, block
 comments, URLs, and false-positive guards. They remain upstream contract inputs.
