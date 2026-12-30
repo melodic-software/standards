@@ -348,7 +348,6 @@ pre-commit:
                 - name: standards-go
                   tags:
                     - lint
-                    - test
                     - go
                     - golangci-lint
                   script: standards-go.sh
@@ -357,7 +356,7 @@ pre-commit:
                   glob:
                     - "*.go"
                     - "**/*.go"
-                  fail_text: "Change the code at each file:line above as its message says, correct the code (or the test, if its expectation is wrong) for each failed test, or install the missing tool. The name in (parentheses) is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, a disabled linter, a skipped or deleted test, or a weaker assertion."
+                  fail_text: "Change the code at each file:line above as its message says, or install the missing tool. The name in (parentheses) is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, or a disabled linter."
                 - name: standards-lint-toml
                   tags:
                     - lint

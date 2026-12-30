@@ -51,21 +51,19 @@ analyzer's [documented suppression controls][5]. Repositories own their Go
 version and build tags, which the shared configuration deliberately does not
 override.
 
-## Commit hook
+## Hooks
 
-`standards-go`, one of the [shared hooks](../lefthook/README.md), judges the packages of the
-staged Go files, in each module. It runs two checks at the same time:
+Two of the [shared hooks](../lefthook/README.md) judge the packages of the changed Go files, in
+each module:
 
-- `golangci-lint` reports findings in changed lines only, with the same
-  `golangci-complexity.yml` as CI.
-- `go test` runs the tests of these packages. A change that breaks a package outside the
-  commit shows in CI.
+- At a commit, `standards-go` runs `golangci-lint`. It reports findings in changed lines only,
+  with the same `golangci-complexity.yml` as CI. `checks.staticAnalysis.tools.golangci` in
+  `automation.json` switches it off, here as in CI.
+- At a push, the check `go-test` of [`gh preflight`](../preflight-providers/README.md) runs the
+  tests of these packages. A change that breaks another package shows in CI.
 
-`checks.staticAnalysis.tools.golangci` in `automation.json` switches the linter off, here as in
-CI.
-
-With warm caches the job takes about 0.2 to 1.5 seconds. The first run after a new Go
-version or an emptied cache compiles the dependencies too, which took 5 to 23 seconds.
+The first run after a new Go version or an emptied cache compiles the dependencies too, which
+took 5 to 23 seconds.
 
 ## Execution contract
 

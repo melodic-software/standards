@@ -17,6 +17,7 @@ import {
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { runGoTest } from "./go-test.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
@@ -327,6 +328,7 @@ const CHECK_HANDLERS = new Map([
   ["comment-lint", runCommentLint],
   ["lychee-offline", runLycheeOffline],
   ["ty", runTyCheck],
+  ["go-test", runGoTest],
   ["max-file-lines", runMaxFileLines],
   ["automation-schema", runAutomationSchema],
   ["biome", runBiome],

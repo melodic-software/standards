@@ -116,6 +116,7 @@ test("ci-workflows is also found beside the configured clone", (t) => {
 const TOOL_CASES = [
   ["ruff", "app.py", "mise use -g ruff"],
   ["ty", "app.py", "mise use -g ty"],
+  ["go-test", "main.go", "Install Go"],
   ["lychee-offline", "notes.md", "mise use -g lychee"],
   ["comment-lint", "app.py", "Install bash"],
 ];

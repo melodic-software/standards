@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
@@ -117,9 +118,11 @@ export const listWorktreeExclusions = (tool) =>
   listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
 const isRegularFile = (file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
-const isProjectFile = (file) => !isInSkippedFolder(file) && isRegularFile(file);
+const isProjectFile = (file, root = ".") =>
+  !isInSkippedFolder(file) && isRegularFile(path.join(root, file));
 
-export const selectProjectFiles = (files) => files.filter(isProjectFile);
+export const selectProjectFiles = (files, root = ".") =>
+  files.filter((file) => isProjectFile(file, root));
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);

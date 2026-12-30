@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
 source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
-for tool in go golangci-lint node; do
+for tool in go golangci-lint jq node; do
   command -v "$tool" >/dev/null 2>&1 || skip_suite "$tool not installed"
 done
 
@@ -39,6 +39,19 @@ git -C "$consumer" commit -q -m 'add a Go module'
 
 staged=tools/app/sums/sums.go
 
+expect_tests_fail() {
+  local label="$1" expected="$2" out
+  out="$(node "$root/components/preflight-providers/provider.mjs" check --repo "$consumer" --check go-test --file "$3")"
+  assert_exit "$label is refused at a push" 1 "$?"
+  assert_contains "$label is named at a push" "$out" "$expected"
+}
+expect_tests_pass() {
+  local label="$1" out
+  out="$(node "$root/components/preflight-providers/provider.mjs" check --repo "$consumer" --check go-test --file "$2")"
+  assert_exit "$label passes at a push" 0 "$?"
+  assert_eq "$label has no finding at a push" '[]' "$(jq -c .diagnostics <<<"$out")"
+}
+
 job=standards-go
 assert_contains "$job says to change the code" "$(stated_text standards-go)" 'Change the code at each file:line above'
 write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
@@ -53,20 +66,22 @@ exec 8>&-
 printf '\nfunc New() int {\n\treturn 1\n}\n' >>"$module/old/old.go"
 expect_stated_fix_passes 'a finding that the last commit holds already' "$job" tools/app/old/old.go
 
-assert_contains "$job says to correct the code" "$(stated_text standards-go)" 'correct the code (or the test'
 write_sums 'a - b' 'return os.Remove(name)'
-expect_job_fails 'a failing test' '1 + 2 is not 3' "$job" "$staged"
+expect_stated_fix_passes 'a failing test, which only a push runs' "$job" "$staged"
+expect_tests_fail 'a failing test' '1 + 2 is not 3' "$staged"
 write_sums 'a + b' 'return os.Remove(name)'
-expect_stated_fix_passes 'correct code, with a failing test in another package' "$job" "$staged"
+expect_tests_pass 'correct code, with a failing test in another package' "$staged"
 
 expect_stated_fix_passes 'a package for another operating system' "$job" tools/app/windows/only.go
 expect_stated_fix_passes 'a Go file outside every module' "$job" loose.go
+expect_tests_pass 'a package for another operating system' tools/app/windows/only.go
+expect_tests_pass 'a Go file outside every module' loose.go
 
 printf '{ "checks": { "staticAnalysis": { "mode": "advisory" } } }\n' >"$consumer/automation.json"
 git -C "$consumer" add automation.json
 git -C "$consumer" commit -q -m 'linters only advise' automation.json
 write_sums 'a - b' $'os.Remove(name)\n\treturn nil'
-expect_job_fails 'a failing test while the linters only advise' '1 + 2 is not 3' "$job" "$staged"
+expect_tests_fail 'a failing test while the linters only advise' '1 + 2 is not 3' "$staged"
 write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
 expect_stated_fix_passes 'a dropped error while the linters only advise' "$job" "$staged"
 
@@ -89,7 +104,7 @@ printf '%b\n' \
   '\t}' \
   '}' >"$module/sums/git_test.go"
 export GIT_DIR="$consumer/.git"
-expect_stated_fix_passes 'a test that runs git' "$job" "$staged"
+expect_tests_pass 'a test that runs git' "$staged"
 unset GIT_DIR
 assert_eq 'a test that runs git does not reach the repository of the hook' '' \
   "$(git -C "$consumer" config --get test.leaked)"
