@@ -38,7 +38,7 @@ Avoid: credential attempt.
 
 ### Provider
 
-The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, breakers and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
+The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
 
 ### Stage
 

@@ -5,7 +5,7 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 ## Contract invariants
 
 - `_ENABLED` switches are fail-closed (`unsetState: "disabled"`, `failClosed: true`, activated only by `"true"`). Set `AUTOMATION_LANES_REPO_ENABLED` explicitly; see [the naming page](../../standards/engineering/configuration-switch-naming.md).
-- `_DISABLED` switches are default-on opt-outs or circuit breakers (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
+- `_DISABLED` switches are default-on opt-outs or kill switches (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
 - Every switch declares an explicit GitHub Actions variable scope (`organization` or `repository`) and unset behavior default.
 
 ## Validation
