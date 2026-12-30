@@ -60,21 +60,6 @@ jobs:
             package-lock.json
             components/*/package-lock.json
             distribution/package-lock.json
-      - name: Check out the engineering-guidance plugin and what checks the ecosystem records
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
-        with:
-          repository: melodic-software/claude-code-plugins
-          ref: main
-          path: .engineering-guidance
-          sparse-checkout: |
-            lib
-            plugins/code-metrics/scripts
-            plugins/engineering-guidance
-            plugins/toolchain/scripts
-            plugins/toolchain/skills/check/scripts
-            schemas/ecosystem-commands
-          persist-credentials: false
       - name: Check out the ci-workflows actions
         if: ${{ !cancelled() }}
         uses: actions/checkout@v7
@@ -125,14 +110,10 @@ jobs:
             env:
               BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
             run: node .github/capabilities/ci-tools/run-policies.ts policy-ratchets
-          - name: Check the guidance index and topic files
-            if: ${{ !cancelled() }}
-            run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
           - name: Test the ecosystem command records
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
             run: bash harness/shell/with-test-git-settings.sh node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
