@@ -18,10 +18,10 @@ expect "the merge stops on the conflict" yes "$(test -f "$REPO/.git/MERGE_HEAD" 
 printf 'line one\nresolved\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "a merge: a path and secrets the merged branch already holds pass" "0|" "$(check "$REPO")"
-FAKE_LINUX_NEW="${SL}home${SL}bob${SL}build${SL}out.log"
+FAKE_LINUX_NEW="${SL}home${SL}rroe${SL}build${SL}out.log"
 printf 'line one\nresolved at %s\nsee %s here\n' "$FAKE_LINUX_NEW" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-expect "a merge: a path the conflict resolution writes blocks, naming that line" "1|notes.md:2: machine-specific path (Linux user path detected)
+expect "a merge: a path the conflict resolution writes blocks, naming that line" "1|notes.md:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 printf 'line one\nresolved %s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
@@ -30,7 +30,7 @@ $HINT" "$(check "$REPO")"
 printf 'line one\nresolved\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 printf 'token=%s\nmerge adds %s\n' "$FAKE_GHP" "$FAKE_LINUX_NEW" >"$REPO/side.txt"
 git -C "$REPO" add notes.md side.txt
-expect "a merge: a path the merge adds to a file the merged branch brings blocks" "1|side.txt:2: machine-specific path (Linux user path detected)
+expect "a merge: a path the merge adds to a file the merged branch brings blocks" "1|side.txt:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
@@ -55,7 +55,7 @@ expect "an octopus merge stops before committing with two merge heads" 2 "$(wc -
 expect "an octopus merge: secrets and paths each merged branch already holds pass" "0|" "$(check "$REPO")"
 printf 'see %s here\nmerge adds %s\n' "$FAKE_LINUX" "$FAKE_LINUX_NEW" >"$REPO/two.txt"
 git -C "$REPO" add two.txt
-expect "an octopus merge: a path the merge adds to a file the second merged branch brings blocks" "1|two.txt:2: machine-specific path (Linux user path detected)
+expect "an octopus merge: a path the merge adds to a file the second merged branch brings blocks" "1|two.txt:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
@@ -82,7 +82,7 @@ side="$(git -C "$REPO" commit-tree -p "$(git -C "$REPO" rev-parse HEAD~1)" -m si
 blob="$(printf 'clean\ntoken=%s\nmerge adds %s\n' "$FAKE_GHP" "$FAKE_LINUX_NEW" | git -C "$REPO" hash-object -w --stdin)"
 git -C "$REPO" update-index --cacheinfo "100644,$blob,t.txt"
 printf '%s\n' "$side" >"$REPO/.git/MERGE_HEAD"
-expect "a merge: a symlink turned into a regular file is judged on what the merge adds" "1|t.txt:3: machine-specific path (Linux user path detected)
+expect "a merge: a symlink turned into a regular file is judged on what the merge adds" "1|t.txt:3: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
@@ -98,7 +98,7 @@ git -C "$REPO" merge -q --no-commit side >/dev/null 2>&1
 expect "a merge: numeric-looking filenames 10 and 010 do not collide in range intersection" "0|" "$(check "$REPO")"
 printf 'token=%s\nmerge adds %s\n' "$FAKE_GHP" "$FAKE_LINUX_NEW" >"$REPO/010"
 git -C "$REPO" add 010
-expect "a merge: a line the merge adds to 010 still blocks" "1|010:2: machine-specific path (Linux user path detected)
+expect "a merge: a line the merge adds to 010 still blocks" "1|010:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 echo "pre-commit-content-merges: $PASS passed, $FAIL failed"

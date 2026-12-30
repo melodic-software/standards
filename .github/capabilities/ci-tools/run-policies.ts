@@ -360,6 +360,7 @@ function runLefthookLane(): void {
       "components/lefthook/stated-fix.test.sh",
       "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
+      "components/lefthook/guardrails/home-folder-rule.test.sh",
       "components/lefthook/guardrails/hook-stdin.test.sh",
       "components/lefthook/guardrails/pre-commit-content-limits.test.sh",
       "components/lefthook/guardrails/pre-commit-content-merges.test.sh",
