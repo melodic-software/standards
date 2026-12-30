@@ -76,7 +76,7 @@ resolves relative to this directory.
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`.
+- **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`.
 
 ## Changing a normative file
 
