@@ -455,6 +455,51 @@ describe("check-commits", () => {
   });
 });
 
+describe("without a copied starter", () => {
+  const TOOL = path.join(import.meta.dirname, "fetch-shared-files.mjs");
+  const setUpWithoutStarter = (t) => {
+    const it = setUp(t);
+    const { homes } = JSON.parse(it.read("shared-files.json"));
+    write(it.consumer, { "shared-files.json": JSON.stringify({ homes }) });
+    fs.rmSync(path.join(it.consumer, "shared-files.mjs"));
+    const run = (...args) => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [TOOL, ...args], {
+        cwd: it.consumer,
+        encoding: "utf8",
+        env: it.environmentWith(it.online),
+      });
+      return { status, stdout, stderr };
+    };
+    return { ...it, run };
+  };
+
+  test("fetches, checks and updates the list of the current folder", (t) => {
+    const it = setUpWithoutStarter(t);
+    assertFails(it.run("check-files"), /Run node .*fetch-shared-files\.mjs/u);
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "first\r\n");
+    assertSucceeds(it.run("check-commits"));
+
+    const latest = commit(it.parts, { "ui/button.js": "second" });
+    assertSucceeds(it.run("update"));
+    assert.equal(JSON.parse(it.read("shared-files.json")).homes[0].commit, latest);
+    assertFails(it.run("check-files"), /names other files or commit/u);
+  });
+
+  test("refuses a starter that the list names no tool for", (t) => {
+    const it = setUpWithoutStarter(t);
+    write(it.consumer, { "shared-files.mjs": "" });
+    assertFails(it.run("check-commits"), /names no tool for it/u);
+  });
+
+  test("names the home that an update could not read", (t) => {
+    const it = setUpWithoutStarter(t);
+    git(it.parts, "rm", "--quiet", "-r", "ui");
+    commit(it.parts, { "other.txt": "" });
+    assertFails(it.run("update"), new RegExp(`${PARTS_FOLDER}: .*does not have: ui`, "su"));
+  });
+});
+
 describe("changes", () => {
   test("compares the working list to the ref, showing only the files the home supplies", (t) => {
     const it = setUp(t);
