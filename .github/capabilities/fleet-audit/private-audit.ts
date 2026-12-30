@@ -27,7 +27,7 @@ function formatFindings(output: string, cloneDir: string): string {
     .replaceAll(/^(\s*)`{3,}/gmu, "$1'''")
     .trim();
   return text.length > MAX_FINDINGS_LENGTH
-    ? `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command above prints the rest]`
+    ? `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under the steps to reproduce prints the rest]`
     : text;
 }
 

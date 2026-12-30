@@ -3,7 +3,6 @@ import process from "node:process";
 import { OWNER } from "../shared/github.ts";
 import { heading, renderBugBody } from "../shared/issue-body.ts";
 
-// Prints the issue that components/zizmor/file-issues.sh files in a public repository.
 const [marker = "", repository = "", failed = "", url = ""] = process.argv.slice(2);
 const docs = `https://github.com/${OWNER}/standards/blob/main/components`;
 

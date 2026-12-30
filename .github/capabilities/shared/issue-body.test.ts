@@ -4,12 +4,12 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-import contract from "../../../components/issue-body-contract/contract.json" with { type: "json" };
 import { renderIssueBody as renderPrivateFleetBody } from "../fleet-audit/private-audit.ts";
 import {
   renderPrivateIssueBody as renderPrivateScheduledBody,
   renderIssueBody as renderScheduledBody,
 } from "../scheduled-workflows/report-format.ts";
+import { contract } from "./issue-body.ts";
 
 const RUN = "https://github.com/melodic-software/standards/actions/runs/1";
 const PUBLIC_PROGRAM = path.join(import.meta.dirname, "../fleet-audit/public-issue-body.ts");
@@ -17,7 +17,7 @@ const PUBLIC_PROGRAM = path.join(import.meta.dirname, "../fleet-audit/public-iss
 const BODIES = {
   "scheduled workflows": renderScheduledBody(["| row |"], RUN),
   "scheduled workflows, private": renderPrivateScheduledBody(["| row |"], RUN),
-  // A heading inside the findings is quoted text, not a section.
+  // Why: a heading inside the findings is quoted text, not a section.
   "fleet audit, private": renderPrivateFleetBody("app", ["Check action pins"], "## quoted", RUN),
   "fleet audit, public": execFileSync(
     process.execPath,
@@ -42,9 +42,7 @@ function sectionsOf(body: string): Map<string, string> {
 }
 
 function assertBugBody(body: string): void {
-  const bug = contract.types.bug.sections.map(
-    (key) => contract.sections[key as keyof typeof contract.sections],
-  );
+  const bug = contract.types.bug.sections.map((key) => contract.sections[key]);
   const sections = sectionsOf(body);
   for (const { heading, requiredFrom } of bug) {
     if (requiredFrom === "filing" || requiredFrom === "ready") {
