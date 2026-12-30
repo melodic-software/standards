@@ -292,6 +292,17 @@
       "timeoutSeconds": 45
     },
     {
+      "id": "gltf",
+      "summary": "Validates changed glTF models with CI's own static-analysis step",
+      "surfaces": ["models"],
+      "profile": "fast",
+      "matchGlobs": ["*.{glb,gltf}", "**/*.{glb,gltf}"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "gltf", "--files-stdin"],
+      "timeoutSeconds": 45
+    },
+    {
       "id": "static-analysis",
       "summary": "Runs CI's whole static-analysis step, knip included, with the settings CI would use (full profile)",
       "surfaces": ["code"],

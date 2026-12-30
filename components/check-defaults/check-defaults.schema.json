@@ -38,7 +38,8 @@
               "tombi",
               "gdscript",
               "sqruff",
-              "jq"
+              "jq",
+              "gltf"
             ]
           },
           "additionalProperties": {
@@ -85,7 +86,8 @@
         "tombi",
         "gdscript",
         "sqruff",
-        "jq"
+        "jq",
+        "gltf"
       ],
       "properties": {
         "commentLint": {
@@ -176,6 +178,9 @@
           "type": "boolean"
         },
         "jq": {
+          "type": "boolean"
+        },
+        "gltf": {
           "type": "boolean"
         }
       }

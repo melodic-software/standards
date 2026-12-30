@@ -17,7 +17,6 @@
     {
       "globs": [
         "**/*.epub",
-        "**/*.glb",
         "**/*.gz",
         "**/*.jpeg",
         "**/*.jpg",
@@ -30,7 +29,7 @@
         "**/*.webp",
         "**/*.woff2"
       ],
-      "reason": "Binary: an image, font, sound, video, model, document or archive has no text to check."
+      "reason": "Binary: an image, font, sound, video, document or archive has no text to check."
     },
     {
       "globs": ["**/*.svg"],
@@ -431,6 +430,29 @@
           "reason": "No chosen tool finds unused functions."
         },
         "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "gltf": {
+      "extensions": [".glb", ".gltf"],
+      "noCommitHook": {
+        "linter": {
+          "gltf-validator": "Not in pipeline.yaml: the pre-push hook and CI run it."
+        }
+      },
+      "capabilities": {
+        "formatter": {
+          "reason": "The program that exports a model decides its layout."
+        },
+        "linter": "gltf-validator",
+        "typecheck": {
+          "reason": "The format has no types."
+        },
+        "deadCode": {
+          "reason": "The validator only notes unused objects, and the check leaves the notes out."
+        },
+        "suppressionRatchet": {
+          "reason": "The format has no comments, so no finding can be switched off in a model."
+        }
       }
     },
     "sql": {

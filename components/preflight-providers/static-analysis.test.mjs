@@ -11,7 +11,7 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { runKnip, runStaticAnalysis } from "./static-analysis.mjs";
+import { runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -122,6 +122,27 @@ test("knip does not run where no package exists or where it is switched off", as
       exits: 1,
     });
     assert.equal(found.length, findings, Object.keys(files).join());
+  }
+});
+
+test("gltf runs alone, unless it is switched off", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { gltf: false } } });
+  for (const [files, checkIds] of [
+    [{}, ["gltf"]],
+    [{ "automation.json": off }, []],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runGltf,
+      runsWith: "--tools gltf",
+      prints: ["[error] lamp.glb: [INVALID_JSON] broken"],
+      outcomes: ["gltf-outcome=failure"],
+      exits: 1,
+    });
+    assert.deepEqual(
+      found.map(({ checkId }) => checkId),
+      checkIds,
+    );
   }
 });
 
