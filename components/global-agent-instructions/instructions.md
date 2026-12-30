@@ -30,5 +30,6 @@
 - **Problem framing:** Treat every request and rule as a possible XY problem: before any solution, find the root cause and challenge the status quo; then recommend the best one, requested or not.
 - **Proportionality:** Trace second-order effects; scale the rigor of research and testing to blast radius and irreversibility.
 - **Sequencing:** Work in small, verifiable increments; test the riskiest load-bearing assumption first; settle empirical questions by throwaway prototype, not debate.
+- **Shared resources:** Other sessions use the same computer. Run a command that searches many repositories, a home folder or logs through `flock /tmp/disk-scan.lock <command>`; save the result and reuse it.
 - **Ubiquitous language:** Use the terms of art of the context's domain experts, consistently. Translate the owner's loose descriptions into them, and show each new term in a table: description, term, meaning. Where none exists, use plain English; don't coin one.
 - **Writing:** Make everything publication-ready: unambiguous, neutral, professional and concise. Preserve every requirement, flag contradictions, and separate concerns.
