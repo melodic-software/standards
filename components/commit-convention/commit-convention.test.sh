@@ -11,26 +11,8 @@ trap 'exit 143' TERM
 
 source_file="$root/components/commit-convention/commit-convention.yml"
 well_known="docs/conventions/source-control/commit-convention.yml"
-plugins="$TEST_TMPDIR/claude-code-plugins"
-if git clone -q --depth 1 --filter=blob:none --sparse "${CLAUDE_CODE_PLUGINS_REPO:-https://github.com/melodic-software/claude-code-plugins}" "$plugins" &&
-  git -C "$plugins" sparse-checkout set plugins/guardrails lib scripts/plugin-bundles scripts/plugin-bundles.d; then
-  pass 'fetched the guardrails plugin at claude-code-plugins main'
-else
-  fail 'fetched the guardrails plugin at claude-code-plugins main' 'fetch-error: git clone failed'
-  exit 1
-fi
-guardrails_root="$plugins/plugins/guardrails"
-if [[ ! -f "$guardrails_root/hooks/resolve-convention-pattern.sh" ]]; then
-  if bash "$plugins/scripts/assemble-plugins.sh" --plugin guardrails >/dev/null; then
-    guardrails_root="$plugins/.dist/plugins/guardrails"
-    pass 'assembled the guardrails plugin from bundle manifests'
-  else
-    fail 'assembled the guardrails plugin from bundle manifests' 'assemble-plugins.sh --plugin guardrails failed'
-    exit 1
-  fi
-fi
-resolver="$guardrails_root/hooks/resolve-convention-pattern.sh"
-hook="$guardrails_root/git-hooks/commit-msg-convention.sh"
+resolver="$root/components/lefthook/guardrails/resolve-convention-pattern.sh"
+hook="$root/components/lefthook/guardrails/commit-msg-convention.sh"
 policy="$root/components/pr-convention-policy/policy.json"
 yaml_package="$root/components/pr-convention-policy/package.json"
 
@@ -84,14 +66,19 @@ assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' '
 
 repo="$TEST_TMPDIR/consumer"
 make_repo "$repo"
+shipped_layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
+assert_contains 'without a repo file the resolver falls back to the shipped org convention' \
+  "$shipped_layer" 'components/commit-convention/commit-convention.yml of '
+
 mkdir -p "$repo/${well_known%/*}"
 cp "$source_file" "$repo/$well_known"
 
-out="$(bash "$resolver" "$repo" subject_pattern 2>/dev/null)"
-rc=$?
-assert_exit 'resolver ignores the file while it is untracked' 1 "$rc"
+layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
+assert_eq 'resolver ignores the file while it is untracked' "$shipped_layer" "$layer"
 
 git -C "$repo" add -- "$well_known"
+layer="$(bash "$resolver" --layer "$repo" subject_pattern 2>/dev/null)"
+assert_eq 'resolver reads the file once it is tracked' "$well_known" "$layer"
 out="$(bash "$resolver" "$repo" subject_pattern 2>"$TEST_TMPDIR/resolver.err")"
 rc=$?
 assert_exit 'resolver resolves subject_pattern from the tracked file' 0 "$rc"

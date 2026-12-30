@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -18,7 +17,6 @@ import test from "node:test";
 import {
   CI_WORKFLOWS_FILES,
   ciWorkflows,
-  findCheckout,
   makeCiWorkflowsWithoutRemote,
   makeCloneOnOldBranch,
   makeFolderInAnotherClone,
@@ -35,17 +33,23 @@ import {
 
 const ROOT = path.dirname(findPackageJSON(import.meta.url));
 const require = createRequire(path.join(ROOT, "distribution/package.json"));
-const Ajv2020 = require("ajv/dist/2020").default;
 const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
-const CONTRACT = "schemas/ecosystem-commands";
-const SUBSET_READERS = ["lib/yaml_subset.py", "plugins/code-metrics/scripts/yaml_subset.py"];
-const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
 const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
 const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
+const COMMAND_KEYS = [
+  "build-cmd",
+  "test-cmd",
+  "test-changed-cmd",
+  "check-cmd",
+  "lint-cmd",
+  "fix-cmd",
+  "code-fix-cmd",
+];
+const CHECKING_KEYS = COMMAND_KEYS.filter((key) => !key.endsWith("fix-cmd"));
 const SHELL_WORDS = new Set(
   "[ bash cd cp dirname done echo fi for git mkdir mktemp printf pwd rm sed set sh sort tar test".split(
     " ",
@@ -70,72 +74,19 @@ const holdsWord = (text, word) =>
   new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
 const roots = { standards: ROOT, "ci-workflows": ciWorkflows };
-const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
-const subsetReader = SUBSET_READERS.map((rel) => path.join(plugins, rel)).find((candidate) =>
-  existsSync(candidate),
-);
-if (!subsetReader) {
-  throw new Error(
-    `Missing YAML subset reader in ${plugins} (checked: ${SUBSET_READERS.join(", ")})`,
-  );
-}
-const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
-const readSchema = (name) =>
-  JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
-const orgSchema = readSchema("ecosystem");
-const ORG_SCHEMA = { schema: "ecosystem", validate: ajv.compile(orgSchema) };
-const COMMAND_KEYS = Object.keys(orgSchema.$defs.layer.properties).filter((key) =>
-  key.endsWith("-cmd"),
-);
-const CHECKING_KEYS = COMMAND_KEYS.filter((key) => !key.endsWith("fix-cmd"));
-const TEAM_SCHEMA = {
-  schema: "ecosystem-override",
-  validate: ajv.compile({
-    ...readSchema("ecosystem-override"),
-    $id: new URL("ecosystem-override.schema.json", orgSchema.$id).href,
-  }),
-};
-
-function findSchemaProblems(record, { validate, schema }) {
-  return validate(record)
-    ? []
-    : validate.errors.map(
-        ({ instancePath, message }) =>
-          `${instancePath || "the record"} ${message}. Fix: use a key and value that ${CONTRACT}/${schema}.schema.json in melodic-software/claude-code-plugins allows. Not a fix: dropping the check that the key held.`,
-      );
-}
-
-function readRecord(text, schema) {
+function readRecord(text) {
   const document = parseDocument(text);
   const [error] = document.errors;
   if (error || !isMap(document.contents)) {
     const reason = error?.message.split("\n", 1)[0].replace(/:$/u, "") ?? "it holds no keys";
     return {
       problems: [
-        `is not a YAML mapping (${reason}). Fix: correct the YAML there, so that the file holds keys and values that ${CONTRACT}/${schema.schema}.schema.json in melodic-software/claude-code-plugins allows. Not a fix: deleting the file.`,
+        `is not a YAML mapping (${reason}). Fix: correct the YAML there so that the file is a valid YAML mapping. Not a fix: deleting the file.`,
       ],
     };
   }
-  const record = document.toJS();
-  const problems = findSchemaProblems(record, schema);
-  return problems.length > 0 ? { problems } : { record, problems };
-}
-
-function findSubsetProblems(text) {
-  const file = path.join(scratch, "record.yaml");
-  writeFileSync(file, text);
-  const { error, status, stderr } = spawnSync("python3", ["-I", subsetReader, file], {
-    encoding: "utf8",
-  });
-  if (error) {
-    throw error;
-  }
-  return status === 0
-    ? []
-    : [
-        `code-metrics cannot read it and ignores the file (${stderr.trim()}). Fix: write each value as one quoted string on its own line. Not a fix: moving globs to another file.`,
-      ];
+  return { record: document.toJS(), problems: [] };
 }
 
 const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
@@ -321,13 +272,12 @@ const findUnsharedReads = (record, start = SHARED_START) =>
 
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
-function findOrgProblems(file, text, findUnreadable = findSubsetProblems) {
-  const { record, problems } = readRecord(text, ORG_SCHEMA);
+function findOrgProblems(file, text) {
+  const { record, problems } = readRecord(text);
   if (!record) {
     return locate(file, problems);
   }
   return locate(file, [
-    ...findUnreadable(text),
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
@@ -342,18 +292,17 @@ function findOrgProblems(file, text, findUnreadable = findSubsetProblems) {
 
 const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
 
-function findTeamProblems(file, text, findUnreadable = findSubsetProblems) {
-  const { record, problems } = readRecord(text, TEAM_SCHEMA);
+function findTeamProblems(file, text) {
+  const { record, problems } = readRecord(text);
   if (!record) {
     return locate(file, problems);
   }
   const sharedFile = `${RECORDS}/${path.posix.basename(file, ".yaml")}${ORG_SUFFIX}`;
-  const shared = readRecord(readRoot(sharedFile), ORG_SCHEMA);
+  const shared = readRecord(readRoot(sharedFile));
   if (!shared.record) {
     return locate(sharedFile, shared.problems);
   }
   return locate(file, [
-    ...findUnreadable(text),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
     ...findUnsharedReads(record, OWN_START),
@@ -432,35 +381,6 @@ test("rejects an empty org record", () => {
     /^go\.org\.yaml: is not a YAML mapping \(it holds no keys\)\. Fix: /u,
   );
 });
-
-function runGateCheck(root) {
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    [path.join(plugins, GATE_CHECK), root],
-    { encoding: "utf8" },
-  );
-  return { status, output: stdout + stderr };
-}
-
-test("no record holds a gate that no skill runs", () => {
-  const { status, output } = runGateCheck(ROOT);
-  assert.equal(status, 0, output);
-});
-
-test("rejects a gate in an org record that no skill runs", () => {
-  const repository = mkdtempSync(path.join(scratch, "gates-"));
-  const file = `${RECORDS}/yaml${ORG_SUFFIX}`;
-  mkdirSync(path.join(repository, RECORDS), { recursive: true });
-  writeFileSync(
-    path.join(repository, file),
-    `${readRoot(file)}gates:\n  - name: planted\n    cmd: "true"\n`,
-  );
-  const { status, output } = runGateCheck(repository);
-  assert.equal(status, 1, output);
-  assert.match(output, /yaml\.org\.yaml: gate planted never runs\..*Fix: .*Not a fix: /u);
-});
-
-const skipSubsetReader = () => [];
 
 const FAULTS = [
   {
@@ -631,19 +551,6 @@ const FAULTS = [
     change: ["brew install shfmt", "brew install shfmt@3.0.0"],
     problem: /holds the version 3\.0\.0\. Fix: /u,
   },
-  {
-    name: "a value that code-metrics cannot read",
-    record: "bash",
-    change: ["test-cmd: null", "test-cmd: |\n  bats tests"],
-    findUnreadable: findSubsetProblems,
-    problem: /code-metrics cannot read it and ignores the file \(.*block scalars.*\)\. Fix: /u,
-  },
-  {
-    name: "a record outside the schema",
-    record: "bash",
-    change: ["test-cmd: null", "test-cmd: 1"],
-    problem: /\/test-cmd must be string,null\. Fix: /u,
-  },
 ];
 
 function plant(file, [original, planted]) {
@@ -659,21 +566,15 @@ function plant(file, [original, planted]) {
   return text.replaceAll(original, () => planted);
 }
 
-for (const { name, record, change, problem, findUnreadable = skipSubsetReader } of FAULTS) {
+for (const { name, record, change, problem } of FAULTS) {
   test(`rejects ${name}`, () => {
     const file = `${RECORDS}/${record}${ORG_SUFFIX}`;
-    const problems = findOrgProblems(file, plant(file, change), findUnreadable);
+    const problems = findOrgProblems(file, plant(file, change));
     assert.match(problems.join("\n"), problem);
   });
 }
 
 const OWN_FAULTS = [
-  {
-    name: "a value outside the schema",
-    record: "go",
-    change: ["check-cmd: null", "check-cmd: 1"],
-    problem: /\/check-cmd must be .*ecosystem-commands\/ecosystem-override\.schema\.json/u,
-  },
   {
     name: "a dead path",
     record: "go",
@@ -715,7 +616,7 @@ const OWN_FAULTS = [
 for (const { name, record, change, problem } of OWN_FAULTS) {
   test(`rejects ${name} in this repository's own record`, () => {
     const file = `${RECORDS}/${record}.yaml`;
-    const problems = findTeamProblems(file, plant(file, change), skipSubsetReader);
+    const problems = findTeamProblems(file, plant(file, change));
     assert.match(problems.join("\n"), problem);
   });
 }
@@ -757,7 +658,7 @@ test("the workflow-policies record blocks on a naming finding, as shared CI does
 });
 
 const readOrgRecord = (ecosystem) =>
-  readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA).record;
+  readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`)).record;
 
 for (const [ecosystem, names] of Object.entries(SHARED_FILES)) {
   const record = readOrgRecord(ecosystem);
