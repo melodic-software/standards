@@ -62,13 +62,6 @@ The secret scans are stricter:
 - `standards-gitleaks` fails for everyone without `gitleaks`, whatever `checks.skipmissing` says.
 - The guardrails content scan falls back to its own patterns without `gitleaks`, and an agent cannot skip it when `bash` is missing.
 
-## Use in claude-code-plugins
-
-The code-tidying and guardrails plugins in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship the comment lint, content hooks and shared shell helpers. That repository [fetches](../shared-files/README.md) them at a recorded commit; its `shared-files.json` lists them. Behavior that only a plugin needs belongs in the plugin's own wrapper script.
-
-- The plugin's `git-hooks/entries.json` must name each file that its hooks load, or an installed hook lacks it.
-- Users get a fix only with the plugin's next release. When they need it now, add a `patch` fragment under `.changes/<plugin>/` in the same pull request there.
-
 ## Same verdict as CI
 
 - `standards-yamllint`, `standards-ast-grep` and `standards-hadolint` read their rules only from this repository, as CI does: a `.yamllint.yaml`, `sgconfig.yaml` or `.hadolint.yaml` in the consumer has no effect. `standards-lint-sql` reads the `.sqruff` of the consumer, for example for the dialect, and [`sqruff.cfg`](sqruff.cfg) overrides it. For the first three and the TOML, GDScript, SQL and jq hooks, [`lib/static-analysis-scope.mjs`](lib/static-analysis-scope.mjs) leaves out the files that CI leaves out, among them those under `checks.staticAnalysis.tools.<tool>.exclude` in `automation.json`. Its list of skipped folders matches `SKIP_DIRS_PATTERN` in the [ci-workflows `check-static-analysis` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-static-analysis/tools/git-snapshots.mjs), so change both together. An `exclude` entry with a `rule` leaves the file in: `standards-ast-grep` drops only the findings of that rule, as CI does, and the others are stricter than CI, because they ignore the entry and apply every rule.

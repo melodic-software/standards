@@ -1,81 +1,12 @@
 #!/usr/bin/env bash
 LANE_RELEASE_DAYS=30
 
-_worktree_plugin_id() {
-  local src="${BASH_SOURCE[0]//\\//}" dir rest market plugin
-  if [[ "$src" != /* ]]; then
-    if [[ "$src" == */* ]]; then
-      dir="$(cd -- "${src%/*}" 2>/dev/null && pwd)"
-    else
-      dir="$PWD"
-    fi
-    [[ -n "$dir" ]] && src="$dir/${src##*/}"
-  fi
-  if [[ "$src" == *"/plugins/cache/"* ]]; then
-    rest="${src##*"/plugins/cache/"}"
-    market="${rest%%/*}"
-    rest="${rest#*/}"
-    plugin="${rest%%/*}"
-    if [[ -n "$market" && -n "$plugin" && "$rest" == */*/* ]]; then
-      printf '%s@%s' "$plugin" "$market"
-      return 0
-    fi
-  fi
-  return 1
-}
-
 resolve_option() {
-  local key="$1" name val pid=""
-  for name in "${1^^}" "CLAUDE_PLUGIN_OPTION_${1^^}"; do
-    val="${!name:-}"
-    if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
-      printf '%s' "$val"
-      return 0
-    fi
-  done
-  local settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-  if [[ -f "$settings" && -r "$settings" ]]; then
-    pid="$(_worktree_plugin_id || true)"
-    val=""
-    if command -v jq >/dev/null 2>&1; then
-      val="$(jq -r --arg k "$key" --arg pid "$pid" '
-        (.pluginConfigs | if type == "object" then . else {} end) as $pc
-        | ([ (if $pid != "" then $pid else ($pc | keys[] | select(startswith("source-control@"))) end),
-             "source-control" ]
-           | map($pc[.] | if type == "object" then .options else null end
-                 | if type == "object" then .[$k] else null end
-                 | select(. != null))
-           | first // empty) | tostring' "$settings" 2>/dev/null)" || val=""
-    elif command -v python3 >/dev/null 2>&1; then
-      val="$(python3 -I -c '
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-    pc = d.get("pluginConfigs")
-    if not isinstance(pc, dict):
-        pc = {}
-    pid = sys.argv[3]
-    keys = (
-        [pid]
-        if pid
-        else sorted(k for k in pc if isinstance(k, str) and k.startswith("source-control@"))
-    ) + ["source-control"]
-    for k in keys:
-        entry = pc.get(k)
-        opts = entry.get("options") if isinstance(entry, dict) else None
-        v = opts.get(sys.argv[2]) if isinstance(opts, dict) else None
-        if v is not None:
-            print(v)
-            break
-except Exception:
-    pass
-' "$settings" "$key" "$pid" 2>/dev/null)" || val=""
-    fi
-    val="${val%$'\r'}"
-    if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
-      printf '%s' "$val"
-      return 0
-    fi
+  local name="${1^^}" val
+  val="${!name:-}"
+  if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
+    printf '%s' "$val"
+    return 0
   fi
   printf '%s' "$2"
 }
@@ -89,28 +20,9 @@ resolve_held_release_days() {
 }
 
 resolve_owner_list() {
-  local key="$1" neutral_env="${1^^}" legacy_env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out="" pid=""
+  local neutral_env="${1^^}" raw="" tok out=""
   raw="${!neutral_env:-}"
   [[ "$raw" == *'${'* ]] && raw=""
-  if [[ -z "$raw" ]]; then
-    raw="${!legacy_env:-}"
-    [[ "$raw" == *'${'* ]] && raw=""
-  fi
-  settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-  if [[ -z "$raw" && -r "$settings" ]] && command -v jq >/dev/null 2>&1; then
-    pid="$(_worktree_plugin_id || true)"
-    raw="$(jq -r --arg k "$key" --arg pid "$pid" '
-      (.pluginConfigs | if type == "object" then . else {} end) as $pc
-      | ([ (if $pid != "" then $pid
-            else ($pc | [keys[] | select(startswith("source-control@"))] | if length == 1 then .[] else empty end)
-            end),
-           "source-control" ]
-         | map($pc[.] | if type == "object" then .options else null end
-               | if type == "object" then .[$k] else null end
-               | select(. != null))
-         | first // empty)
-      | if type == "array" then map(tostring | gsub("[[:space:],]"; "!")) | join(",") else tostring end' "$settings" 2>/dev/null)" || raw=""
-  fi
   while IFS= read -r tok; do
     [[ "$tok" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] && out+="${out:+ }${tok,,}"
   done < <(printf '%s\n' "${raw//[][\"]/}" | tr ', \t' '\n')

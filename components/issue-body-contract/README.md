@@ -4,14 +4,13 @@
 type (bug, feature, task, agent-ready work item): its fields and their headings, which are
 required, the labels a new issue gets (none today), and
 its native issue type. A
-type with `form: null` is a body shape with no public form: `decomposed-item` is the vertical
-slice `/work-items:decompose` publishes. Everything that writes or checks an issue body reads it:
+type with `form: null` is a body shape with no public form: `decomposed-item` is a vertical
+slice of a larger issue, born triaged. Everything that writes or checks an issue body reads it:
 
 | Consumer | How it gets the contract |
 | --- | --- |
 | Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
 | The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
-| The `bugs` and `work-items` plugins in `claude-code-plugins` | that repository [fetches](../shared-files/README.md) it, and the plugin assembler puts it into each plugin's `reference/` |
 
 `config.yml` (blank issues off, the `SUPPORT.md` contact link) stays owned by
 `melodic-software/.github`; the sync never touches it.
@@ -42,5 +41,4 @@ file name changes, change the destination in `distribution/sync-manifest.yml` an
 ## Ownership
 
 Owner: the standards maintainers. Rollback: revert the admitting pull request; the forms it
-replaced remain in `melodic-software/.github` history, and the plugin copies fall back to the
-skills' previous inline skeletons by reverting their pull request.
+replaced remain in `melodic-software/.github` history.

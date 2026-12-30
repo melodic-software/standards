@@ -59,14 +59,7 @@ Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
 
 ## Finding the sibling files
 
-These scripts also run from a plugin: the
-[lefthook README](../README.md#use-in-claude-code-plugins) says who receives them and how. Each
-script looks for its siblings beside itself first, then in the folders that the plugins use. The
-entry scripts load `check-lib.sh` from the first of `./`, `../lib/` and `../lib/git-hooks/` that
-holds it. `check-lib.sh` needs `missing-tool.sh`, `changed-ranges.awk` and `nul-blob-paths.awk` in
-its own folder. A plugin that needs behavior of its own puts a wrapper there: it sets `lib` to the
-path of the copied `check-lib.sh`, sources that, then adds what it needs. Never let a wrapper skip
-a content scan.
+Each script looks for its siblings beside itself first, then in `../lib/`. The entry scripts load `check-lib.sh` from `./` or `../lib/`. `check-lib.sh` needs `missing-tool.sh`, `changed-ranges.awk`, and `nul-blob-paths.awk` in its own folder.
 
 ## Commit subject pattern
 

@@ -82,8 +82,8 @@ That this is enough is judgment. Text of an updated package can still mislead a
 review agent into a wrong pass.
 
 The ignore matches by file name, so it also covers the `on-pull-request-unblock.yml`
-that `ci-workflows` and `claude-code-plugins` own locally. Both call the same
-workflow and drop fork runs first. Recheck the table before adding a trigger to
+that `ci-workflows` owns locally. It calls the same
+workflow and drops fork runs first. Recheck the table before adding a trigger to
 any of these files or relaxing a condition.
 
 ## Discovery

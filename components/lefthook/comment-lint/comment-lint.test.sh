@@ -18,11 +18,10 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 finding() {
   printf '%s:%s: comment outside the %s posture: ' "$1" "$2" "$3"
   if [[ "$3" == none ]]; then
-    printf 'delete it and hold its rule in a name, a type or a test; '
+    printf 'delete it and hold its rule in a name, a type or a test'
   else
-    printf 'delete it and hold its rule in a name, a type or a test, or state a concise local invariant (Why: / Invariant:) or cite the outside source that forces this code in at most 2 comment lines; '
+    printf 'delete it and hold its rule in a name, a type or a test, or state a concise local invariant (Why: / Invariant:) or cite the outside source that forces this code in at most 2 comment lines'
   fi
-  printf '/code-tidying:remove-comments fixes it'
 }
 findings() {
   local file="$1" posture="$2" line

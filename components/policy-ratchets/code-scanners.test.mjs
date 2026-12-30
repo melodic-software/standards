@@ -548,7 +548,7 @@ test("monotonic ratchets block regressions against base while allowing existing 
   assert.equal(
     evaluateDeepParentTraversals([
       {
-        path: "plugins/knowledge/skills/video-digest/extraction/package-lock.json",
+        path: "packages/a/b/c/d/package-lock.json",
         content: JSON.stringify({ packages: { [deepTraversal]: {} } }),
       },
       {
