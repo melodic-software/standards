@@ -94,3 +94,10 @@ still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
 `S603` is off in test files only, because tests run commands that they
 choose themselves. `RUF100` reports a `# noqa: S603` that a test file no longer
 needs: remove the comment.
+
+Code that no other file uses is left to review on purpose. Ruff sees one file at a
+time, and no tool that finds the rest is chosen. `vulture` 2.16 gave 90 findings in the
+repositories on 2026-12-29, 19 of them outside tests (`claude-code-plugins` not counted).
+At most 2 of 30 that were checked by hand were real: the others are called by name or by
+a framework, a limit that the
+[vulture README](https://github.com/jendrikseipp/vulture#readme) names itself.
