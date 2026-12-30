@@ -11,7 +11,10 @@ import { originRepository } from "../github-actions-conventions/origin-repositor
 import { runAutomationSchema } from "./automation-schema.mjs";
 import { runBiomeCheck } from "./biome-check.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
-import { resolvePackagesFromConfiguredCheckout } from "./configured-checkout.mjs";
+import {
+  adviseOnMissingDependency,
+  resolvePackagesFromConfiguredCheckout,
+} from "./configured-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
@@ -75,7 +78,7 @@ async function importEngine(specifier) {
   } catch (error) {
     if (error && typeof error === "object" && error.code === "ERR_MODULE_NOT_FOUND") {
       throw new Error(
-        `Missing standards dependency while loading '${specifier}'. Run 'npm ci' inside melodic-software/standards.`,
+        `Missing standards dependency while loading '${specifier}'. ${adviseOnMissingDependency()}`,
       );
     }
     throw error;
