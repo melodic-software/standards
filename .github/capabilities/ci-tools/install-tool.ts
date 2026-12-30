@@ -147,7 +147,7 @@ export function resolveToolSpec(toolName: string, arch: string = process.arch): 
   const tool = TOOL_SPECS[toolName];
   if (!tool) {
     throw new Error(
-      `Unsupported tool '${toolName}'. Expected one of: ${Object.keys(TOOL_SPECS).join(", ")}, gawk`,
+      `Unsupported tool '${toolName}'. Expected one of: ${Object.keys(TOOL_SPECS).join(", ")}`,
     );
   }
   const resolvedArch = normalizeArch(arch);
@@ -162,19 +162,6 @@ export function resolveToolSpec(toolName: string, arch: string = process.arch): 
 
 function run(cmd: string, args: readonly string[]): void {
   execFileSync(cmd, [...args], { stdio: "inherit" });
-}
-
-function installGawk(): void {
-  try {
-    execFileSync("gawk", ["--version"], { stdio: "pipe" });
-  } catch {
-    run("sudo", ["apt-get", "update", "-qq"]);
-    run("sudo", ["apt-get", "install", "-y", "-qq", "--no-install-recommends", "gawk"]);
-  }
-  const version = execFileSync("gawk", ["--version"], { encoding: "utf8" })
-    .split(/\r?\n/u)[0]
-    ?.trim();
-  process.stdout.write(`${version ?? "gawk"}\n`);
 }
 
 function installReleaseTool(spec: ReleaseToolSpec): void {
@@ -240,10 +227,5 @@ function installReleaseTool(spec: ReleaseToolSpec): void {
 }
 
 if (process.argv[1]?.endsWith("install-tool.ts")) {
-  const tool = process.argv[2] ?? "";
-  if (tool === "gawk") {
-    installGawk();
-  } else {
-    installReleaseTool(resolveToolSpec(tool));
-  }
+  installReleaseTool(resolveToolSpec(process.argv[2] ?? ""));
 }

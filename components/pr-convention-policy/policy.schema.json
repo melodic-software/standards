@@ -129,7 +129,7 @@
             },
             "triggerSuffixes": {
               "type": "array",
-              "description": "check-contract implements exactly one suffix test, which lockstep-parsers.mjs reads from it, so both must change before this may hold more. gh preflight pr reads the list from policy.json.",
+              "description": "check-contract implements exactly one suffix test until melodic-software/ci-workflows#2483 merges, so this may not hold more before. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
               "maxItems": 1,
               "uniqueItems": true,
@@ -137,7 +137,7 @@
             },
             "affirmativePhrases": {
               "type": "array",
-              "description": "check-contract implements exactly one affirmative exception, which lockstep-parsers.mjs reads from it, so both must change before this may hold more. gh preflight pr reads the list from policy.json.",
+              "description": "check-contract implements exactly one affirmative exception until melodic-software/ci-workflows#2483 merges, so this may not hold more before. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
               "maxItems": 1,
               "uniqueItems": true,

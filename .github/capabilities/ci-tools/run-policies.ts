@@ -215,9 +215,7 @@ function runCloudTests(): void {
   ]);
 }
 
-function runPrConventionLane(): void {
-  run("npm", ["run", "test:pr-convention-lockstep"]);
-  run("npm", ["run", "lint:pr-convention-copies"]);
+function runCommitConventionTests(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/commit-convention/commit-convention.test.sh",
@@ -491,8 +489,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     runRepoHygieneTests();
   } else if (subcommand === "cloud") {
     runCloudTests();
-  } else if (subcommand === "pr-convention") {
-    runPrConventionLane();
+  } else if (subcommand === "commit-convention") {
+    runCommitConventionTests();
   } else if (subcommand === "github-actions") {
     process.exitCode = runGitHubActionsLane();
   } else if (subcommand === "distribution") {
