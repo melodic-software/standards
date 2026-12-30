@@ -4,6 +4,9 @@ components:
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
+  automation-event-caller:
+    files:
+      components/automation-event/on-automation-event.yml: .github/workflows/on-automation-event.yml
   check-defaults:
     files:
       components/check-defaults/check-defaults.json: .github/actions/resolve-run-checks-options/check-defaults.json
@@ -339,6 +342,7 @@ targets:
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - editorconfig

@@ -213,6 +213,14 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
     ["run-gardening-schedule", claudeSecrets],
+    [
+      "run-lanes",
+      [
+        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
+        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
+      ],
+    ],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -246,6 +254,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
     ["run-gardening-schedule", ["id-token"]],
+    ["run-lanes", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -272,6 +281,10 @@ test("each lane checks both switches locally or through a shared workflow", () =
     }
     if (id === "admit-work-items-reactive") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
+      continue;
+    }
+    if (id === "run-lanes") {
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automation-lanes.yml@v1`, source);
       continue;
     }
     if (id === "resolve-review-trigger") {
@@ -634,6 +647,30 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
       },
     });
   }
+});
+
+test("the automation event caller receives every event and input of the lanes it can start", () => {
+  const { on } = workflows["components/automation-event/on-automation-event.yml"];
+  const { lane, ...inputs } = on.workflow_dispatch.inputs;
+  const triggers = lane.options.map((name) => {
+    const folder = name.replace("pull-request-unblock", "pr-unblock");
+    return workflows[`components/${folder}/on-${name}.yml`].on;
+  });
+  const collect = (read) => new Set(triggers.flatMap((trigger) => read(trigger) ?? []));
+  const cronsOf = (trigger) => trigger.schedule?.map(({ cron }) => cron);
+  assert.deepEqual(new Set(cronsOf(on)), collect(cronsOf));
+  assert.deepEqual(
+    new Set(on.issues.types),
+    collect(({ issues }) => issues?.types),
+  );
+  assert.deepEqual(
+    new Set([...on.workflow_run.workflows, "On Issue Triage"]),
+    collect((trigger) => trigger.workflow_run?.workflows),
+  );
+  assert.deepEqual(
+    new Set(Object.keys(inputs)),
+    collect((trigger) => Object.keys(trigger.workflow_dispatch.inputs)),
+  );
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

@@ -12,6 +12,7 @@ import {
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
@@ -411,6 +412,10 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
+    "components/automation-event/on-automation-event.yml": renderAutomationEvent(ciUses, {
+      gateName: GATE_NAME,
+      reviewName: REVIEW_NAME,
+    }),
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,

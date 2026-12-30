@@ -107,13 +107,19 @@ jobs:
 
 const DEFAULT_GARDENING_CAPABILITY = "simplify-code";
 const GARDENING_MAX_OPEN_PRS = 1;
-const GARDENING_LANES = [
+export const GARDENING_LANES = [
   { cron: "17 6 * * 1", capability: DEFAULT_GARDENING_CAPABILITY, mode: DRAFT_PR_MODE },
   { cron: "17 6 * * 2", capability: "tidy-code", mode: DRAFT_PR_MODE },
   { cron: "17 6 * * 3", capability: "perf-hill-climb", mode: READONLY_MODE },
   { cron: "17 6 * * 4", capability: "retro-audit", mode: READONLY_MODE },
   { cron: "17 6 * * 5", capability: "doc-ablation", mode: READONLY_MODE },
 ];
+
+export const GARDENING_CAPABILITIES = [
+  ...GARDENING_LANES.map((lane) => lane.capability),
+  "scan-architecture",
+];
+export const GARDENING_MODES = [READONLY_MODE, DRAFT_PR_MODE];
 
 function renderLaneChoice(field, fallback) {
   const choices = GARDENING_LANES.filter((lane) => lane[field] !== fallback).map(
@@ -123,7 +129,6 @@ function renderLaneChoice(field, fallback) {
 }
 
 export function renderGardeningSchedule(ciUses) {
-  const capabilities = [...GARDENING_LANES.map((lane) => lane.capability), "scan-architecture"];
   return `name: On Gardening Schedule
 
 on:
@@ -136,13 +141,13 @@ ${GARDENING_LANES.map(({ cron }) => `    - cron: "${cron}"`).join("\n")}
         required: false
         type: choice
         options:
-${capabilities.map((capability) => `          - ${capability}`).join("\n")}
+${GARDENING_CAPABILITIES.map((capability) => `          - ${capability}`).join("\n")}
         default: ${DEFAULT_GARDENING_CAPABILITY}
       mode:
         description: ${READONLY_MODE} emits artifacts only. ${DRAFT_PR_MODE} opens a draft PR for verified changes.
         required: false
         type: choice
-        options: [${READONLY_MODE}, ${DRAFT_PR_MODE}]
+        options: [${GARDENING_MODES.join(", ")}]
         default: ${READONLY_MODE}
       base_branch:
         description: Target base branch for analysis or draft PR creation.
