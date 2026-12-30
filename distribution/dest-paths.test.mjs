@@ -363,7 +363,7 @@ test("cloud-orchestration.md documents verify mode and separates transient capac
     "mode: verify",
     "RUN_LIMIT_REACHED",
     "activeRunIds",
-    "await_cloud_event",
+    "wait_for_github",
     "API_RESERVE_REACHED",
     "retryAt",
     "CHANGES_NOT_ALLOWED",
