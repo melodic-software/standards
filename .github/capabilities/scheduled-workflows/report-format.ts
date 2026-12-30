@@ -33,10 +33,13 @@ export const MARKER = "<!-- melodic-software/standards maintenance-audit-schedul
 export const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
 export const CANCELLED_RUNS_THAT_FAIL = 2;
+export const UPDATE_RUNS_THAT_FAIL = 2;
 export const FOLLOW_UP_FAILED_RUNS = 3;
 export const FOLLOW_UP_FAILED_SHARE = 0.2;
 
 const FOLLOW_UP_RULE = `at least ${String(FOLLOW_UP_FAILED_RUNS)} failed runs and at least ${String(FOLLOW_UP_FAILED_SHARE * 100)}% of the runs that succeeded or failed, among the newest 100 finished runs of the last 7 days`;
+
+const UPDATE_RULE = `The newest ${String(UPDATE_RUNS_THAT_FAIL)} runs of a Dependabot update job do not all fail.`;
 
 export function code(text: string): string {
   return `\`${text.replaceAll(/[^\w ./*,:@-]/gu, "?")}\``;
@@ -75,6 +78,22 @@ export function describeFailure(
   return `| ${cells.join(" | ")} |`;
 }
 
+export function describeUpdateJob(
+  repository: string,
+  job: string,
+  newestRun: ScheduledRun,
+  lastSuccess: ScheduledRun | undefined,
+): string {
+  const cells = [
+    code(repository),
+    `[${code(job)}](<https://github.com/${OWNER}/${repository}/network/updates>)`,
+    "by Dependabot",
+    lastSuccess ? day(lastSuccess.created_at) : "not in 15 days",
+    describeRun(newestRun),
+  ];
+  return `| ${cells.join(" | ")} |`;
+}
+
 export function renderTable(rows: readonly string[]): string {
   return [
     "| Repository | Workflow | Starts (UTC unless named) | Last success | Newest run |",
@@ -93,11 +112,11 @@ export function renderIssueBody(rows: readonly string[], runUrl: string): string
 
 ## Expected behavior
 
-Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}.
+Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE}
 
 ## Actual behavior
 
-[This check](${runUrl}) found scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, or follow-up workflows at or above their limit:
+[This check](${runUrl}) found scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:
 
 ${renderTable(rows)}
 
@@ -122,11 +141,11 @@ Open the newest run of each workflow listed under Actual behavior.
 
 ## Expected behavior
 
-The newest scheduled run of every workflow in this repository succeeds. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}.
+The newest scheduled run of every workflow in this repository succeeds. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE}
 
 ## Actual behavior
 
-[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit:
+[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:
 
 ${renderTable(rows)}
 
