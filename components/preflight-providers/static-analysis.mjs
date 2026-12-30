@@ -177,8 +177,8 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const resolver = findInCiWorkflows(RESOLVER, env);
-  const engine = findInCiWorkflows(ENGINE, env);
+  const resolver = findInCiWorkflows(RESOLVER, env, repoRoot);
+  const engine = findInCiWorkflows(ENGINE, env, repoRoot);
   if (!resolver || !engine) {
     return [
       makeNotCheckedDiagnostic({

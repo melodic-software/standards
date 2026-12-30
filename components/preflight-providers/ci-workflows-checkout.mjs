@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -9,7 +10,8 @@ const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_W
 export const CI_WORKFLOWS_REMEDIATION =
   "Run: lefthook install. It fetches ci-workflows, which lefthook.yml lists under remotes. Or set PREFLIGHT_CI_WORKFLOWS_DIR to a checkout.";
 const CI_WORKFLOWS_DIR_NAME = "ci-workflows";
-const CI_WORKFLOWS_HOOK_CHECKOUT_NAME = `${CI_WORKFLOWS_DIR_NAME}-main`;
+const CI_WORKFLOWS_HOOK_CHECKOUT = `info/lefthook-remotes/${CI_WORKFLOWS_DIR_NAME}-main`;
+const CI_WORKFLOWS_URL_RE = /[/:]melodic-software\/ci-workflows(?:\.git)?$/iu;
 const GITDIR_PREFIX = "gitdir:";
 const WORKTREE_GITDIR_RE = /^(.*)\/\.git\/worktrees\/[^/]+$/u;
 
@@ -51,18 +53,26 @@ function siblingCiWorkflowsDirs(env) {
     .map((root) => path.resolve(root, "..", CI_WORKFLOWS_DIR_NAME));
 }
 
-const besideThisCheckout = (name) => path.resolve(getStandardsRoot(), "..", name);
+function askGit(repoRoot, ...args) {
+  const { status, stdout } = spawnSync("git", ["-C", repoRoot, ...args], { encoding: "utf8" });
+  return status === 0 ? stdout.trim() : "";
+}
 
-export function findInCiWorkflows(relPath, env = process.env) {
+function refreshedCiWorkflowsDir(repoRoot) {
+  if (!repoRoot) return "";
+  // Why: a branch of ci-workflows is judged by its own files, as in its CI.
+  if (CI_WORKFLOWS_URL_RE.test(askGit(repoRoot, "remote", "get-url", "origin"))) return repoRoot;
+  const absolute = "--path-format=absolute";
+  return askGit(repoRoot, "rev-parse", absolute, "--git-path", CI_WORKFLOWS_HOOK_CHECKOUT);
+}
+
+export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
   const configured = CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
   return (
-    [
-      ...configured,
-      besideThisCheckout(CI_WORKFLOWS_HOOK_CHECKOUT_NAME),
-      ...siblingCiWorkflowsDirs(env),
-    ]
+    [...configured, refreshedCiWorkflowsDir(repoRoot), ...siblingCiWorkflowsDirs(env)]
+      .filter(Boolean)
       .map((dir) => path.join(dir, relPath))
       .find(isRegularFile) ?? ""
   );
