@@ -7,7 +7,7 @@ source "$root/components/lefthook/lib/check-defaults-fixture.sh"
 make_standards_remote() {
   local remote="$1"
   make_repo "$remote"
-  mkdir -p "$remote/components/lefthook" "$remote/components/biome" "$remote/components/path-detection" "$remote/.github"
+  mkdir -p "$remote/components/lefthook" "$remote/components/biome" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/.lefthook"
   cp -R "$root/components/ast-grep" "$root/components/max-file-lines" \
     "$root/components/literal-ban-policy" "$root/components/psscriptanalyzer" "$remote/components/"
@@ -15,7 +15,6 @@ make_standards_remote() {
     "$root/components/lefthook/guardrails" "$root/components/lefthook/worktree" \
     "$remote/components/lefthook/"
   cp "$root"/components/lefthook/*.yaml "$remote/components/lefthook/"
-  cp "$root/components/path-detection/machine-path-patterns.sh" "$remote/components/path-detection/"
   cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
     "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/.yamllint.yaml" "$root/ruff.toml" "$root/biome.jsonc" \
     "$root/.hadolint.yaml" "$root/lychee.toml" "$root/package.json" "$remote/"

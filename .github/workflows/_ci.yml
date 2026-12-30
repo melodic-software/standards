@@ -145,7 +145,6 @@ jobs:
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
-              components/path-detection/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**
             shell:
@@ -216,7 +215,6 @@ jobs:
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
-              components/path-detection/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**
             powershell:

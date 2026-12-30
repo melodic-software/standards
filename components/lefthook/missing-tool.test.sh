@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$root/components/markdown-existence" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$root/components/markdown-existence" "$remote/components/"
 write_check_defaults "$remote"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"

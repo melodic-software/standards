@@ -166,7 +166,6 @@ if command -v lefthook >/dev/null; then
   mkdir -p "$WORK/remote/components/lefthook"
   cp -R "$ROOT/.lefthook" "$WORK/remote"
   cp -R "$PLUGIN"/{lib,guardrails,guardrails.yaml} "$WORK/remote/components/lefthook"
-  cp -R "$PLUGIN/../path-detection" "$WORK/remote/components"
   git init -q -b main "$WORK/remote"
   git -C "$WORK/remote" add .
   git -C "$WORK/remote" -c user.name=t -c user.email=t@example.invalid commit -q -m seed --no-verify
