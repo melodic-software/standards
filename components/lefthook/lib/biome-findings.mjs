@@ -50,7 +50,8 @@ export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
     name: "biome",
     command: biomeCmd,
     args: [
-      "lint",
+      "check",
+      "--formatter-enabled=false",
       "--reporter=json",
       "--max-diagnostics=none",
       "--no-errors-on-unmatched",

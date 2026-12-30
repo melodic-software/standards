@@ -63,7 +63,9 @@ function readSettings(copies) {
     .map((file) => ({ snapshotPath: file, content: fs.readFileSync(file) }));
 }
 
-const isError = ({ severity }) => severity === "error" || severity === "fatal";
+// Invariant: the static analysis of CI counts errors and warnings alike.
+const COUNTED_SEVERITIES = new Set(["fatal", "error", "warning"]);
+const isCounted = ({ severity }) => COUNTED_SEVERITIES.has(severity);
 
 function groupErrors(errors, copies) {
   const linesByFile = new Map(copies.map(({ file, lines }) => [file, lines]));
@@ -131,7 +133,7 @@ function compareGroups(errors, changedFiles, { changesByParent, lintCopies }) {
 
 function findNewErrors({ files, layeredConfig, biomeCmd }) {
   const errors = lintFiles({ rootDir: ".", configPath: layeredConfig, files, biomeCmd }).filter(
-    isError,
+    isCounted,
   );
   if (errors.length === 0) return { risen: [], notCompared: [], total: 0 };
   const config = { ...JSON.parse(fs.readFileSync(layeredConfig, "utf8")), vcs: { enabled: false } };
@@ -153,7 +155,7 @@ function findNewErrors({ files, layeredConfig, biomeCmd }) {
           copies,
           settings: readSettings(copies),
           biomeCmd,
-        }).filter(isError),
+        }).filter(isCounted),
     },
   );
   return {
@@ -179,12 +181,12 @@ function report({ risen, notCompared, total }) {
   if (risen.some(isComplexity)) lines.push(`standards-lint-js: ${COMPLEXITY_FIX}\n`);
   if (leftOut > 0) {
     lines.push(
-      `standards-lint-js: left out ${String(leftOut)} error(s) that these files already had before this commit. Biome runs in auto mode, so only new errors stop a commit.\n`,
+      `standards-lint-js: left out ${String(leftOut)} finding(s) that these files already had before this commit. Biome runs in auto mode, so only new findings stop a commit.\n`,
     );
   }
   if (notCompared.length > 0) {
     lines.push(
-      `standards-lint-js: did not compare ${String(notCompared.length)} error(s) with the last commit, because Biome finds them only together with other files. They do not stop this commit. CI compares them and refuses the new ones, so fix each one below that your change adds. ${NOT_A_FIX}\n`,
+      `standards-lint-js: did not compare ${String(notCompared.length)} finding(s) with the last commit, because Biome finds them only together with other files. They do not stop this commit. CI compares them and refuses the new ones, so fix each one below that your change adds. ${NOT_A_FIX}\n`,
       ...notCompared.map(locate),
     );
   }

@@ -218,7 +218,7 @@ check_shared_default_mode() {
   git -C "$enforcing_repo" add old-error.js
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
   assert_exit 'without a Biome mode, standards-lint-js lets an old error in a touched file through' 0 "$?"
-  assert_contains 'without a Biome mode, standards-lint-js counts the old error' "$hook_out" 'left out 1 error(s)'
+  assert_contains 'without a Biome mode, standards-lint-js counts the old error' "$hook_out" 'left out 1 finding(s)'
 
   printf 'console.log("new");\n' >>"$enforcing_repo/old-error.js"
   git -C "$enforcing_repo" add old-error.js

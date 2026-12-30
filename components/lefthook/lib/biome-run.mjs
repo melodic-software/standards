@@ -27,6 +27,7 @@ const STEPS = {
     readPolicy: readCommitPolicy,
     readExclusions: listCommitExclusions,
     layers: { withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true" },
+    layeredWords: ["--error-on-warnings"],
     comparesWithLastCommit: true,
   },
   command: {
