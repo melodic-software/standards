@@ -31,7 +31,7 @@ import {
   scratch,
   writeCiWorkflowsFiles,
   writePolicyManifests,
-} from "../ecosystem-test-helpers/checkouts.mjs";
+} from "#harness/checkouts.mjs";
 
 const ROOT = path.dirname(findPackageJSON(import.meta.url));
 const require = createRequire(path.join(ROOT, "distribution/package.json"));
