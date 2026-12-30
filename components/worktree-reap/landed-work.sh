@@ -290,7 +290,7 @@ resolve_base() {
 patch_ids() {
   local p="$1" range="$2" out="$3" patches="$WORKDIR/patches.$$" pairs="$WORKDIR/pairs.$$" rc=0
   : >"$out"
-  git -C "$p" log -p --no-merges --no-color --ignore-submodules=none "$range" >"$patches" 2>/dev/null || rc=1
+  git -C "$p" log -p --no-merges --no-color --ignore-submodules=none --submodule=short "$range" >"$patches" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$patches" ]]; then
     git patch-id --verbatim <"$patches" >"$pairs" || rc=1
     cut -d' ' -f1 "$pairs" | sort >"$out"
@@ -308,7 +308,7 @@ extend_base_window() {
   : >"$new"
   comm -23 "$needed" "$seen" >"$missing" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$missing" ]]; then
-    git -C "$p" log -p --no-merges --no-color --ignore-submodules=none --no-walk --stdin <"$missing" >"$patches" 2>/dev/null || rc=1
+    git -C "$p" log -p --no-merges --no-color --ignore-submodules=none --submodule=short --no-walk --stdin <"$missing" >"$patches" 2>/dev/null || rc=1
     if ((rc == 0)) && [[ -s "$patches" ]]; then
       git patch-id --verbatim <"$patches" >"$new" || rc=1
     fi
@@ -396,7 +396,7 @@ classify_landed() {
     return 0
   fi
 
-  if git -C "$p" diff --ignore-submodules=none "$mb..HEAD" >"$WORKDIR/rangediff" 2>/dev/null && [[ -s "$WORKDIR/rangediff" ]]; then
+  if git -C "$p" diff --ignore-submodules=none --submodule=short "$mb..HEAD" >"$WORKDIR/rangediff" 2>/dev/null && [[ -s "$WORKDIR/rangediff" ]]; then
     range_id=$(git patch-id --verbatim <"$WORKDIR/rangediff" | cut -d' ' -f1)
     if [[ -n "$range_id" ]] && grep -Fxq "$range_id" "$base_ids"; then
       L_STATE="yes"

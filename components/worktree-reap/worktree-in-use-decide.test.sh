@@ -297,6 +297,7 @@ assert_eq "merge commit: a branch whose merge holds its own content is not lande
 assert_eq "merge commit: a branch whose merge moves a submodule with ignore = all is not landed" "no two-dot" "$(merge_verdict own-submodule)"
 assert_eq "merge commit: a branch whose content is all on the base is landed" "yes two-dot-empty" "$(merge_verdict no-own-content)"
 
+git -C "$REPO_MERGE" config diff.submodule log
 for name in submodule-left-out submodule-landed; do
   git -C "$REPO_MERGE" worktree add -q --no-track -b "feat/$name" "$ROOT_MERGE/$name" origin/main >/dev/null 2>&1
   git -C "$ROOT_MERGE/$name" update-index --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub"
