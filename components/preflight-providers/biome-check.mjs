@@ -1,20 +1,12 @@
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
+import { findRepositoryFile, writeLayeredConfig } from "../lefthook/lib/biome-layers.mjs";
 import {
   filterExcludedFiles,
-  getStandardsRoot,
   getToolExcludeGlobs,
   isRunCheckEnabled,
   loadRepoAutomation,
@@ -24,119 +16,14 @@ import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "biome";
-const STANDARDS_ROOT = getStandardsRoot();
-const STANDARDS_BIOME_CONFIG = path.join(STANDARDS_ROOT, "components/biome/biome.json");
-const BIOME_INCLUDES_HELPER = path.join(
-  STANDARDS_ROOT,
-  "components/lefthook/lib/biome-includes.mjs",
-);
-const REPO_BIOME_CONFIGS = ["biome.json", "biome.jsonc", ".github/standards/biome/biome.json"];
 const BIOME_EXT_RE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html?)$/iu;
 const LOCKFILE_RE = /(?:^|\/)(?:package-lock|packages\.lock)\.json$/iu;
-const INCLUDES_OR_EXTENDS_RE = /"(?:includes|extends)"/u;
 const NEWLINE_CHAR_CODE = 10;
+const MAX_REPORT_BYTES = 256 * 1024 * 1024;
 const MODE_ENFORCING = "enforcing";
 const MODE_AUTO = "auto";
 const MODE_ADVISORY = "advisory";
 const REMEDIATION = "Run `biome check --write` or fix the reported Biome diagnostic.";
-
-function findRepoBiomeConfig(repoRoot) {
-  for (const candidate of REPO_BIOME_CONFIGS) {
-    const fullPath = path.join(repoRoot, candidate);
-    if (existsSync(fullPath)) {
-      return { relPath: candidate, fullPath };
-    }
-  }
-  return null;
-}
-
-function parseJsonOrDefault(raw, fallback) {
-  if (!raw) {
-    return fallback;
-  }
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
-function resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir) {
-  const defaults = {
-    repositoryLayer: repoConfig.fullPath,
-    overrides: [],
-    scannedIncludes: ["**"],
-  };
-  const rawRepoConfig = readFileSync(repoConfig.fullPath, "utf8");
-  if (!INCLUDES_OR_EXTENDS_RE.test(rawRepoConfig) || !existsSync(BIOME_INCLUDES_HELPER)) {
-    return defaults;
-  }
-  const helperRes = spawnSync(
-    process.execPath,
-    [BIOME_INCLUDES_HELPER, repoConfig.relPath, tempDir],
-    { cwd: repoRoot, encoding: "utf8" },
-  );
-  if (helperRes.status !== 0) {
-    return defaults;
-  }
-  const [includesLine, overridesLine, layerPath] = helperRes.stdout.split(/\r?\n/u);
-  const parsedIncludes = parseJsonOrDefault(
-    includesLine ? `[${includesLine.replace(/,\s*$/u, "")}]` : "",
-    [],
-  );
-  const rawOverrides = parseJsonOrDefault(overridesLine, defaults.overrides);
-  const overrides = Array.isArray(rawOverrides)
-    ? rawOverrides.map((entry) =>
-        entry && Array.isArray(entry.includes)
-          ? {
-              ...entry,
-              includes: entry.includes.map((pattern) =>
-                typeof pattern === "string" &&
-                !pattern.startsWith("!") &&
-                !pattern.startsWith("**/") &&
-                !pattern.includes("/")
-                  ? `**/${pattern}`
-                  : pattern,
-              ),
-            }
-          : entry,
-      )
-    : defaults.overrides;
-  return {
-    repositoryLayer: layerPath || defaults.repositoryLayer,
-    overrides,
-    scannedIncludes: Array.isArray(parsedIncludes) ? parsedIncludes : defaults.scannedIncludes,
-  };
-}
-
-export function buildLayeredBiomeConfig(repoRoot, standardsBiomeConfig = STANDARDS_BIOME_CONFIG) {
-  const repoConfig = findRepoBiomeConfig(repoRoot);
-  if (!existsSync(standardsBiomeConfig)) {
-    return { configPath: repoConfig?.fullPath ?? "", tempDir: "" };
-  }
-  const hasDistinctRepoConfig =
-    repoConfig !== null && path.resolve(repoConfig.fullPath) !== path.resolve(standardsBiomeConfig);
-
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), "preflight-biome-cfg-"));
-  const { repositoryLayer, overrides, scannedIncludes } = hasDistinctRepoConfig
-    ? resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir)
-    : { repositoryLayer: "", overrides: [], scannedIncludes: ["**"] };
-  const extendsList = [
-    standardsBiomeConfig,
-    repositoryLayer,
-    path.join(path.dirname(standardsBiomeConfig), "biome-complexity.json"),
-  ].filter(Boolean);
-  const layeredConfigPath = path.join(tempDir, "biome.json");
-  const payload = {
-    root: true,
-    extends: extendsList,
-    vcs: { enabled: false },
-    files: { includes: [...scannedIncludes, "!!.claude/worktrees"] },
-    overrides,
-  };
-  writeFileSync(layeredConfigPath, JSON.stringify(payload, null, 2), "utf8");
-  return { configPath: layeredConfigPath, tempDir };
-}
 
 function collectBiomeTargets(repoRoot, files, excludeGlobs) {
   if (!Array.isArray(files)) {
@@ -242,6 +129,20 @@ function stageBaseBlobs(repoRoot, baseCommit, files, baseTempDir) {
   return staged;
 }
 
+function startBiome({ cwd, configPath, targets, env }) {
+  return spawnSync(
+    "biome",
+    [
+      "check",
+      "--reporter=json",
+      "--no-errors-on-unmatched",
+      `--config-path=${path.relative(cwd, configPath)}`,
+      ...targets,
+    ],
+    { cwd, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: MAX_REPORT_BYTES },
+  );
+}
+
 function countBaseErrors({ repoRoot, baseCommit, files, configPath, env }) {
   const baseTempDir = mkdtempSync(path.join(os.tmpdir(), "preflight-biome-base-"));
   try {
@@ -249,16 +150,7 @@ function countBaseErrors({ repoRoot, baseCommit, files, configPath, env }) {
     if (staged.length === 0) {
       return new Map();
     }
-    const args = ["check", "--reporter=json", "--no-errors-on-unmatched"];
-    if (configPath) {
-      args.push(`--config-path=${configPath}`);
-    }
-    args.push(...staged);
-    const res = spawnSync("biome", args, {
-      cwd: baseTempDir,
-      encoding: "utf8",
-      env: { ...process.env, ...env },
-    });
+    const res = startBiome({ cwd: baseTempDir, configPath, targets: staged, env });
     if (res.status === 0 || res.error) {
       return new Map();
     }
@@ -341,9 +233,19 @@ function handleBiomeResult(res, repoRoot) {
   ];
 }
 
+function resolveGitDir(repoRoot) {
+  const res = spawnSync("git", ["-C", repoRoot, "rev-parse", "--absolute-git-dir"], {
+    encoding: "utf8",
+  });
+  if (res.status !== 0) {
+    throw new Error(`${repoRoot} is not a Git repository: ${(res.stderr ?? "").trim()}`);
+  }
+  return res.stdout.trim();
+}
+
 export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
   const automation = loadRepoAutomation(repoRoot);
-  const hasLocalConfig = findRepoBiomeConfig(repoRoot) !== null;
+  const hasLocalConfig = findRepositoryFile(repoRoot) !== undefined;
   if ((!automation.present && !hasLocalConfig) || !isRunCheckEnabled(automation, "biome")) {
     return [];
   }
@@ -353,19 +255,17 @@ export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
     return [];
   }
 
-  const { configPath, tempDir } = buildLayeredBiomeConfig(repoRoot);
+  const layerDir = mkdtempSync(path.join(resolveGitDir(repoRoot), "biome-preflight."));
   try {
-    const args = ["check", "--reporter=json", "--no-errors-on-unmatched"];
-    if (configPath) {
-      args.push(`--config-path=${configPath}`);
-    }
-    args.push(...(targets ?? ["."]));
-
-    const res = spawnSync("biome", args, {
-      cwd: repoRoot,
-      encoding: "utf8",
-      env: { ...process.env, ...env },
+    const configPath = path.join(layerDir, "biome.json");
+    const config = writeLayeredConfig({
+      repositoryRoot: repoRoot,
+      configPath,
+      withComplexity: true,
     });
+    const baseConfigPath = path.join(layerDir, "biome-base.json");
+    writeFileSync(baseConfigPath, JSON.stringify({ ...config, vcs: { enabled: false } }), "utf8");
+    const res = startBiome({ cwd: repoRoot, configPath, targets: targets ?? ["."], env });
     if (res.error) {
       if (res.error.code === "ENOENT") {
         return [
@@ -389,12 +289,10 @@ export async function runBiomeCheck({ repoRoot, files, baseRef, env }) {
       mode,
       repoRoot,
       baseRef,
-      configPath,
+      configPath: baseConfigPath,
       env,
     });
   } finally {
-    if (tempDir) {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    rmSync(layerDir, { recursive: true, force: true });
   }
 }

@@ -3,10 +3,12 @@ import { existsSync, lstatSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { readWorktreeStatus } from "../../max-file-lines/git-changes.mjs";
 import { MARKDOWN_EXT_RE, resolveRelativeTarget } from "./links.mjs";
 import { extractRelativeLinks } from "./markdown.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+const CHECKED_OUT_REGULAR_FILE = /^H 100/u;
 
 export function runGit(repoRoot, args) {
   return execFileSync("git", args, {
@@ -39,15 +41,27 @@ async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
   }
 }
 
+function listGitFiles(repoRoot) {
+  const status = readWorktreeStatus(repoRoot);
+  const changed = new Set(status.map(({ fileFromTop }) => fileFromTop));
+  const untracked = status.filter(({ isUntracked }) => isUntracked);
+  const present = new Set();
+  const uncertain = new Set(untracked.map(({ fileFromTop }) => fileFromTop));
+  for (const entry of runGit(repoRoot, ["ls-files", "-v", "--stage", "-z"]).split("\0")) {
+    if (entry === "") continue;
+    const file = entry.slice(entry.indexOf("\t") + 1);
+    const isPresent = CHECKED_OUT_REGULAR_FILE.test(entry) && !changed.has(file);
+    (isPresent ? present : uncertain).add(file);
+  }
+  const found = [...uncertain].filter((file) => existsSync(path.join(repoRoot, file)));
+  return [...present, ...found];
+}
+
 export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
   if (existsSync(path.join(repoRoot, ".git"))) {
-    const raw = runGit(repoRoot, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-    const files = raw
-      .split("\0")
-      .filter(Boolean)
-      .map((entry) => entry.replaceAll("\\", "/"))
-      .filter((rel) => existsSync(path.join(repoRoot, rel)));
-    return [...new Set(files)].sort((a, b) => a.localeCompare(b));
+    return listGitFiles(repoRoot)
+      .map((file) => file.replaceAll("\\", "/"))
+      .sort((a, b) => a.localeCompare(b));
   }
   const out = [];
   await walkDirectoryFiles(repoRoot, "", new Set(ignoreDirectories), out);

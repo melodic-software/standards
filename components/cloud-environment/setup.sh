@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-27.2'
+SCRIPT_VERSION='2026-12-29.1'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -15,6 +15,7 @@ VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/mai
 VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
+AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md'
 CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
@@ -50,6 +51,18 @@ install_marked() {
 }
 install_vault_exec() { install_marked "$VAULT_EXEC_MARKER" "$@"; }
 install_pages_publish() { install_marked "$PAGES_PUBLISH_MARKER" "$@"; }
+
+install_agent_instructions() {
+  local dest="$1" fetched="$1.fetched.$$"
+  mkdir -p "${dest%/*}" || return 1
+  if fetch_to "$AGENT_INSTRUCTIONS_URL" "$fetched" && grep -q '^## ' "$fetched" && mv -f "$fetched" "$dest"; then
+    return 0
+  fi
+  rm -f "$fetched"
+  [[ -s "$dest" ]] ||
+    printf '%s\n' "The user's global instructions could not be downloaded from $AGENT_INSTRUCTIONS_URL. Read them there before you start. If that fails too, say so first in your reply." >"$dest"
+  return 1
+}
 
 log_retired_inputs() {
   local var
@@ -470,7 +483,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.13.0|linux-amd64|e1d8f67648a39f4d18ba7dd9034eaaaf1cb58b4ef523d768edbfa39452cf2e6f'
+  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
 )
 
 track_a_log="$(scratch_file env-track-a)"
@@ -610,7 +623,16 @@ if [[ -z "${HOME:-}" ]]; then
   log 'WARN vault-exec: HOME is not set; not installed'
   record_degraded_tool vault-exec 'HOME is not set'
   record_degraded_tool pages-publish 'HOME is not set'
+  record_degraded_tool agent-instructions 'HOME is not set'
 else
+  agent_instructions_dest="$HOME/.claude/CLAUDE.md"
+  if install_agent_instructions "$agent_instructions_dest"; then
+    log "agent instructions installed to $agent_instructions_dest"
+  else
+    log "WARN agent instructions: not installed to $agent_instructions_dest"
+    record_degraded_tool agent-instructions 'download or install failed'
+  fi
+
   vault_exec_dest="$HOME/.local/bin/vault-exec"
   vault_exec_file="$(scratch_file vault-exec)"
   if ! fetch_to "$VAULT_EXEC_URL" "$vault_exec_file"; then

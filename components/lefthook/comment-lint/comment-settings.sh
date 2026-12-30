@@ -243,18 +243,16 @@ resolve_repaired_home() {
 
 RESOLVER="$HERE/resolve-convention-home.sh"
 [[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
-resolver_err_file="$(mktemp)"
-conventions="$("$BASH" "$RESOLVER" --root "$root" 2>"$resolver_err_file")"
+resolver_output="$("$BASH" "$RESOLVER" --root "$root" 2>&1)"
 resolver_rc=$?
-resolver_err="$(cat "$resolver_err_file" 2>/dev/null || true)"
-rm -f "$resolver_err_file"
+conventions="${resolver_output##*$'\n'}"
 case "$resolver_rc" in
   0) ;;
   1 | 4) conventions=docs/conventions ;;
   3)
-    if [[ "$resolver_err" == *automation.json* ]]; then
+    if [[ "$resolver_output" == *automation.json* ]]; then
       resolve_repaired_home ||
-        refuse_automation "conventions.home could not be resolved (${resolver_err#FAIL: })" "set conventions.home to an existing repo-relative directory string (or omit it) and ensure jq, node, or python3 is installed"
+        refuse_automation "conventions.home could not be resolved (${resolver_output#FAIL: })" "set conventions.home to an existing repo-relative directory string (or omit it) and ensure jq, node, or python3 is installed"
     else
       unset_all "the convention-home pointer is broken"
     fi
@@ -287,7 +285,7 @@ AUTOMATION_UNREADABLE=""
 UNREADABLE_PROBLEM="it is not a regular file that can be read"
 UNREADABLE_FIX="replace it with a regular, readable file that holds one JSON object"
 find_automation() {
-  local path="$root/$AUTOMATION_FILE"
+  local path="$root/$AUTOMATION_FILE" text=""
   [[ -f "$LIB/automation-conventions.sh" ]] && [[ -e "$path" || -L "$path" ]] || return 0
   AUTOMATION_COPIES=("$path")
   if [[ ! -f "$path" || -L "$path" || ! -r "$path" ]]; then
@@ -299,9 +297,48 @@ find_automation() {
   AUTOMATION_CONVENTIONS_DIR="$LIB"
   # shellcheck source=../lib/automation-conventions.sh
   . "$LIB/automation-conventions.sh"
-  ! grep -q '"commentPolicy"' "${AUTOMATION_COPIES[@]}" 2>/dev/null || AUTOMATION_HAS_POLICY=1
+  for path in "${AUTOMATION_COPIES[@]}"; do
+    { IFS= read -r -d '' text <"$path"; } 2>/dev/null
+    [[ "$text" != *'"commentPolicy"'* ]] || AUTOMATION_HAS_POLICY=1
+  done
 }
 find_automation
+
+ANSWERED=()
+ANSWER_STATUS=()
+ANSWER_TEXT=()
+ask_automation() {
+  local copy="$1" key query header count line text answers auto_reader auto_path rc=0
+  local -a queries=(get_line:conventions.standardsRepository)
+  for key in $POLICY_KEYS; do
+    auto_policy_path "$key"
+    queries+=("$auto_reader:$auto_path")
+  done
+  answers="$(automation_conventions_answers "$copy" "${queries[@]}")" || rc=$?
+  for query in "${queries[@]}"; do
+    header="$rc 0"
+    ((rc != 0)) || IFS= read -r header
+    text=""
+    for ((count = ${header#* }; count > 0; count--)); do
+      IFS= read -r line
+      text+="${text:+$'\n'}$line"
+    done
+    ANSWERED+=("$copy|$query")
+    ANSWER_STATUS+=("${header%% *}")
+    ANSWER_TEXT+=("$text")
+  done <<<"$answers"
+}
+
+find_answer() {
+  local i
+  for i in "${!ANSWERED[@]}"; do
+    [[ "${ANSWERED[i]}" == "$1|$2" ]] || continue
+    auto_rc="${ANSWER_STATUS[i]}"
+    auto_value="${ANSWER_TEXT[i]}"
+    return 0
+  done
+  return 1
+}
 
 read_automation() {
   auto_rc=0
@@ -313,7 +350,10 @@ read_automation() {
     auto_fix="$UNREADABLE_FIX"
     return 0
   fi
-  auto_value="$("automation_conventions_$1" "$2" "$3")" || auto_rc=$?
+  find_answer "$2" "$1:$3" || {
+    ask_automation "$2"
+    find_answer "$2" "$1:$3"
+  }
   case "$1:$auto_rc" in
     *:0 | *:1 | *:3) ;;
     *:2)
@@ -382,6 +422,8 @@ cache_automation() {
 }
 
 auto_policy_path() {
+  auto_reader=get_line
+  [[ "$LIST_KEYS" != *" $1 "* ]] || auto_reader=list_lines
   case "$1" in
     comment_posture) auto_path="conventions.commentPolicy.posture" ;;
     comment_lint) auto_path="conventions.commentPolicy.lint" ;;
@@ -397,7 +439,7 @@ auto_policy_path() {
 }
 
 auto_query_key() {
-  local key="$1" copy reader=get_line cached_rc="AUTO_CACHE_RC_$1"
+  local key="$1" copy cached_rc="AUTO_CACHE_RC_$1"
   if [[ -n "${!cached_rc:-}" ]]; then
     return "${!cached_rc}"
   fi
@@ -406,10 +448,9 @@ auto_query_key() {
     cache_automation "$key" 1 ""
     return 1
   fi
-  [[ "$LIST_KEYS" != *" $key "* ]] || reader=list_lines
   refused_rc=""
   for copy in "${AUTOMATION_COPIES[@]}"; do
-    read_automation "$reader" "$copy" "$auto_path"
+    read_automation "$auto_reader" "$copy" "$auto_path"
     if [[ "$key:$auto_rc" == comment_lint:0 ]] && ! valid comment_lint "$auto_value"; then
       unknown_level "$auto_path" "$auto_value"
       auto_problem="$level_problem"
@@ -481,7 +522,8 @@ resolve_named_org() {
     fi
     return 0
   fi
-  repo_lower="$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')"
+  repo_lower="$repo"
+  [[ "$repo" != *[[:upper:]]* ]] || repo_lower="$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')"
   # shellcheck source=../lib/standards-checkout.sh
   source "$LIB/standards-checkout.sh" || exit 3
   if [[ "$HERE" == */components/lefthook/comment-lint ]]; then

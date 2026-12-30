@@ -8,7 +8,7 @@ import {
   lookupDestPaths,
   lookupSourcePath,
   readDestPathsIndex,
-} from "../../distribution/dest-paths.mjs";
+} from "../../distribution/dest-paths-index.mjs";
 import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { resolveDefaultBaseRef, resolveMergeBase } from "./git-base.mjs";

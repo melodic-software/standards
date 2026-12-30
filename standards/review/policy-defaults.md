@@ -4,21 +4,24 @@ Organization-wide default review policy resolved beneath repository and per-fold
 
 ## Owner stop contract
 
-Human intervention (`needs-human` on a pull request, or `needs-owner-decision` on an issue) is reserved strictly for three standing stop conditions:
+Work stops for the owner only for the reasons below, and only where no plan that the owner approved settles the case. An agent decides everything else, with evidence. Other pages link here and do not repeat the list.
 
-1. **Intent or vision change:** Original intent or vision changes, or the work item cannot answer an intent question.
-2. **Intent-altering primary design change:** A finding during implementation forces a primary design change that alters settled owner intent or vision (purely structural or architectural changes that stay within settled intent are Tier 2 under **Architecture (`design-change`)** below).
-3. **Critical security or billing risk:** A real HIGH or CRITICAL security risk (leaked secrets or tokens, account compromise, privilege escalation, untrusted input reaching credentialed execution) or anything that can bill the owner, especially in public repositories.
+- **Intent:** The goal, the scope or a matter of taste is missing or contradictory, or would change.
+- **Hard to undo:** A technical choice or an outside action is hard to undo, or something the owner approved cannot be kept.
+- **Planned acceptance:** The owner reserved the judgment of a finished result, for example its look or feel. An agent never adds such a reservation. To a reviewer, one that is still open is neither a finding nor a reason to escalate.
+- **Security:** A real high or critical risk, or a weaker control over secrets, access or money.
+- **Cost:** Anything that can bill the owner beyond what they approved.
+- **Standards and public voice:** A new, changed or removed rule in an organization-wide standard, a decision record or the meaning of a glossary term; or anything published in the owner's name beyond routine work records.
 
-Routine, verified work that stays inside settled intent and threat boundaries moves autonomously through checks, review, unblocking, and merge without waiting on a human.
+**Block early, ask last:** Work that will need the owner cannot merge from the moment this is known. The owner is asked when nothing is left to do without the answer. The request reaches them, says what to do and why, shows the result beside what was agreed, and gives a recommendation. Only the owner's answer ends the wait. It covers what they saw: after a later change to what they judged, they are asked again. The [pull request lifecycle](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle) says how a pull request is held today.
 
 ## Four-axis default policy
 
 Review lanes and semantic risk classifiers evaluate changes across four axes:
 
 - **Risk (`security-critical`, `cost-risk`):** Judge real security exposure, credential and token-broker integrity, trust-root modifications, and metered billing or compute risk against the repository's plain-English threat model rather than relying solely on filename regexes or diff size. Friction holds (path, bot-author, or pin ceremonies that guard only against the owner's own actors) are not human stop reasons; takeover-set controls (trusted triggers, kill switches, token minting, trusted-actor lists, `CODEOWNERS`, submodules, and fail-closed cost gates) remain full-severity controls. Every workflow job names a runner role ([Runner selection](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md#runner-selection)), never a machine label except for the documented public-repository exceptions, and private repositories may use only the plan's included compute ([`github-iac` ADR 0025](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0025-spend-nothing-on-github-beyond-plan-with-bounded-overflow.md)); flag any job that names an undocumented machine label or adds a run to private repositories without a stated need.
-- **Architecture (`design-change`):** Enforce documented structural invariants (module boundaries, pure-vs-I/O separation, vertical-slice isolation, harness and vendor neutrality, and schema or wire-contract compatibility). A change that alters one of them is Tier 2 of the [autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md): an agent that did not write it decides from evidence.
-- **Decisions (`intent-change`):** Escalate changes that alter intent, product scope or user-facing contract semantics and are not covered by an owner-approved plan or an `agent-ready` work item. A choice between technical options is no reason to escalate: judge its evidence.
+- **Architecture (`design-change`):** Enforce documented structural invariants (module boundaries, pure-vs-I/O separation, vertical-slice isolation, harness and vendor neutrality, and schema or wire-contract compatibility). A change that alters one of them is Tier 2 of the [autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md): an agent that did not write it decides from evidence, unless the owner stop contract above reserves the choice.
+- **Decisions (`intent-change`):** Escalate changes that alter intent, product scope or user-facing contract semantics and are not covered by an owner-approved plan or an `agent-ready` work item. Judge a choice between technical options by its evidence; it is a reason to escalate only where the owner stop contract above says so.
 - **Break-glass (`break-glass`):** Permit scoped relaxation of non-security pre-land ceremony during verified active incidents—such as red-`main` recovery or revert pull requests and urgent security-patch fixes—when verified against trusted default-branch rules and labeled `break-glass`. Break-glass never waives security findings, secret or credential checks, or billing gates, and never self-approves untrusted policy edits.
 
 ## Policy cascade and file conventions

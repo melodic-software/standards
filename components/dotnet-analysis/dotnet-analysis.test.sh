@@ -16,6 +16,7 @@ command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
 assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
+assert_not_contains 'dotnet build: a method with 5 parameters is allowed (S107)' "$out" 'S107'
 assert_not_contains 'dotnet build: an await needs no ConfigureAwait (CA2007)' "$out" 'CA2007'
 assert_not_contains 'dotnet build: a clock read through TimeProvider is allowed (RS0030)' "$out" 'RS0030'
 
@@ -48,8 +49,8 @@ assert_contains 'dotnet build: bad fixture enforces redundant boolean comparison
 assert_contains 'dotnet build: bad fixture enforces conditional simplification (IDE0075)' "$out" 'error IDE0075'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
-assert_contains 'dotnet build: a method with 8 parameters fails the build (S107)' "$out" \
-  'error S107: Method has 8 parameters, which is greater than the 7 authorized.'
+assert_contains 'dotnet build: a method with 6 parameters fails the build (S107)' "$out" \
+  'error S107: Method has 6 parameters, which is greater than the 5 authorized.'
 assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
 assert_contains 'dotnet build: bad fixture enforces inverted boolean comparison ban (S1940)' "$out" 'error S1940'
 for clock in DateTime.Now DateTime.Today DateTime.UtcNow DateTimeOffset.Now DateTimeOffset.UtcNow; do

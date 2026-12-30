@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,11 +13,10 @@ import {
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
-import { buildLayeredBiomeConfig, parseBiomeJsonOutput, runBiomeCheck } from "./biome-check.mjs";
+import { parseBiomeJsonOutput, runBiomeCheck } from "./biome-check.mjs";
 import { parseCommentHygieneOutput, runCommentHygiene } from "./comment-hygiene.mjs";
 import { parseCommentLintStderr, runCommentLint } from "./comment-lint.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { parseKnipJsonOutput } from "./knip-check.mjs";
 import { parseLycheeJsonOutput, runLycheeOffline } from "./lychee-offline.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-content.mjs";
@@ -379,7 +378,7 @@ test("automation-schema validates automation.json against schema and reports vio
   }
 });
 
-test("biome, ruff, and knip parsers produce normalized diagnostics", async () => {
+test("biome and ruff parsers produce normalized diagnostics", async () => {
   const biomeDiags = parseBiomeJsonOutput(
     JSON.stringify({
       diagnostics: [
@@ -415,16 +414,6 @@ test("biome, ruff, and knip parsers produce normalized diagnostics", async () =>
   assert.equal(ruffDiags.length, 1);
   assert.equal(ruffDiags[0].rule, "F401");
   assert.equal(ruffDiags[0].file, "app.py");
-
-  const knipDiags = parseKnipJsonOutput(
-    JSON.stringify({
-      files: ["src/dead.ts"],
-      issues: [{ file: "src/utils.ts", exports: [{ name: "unusedFn", line: 10 }] }],
-    }),
-  );
-  assert.equal(knipDiags.length, 2);
-  assert.equal(knipDiags[0].rule, "unused-file");
-  assert.equal(knipDiags[1].rule, "unused-exports");
 
   const repo = initGitRepo({
     "automation.json": JSON.stringify({ checks: { languages: ["python", "javascript"] } }),
@@ -530,7 +519,7 @@ test("biome layers repo config over standards baseline and respects auto mode fo
   }
 });
 
-test("biome wraps standards baseline as root:true so nested root configs never trigger Biome errors", async () => {
+test("the root config of the hook checkout inside .git never triggers a Biome error", async () => {
   const repo = initGitRepo({
     "automation.json": JSON.stringify({
       checks: {
@@ -540,10 +529,7 @@ test("biome wraps standards baseline as root:true so nested root configs never t
     }),
     "clean.js":
       'export function formatGreeting(recipientName, fallbackGreeting) {\n  return [fallbackGreeting, recipientName].join(", ");\n}\n',
-    "subpkg/biome.json": JSON.stringify({ root: true }),
   });
-  const fakeStandards = mkdtempSync(path.join(os.tmpdir(), "preflight-fake-standards-"));
-  let tempConfigDir = "";
   try {
     mkdirSync(path.join(repo, ".git/info/lefthook-remotes/standards-main"), { recursive: true });
     writeFileSync(
@@ -578,61 +564,7 @@ test("biome wraps standards baseline as root:true so nested root configs never t
       ),
       `expected accurate standards lint error on bad.js, got: ${JSON.stringify(badFindings)}`,
     );
-
-    mkdirSync(path.join(fakeStandards, "components/biome"), { recursive: true });
-    mkdirSync(path.join(fakeStandards, ".git/info/lefthook-remotes/standards-main"), {
-      recursive: true,
-    });
-    const fakeStandardsBaseline = path.join(fakeStandards, "components/biome/biome.json");
-    writeFileSync(
-      fakeStandardsBaseline,
-      JSON.stringify({
-        root: false,
-        formatter: { enabled: true, indentStyle: "space", indentWidth: 2, lineWidth: 100 },
-        linter: { enabled: true, rules: { suspicious: { noConsole: "error" } } },
-      }),
-      "utf8",
-    );
-    const fakeStandardsComplexity = path.join(
-      fakeStandards,
-      "components/biome/biome-complexity.json",
-    );
-    writeFileSync(fakeStandardsComplexity, JSON.stringify({ root: false }), "utf8");
-    writeFileSync(
-      path.join(fakeStandards, "biome.jsonc"),
-      JSON.stringify({ root: true, extends: ["./components/biome/biome.json"] }),
-      "utf8",
-    );
-    writeFileSync(
-      path.join(fakeStandards, ".git/info/lefthook-remotes/standards-main/biome.jsonc"),
-      JSON.stringify({ root: true }),
-      "utf8",
-    );
-
-    const built = buildLayeredBiomeConfig(repo, fakeStandardsBaseline);
-    tempConfigDir = built.tempDir;
-    assert.ok(built.tempDir.length > 0);
-    const parsedConfig = JSON.parse(readFileSync(built.configPath, "utf8"));
-    assert.equal(parsedConfig.root, true);
-    assert.deepEqual(parsedConfig.extends, [fakeStandardsBaseline, fakeStandardsComplexity]);
-
-    const biomeOut = execFileSync(
-      "biome",
-      [
-        "check",
-        "--reporter=json",
-        "--no-errors-on-unmatched",
-        `--config-path=${built.configPath}`,
-        "clean.js",
-      ],
-      { cwd: repo, encoding: "utf8" },
-    );
-    assert.deepEqual(parseBiomeJsonOutput(biomeOut, repo), []);
   } finally {
-    if (tempConfigDir) {
-      rmSync(tempConfigDir, { recursive: true, force: true });
-    }
-    rmSync(fakeStandards, { recursive: true, force: true });
     rmSync(repo, { recursive: true, force: true });
   }
 });

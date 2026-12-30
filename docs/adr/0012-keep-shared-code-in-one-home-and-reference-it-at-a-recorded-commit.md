@@ -9,7 +9,7 @@ Synced copies drift, hide the canonical file to fix, and turn one change into a 
 
 ## Files that may be copied
 
-Only files a tool, editor, host or GitHub reads before any fetch—plus `shared-files.mjs` itself (which holds no shared logic and fails CI on drift), tiny sibling data files/`workflow-yaml.mjs`, `pages-publish`, and the pure-vendor-module check synced to `ci-workflows`/`azure-iac`—may be copied. [`copied-files.mjs`](../../distribution/copied-files.mjs) is the canonical path list; CI rejects unlisted copies and stale entries. Coincidental lookalikes ([consolidation tests](../../standards/engineering/reference-dont-duplicate.md#consolidation-doctrine-key-tests)) and 1–2 sentence safety rules are exempt.
+Only files a tool, editor, host or GitHub reads before any fetch—plus `shared-files.mjs` itself (which holds no shared logic and fails CI on drift), tiny sibling data files/`workflow-yaml.mjs`, `pages-publish`, and the pure-vendor-module check synced to `ci-workflows`/`azure-iac`—may be copied. [`copied-files.mjs`](../../distribution/copied-files.mjs) is the canonical path list; CI rejects unlisted copies and stale entries. It includes the analyzer settings in `eng/dotnet-analysis`, because MSBuild and the compiler read them inside the repository during every build; `SonarLint.xml` is one of them, because the analyzer package takes rule parameters [from an additional file of that name](https://github.com/SonarSource/sonar-dotnet/blob/master/README.md#configuring-rules). Coincidental lookalikes ([consolidation tests](../../standards/engineering/reference-dont-duplicate.md#consolidation-doctrine-key-tests)) and 1–2 sentence safety rules are exempt.
 
 ## Considered options
 

@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   commitFiles,
@@ -13,8 +11,8 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
+import { lintFiles, resolveBiome } from "./lib/biome-findings.mjs";
 
-const COMMAND = fileURLToPath(import.meta.resolve("./lib/biome-lint-staged.mjs"));
 const STANDARDS = path.resolve(import.meta.dirname, "../..");
 const FILE = "src/app.js";
 const log = (value) => `console.log(${value});\n`;
@@ -28,7 +26,7 @@ function useConsumer(t, files) {
   const { rootDir } = useRepository(t);
   const remote = path.join(rootDir, ".git/info/lefthook-remotes/standards-main");
   fs.mkdirSync(path.dirname(remote), { recursive: true });
-  fs.symlinkSync(STANDARDS, remote);
+  fs.symlinkSync(STANDARDS, remote, "junction");
   commitFiles(rootDir, { ...settings("auto"), ...files });
   return rootDir;
 }
@@ -45,6 +43,9 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
   });
 }
 
+// Why: Biome prints its paths with backslashes on Windows.
+const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
+
 const LEFT_OUT =
   /^standards-lint-js: left out (\d+) error\(s\) that these files already had before this commit\./mu;
 
@@ -56,6 +57,15 @@ function assertPasses({ status, stderr }, leftOut) {
 test("an old error passes, and the hook says that it was left out", (t) => {
   const rootDir = useConsumer(t, { [FILE]: log(1) });
   assertPasses(commitHook(rootDir, { [FILE]: `export const a = 1;\n${log(1)}` }), "1");
+});
+
+test("a repository without automation.json keeps to its own rules", (t) => {
+  const rootDir = useConsumer(t, {});
+  git(rootDir, "rm", "-q", "automation.json");
+  commitFiles(rootDir, { "biome.json": "{}\n" });
+  const { status, stdout, stderr } = commitHook(rootDir, { [FILE]: log(1) });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout + stderr, /Checked 1 file/u);
 });
 
 test("a file without errors passes without a message", (t) => {
@@ -216,60 +226,151 @@ test("a merge does not blame this branch for what the other side already had", (
   assert.equal(commitHook(rootDir, { [FILE]: log(1) + log(2) }).status, 1);
 });
 
-test("enforcing mode still refuses an old error", (t) => {
-  const rootDir = useConsumer(t, { ...settings("enforcing"), [FILE]: log(1) });
-  const { status, stderr } = commitHook(rootDir, { [FILE]: `${log(1)}export const a = 1;\n` });
-  assert.equal(status, 1);
-  assert.doesNotMatch(stderr, LEFT_OUT);
+test("in a repository without a commit every error is new", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  git(rootDir, "update-ref", "-d", "HEAD");
+  assert.equal(commitHook(rootDir, { [FILE]: log(1) }).status, 1);
 });
 
-const SYNCED_COPY = ".github/standards/biome/biome.json";
+for (const [name, old] of [
+  ["error", log(1)],
+  ["complexity finding", tooManyParameters("one")],
+]) {
+  test(`enforcing mode still refuses an old ${name}`, (t) => {
+    const rootDir = useConsumer(t, { ...settings("enforcing"), [FILE]: old });
+    const { status, stderr } = commitHook(rootDir, { [FILE]: `${old}export const a = 1;\n` });
+    assert.equal(status, 1);
+    assert.doesNotMatch(stderr, LEFT_OUT);
+  });
+}
+
+test("enforcing mode leaves the complexity limits out when they are switched off", (t) => {
+  const rootDir = useConsumer(t, settings("enforcing"));
+  const change = { [FILE]: tooManyParameters("one") };
+  const env = { HOOK_BIOME_COMPLEXITY_DISABLED: "true" };
+  assert.equal(commitHook(rootDir, change, { env }).status, 0);
+});
+
+for (const mode of ["enforcing", "auto"]) {
+  test(`${mode} mode: biome.json cannot turn the complexity limits off`, (t) => {
+    const rules = { complexity: { useMaxParams: "off" } };
+    const rootDir = useConsumer(t, {
+      ...settings(mode),
+      "biome.json": JSON.stringify({ linter: { rules } }),
+    });
+    const { status, stdout, stderr } = commitHook(rootDir, { [FILE]: tooManyParameters("one") });
+    assert.equal(status, 1);
+    assert.match(stdout + stderr, /useMaxParams/u);
+  });
+}
+
+for (const [description, sharedIncludes, status] of [
+  ["does not repeat is accepted", ["!out"], 0],
+  ["repeats is reported", ["**"], 1],
+]) {
+  test(`a catch-all scope that an extended file ${description}`, (t) => {
+    const scope = (includes) => ({ files: { includes } });
+    const rootDir = useConsumer(t, {
+      "shared.json": JSON.stringify({ root: false, ...scope(sharedIncludes) }),
+    });
+    const run = commitHook(rootDir, {
+      "biome.json": JSON.stringify({ extends: ["./shared.json"], ...scope(["**", "!dist"]) }),
+    });
+    assert.equal(run.status, status);
+    assert.equal(run.stderr.includes("noBiomeFirstException"), status === 1);
+  });
+}
+
 const turnOff = (...names) => ({
   linter: { rules: { suspicious: Object.fromEntries(names.map((name) => [name, "off"])) } },
 });
-const OLDER_COPY = JSON.stringify({ root: false, ...turnOff("noConsole", "noDebugger") });
+
+const ALLOWLIST =
+  /^biome\.json: files\.includes lists what to check \((.+)\), .* Fix: .* Not a fix: /u;
 
 for (const mode of ["enforcing", "auto"]) {
-  for (const prefix of ["./", ""]) {
-    test(`${mode} mode: the live rules win over an older synced copy that biome.json extends as ${prefix}${SYNCED_COPY}`, (t) => {
-      const retired = ".github/standards/biome/retired.json";
+  for (const [description, own, inherited, named] of [
+    ["names folders", ["src/**", "test/**", "!dist"], [], "src/**, test/**"],
+    ["names file types", ["**/*.{js,ts}"], [], "**/*.{js,ts}"],
+    ["adds a folder to the catch-all", ["**", "src/**"], [], "src/**"],
+    ["extends a file that names folders", ["**"], ["src/**"], "src/**"],
+  ]) {
+    test(`${mode} mode refuses a scope that ${description}, and names the patterns in one line`, (t) => {
       const rootDir = useConsumer(t, {
         ...settings(mode),
         "biome.json": JSON.stringify({
-          extends: [
-            ...[SYNCED_COPY, retired, "config/own.json"].map((file) => prefix + file),
-            "@example/biome-config/biome.json",
-          ],
+          extends: ["./shared.json"],
+          files: { includes: own },
+        }),
+        "shared.json": JSON.stringify({ root: false, files: { includes: inherited } }),
+      });
+      const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
+      assert.equal(status, 1);
+      assert.equal(stderr.trimEnd().split("\n").length, 1, stderr);
+      assert.equal(ALLOWLIST.exec(stderr)?.[1], named, stderr);
+    });
+  }
+
+  for (const catchAll of ["**", "**/*"]) {
+    test(`${mode} mode checks a new folder when the scope is ${catchAll} with exclusions, also next to an override for some files`, (t) => {
+      const rootDir = useConsumer(t, {
+        ...settings(mode),
+        "biome.json": JSON.stringify({
+          files: { includes: [catchAll, "!**/{dist,out}", "!!vendor/**"] },
+          overrides: [{ includes: ["src/**"], ...turnOff("noConsole") }],
+        }),
+      });
+      const run = commitHook(rootDir, {
+        [FILE]: log(1),
+        "new/app.js": log(1),
+        "dist/app.js": log(1),
+        "vendor/app.js": log(1),
+      });
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
+      assert.match(output, /new\/app\.js:1.*noConsole/u);
+      assert.doesNotMatch(output, /(?:src|dist|vendor)\/app\.js/u);
+    });
+  }
+}
+
+const OWN_RULES = "config/own.json";
+
+for (const mode of ["enforcing", "auto"]) {
+  for (const prefix of ["./", ""]) {
+    test(`${mode} mode: the repository changes the shared rules in biome.json and in what it extends as ${prefix}${OWN_RULES}`, (t) => {
+      const rootDir = useConsumer(t, {
+        ...settings(mode),
+        "biome.json": JSON.stringify({
+          extends: [prefix + OWN_RULES, "@example/biome-config/biome.json"],
           files: { includes: ["**", "!generated"] },
           ...turnOff("noConsole"),
         }),
-        "config/own.json": JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
+        [OWN_RULES]: JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
         "node_modules/@example/biome-config/package.json": '{ "name": "@example/biome-config" }',
         "node_modules/@example/biome-config/biome.json": JSON.stringify({
           root: false,
-          ...turnOff("noEmptyBlock"),
+          ...turnOff("noGlobalIsNan"),
         }),
-        [SYNCED_COPY]: OLDER_COPY,
-        [retired]: JSON.stringify({ root: false, ...turnOff("noVar") }),
       });
-      const { status, stdout, stderr } = commitHook(rootDir, {
-        [FILE]: `${log(1)}debugger;\nvar a = 1;\nexport const b = a == 2;\n`,
+      const run = commitHook(rootDir, {
+        [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2 || isNaN(1);\n`,
         "generated/app.js": "debugger;\n",
       });
-      const output = stdout + stderr;
-      assert.equal(status, 1, output);
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
       assert.match(output, /src\/app\.js:2.*noDebugger/u);
-      assert.doesNotMatch(output, /noConsole|noVar|noDoubleEquals|generated/u);
+      assert.doesNotMatch(output, /noConsole|noGlobalIsNan|noDoubleEquals|generated/u);
     });
   }
 }
 
 test("Biome itself reports an extends that is not a list of texts", (t) => {
-  for (const malformed of [SYNCED_COPY, [5, `./${SYNCED_COPY}`]]) {
+  for (const malformed of [OWN_RULES, [5, `./${OWN_RULES}`]]) {
     const rootDir = useConsumer(t, {
       ...settings("enforcing"),
       "biome.json": JSON.stringify({ extends: malformed }),
-      [SYNCED_COPY]: OLDER_COPY,
+      [OWN_RULES]: '{ "root": false }',
     });
     const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
     assert.equal(status, 1);
@@ -284,15 +385,44 @@ test("a configuration that Biome rejects does not count as a clean file", (t) =>
   assert.match(stderr, /rejects its configuration; its error is above\. Fix: /u);
 });
 
-test("a comparison that cannot start does not count as a clean file", (t) => {
-  const rootDir = useConsumer(t, { [FILE]: log(1) });
-  const { status, stderr } = spawnSync(process.execPath, [COMMAND, FILE], {
-    cwd: rootDir,
-    encoding: "utf8",
-    env: { ...GIT_ENV, BIOME_CONFIG: "missing.json" },
-  });
+const LAUNCHER = "node_modules/.bin/biome";
+
+test("Biome that breaks during the comparison does not count as a clean file", (t) => {
+  const rootDir = useConsumer(t, { ".gitignore": "node_modules/\n" });
+  writeFiles(rootDir, { [LAUNCHER]: "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n" });
+  fs.chmodSync(path.join(rootDir, LAUNCHER), 0o755);
+  const { status, stderr } = commitHook(rootDir, { [FILE]: log(1) });
   assert.equal(status, 2);
-  assert.match(stderr, /^standards-lint-js: .*missing\.json/u);
+  assert.match(stderr, /^standards-lint-js: biome exited 2: broken rule$/mu);
+});
+
+for (const [description, packages, expected] of [
+  ["starts the program of the one installed platform package", ["cli-win32-x64/biome.exe"], 0],
+  [
+    "leaves the choice between two platform packages to the launcher",
+    ["cli-linux-x64/biome", "cli-linux-x64-musl/biome"],
+    null,
+  ],
+  ["starts the launcher without a platform package", [], null],
+]) {
+  test(`the hook ${description}`, (t) => {
+    const { rootDir } = useRepository(t);
+    const programs = packages.map((name) => `node_modules/@biomejs/${name}`);
+    writeFiles(rootDir, Object.fromEntries([LAUNCHER, ...programs].map((name) => [name, ""])));
+    assert.equal(
+      resolveBiome(rootDir, LAUNCHER),
+      path.join(rootDir, programs[expected] ?? LAUNCHER),
+    );
+  });
+}
+
+test("Biome that fails does not count as a clean lint", (t) => {
+  const { rootDir } = useRepository(t);
+  const biomeCmd = path.join(rootDir, "biome-shim");
+  fs.writeFileSync(biomeCmd, "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n", { mode: 0o755 });
+  assert.throws(() => lintFiles({ rootDir, configPath: "biome.json", files: ["a.ts"], biomeCmd }), {
+    message: "biome exited 2: broken rule",
+  });
 });
 
 test("nothing is left behind in the git directory", (t) => {

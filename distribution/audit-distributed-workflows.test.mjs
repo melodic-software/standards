@@ -331,8 +331,8 @@ function fleetFixture(t) {
   const manifest = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
   const [source] = Object.keys(manifest.components[RECOVERY].files);
   const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
-  const push = new Set(["control-hub", "games"]);
-  const disabled = new Set(["azure-iac", "games", "ci-workflows"]);
+  const push = new Set(["control-hub", "tools"]);
+  const disabled = new Set(["azure-iac", "tools", "ci-workflows"]);
   writeFile(fleetRoot, `${RULESETS}/standards.json`, JSON.stringify(QUEUE));
   for (const [slug, target] of Object.entries(manifest.targets)) {
     const repo = path.basename(slug);
@@ -440,12 +440,12 @@ test("a mismatched gate, wrong event family and blank opt-out are findings", (t)
     `${MANAGED}/${GATE}`,
     "name: Other\non: {pull_request: {}, push: {branches: [main]}}",
   );
-  writeFile(fleetRoot, `melodic-software/games/${GATE}`, GATE_FIXTURE);
+  writeFile(fleetRoot, `melodic-software/tools/${GATE}`, GATE_FIXTURE);
   const errors = auditRecoveryContracts(fixture).findings.join("\n");
   assert.match(errors, /gh-preflight.*reason/u);
   assert.match(errors, /melodic-software\/\.github:.*PR Require Checks/u);
   assert.match(errors, /melodic-software\/\.github:.*merge_group/u);
-  assert.match(errors, /games.*push.*main/u);
+  assert.match(errors, /melodic-software\/tools.*push.*main/u);
 });
 
 test("only a refusing CI Status bound to the detector can attest a reusable pass", (t) => {

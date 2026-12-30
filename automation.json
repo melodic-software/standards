@@ -29,7 +29,10 @@
     },
     "ratchets": {
       "hermeticTestCommits": "error",
-      "banLegacyGithubJs": "error"
+      "banLegacyGithubJs": "error",
+      "contextBudgets": {
+        "components/global-agent-instructions/instructions.md": { "maxBytes": 5000 }
+      }
     }
   },
   "execution": {
@@ -56,8 +59,6 @@
     "checks": { "enabled": true },
     "ad-hoc": { "enabled": true },
     "work-implementation": { "enabled": false },
-    "exploration": { "enabled": false },
-    "research": { "enabled": false },
     "code-simplification": { "enabled": false },
     "code-tidying": { "enabled": false },
     "merge-risk": {

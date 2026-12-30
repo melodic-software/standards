@@ -142,7 +142,12 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   },
   {
     name: "biome",
-    sources: ["components/biome/biome.json", "components/biome/biome-complexity.json"],
+    sources: [
+      "components/biome/biome.json",
+      "components/biome/biome-complexity.json",
+      "components/lefthook/lib/biome-includes.mjs",
+      "components/lefthook/lib/biome-layers.mjs",
+    ],
     findBlocking: findBiomeBreaches,
   },
   staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),

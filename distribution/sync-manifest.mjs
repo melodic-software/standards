@@ -11,6 +11,11 @@ import {
   update,
 } from "../components/shared-files/fetch-shared-files.mjs";
 import {
+  INDEX_RELATIVE_PATH,
+  lookupRetiredCopies,
+  readDestPathsIndex,
+} from "./dest-paths-index.mjs";
+import {
   canonicalGitRoot,
   die,
   gitToplevel,
@@ -21,10 +26,12 @@ import {
   realPath,
   runGit,
   SyncManifestError,
+  trackedRegularMode,
 } from "./sync-manifest-git.mjs";
-import { resolveComponentFiles } from "./sync-manifest-overrides.mjs";
+import { pathsOverlap, resolveComponentFiles } from "./sync-manifest-overrides.mjs";
 import {
   DEFAULT_MANIFEST,
+  isSafeRepoPath,
   loadValidatedManifest as loadValidatedManifestFromRoot,
 } from "./sync-manifest-validate.mjs";
 
@@ -32,9 +39,11 @@ const SCRIPT_DIR = realPath(path.dirname(fileURLToPath(import.meta.url)));
 const SHARED_REPOSITORIES = new Set([
   "https://github.com/melodic-software/standards",
   "https://github.com/melodic-software/ci-workflows",
-  "https://github.com/melodic-software/games",
+  "https://github.com/melodic-software/tools",
 ]);
 const UPDATED_FILES = "STANDARDS_SYNC_SHARED_FILES";
+const REMOVED_COPIES = "STANDARDS_SYNC_REMOVED_COPIES";
+const KEPT_COPIES = "STANDARDS_SYNC_KEPT_COPIES";
 
 export { SyncManifestError };
 
@@ -55,10 +64,10 @@ Commands:
   dest-paths  Print one managed destination path per line for machine use.
               Unknown targets exit 0 with no output (reusable PR-check no-op).
   retired-paths
-              Print one previous destination path per line that apply deletes
-              for one target. Unknown targets exit 0 with no output.
+              Print one path per line that the sync once wrote to one target and
+              no longer manages. Unknown targets exit 0 with no output.
   apply       Copy one target's managed components, reproduce Git modes, and
-              delete tracked previous destinations.
+              delete each retired copy that the target has not changed.
   update-shared-files
               Record the newest commits in the target's root ${SHARED_FILES}.
 
@@ -140,6 +149,20 @@ function emitManagedMappings(validated, target) {
     const starter = updated.includes(STARTER) ? ` and refreshes \`${STARTER}\`` : "";
     process.stdout.write(`\nAlso updates the recorded commits in \`${SHARED_FILES}\`${starter}.\n`);
   }
+  const removed = process.env[REMOVED_COPIES]?.split(",") ?? [];
+  if (removed.length > 0) {
+    const list = removed.map((file) => `- \`${file}\`\n`).join("");
+    process.stdout.write(
+      `\nRemoves copies that standards no longer sends:\n\n${list}\nIf a check fails because a file is missing, point its reader at the original first. The copy stays on the default branch until this pull request merges.\n`,
+    );
+  }
+  const kept = process.env[KEPT_COPIES]?.split(",") ?? [];
+  if (kept.length > 0) process.stdout.write(`\n${describeKeptCopies(kept)}`);
+}
+
+function describeKeptCopies(files) {
+  const list = files.map((file) => `- \`${file}\`\n`).join("");
+  return `Copies that standards no longer sends, kept because the target repository changed them:\n\n${list}\nFor each one, point its readers at the original and delete it. If the repository needs its own version, record the component under \`locally-owned\` in \`distribution/sync-manifest.yml\` of standards; then this note stops.\n`;
 }
 
 function emitManagedDestPaths(validated, target) {
@@ -148,11 +171,26 @@ function emitManagedDestPaths(validated, target) {
   }
 }
 
-export function retiredPathsForTarget(validated, target) {
-  if (!validated.targetExists.has(target)) return [];
-  return sortedUnique(
-    validated.managedByTarget.get(target).flatMap((c) => validated.previousByComponent.get(c)),
-  );
+function readRetiredCopies(validated, target) {
+  const { sourceRoot } = validated;
+  if (!lstatOrNull(path.join(sourceRoot, INDEX_RELATIVE_PATH))) return [];
+  trackedRegularMode(sourceRoot, INDEX_RELATIVE_PATH, "destination index");
+  let retired;
+  try {
+    retired = lookupRetiredCopies(readDestPathsIndex(sourceRoot), target);
+  } catch (error) {
+    die(error.message);
+  }
+  const managed = managedDestPaths(validated, target);
+  for (const { destination } of retired) {
+    if (!isSafeRepoPath(destination)) die(`unsafe retired path '${destination}'`);
+    const current = managed.find((file) => pathsOverlap(file, destination));
+    if (current)
+      die(
+        `retired path '${destination}' overlaps current destination '${current}'. Run: node distribution/dest-paths.mjs write`,
+      );
+  }
+  return retired;
 }
 
 function emitPlan(validated, selected) {
@@ -242,21 +280,24 @@ function preflightDestination(targetRoot, destination) {
   }
 }
 
-function retiredPathPresent(targetRoot, retired) {
-  const stat = lstatOrNull(path.join(targetRoot, retired));
-  const entries = readExactIndexEntries(targetRoot, retired);
-  if (!stat && entries.length === 0) return false;
-  if (stat?.isSymbolicLink()) die(`previous destination is a symlink: ${retired}`);
-  if (!stat) die(`tracked previous destination is missing from the worktree: ${retired}`);
-  if (!stat.isFile()) die(`previous destination is not a regular file: ${retired}`);
-  if (entries.length !== 1) {
-    die(`refusing to delete untracked previous destination: ${retired}`);
-  }
-  const [mode, , stage] = entries[0];
-  if (stage !== "0" || !isRegularMode(mode)) {
-    die(`previous destination is not a tracked stage-0 regular file: ${retired}`);
+function isUnchangedCopy(targetRoot, { destination, versions }) {
+  const [mode, blob, stage] = readExactIndexEntries(targetRoot, destination)[0];
+  if (stage !== "0" || !isRegularMode(mode) || !versions.includes(blob)) return false;
+  if (!lstatOrNull(path.join(targetRoot, destination))?.isFile()) {
+    die(`retired copy is not a regular file in the worktree: ${destination}`);
   }
   return true;
+}
+
+function reportForPullRequest(name, files, target) {
+  if (files.length === 0 || !process.env.GITHUB_ENV) return;
+  try {
+    fs.appendFileSync(process.env.GITHUB_ENV, `${name}=${files.join(",")}\n`);
+  } catch {
+    process.stderr.write(
+      `::warning::${target} could not list ${files.join(", ")} in the pull request text. Check the changed files.\n`,
+    );
+  }
 }
 
 function updateSharedFiles(targetRoot, target) {
@@ -289,16 +330,8 @@ function updateSharedFiles(targetRoot, target) {
     );
     return;
   }
-  if (!files.length) return;
   for (const file of files) process.stdout.write(`updated ${file}\n`);
-  if (!process.env.GITHUB_ENV) return;
-  try {
-    fs.appendFileSync(process.env.GITHUB_ENV, `${UPDATED_FILES}=${files.join(",")}\n`);
-  } catch {
-    warn(
-      `could not list the ${SHARED_FILES} update in the pull request text. Check the changed files.`,
-    );
-  }
+  reportForPullRequest(UPDATED_FILES, files, target);
 }
 
 function applyTarget(validated, target, targetRootRequested) {
@@ -310,18 +343,26 @@ function applyTarget(validated, target, targetRootRequested) {
   const mappings = components.flatMap((component) =>
     resolveManagedFiles(validated, target, component),
   );
-  const retired = retiredPathsForTarget(validated, target);
+  const retired = readRetiredCopies(validated, target);
   const indexPaths = [
     ...new Set([
       ...mappings.flatMap(([, destination]) => [...parentPrefixes(destination), destination]),
-      ...retired,
+      ...retired.map(({ destination }) => destination),
     ]),
   ];
   if (!prefetchIndexEntries(targetRoot, indexPaths)) {
     die(`could not inspect Git index path: ${indexPaths[0]}`);
   }
   for (const [, destination] of mappings) preflightDestination(targetRoot, destination);
-  const toDelete = retired.filter((p) => retiredPathPresent(targetRoot, p));
+  const copies = retired.filter(
+    ({ destination }) => readExactIndexEntries(targetRoot, destination).length > 0,
+  );
+  const removed = copies
+    .filter((copy) => isUnchangedCopy(targetRoot, copy))
+    .map(({ destination }) => destination);
+  const kept = copies
+    .map(({ destination }) => destination)
+    .filter((destination) => !removed.includes(destination));
   for (const [source, destination] of mappings) {
     const mode = validated.sourceModes.get(source);
     const destinationAbs = path.join(targetRoot, destination);
@@ -332,9 +373,15 @@ function applyTarget(validated, target, targetRootRequested) {
     else die(`internal error: unsupported validated mode '${mode}'`);
     process.stdout.write(`synced ${source} -> ${destination} (${mode})\n`);
   }
-  for (const retiredPath of toDelete) {
-    fs.unlinkSync(path.join(targetRoot, retiredPath));
-    process.stdout.write(`removed previous destination ${retiredPath}\n`);
+  for (const file of removed) {
+    fs.unlinkSync(path.join(targetRoot, file));
+    process.stdout.write(`removed retired copy ${file}\n`);
+  }
+  reportForPullRequest(REMOVED_COPIES, removed, target);
+  for (const file of kept) process.stdout.write(`kept ${file}: this repository changed it\n`);
+  reportForPullRequest(KEPT_COPIES, kept, target);
+  if (kept.length > 0 && process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, describeKeptCopies(kept));
   }
 }
 
@@ -384,8 +431,8 @@ const COMMANDS = {
     requires: { "--target": "OWNER/REPO" },
     run({ validated, target }) {
       if (!validated.targetExists.has(target)) return;
-      for (const retired of retiredPathsForTarget(validated, target)) {
-        process.stdout.write(`${retired}\n`);
+      for (const { destination } of readRetiredCopies(validated, target)) {
+        process.stdout.write(`${destination}\n`);
       }
     },
   },

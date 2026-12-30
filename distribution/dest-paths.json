@@ -33,7 +33,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -47,13 +46,11 @@
     "melodic-software/automation-console": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -81,6 +78,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json",
@@ -91,13 +89,11 @@
     "melodic-software/ci-workflows": [
       ".editorconfig",
       ".gitattributes",
-      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
-      ".github/actions/check-machine-paths/machine-path-patterns.sh",
       ".github/actions/resolve-run-checks-options/check-defaults.json",
-      ".github/actions/run-automation-core/levels.json",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/standards/tsconfig/tsconfig.json",
+      ".github/workflows/on-command-label.yml",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
@@ -112,7 +108,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -127,6 +122,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json",
@@ -137,8 +133,6 @@
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
       ".gitattributes",
-      ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -195,29 +189,11 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version",
-      ".npmrc"
-    ],
-    "melodic-software/games": [
-      ".github/standards/tsconfig/tsconfig.json",
-      ".github/workflows/maintenance-check-links-online.yml",
-      ".github/workflows/maintenance-scan-codeql.yml",
-      ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-preview-deploy.yml",
-      ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
-      ".github/workflows/on-work-implement.yml",
-      ".github/workflows/pr-check-contract.yml",
-      ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
       ".npmrc"
     ],
@@ -235,7 +211,6 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".golangci.yml",
       "lefthook.yml"
     ],
     "melodic-software/github-iac": [
@@ -256,6 +231,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json",
@@ -306,7 +282,6 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
-      ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -348,6 +323,22 @@
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
+    ],
+    "melodic-software/tools": [
+      ".github/standards/tsconfig/tsconfig.json",
+      ".github/workflows/maintenance-check-links-online.yml",
+      ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml",
+      ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml",
+      ".github/workflows/on-work-implement.yml",
+      ".github/workflows/pr-check-contract.yml",
+      ".github/workflows/pr-verify-stateful.yml",
+      ".node-version",
+      ".npmrc"
     ]
   },
   "sources": {
@@ -386,7 +377,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -407,12 +397,10 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
@@ -423,6 +411,7 @@
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets": "components/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props": "components/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json": "components/dotnet-analysis/global.json",
@@ -440,14 +429,12 @@
     },
     "melodic-software/ci-workflows": {
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
-      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",
       "lefthook.yml": "components/lefthook/lefthook-extras.yaml",
-      ".github/actions/run-automation-core/levels.json": "components/model-routing/levels.json",
       ".node-version": ".node-version",
       ".npmrc": ".npmrc",
-      ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".gitattributes": ".gitattributes",
@@ -464,6 +451,7 @@
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets": "components/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props": "components/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json": "components/dotnet-analysis/global.json",
@@ -477,7 +465,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -496,9 +483,7 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".ruff-standards.toml": "ruff.toml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json": "components/trusted-actors/trusted-actors.json",
-      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -548,28 +533,10 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
-    },
-    "melodic-software/games": {
-      ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/games.yml",
-      ".node-version": ".node-version",
-      ".npmrc": ".npmrc",
-      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
-      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
-      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/gh-preflight": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -577,7 +544,6 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".golangci.yml": ".golangci.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -596,6 +562,7 @@
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets": "components/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/Directory.Packages.props": "components/dotnet-analysis/Directory.Packages.props",
+      "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json": "components/dotnet-analysis/global.json",
@@ -659,7 +626,6 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
@@ -698,6 +664,22 @@
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+    },
+    "melodic-software/tools": {
+      ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/tools.yml",
+      ".node-version": ".node-version",
+      ".npmrc": ".npmrc",
+      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
+      ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     }
   },
   "sourceModes": {
@@ -705,7 +687,6 @@
     "components/check-defaults/check-defaults.json": "100644",
     "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",
-    "components/comment-hygiene/comment-hygiene-patterns.sh": "100644",
     "components/configuration-switches/switches.json": "100644",
     "components/dependabot-policy/github-actions.dependabot.yml": "100644",
     "components/dotnet-analysis/BannedSymbols.production.txt": "100644",
@@ -713,6 +694,7 @@
     "components/dotnet-analysis/Directory.Build.props": "100644",
     "components/dotnet-analysis/Directory.Build.targets": "100644",
     "components/dotnet-analysis/Directory.Packages.props": "100644",
+    "components/dotnet-analysis/SonarLint.xml": "100644",
     "components/dotnet-analysis/dotnet.globalconfig": "100644",
     "components/dotnet-analysis/dotnet.tests.globalconfig": "100644",
     "components/dotnet-analysis/global.json": "100644",
@@ -730,13 +712,11 @@
     "components/lefthook/lefthook-extras.yaml": "100644",
     "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
-    "components/lychee-online/targets/games.yml": "100644",
+    "components/lychee-online/targets/tools.yml": "100644",
     "components/markdownlint/home/.markdownlint-cli2.jsonc": "100644",
-    "components/model-routing/levels.json": "100644",
     ".node-version": "100644",
     ".npmrc": "100644",
     "components/cloud-environment/pages-publish": "100755",
-    "components/path-detection/machine-path-patterns.sh": "100644",
     "components/policy-ratchets/ratchet-overrides.schema.json": "100644",
     "components/pr-check-contract/pr-check-contract.yml": "100644",
     "components/pr-check-contract/pr-check-contract-hosted.yml": "100644",
@@ -744,7 +724,6 @@
     "components/pr-review/on-pull-request-review-version-bump.yml": "100644",
     "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md": "100644",
     "components/pr-unblock/on-pull-request-unblock.yml": "100644",
-    "components/preview-deploy/on-preview-deploy.yml": "100644",
     "PSScriptAnalyzerSettings.psd1": "100644",
     "components/red-main-recovery/on-red-main-recovery.yml": "100644",
     ".gitattributes": "100644",
@@ -758,5 +737,59 @@
     "components/winget-exit-codes/WinGetExitCodes.json": "100644",
     "components/work-admission/on-work-admission.yml": "100644",
     "components/work-implement/on-work-implement.yml": "100644"
+  },
+  "retired": {
+    "melodic-software/agent-prompts": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/automation-console": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/ci-workflows": {
+      ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
+      ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh"
+    },
+    "melodic-software/claude-code-account-rotation": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/game-studio": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/pr-pipeline-sandbox": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    },
+    "melodic-software/tools": {
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+    }
+  },
+  "retiredVersions": {
+    "components/comment-hygiene/comment-hygiene-patterns.sh": [
+      "fa20b52802255ebe96dd8381cbc79690b683280c",
+      "16055a1dd0822d894bf7f586b3872347d9a8d6cc",
+      "03407ee9e6982e0016fd8d2e6b403a2fc8209658",
+      "53a64e67a5f632982f5c58f2179cfdfc713e9c89",
+      "61a2b4e5e2e77cc397188b38eee000597ae97d79",
+      "f0e376597e56aa017bf6643f9826674e7a3f3ad7",
+      "d857419e38721f5e3c276afa1b7267d1b9b0f68e",
+      "e713dec5f7c85b80a66ec3348ee1ed78ffb0e043"
+    ],
+    "components/path-detection/machine-path-patterns.sh": [
+      "1822eb7ba26b6a3fa10d16b6f418c3687e170672",
+      "957c8d313135b7b87d3c994af748b4d78f397a3d",
+      "a1973fc78ee8d26d6efbe9300b4024c8aa147079",
+      "f94eb7754beefbe9f5dc7244bae857801ebb9d36",
+      "162d7b8d8831d6d42e611dcd3a981c35e71c1bdb",
+      "257cfcbd13cf7f93c4a50da6a719f1a49dead852",
+      "785d18097c2ce29fd84084a8fea7d622d97d3608",
+      "c17a601bfdade3e16ba3db5d709a95a9cdca3fb1",
+      "8264281ca1b4d897d4431e67f9a000012553fb71"
+    ],
+    "components/preview-deploy/on-preview-deploy.yml": [
+      "74bbddf68d582d07cc33850f1c6ba5b0e2abfa13",
+      "d390390ec5fe6463320b07bc0973dfc25ea95b1b",
+      "40bfe34d3c6a4a2233d8da978c2619b3b8762d3c",
+      "92458ccaa9394e5899b3e6045f66c4f951dee2ce",
+      "3cd424135171acb04a9d5c156eadd7e04bde548d"
+    ]
   }
 }

@@ -130,6 +130,7 @@ async function runPolicySuites(): Promise<void> {
     "test:vendor-module-purity",
     "test:shared-files",
     "test:source-syntax",
+    "test:global-agent-instructions",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",
@@ -145,11 +146,9 @@ async function runPolicySuites(): Promise<void> {
     "lint:repo-contracts",
     "test:no-magic-ids",
     "lint:no-magic-ids",
-    "test:biome-complexity",
+    "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
-    "test:model-routing",
-    "lint:model-routing",
     "test:glossary-policy",
     "lint:glossary-policy",
     "test:adr-policy",
@@ -310,6 +309,7 @@ function runShellLane(): void {
     "components/worktree-reap/worktree-reap-discovery-branches.test.sh",
     "components/worktree-reap/prune-gone-branches.test.sh",
     "components/worktree-reap/worktree-reap.test.sh",
+    "components/worktree-reap/worktree-retired-clones.test.sh",
   ]);
 }
 
@@ -354,6 +354,7 @@ function runLefthookLane(): void {
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
+      "components/lefthook/pre-push-input.test.sh",
       "components/lefthook/pre-push-preflight.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",

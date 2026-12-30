@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { runGit } from "../glossary-policy/lib/markdown-files.mjs";
 import {
   commitFiles,
   git,
@@ -150,13 +151,35 @@ test("allowed date spans never hide other dates on the line", () => {
 });
 
 test("extra ATX subheadings respect configured severity and file exemptions", () => {
-  const files = { [A]: "## CONSIDERED OPTIONS\n## consequences\n### Detail\n## Risk" };
+  const files = {
+    [A]: "## CONSIDERED OPTIONS\n## consequences\n## Confirmation\n### Detail\n## Risk",
+  };
   const [warning] = findings(files);
   assert.equal(warning.severity, "warning");
-  assert.equal(warning.line, 4);
+  assert.equal(warning.line, 5);
   assert.equal(findings(files, { extraSubheadingsSeverity: "error" })[0].severity, "error");
   assert.deepEqual(findings(files, { extraSubheadingsSeverity: "off" }), []);
   assert.deepEqual(findings(files, { allowExtraSubheadingsFiles: [A] }), []);
+});
+
+test("Confirmation subheading is allowed by default policy without warnings", () => {
+  assert.ok(POLICY.allowedSubheadings.includes("Confirmation"));
+  const files = {
+    [A]: [
+      "# Share a transport",
+      "",
+      "Both clients use the same connection pool.",
+      "",
+      "## Considered options",
+      "",
+      "- Separate pools would leave more idle connections open.",
+      "",
+      "## Confirmation",
+      "",
+      "Verified by the shared transport integration check.",
+    ].join("\n"),
+  };
+  assert.deepEqual(findings(files), []);
 });
 
 test("word budgets use strict boundaries and the hard exemption retains the soft warning", () => {
@@ -282,6 +305,28 @@ test("renumbering retires the old number even when Git recognizes a rename", asy
     [B],
   );
   assert.equal(items[0].rule, "reused-retired-number");
+});
+
+test("a change reports a reused number only with its record or the policy file", async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  commitFiles(repoRoot, { [A]: "# Original" });
+  git(repoRoot, "rm", "-q", A);
+  commitFiles(repoRoot, {});
+  commitFiles(repoRoot, { [A]: "# Reused", "README.md": "# Unrelated" });
+  const historyReads = async (...changedFiles) => {
+    const reads = [];
+    const gitPort = (root, args) => {
+      reads.push(args);
+      return runGit(root, args);
+    };
+    const { findings: items } = await checkRepository({ repoRoot, changedFiles, gitPort });
+    return { rules: items.map(({ rule }) => rule), readsHistory: reads.length > 0 };
+  };
+  const reused = { rules: ["reused-retired-number"], readsHistory: true };
+  assert.deepEqual(await historyReads(A), reused);
+  assert.deepEqual(await historyReads("README.md", A), reused);
+  assert.deepEqual(await historyReads(REPO_CONFIG_RELATIVE_PATH), reused);
+  assert.deepEqual(await historyReads("README.md"), { rules: [], readsHistory: false });
 });
 
 test("only deletions on the first-parent path retire numbers", async (t) => {

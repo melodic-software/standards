@@ -6,7 +6,7 @@ import process from "node:process";
 
 export const MANIFEST = "shared-files.json";
 export const STARTER = "shared-files.mjs";
-const START_COMMAND = `node ${STARTER}`;
+const START_COMMAND = import.meta.main ? `node ${process.argv[1]}` : `node ${STARTER}`;
 const RECORD = ".fetched.json";
 const TOOL_FOLDER = ".shared-files/.tool";
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
@@ -15,7 +15,8 @@ const UPDATE_PREFIX = ".shared-files-";
 const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
 const GIT_FOLDER = /^(?:\.git|git~1)$/iu;
 
-const MANIFEST_KEYS = ["tool", "homes"];
+const MANIFEST_KEYS = ["homes"];
+const OPTIONAL_MANIFEST_KEYS = ["tool"];
 const TOOL_KEYS = ["repository", "commit", "path"];
 const HOME_KEYS = ["repository", "commit", "to", "paths"];
 const OPTIONAL_HOME_KEYS = ["digest"];
@@ -177,6 +178,14 @@ function requireHome(name, home) {
   }
 }
 
+function requireTool(tool) {
+  requireKeys("tool", tool, TOOL_KEYS);
+  requireSource("tool", tool);
+  if (!isCleanPath(tool.path) || tool.path === WHOLE_REPOSITORY) {
+    throw new Error(`${MANIFEST}: tool needs a file as its path`);
+  }
+}
+
 function readManifest(contents) {
   let manifest;
   try {
@@ -184,13 +193,9 @@ function readManifest(contents) {
   } catch {
     throw new Error(`${MANIFEST}: invalid JSON`);
   }
-  requireKeys("the file", manifest, MANIFEST_KEYS);
+  requireKeys("the file", manifest, MANIFEST_KEYS, OPTIONAL_MANIFEST_KEYS);
   const { tool, homes } = manifest;
-  requireKeys("tool", tool, TOOL_KEYS);
-  requireSource("tool", tool);
-  if (!isCleanPath(tool.path) || tool.path === WHOLE_REPOSITORY) {
-    throw new Error(`${MANIFEST}: tool needs a file as its path`);
-  }
+  if ("tool" in manifest) requireTool(tool);
   if (!Array.isArray(homes)) throw new Error(`${MANIFEST}: homes must be a list`);
   for (const [index, home] of homes.entries()) requireHome(`homes[${index}]`, home);
   const folders = [TOOL_FOLDER, ...homes.map(({ to }) => to)].sort(byName);
@@ -470,6 +475,11 @@ Merge the change there, then record the commit that the merge made.`);
 const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STARTER);
 
 function checkStarter(root, tool) {
+  if (!tool) {
+    if (!fs.existsSync(path.join(root, STARTER))) return `${STARTER}: not used here`;
+    throw new Error(`${STARTER} is here, but ${MANIFEST} names no tool for it. Delete the file, or
+record the tool that it starts.`);
+  }
   const original = `${tool.commit}:${starterPath(tool)}`;
   const expected = inUnfinishedFolder(root, (store) => {
     fetchFromHome(store, tool.repository, [tool.commit]);
@@ -506,8 +516,10 @@ function manifestAt(root, ref) {
 }
 
 function sourcesByFolder({ tool, homes }) {
+  const sources = homes.map((home) => [home.to, home]);
+  if (!tool) return new Map(sources);
   const source = { ...tool, to: "tool", paths: [tool.path, starterPath(tool)] };
-  return new Map([[TOOL_FOLDER, source], ...homes.map((home) => [home.to, home])]);
+  return new Map([[TOOL_FOLDER, source], ...sources]);
 }
 
 function sourceHeading(before, after) {
@@ -557,9 +569,9 @@ const hostOf = ({ repository }) => {
   return `${protocol}//${host}`;
 };
 
-function requireKnownHosts(ref, { tool, homes }, proposed) {
-  const known = new Set([tool, ...homes].map(hostOf));
-  for (const source of [proposed.tool, ...proposed.homes]) {
+function requireKnownHosts(ref, sources, proposed) {
+  const known = new Set([...sources.values()].map(hostOf));
+  for (const source of proposed.values()) {
     if (known.has(hostOf(source))) continue;
     throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your list does not
 name, so nothing was fetched. Look at that repository yourself. To compare it here, first add it to
@@ -568,10 +580,9 @@ your own ${MANIFEST}.`);
 }
 
 function changes(root, manifest, ref) {
-  const proposed = manifestAt(root, ref);
-  requireKnownHosts(ref, manifest, proposed);
   const oldSources = sourcesByFolder(manifest);
-  const newSources = sourcesByFolder(proposed);
+  const newSources = sourcesByFolder(manifestAt(root, ref));
+  requireKnownHosts(ref, oldSources, newSources);
   const steps = [];
   for (const folder of new Set([...oldSources.keys(), ...newSources.keys()])) {
     const before = oldSources.get(folder);
@@ -692,11 +703,11 @@ export function update(
   } = {},
 ) {
   const { contents, ...manifest } = list;
-  const everySource = [...sourcesByFolder(manifest)];
-  const entries = new Map(
-    everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
-  );
-  const sources = everySource.filter(([folder, { repository }]) =>
+  const entries = new Map([
+    [TOOL_FOLDER, "tool"],
+    ...manifest.homes.map(({ to }, index) => [to, `homes[${index}]`]),
+  ]);
+  const sources = [...sourcesByFolder(manifest)].filter(([folder, { repository }]) =>
     mayFetch(repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
@@ -785,3 +796,5 @@ export function run(root, [command = "fetch", ...rest], { earlierList } = {}) {
   }
   return exitCode;
 }
+
+if (import.meta.main) process.exitCode = run(process.cwd(), process.argv.slice(2));

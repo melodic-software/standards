@@ -1,3 +1,4 @@
+import { OWNER } from "../shared/github.ts";
 import type { ScheduleEntry } from "./cron-schedule.ts";
 
 export interface ScheduledRun {
@@ -28,7 +29,6 @@ export interface UnattendedWorkflow {
   registration: RegisteredWorkflow | undefined;
 }
 
-export const OWNER = "melodic-software";
 export const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-workflows -->";
 export const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
@@ -142,11 +142,4 @@ medium
 
 A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.
 `;
-}
-
-export function describeStatuses(errors: readonly unknown[]): string {
-  const statuses = errors.map(
-    (error) => /\bHTTP \d{3}\b/u.exec(String(error))?.[0] ?? "no HTTP status",
-  );
-  return [...new Set(statuses)].join(", ");
 }

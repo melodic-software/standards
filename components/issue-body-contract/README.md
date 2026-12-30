@@ -21,8 +21,8 @@ slice `/work-items:decompose` publishes. Everything that writes or checks an iss
 Edit `contract.json`, run `node components/issue-body-contract/issue-forms.mjs write` and
 `node components/pr-convention-policy/contract-docs.mjs write`, and commit the results. `npm run lint:issue-forms` fails CI when the committed forms differ from what the contract
 generates; `npm run test:issue-forms` holds the generator and the contract rules. When a form's
-file name changes, list the old destination under the component's `previous-destinations` in
-`distribution/sync-manifest.yml`, or the old form stays in each target's template chooser.
+file name changes, change the destination in `distribution/sync-manifest.yml` and run
+`node distribution/dest-paths.mjs write`; the sync then deletes the old form in each target.
 
 ## Rules the contract keeps
 

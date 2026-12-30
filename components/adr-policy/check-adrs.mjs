@@ -13,7 +13,7 @@ import {
   readTextIfExists,
   runGit,
 } from "../glossary-policy/lib/markdown-files.mjs";
-import { DEFAULT_POLICY_PATH, loadConfig } from "./lib/config.mjs";
+import { DEFAULT_POLICY_PATH, loadConfig, REPO_CONFIG_RELATIVE_PATH } from "./lib/config.mjs";
 import { assertRepoPath } from "./lib/config-schema.mjs";
 import { readHistory } from "./lib/git-history.mjs";
 import { adrFileMatcher } from "./lib/parse-adr.mjs";
@@ -67,7 +67,8 @@ export async function checkRepository({
     return { config, notes: [], findings: [], stats: { adrCount: 0, findingCount: 0 } };
   }
   const trackedPaths = await listFilesPort(root, IGNORED_DIRECTORIES);
-  const seedPaths = trackedPaths.filter(adrFileMatcher(config));
+  const isAdr = adrFileMatcher(config);
+  const seedPaths = trackedPaths.filter(isAdr);
   const files = await loadReferencedFiles({
     repoRoot: root,
     trackedPaths,
@@ -75,14 +76,16 @@ export async function checkRepository({
     readFilePort: readFile,
     checkRelativeLinks: config.checkRelativeLinks,
   });
-  const { retiredNumbers, notes } =
-    seedPaths.length === 0
-      ? { retiredNumbers: new Set(), notes: [] }
-      : readHistory({
-          config,
-          hasGit: existsSync(path.join(root, ".git")),
-          git: (args) => gitPort(root, args),
-        });
+  const canReuseNumber = (file) =>
+    isAdr(file) || file === REPO_CONFIG_RELATIVE_PATH || file === configFile;
+  const needsHistory = seedPaths.length > 0 && (changedFiles?.some(canReuseNumber) ?? true);
+  const { retiredNumbers, notes } = needsHistory
+    ? readHistory({
+        config,
+        hasGit: existsSync(path.join(root, ".git")),
+        git: (args) => gitPort(root, args),
+      })
+    : { retiredNumbers: new Set(), notes: [] };
   const result = validateAdrs({
     files,
     trackedPaths,

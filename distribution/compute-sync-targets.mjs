@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import { MANIFEST as SHARED_FILES } from "../components/shared-files/fetch-shared-files.mjs";
+import { lookupRetiredCopies, readDestPathsIndex } from "./dest-paths-index.mjs";
 
 const OWNER = "melodic-software";
 const SYNC_BRANCH = "chore/standards-sync";
@@ -127,14 +128,16 @@ function hasSyncedContent(cwd, target, { tree, truncated }, sourceObjects) {
   const planned = runSyncManifest(cwd, ["plan", "--targets", target])
     .map((line) => PLANNED_FILE.exec(line))
     .filter(Boolean);
-  const retired = runSyncManifest(cwd, ["retired-paths", "--target", target]);
+  const retired = lookupRetiredCopies(readDestPathsIndex(cwd), target);
   return (
     !truncated &&
     planned.every(
       ([, mode, source, destination]) =>
         files.get(destination) === `${mode} ${sourceObjects.get(source)}`,
     ) &&
-    !retired.some((file) => files.has(file))
+    !retired.some(({ destination, versions }) =>
+      versions.includes(files.get(destination)?.split(" ")[1]),
+    )
   );
 }
 
@@ -222,13 +225,20 @@ function readNightlyInputs(cwd) {
   const selectedPublicTargets = isLockAdvance
     ? publicTargets
     : readOutdatedTargets(cwd, publicTargets, pullRequests);
+  const arePrivateTargetsPaused = process.env.PRIVATE_TARGETS_PAUSED === "true";
+  if (arePrivateTargetsPaused) {
+    const pausedTargets = privateTargets.filter((target) => target in manifest.targets);
+    process.stdout.write(
+      `::notice::Private targets are paused, so this run leaves out: ${pausedTargets.join(", ")}. To sync one, start the workflow by hand with its name in targets.\n`,
+    );
+  }
   const skipped = failing.filter(({ target }) => !selectedPublicTargets.includes(target));
   for (const pullRequest of skipped) {
     process.stdout.write(`::warning::${describeSkippedTarget(pullRequest)}\n`);
   }
   return {
     manifest,
-    privateTargets,
+    privateTargets: arePrivateTargetsPaused ? [] : privateTargets,
     selectedPublicTargets,
     issueUpdates: listIssueUpdatesOrWarn({ targets: publicTargets, pullRequests, skipped }),
   };

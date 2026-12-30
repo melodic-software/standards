@@ -9,9 +9,15 @@ repository holds only its scope and the rules it changes:
 ```json
 {
   "root": true,
-  "files": { "includes": ["src/**", "tests/**"] }
+  "files": { "includes": ["**", "!vendor/generated.js"] }
 }
 ```
+
+`files.includes` starts with `**` and then names what stays unchecked, each with its
+reason. A list of what to check, such as `["src/**", "tests/**"]`, would leave a new
+file in any other folder unchecked without a message, so `biome-layers.mjs` refuses it,
+also in a file that the repository file extends. Leave `files` out to check everything
+that Git does not ignore. An override may name its files.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
 Project scope belongs in the target's root config and is intentionally absent
@@ -57,7 +63,9 @@ The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
 `biome-complexity.json`. The later file wins, so the repository's own file needs
-only its scope and the rules it changes. An editor or a direct `biome` run reads
+only its scope and the rules it changes. The hooks, `biome.sh`,
+`gh preflight check` and CI all build these layers with
+[`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs). An editor or a direct `biome` run reads
 only that file and what it extends. For the hooks, `automation.json`, or
 `.github/automation.json` without one in the root, decides the rest. They read it
 as staged and as committed in `HEAD`, and the stricter one applies:
@@ -76,12 +84,30 @@ The Biome mode is `checks.runChecks.biomeMode`, otherwise
 To run Biome by hand as the table says, with the same three layers, start
 [`biome.sh`](biome.sh) from the repository root with a Biome command and its
 arguments, such as `check -- src/example.ts`. It reads `automation.json` from the
-working tree. A script in another repository, for example in `package.json`, starts it
-from the checkout that the commit hooks use and that `lefthook install` creates:
+working tree. When `package.json` pins `@biomejs/biome`, it refuses to run another
+version.
 
-```sh
-sh "$(git rev-parse --git-path info/lefthook-remotes/standards-main)/components/biome/biome.sh" check
+A repository that pins Biome in `package.json` starts it with these npm scripts and no
+script file of its own:
+
+```json
+{
+  "scripts": {
+    "biome": "biome --version >&2 && git -c \"alias.biome=!sh \\\"${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/biome/biome.sh\\\"\" biome",
+    "lint": "node --run biome -- check",
+    "lint:fix": "node --run biome -- check --write"
+  }
+}
 ```
+
+- The rules come from `STANDARDS_DIR`, which a CI job sets, else from the checkout of the
+  commit hooks. "cannot open" or "No such file" for `biome.sh` means that this checkout is
+  missing: run `lefthook install`.
+- Git runs the [alias](https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias)
+  in its own `sh`, so the line also works on Windows, where npm uses `cmd.exe` and `sh`
+  is often not on `PATH`.
+- `biome --version` prints the version that runs, and shows Knip that `@biomejs/biome` is
+  used. If it is not found, run `npm ci --ignore-scripts`.
 
 `biome-complexity.json` limits function complexity (`noExcessiveCognitiveComplexity`,
 at most 15) and parameters (`useMaxParams`, at most 5).

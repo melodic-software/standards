@@ -39,15 +39,15 @@ _ac_find_query_file() {
 }
 
 _ac_run_jq() {
-  if [ "$2" = "-" ]; then
-    jq -rs --arg mode "$1" --arg key_path "$3" -f "$_ac_query_file" 2>/dev/null
+  if [ "$1" = "-" ]; then
+    jq -rs --arg queries "$2" -f "$_ac_query_file" 2>/dev/null
   else
-    jq -rs --arg mode "$1" --arg key_path "$3" -f "$_ac_query_file" -- "$2" 2>/dev/null
+    jq -rs --arg queries "$2" -f "$_ac_query_file" -- "$1" 2>/dev/null
   fi
 }
 
 _ac_run_node() {
-  node "$_ac_query_file" "$2" "$3" "$1" 2>/dev/null
+  node "$_ac_query_file" "$1" "$2" 2>/dev/null
 }
 
 _ac_print_lines() {
@@ -65,28 +65,47 @@ EOF
   esac
 }
 
-_ac_query() {
-  [ "$#" -eq 3 ] || return 2
-  _ac_valid_path "$3" || return 2
-  _ac_check_source "$2" || return "$?"
+_ac_read_answers() {
+  [ "$#" -ge 2 ] || return 2
+  _ac_source="$1"
+  shift
+  _ac_queries=""
+  for _ac_asked in "$@"; do
+    _ac_valid_path "${_ac_asked#*:}" || return 2
+    _ac_queries="${_ac_queries:+$_ac_queries }$_ac_asked"
+  done
+  _ac_check_source "$_ac_source" || return "$?"
   for _ac_reader in jq:jq node:mjs; do
     command -v "${_ac_reader%:*}" >/dev/null 2>&1 || continue
     _ac_find_query_file "${_ac_reader#*:}" || continue
     _ac_rc=0
-    _ac_out="$("_ac_run_${_ac_reader%:*}" "$@")" || _ac_rc=$?
+    _ac_out="$("_ac_run_${_ac_reader%:*}" "$_ac_source" "$_ac_queries")" || _ac_rc=$?
     case "$_ac_rc" in
-      0)
-        _ac_print_lines "$_ac_out"
-        return 0
-        ;;
-      4) return 1 ;;
+      0) return 0 ;;
       2 | 5) return 2 ;;
-      6) return 4 ;;
-      7) return 5 ;;
       *) ;;
     esac
   done
   return 3
+}
+
+_ac_query() {
+  [ "$#" -eq 3 ] || return 2
+  _ac_read_answers "$2" "$1:$3" || return "$?"
+  case "$_ac_out" in
+    0\ *'
+'*)
+      _ac_print_lines "${_ac_out#*
+}"
+      ;;
+    0\ *) return 0 ;;
+    *) return "${_ac_out%% *}" ;;
+  esac
+}
+
+automation_conventions_answers() {
+  _ac_read_answers "$@" || return "$?"
+  _ac_print_lines "$_ac_out"
 }
 
 automation_conventions_get() {
@@ -98,11 +117,11 @@ automation_conventions_list() {
 }
 
 automation_conventions_get_line() {
-  _ac_query line "$@"
+  _ac_query get_line "$@"
 }
 
 automation_conventions_list_lines() {
-  _ac_query lines "$@"
+  _ac_query list_lines "$@"
 }
 
 _ac_unread_cause() {

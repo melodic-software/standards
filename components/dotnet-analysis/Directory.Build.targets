@@ -22,8 +22,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <AdditionalFiles Remove="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Remove="$(MSBuildThisFileDirectory)BannedSymbols.txt;$(MSBuildThisFileDirectory)SonarLint.xml" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt;$(MSBuildThisFileDirectory)SonarLint.xml" />
     <AdditionalFiles Condition="'$(_ContainsTests)' != 'true'" Include="$(MSBuildThisFileDirectory)BannedSymbols.production.txt" />
   </ItemGroup>
 

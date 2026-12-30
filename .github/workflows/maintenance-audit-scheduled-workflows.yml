@@ -85,7 +85,7 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts select-private
+        run: node .github/capabilities/shared/private-repositories.ts
 
       - name: Mint an App token that reads workflow runs
         id: app-token

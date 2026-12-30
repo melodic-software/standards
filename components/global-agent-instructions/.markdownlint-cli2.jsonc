@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/main/schema/markdownlint-cli2-config-schema.json",
+  "config": {
+    // false-positive: MD041 wants a page title, and instructions.md is text that a program adds to its prompt:
+    // https://github.com/DavidAnson/markdownlint/blob/main/doc/md041.md
+    "MD041": false
+  }
+}

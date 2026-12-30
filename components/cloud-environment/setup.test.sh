@@ -168,6 +168,33 @@ rc=$?
 assert_exit 'a fetched file with the wrong marker is refused (1)' 1 "$rc"
 assert_file_absent 'a refused fetch installs no pages-publish' "$pp_tmp/fresh/pages-publish"
 
+ai_src="$root/components/global-agent-instructions/instructions.md"
+assert_eq 'setup.sh fetches the agent instructions from their published path' \
+  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md' \
+  "$(setup_value AGENT_INSTRUCTIONS_URL)"
+ai_tmp="$(mktemp -d "$TEST_TMPDIR/ai_tmp.XXXXXX")" || exit 2
+ai_dest="$ai_tmp/home/.claude/CLAUDE.md"
+ai_install() (
+  ai_answer="$1"
+  # shellcheck disable=SC2329 # false-positive: install_agent_instructions in the sourced setup.sh calls it
+  fetch_to() { [[ -n "$ai_answer" ]] && cp "$ai_answer" "$2"; }
+  install_agent_instructions "$ai_dest"
+)
+ai_install ''
+rc=$?
+assert_nonzero 'a failed download of the agent instructions is reported' "$rc"
+assert_contains 'without any copy, the file tells the agent that the instructions are missing' \
+  "$(cat "$ai_dest")" 'could not be downloaded'
+ai_install "$ai_src"
+rc=$?
+assert_exit 'the agent instructions install' 0 "$rc"
+assert_same_bytes 'the installed agent instructions are the component file' "$ai_src" "$ai_dest"
+printf '%s\n' '<html>not found</html>' >"$ai_tmp/page"
+ai_install "$ai_tmp/page"
+rc=$?
+assert_nonzero 'a page that is not the agent instructions is refused' "$rc"
+assert_same_bytes 'a refused download keeps the last agent instructions' "$ai_src" "$ai_dest"
+
 ri_tmp="$(mktemp -d "$TEST_TMPDIR/ri_tmp.XXXXXX")" || exit 2
 LOG="$ri_tmp/setup.log"
 : >"$LOG"

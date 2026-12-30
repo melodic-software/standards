@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, leaving agent harness configuration untouched at native defaults.
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions). All other agent harness configuration stays at native defaults.
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -23,6 +23,12 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 - **Versions** are read from their owners at build time, so there is no list to maintain here. `gitleaks`, `shellcheck`, `shfmt`, `editorconfig-checker`, `typos`, `actionlint` and `zizmor` use the version, asset and SHA-256 in the [`ci-workflows`](https://github.com/melodic-software/ci-workflows) action of the same name, installed by its `install-release.sh`. `sqruff` uses the version and SHA-256 of the `check-estate-extras` action there, and `hadolint` the installer of the `check-static-analysis` action. `ruff`, `yamllint`, `tombi`, `gdtoolkit` (`gdlint`, `gdformat`), `ast-grep` and `biome` use the versions that `ci-workflows` pins. If `ci-workflows` has a `<tool>-requirements.txt` beside the file that pins `ruff`, `yamllint`, `tombi` or `gdtoolkit`, the tool is installed from it with [hash checking](https://docs.astral.sh/uv/reference/cli/#uv-pip-install--require-hashes). `lefthook` and `markdownlint-cli2` come from this repository's [`package-lock.json`](../../package-lock.json), and `pygments` from the hashes in [`requirements.txt`](../lefthook/comment-lint/requirements.txt). A repository's own `node_modules` copy of Biome or markdownlint-cli2 still comes first.
 - **A failed install** prints one line and never stops the session. The hook that needs the missing tool then says how to install it. Without lefthook no hook runs at all, so that line names the command that installs it.
 - **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
+
+## Global agent instructions
+
+`setup.sh` writes the [global agent instructions](../global-agent-instructions/README.md) to `~/.claude/CLAUDE.md`, because [a cloud session does not get the file of the user's computer](https://code.claude.com/docs/en/cloud-environments#add-personal-preferences-without-committing-to-the-repo). A failed download keeps the last text. Without one, the file tells the agent to read the source or to report the gap.
+
+A change arrives when [the cache is rebuilt](https://code.claude.com/docs/en/cloud-environments#environment-caching), after about two days. To get it at once, change the setup script field of the environment.
 
 ## Key Vault resolver
 
@@ -61,7 +67,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
   - `github/gh-stack` **0.3.0**
   - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**
-  - `melodic-software/gh-preflight` **0.13.0**
+  - `melodic-software/gh-preflight` **0.14.0**
 - **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The exception for an account with sensitive material is in [Cloud sessions](https://github.com/melodic-software/claude-code-plugins/blob/main/README.md#cloud-sessions-safety-and-cost).
 - **Logs, status JSON & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes a machine-readable degraded-tool summary atomically to `/opt/melodic-env-setup-status.json` (fallback `/tmp/melodic-env-setup-status.json`) recording `{ schemaVersion, scriptVersion, completedAt, logPath, status, degradedCount, degradedTools }` before writing `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removing temp installers. Absence of both stamp files means the cache build was interrupted.
 
