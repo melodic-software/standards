@@ -486,6 +486,15 @@ describe("without a copied starter", () => {
     assertFails(it.run("check-files"), /names other files or commit/u);
   });
 
+  test("shows changes from and to a list with a starter", (t) => {
+    const it = setUpWithoutStarter(t);
+    const withStarter = it.run("changes", "HEAD");
+    assertSucceeds(withStarter);
+    assert.match(withStarter.stdout, /tool: .* \(added\) -> /u);
+    commit(it.consumer, {});
+    assert.match(it.run("changes", "HEAD").stdout, /No recorded commit changes/u);
+  });
+
   test("refuses a starter that the list names no tool for", (t) => {
     const it = setUpWithoutStarter(t);
     write(it.consumer, { "shared-files.mjs": "" });

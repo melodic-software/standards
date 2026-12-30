@@ -569,9 +569,9 @@ const hostOf = ({ repository }) => {
   return `${protocol}//${host}`;
 };
 
-function requireKnownHosts(ref, { tool, homes }, proposed) {
-  const known = new Set([tool, ...homes].map(hostOf));
-  for (const source of [proposed.tool, ...proposed.homes]) {
+function requireKnownHosts(ref, sources, proposed) {
+  const known = new Set([...sources.values()].map(hostOf));
+  for (const source of proposed.values()) {
     if (known.has(hostOf(source))) continue;
     throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your list does not
 name, so nothing was fetched. Look at that repository yourself. To compare it here, first add it to
@@ -580,10 +580,9 @@ your own ${MANIFEST}.`);
 }
 
 function changes(root, manifest, ref) {
-  const proposed = manifestAt(root, ref);
-  requireKnownHosts(ref, manifest, proposed);
   const oldSources = sourcesByFolder(manifest);
-  const newSources = sourcesByFolder(proposed);
+  const newSources = sourcesByFolder(manifestAt(root, ref));
+  requireKnownHosts(ref, oldSources, newSources);
   const steps = [];
   for (const folder of new Set([...oldSources.keys(), ...newSources.keys()])) {
     const before = oldSources.get(folder);
