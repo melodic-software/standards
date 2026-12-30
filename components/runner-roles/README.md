@@ -18,13 +18,6 @@ Single-source manifest ([`runner-roles.json`](runner-roles.json)), JSON Schema (
 - `defaultRunner` is the workflow fallback literal enforced by `check-runner-roles` (used by public repositories, fork pull requests, and unset org variables, preserving x64 compatibility). Private repositories resolve `RUNNER_ROLE_*` variables provisioned by `melodic-software/github-iac` from `config/ci-budget/runner-tiers.json` (`tier-0-ghec.roleTargets`), which intentionally targets `ubuntu-24.04-arm` for `BUILD` and `AGENT` while keeping `HOSTED_BUILD` on `ubuntu-24.04`.
 - `HOSTED_*` roles are GitHub-hosted and may never be mutated by budget failover.
 
-## Validation
-
-```sh
-node --test components/runner-roles/runner-roles.test.mjs
-node components/runner-roles/runner-roles.mjs --root .
-```
-
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:runner-roles`, `npm run lint:runner-roles`) and the `check-runner-roles` action in `melodic-software/ci-workflows`, which runs the check from a checkout of this repository.

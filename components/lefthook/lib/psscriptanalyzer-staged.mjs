@@ -10,8 +10,8 @@ const RUN_CUSTOM_RULES = path.join(import.meta.dirname, "Invoke-CustomRule.ps1")
 const RULE_FOLDER = path.resolve(import.meta.dirname, "../../psscriptanalyzer/rules");
 const ANALYZER_MISSING_STATUS = 3;
 
-refuseRisenFindings("psscriptanalyzer", (files) => {
-  const fileByPath = new Map(files.map((file) => [path.resolve(file), file]));
+refuseRisenFindings("psscriptanalyzer", (files, root) => {
+  const fileByPath = new Map(files.map((file) => [path.resolve(root, file), file]));
   const { status, stdout } = runLinter({
     name: "pwsh",
     args: [

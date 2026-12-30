@@ -8,14 +8,6 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 - `_DISABLED` switches are default-on opt-outs or kill switches (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
 - Every switch declares an explicit GitHub Actions variable scope (`organization` or `repository`) and unset behavior default.
 
-## Validation
-
-```sh
-node --test components/configuration-switches/switches.test.mjs components/configuration-switches/switch-docs.test.mjs
-node components/configuration-switches/switches.mjs --root .
-node components/configuration-switches/switch-docs.mjs check --root .
-```
-
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names, plus the code of each repository that names `switches.json` in its `shared-files.json`.
