@@ -47,7 +47,7 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
 const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
 
 const LEFT_OUT =
-  /^standards-lint-js: left out (\d+) error\(s\) that these files already had before this commit\./mu;
+  /^standards-lint-js: left out (\d+) finding\(s\) that these files already had before this commit\./mu;
 
 function assertPasses({ status, stderr }, leftOut) {
   assert.equal(status, 0, stderr);
@@ -118,6 +118,64 @@ test("a new file with an error is refused", (t) => {
   assert.match(stderr, / 0 before, 1 now\.$/mu);
 });
 
+const assertNonNull = (name) =>
+  `export const ${name} = (value: string | null): string => value!;\n`;
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`a new warning is refused in ${mode} mode, as in CI`, (t) => {
+    const rootDir = useConsumer(t, settings(mode));
+    const run = commitHook(rootDir, { "src/app.ts": assertNonNull("one") });
+    assert.equal(run.status, 1);
+    assert.match(joinOutput(run), /lint\/style\/noNonNullAssertion/u);
+  });
+}
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`imports that are not sorted are refused in ${mode} mode, unless a comment says why`, (t) => {
+    const imports =
+      'import b from "./b.js";\nimport a from "./a.js";\n\nexport const c = [a, b];\n';
+    const rootDir = useConsumer(t, settings(mode));
+    const run = commitHook(rootDir, { [FILE]: imports });
+    assert.equal(run.status, 1);
+    assert.match(joinOutput(run), /assist\/source\/organizeImports/u);
+    const reason =
+      "// biome-ignore assist/source/organizeImports: false-positive: b must load first\n";
+    assert.equal(commitHook(rootDir, { [FILE]: reason + imports }).status, 0);
+  });
+}
+
+const UNFORMATTED = {
+  "app.js": "export const a = [1,\n 2];\n",
+  "page.css": "a{color:red}\n",
+  "page.html":
+    '<!doctype html>\n<html lang="en"><head><title>a</title></head><body><p>a</p></body></html>\n',
+};
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`files that are not formatted are left to standards-format-js in ${mode} mode`, (t) => {
+    const { status, stdout, stderr } = commitHook(useConsumer(t, settings(mode)), UNFORMATTED);
+    assert.equal(status, 0, stdout + stderr);
+  });
+}
+
+test("an old warning passes, and one more or one moved to a new file is refused", (t) => {
+  const rootDir = useConsumer(t, { "src/app.ts": assertNonNull("one") });
+  assertPasses(
+    commitHook(rootDir, { "src/app.ts": `${assertNonNull("one")}export const a = 1;\n` }),
+    "1",
+  );
+  const more = commitHook(rootDir, { "src/app.ts": assertNonNull("one") + assertNonNull("two") });
+  assert.equal(more.status, 1);
+  assert.match(
+    more.stderr,
+    /^src\/app\.ts: \[lint\/style\/noNonNullAssertion\] 1 before, 2 now\.$/mu,
+  );
+  const moved = { "src/app.ts": "export const a = 1;\n", "src/part.ts": assertNonNull("one") };
+  const { status, stderr } = commitHook(rootDir, moved);
+  assert.equal(status, 1);
+  assert.match(stderr, /^src\/part\.ts: .* 0 before, 1 now\.$/mu);
+});
+
 const tooManyParameters = (name) =>
   `export const ${name} = (a, b, c, d, e, f) => a + b + c + d + e + f;\n`;
 
@@ -149,7 +207,7 @@ test("an override of the repository applies to the old content too", (t) => {
 const FLOATING = "lint/nursery/noFloatingPromises";
 const ASYNC_GO =
   "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
-const IMPORT_GO = 'import { go } from "./go.ts";\n';
+const IMPORT_GO = 'import { go } from "./go.ts";\n\n';
 const callsTo = (first, second) =>
   `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
 const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
@@ -160,9 +218,9 @@ test("an edited old error that Biome sees only through another file is left to C
   assertPasses(run, undefined);
   assert.match(
     run.stderr,
-    /^standards-lint-js: did not compare 1 error\(s\) .* CI compares them /mu,
+    /^standards-lint-js: did not compare 1 finding\(s\) .* CI compares them /mu,
   );
-  assert.match(run.stderr, /^src\/use\.ts:2: \[lint\/nursery\/noFloatingPromises\] /mu);
+  assert.match(run.stderr, /^src\/use\.ts:3: \[lint\/nursery\/noFloatingPromises\] /mu);
   assert.doesNotMatch(run.stderr, /before, \d+ now/u);
 });
 
@@ -178,7 +236,7 @@ test("an old error of another file does not hide a new error of the same rule", 
   const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
   assert.equal(status, 1);
   assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-  assert.match(stderr, /^standards-lint-js: did not compare 1 error/mu);
+  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
 });
 
 test("an edited old error passes beside an old error of another file", (t) => {
