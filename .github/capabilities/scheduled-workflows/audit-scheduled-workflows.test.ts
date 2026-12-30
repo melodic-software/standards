@@ -486,6 +486,7 @@ test("the open issue is rewritten in place, a closed one is reopened, and recove
   assert.equal(reopened.writes[0]?.args, `--method PATCH ${tracker}/7`);
   assert.equal(reopened.writes[0]?.body.state, "open");
   assert.equal(reopened.writes[0]?.body.title, "Fix scheduled and follow-up workflows that fail");
+  assert.deepEqual(reopened.writes[0]?.body.assignees, [], "an old assignment does not come back");
 
   const recovered = audit({ workflows: [HEALTHY], issues: [...others, issue(5, "open")] });
   assert.deepEqual(

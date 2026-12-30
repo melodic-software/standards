@@ -32,7 +32,13 @@ export function syncIssue(
     return;
   }
   if (issue) {
-    gh(["--method", "PATCH", `${issues}/${String(issue.number)}`], { title, state: "open", body });
+    const reopened = issue.state === "closed" ? { assignees: [] } : {};
+    gh(["--method", "PATCH", `${issues}/${String(issue.number)}`], {
+      title,
+      state: "open",
+      body,
+      ...reopened,
+    });
   } else {
     gh(["--method", "POST", issues], {
       title,
