@@ -408,6 +408,31 @@ install_hooks_in_checkouts() {
   wait
 }
 
+GH_EXTENSION_PINS=(
+  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
+  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
+  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
+  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
+)
+install_pinned_gh_extensions() {
+  local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp
+  for spec in "${GH_EXTENSION_PINS[@]}"; do
+    IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
+    [[ -z "$only" || "$only" == "$ext_repo" ]] || continue
+    ext_tmp="/tmp/${ext_repo#*/}.bin"
+    if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
+      log "WARN gh extension $ext_repo v$ext_ver download failed"
+      record_degraded_tool "$ext_repo" "v$ext_ver download failed"
+    elif ! install_pinned_gh_extension_file "$ext_repo" "$ext_ver" "$ext_tmp" "$ext_sha" >>"$LOG" 2>&1; then
+      log "WARN gh extension $ext_repo v$ext_ver checksum or install failed; refusing to install"
+      record_degraded_tool "$ext_repo" "v$ext_ver checksum or install failed"
+    else
+      log "gh extension $ext_repo v$ext_ver installed"
+    fi
+    rm -f "$ext_tmp" 2>/dev/null
+  done
+}
+
 if [[ "${MELODIC_SETUP_LIBONLY:-}" == 1 ]]; then
   return 0
 fi
@@ -476,12 +501,6 @@ fi
 GH_VERSION='2.108.0'
 GH_SHA256='09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
 GH_TARBALL='/tmp/gh.tar.gz'
-GH_EXTENSION_PINS=(
-  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
-  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
-  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
-)
 
 track_a_log="$(scratch_file env-track-a)"
 track_b_log="$(scratch_file env-track-b)"
@@ -516,20 +535,7 @@ track_e_log="$(scratch_file env-track-e)"
   fi
   rm -f "$GH_TARBALL" 2>/dev/null
   if [[ "$arch" == 'x86_64' ]]; then
-    for spec in "${GH_EXTENSION_PINS[@]}"; do
-      IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
-      ext_tmp="/tmp/${ext_repo#*/}.bin"
-      if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
-        log "WARN gh extension $ext_repo v$ext_ver download failed"
-        record_degraded_tool "$ext_repo" "v$ext_ver download failed"
-      elif ! install_pinned_gh_extension_file "$ext_repo" "$ext_ver" "$ext_tmp" "$ext_sha" >>"$LOG" 2>&1; then
-        log "WARN gh extension $ext_repo v$ext_ver checksum or install failed; refusing to install"
-        record_degraded_tool "$ext_repo" "v$ext_ver checksum or install failed"
-      else
-        log "gh extension $ext_repo v$ext_ver installed"
-      fi
-      rm -f "$ext_tmp" 2>/dev/null
-    done
+    install_pinned_gh_extensions
   else
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
     record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"

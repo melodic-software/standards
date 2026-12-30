@@ -191,6 +191,21 @@ tools:
       - path: { regex: '^  yq: "([0-9a-f]{64})",$' }
         digest: { assetFile: yq_linux_arm64 }
 
+  hyperfine:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: { regex: '^const HYPERFINE_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: sharkdp/hyperfine, tagPrefix: v }
+    verify:
+      unverified: sharkdp/hyperfine publishes no checksum file; the digest is of the archive GitHub serves after the cooldown.
+    fields:
+      - path: { regex: '^const HYPERFINE_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { assetFile: "hyperfine-v{version}-x86_64-unknown-linux-musl.tar.gz" }
+      - path: { regex: '^  hyperfine: "([0-9a-f]{64})",$' }
+        digest: { assetFile: "hyperfine-v{version}-aarch64-unknown-linux-musl.tar.gz" }
+
   typescript:
     class: third-party
     trustTier: platform
