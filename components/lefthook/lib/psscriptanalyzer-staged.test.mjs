@@ -147,17 +147,39 @@ test("a check that is switched off reads nothing", (t) => {
   assertPasses(runHook(rootDir, "run.ps1"));
 });
 
-test("up to 8 staged files check the 4 formatting rules and pass once formatted", (t) => {
+test("up to 8 staged files check the 4 formatting rules with real rule names and pass once formatted", (t) => {
   const { rootDir } = useRepository(t);
   const unformatted = "if($ready){\nWrite-Output 'go'\n}\n";
   const formatted = "if ($ready) {\n    Write-Output 'go'\n}\n";
   stage(rootDir, { "src/format.ps1": unformatted });
   const bad = runHook(rootDir, "src/format.ps1");
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /^src\/format\.ps1:1: \[PSFormat\] .*Invoke-Formatter/u);
+  assert.match(bad.stderr, /\[PSUseConsistentWhitespace\]/u);
+  assert.match(bad.stderr, /\[PSUseConsistentIndentation\]/u);
   assert.equal(fs.readFileSync(path.join(rootDir, "src/format.ps1"), "utf8"), unformatted);
   stage(rootDir, { "src/format.ps1": formatted });
   assertPasses(runHook(rootDir, "src/format.ps1"));
+});
+
+test("per-rule automation.json exclusion filters individual formatting rules", (t) => {
+  const { rootDir } = useRepository(t);
+  const indentOnly = "if ($ready) {\nWrite-Output 'go'\n}\n";
+  commitFiles(
+    rootDir,
+    excluding({
+      glob: "src/**",
+      rule: "PSUseConsistentIndentation",
+      reason: "a captured source",
+    }),
+  );
+  stage(rootDir, { "src/format.ps1": indentOnly });
+  assertPasses(runHook(rootDir, "src/format.ps1"));
+
+  stage(rootDir, { "src/format.ps1": "if($ready){\nWrite-Output 'go'\n}\n" });
+  const bad = runHook(rootDir, "src/format.ps1");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /\[PSUseConsistentWhitespace\]/u);
+  assert.doesNotMatch(bad.stderr, /\[PSUseConsistentIndentation\]/u);
 });
 
 test("more than 8 staged files skip pre-commit formatting check while still running custom rules", (t) => {
@@ -171,5 +193,5 @@ test("more than 8 staged files skip pre-commit formatting check while still runn
   assert.equal(run.status, 1);
   assert.match(run.stdout, /skipping pre-commit formatting for 9 staged files \(limit 8\)/u);
   assert.match(run.stderr, /\[PositiveConditionFirst\]/u);
-  assert.doesNotMatch(run.stderr, /\[PSFormat\]/u);
+  assert.doesNotMatch(run.stderr, /\[PSUseConsistent(?:Whitespace|Indentation)\]/u);
 });

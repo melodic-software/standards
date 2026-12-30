@@ -64,36 +64,23 @@ function Test-ScriptFormat {
         $reader.Dispose()
     }
     if (-not $text.Trim()) {
-        return $null
+        return
     }
     $formatted = Invoke-Formatter -ScriptDefinition $text -Settings $Formatting -ErrorAction Stop
     if ($formatted -ceq $text) {
-        return $null
+        return
     }
-    $origLines = $text -split '\r?\n'
-    $fmtLines = $formatted -split '\r?\n'
-    $firstDiff = 1
-    $limit = [Math]::Max($origLines.Length, $fmtLines.Length)
-    for ($i = 0; $i -lt $limit; $i++) {
-        $a = $i -lt $origLines.Length ? $origLines[$i] : $null
-        $b = $i -lt $fmtLines.Length ? $fmtLines[$i] : $null
-        if ($a -cne $b) {
-            $firstDiff = $i + 1
-            break
+    Invoke-ScriptAnalyzer -ScriptDefinition $text -Settings $Formatting -ErrorAction Stop |
+        Where-Object Severity -NE ParseError |
+        ForEach-Object {
+            @{
+                file    = $Path
+                line    = $_.Line
+                rule    = $_.RuleName
+                message = $_.Message
+                gate    = 'new-only'
+            }
         }
-    }
-    $msg = @(
-        "File does not match PSScriptAnalyzerSettings.psd1 formatting (first difference on line $firstDiff)."
-        'Fix: run Invoke-Formatter (see docs/conventions/ecosystems/powershell.org.yaml fix-cmd)'
-        'and stage the file again. Not a fix: excluding the file or disabling formatting rules.'
-    ) -join ' '
-    return @{
-        file    = $Path
-        line    = $firstDiff
-        rule    = 'PSFormat'
-        message = $msg
-        gate    = 'new-only'
-    }
 }
 
 $formatting = $null
@@ -115,10 +102,7 @@ filter Get-Finding {
     $ast = [Parser]::ParseFile($_, [ref]$null, [ref]$parseErrors)
     $hasSyntaxError = @($parseErrors | Where-Object ErrorId -NotIn $dependsOnInstalledModules).Count -gt 0
     if ($formatting -and -not $hasSyntaxError) {
-        $formatFinding = Test-ScriptFormat -Path $_ -Formatting $formatting
-        if ($formatFinding) {
-            $formatFinding
-        }
+        Test-ScriptFormat -Path $_ -Formatting $formatting
     }
     $canHoldSuppression = $ast.Extent.Text -match 'SuppressMessage'
     $records = if ($canHoldSuppression) {
