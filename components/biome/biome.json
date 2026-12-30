@@ -14,6 +14,7 @@
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
+        "noMutableExports": "error",
         "useAwaitThenable": "error",
         "useExhaustiveSwitchCases": "error",
         "useRegexpExec": "error"

@@ -71,6 +71,16 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   value = 2;
 }'
 
+assert_reported 'an export that every importer sees change' noMutableExports 'let count = 0;
+export const add = (): number => {
+  count += 1;
+  return count;
+};
+export { count };'
+printf 'let count = 0;\nexport const add = (): number => {\n  count += 1;\n  return count;\n};\n' >"$consumer/counter.ts"
+lint biome.json counter.ts >/dev/null
+assert_exit 'state that a module keeps to itself passes' 0 "$?"
+
 assert_reported 'a browser function that the file does not declare' noRestrictedGlobals 'print("done");'
 printf '%s\n' \
   'import { open } from "node:fs/promises";' \
