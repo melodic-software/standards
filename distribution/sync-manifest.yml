@@ -107,9 +107,6 @@ components:
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  tsconfig:
-    files:
-      components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
   vendor-module-purity:
     files:
       components/vendor-module-purity/vendor-module-purity.mjs: .github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs
@@ -157,7 +154,6 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - telemetry-schedule-caller
-      - tsconfig
       - work-admission-caller
       - work-implement-caller
   melodic-software/automation-console:
@@ -210,7 +206,6 @@ targets:
       - npm-config
       - policy-ratchets-schema
       - psscriptanalyzer
-      - tsconfig
       - vendor-module-purity
     dest-overrides:
       lefthook-config-extras:
@@ -490,7 +485,6 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - tsconfig
       - work-implement-caller
     dest-overrides:
       lychee-online-tools:
