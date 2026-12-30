@@ -36,7 +36,7 @@ resolves relative to this directory.
 | azure-naming | creating, naming or tagging an Azure resource; declaring Azure resources in code | engineering/azure-naming.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | check-placement | adding or moving a formatter, linter, type check, test, scanner or guard; choosing between a session hook, a git hook and CI; making a check block | engineering/check-placement.md |
-| cloud-orchestration | orchestrating local and cloud runs through `gh preflight`, `cloud-agent` and `github-wait` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
+| cloud-orchestration | deciding what may run in the cloud, and what may start without asking | process/cloud-orchestration.md |
 | code-comments | adding, keeping or removing a code comment, a doc comment or a suppression | engineering/code-comments.md |
 | code-organization | writing code that another product, tool or pipeline could use, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
@@ -71,7 +71,7 @@ resolves relative to this directory.
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`.
+- **Labels:** a new or changed label goes through `melodic-software/github-iac`, which tests its name.
 
 ## Changing a normative file
 
