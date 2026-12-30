@@ -274,8 +274,7 @@ const publicRepositories = [source, publicTarget];
 
 test("the schedule selects public repositories and never a private one", async () => {
   assert.ok(activeRepositories().includes(privateTarget));
-  const env = { INCLUDE_PRIVATE_REPOSITORIES: "false" };
-  assert.deepEqual(await selectRepositories({ publicRepositories, env }), {
+  assert.deepEqual(await selectRepositories({ publicRepositories }), {
     merge: publicRepositories,
     report: [],
     waiting: ["standards", "tools"],
