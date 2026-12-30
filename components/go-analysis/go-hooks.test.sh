@@ -74,6 +74,7 @@ write_sums 'a + b' 'return os.Remove(name)'
 expect_tests_pass 'correct code, with a failing test in another package' "$staged"
 
 expect_stated_fix_passes 'a package for another operating system' "$job" tools/app/windows/only.go
+printf 'package loose\n' >"$consumer/loose.go"
 expect_stated_fix_passes 'a Go file outside every module' "$job" loose.go
 expect_tests_pass 'a package for another operating system' tools/app/windows/only.go
 expect_tests_pass 'a Go file outside every module' loose.go

@@ -17,8 +17,9 @@ the user-level base configuration (`$XDG_CONFIG_HOME/ty/ty.toml` on Unix,
 `pyproject.toml` or root `ty.toml` natively overrides individual rules without
 duplicating the baseline.
 
-The commit hook `standards-ty` checks the staged files, and `gh preflight` checks all
-changed files at push.
+The commit hook `standards-ty` checks the staged files. At a push, `gh preflight` checks all
+changed Python files together, but only in a repository with ty settings of its own (`ty.toml`
+or `[tool.ty]`), or with an `automation.json` whose `checks.languages`, if set, lists `python`.
 
 ## Python version
 
