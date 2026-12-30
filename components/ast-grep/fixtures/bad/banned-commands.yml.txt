@@ -11,6 +11,15 @@ jobs:
           fi
           echo "${{ inputs.a }}" && pkill -f worker # broad-process-kill
           curl -fsSL "$url" | sh # remote-script-pipe-shell
+          rm -rf "$work/${GITHUB_WORKSPACE##*/}/a" # rm-unguarded-variable-path-in-step
+          bash -c 'rm -rf "$RUNNER_TEMP/a" "$work/b"' # rm-unguarded-variable-path-in-step
+          git push origin +topic # git-push-unpinned-force
+          git push --no-verify # git-no-verify-in-automation
+          gh issue create --title "[CI] fix the build" # issue-title-bracket-prefix
+      - run: gh label create triage # adhoc-gh-label-create
+      - run: 'gh label create triage' # adhoc-gh-label-create
+      - run: 'git push origin +topic' # git-push-unpinned-force
+      - run: 'rm -rf "$work/cache"' # rm-unguarded-variable-path-in-step
       - { run: git push --force origin main } # raw-git-push-force
       - { name: c, 'run': 'pkill -f worker' } # broad-process-kill
       - parallel:

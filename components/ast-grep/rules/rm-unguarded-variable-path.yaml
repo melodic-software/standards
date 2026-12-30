@@ -21,12 +21,13 @@ rule:
   any:
     - matches: unguarded-path
       inside: { field: argument, matches: recursive-delete }
+      follows: { stopBy: end, regex: '^(\S*/|\\)?rm$' }
     - any: [{ kind: string }, { kind: raw_string }]
       regex: |-
-        (?xs)
-        \brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s [^;&|]*? ["'\s] /? \\?
+        (?x)
+        \brm[\ \t]+-[a-zA-Z]*[rR][a-zA-Z]*[\ \t] (?: (?: [^;&|\n] | \\\n )*? ["'\ \t] )? /? \\?
         (?: \$[A-Za-z_]\w* | \$\{\w+\} ) \\? ["']? /
-      inside: { kind: command, matches: launcher }
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }
 ---
 id: rm-unguarded-variable-path-in-step
 language: Bash
@@ -43,12 +44,12 @@ files:
 rule:
   any:
     - matches: unguarded-path
-      not: { regex: '\$\{?(RUNNER_TEMP|GITHUB_WORKSPACE)\b' }
+      not: { regex: '^["'']?\$\{?(RUNNER_TEMP|GITHUB_WORKSPACE)\b' }
       inside: { field: argument, matches: recursive-delete }
+      follows: { stopBy: end, regex: '^(\S*/|\\)?rm$' }
     - any: [{ kind: string }, { kind: raw_string }]
       regex: |-
-        (?xs)
-        \brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s [^;&|]*? ["'\s] /? \\?
-        (?: \$[A-Za-z_]\w* | \$\{\w+\} ) \\? ["']? /
-      not: { regex: '\$\{?(RUNNER_TEMP|GITHUB_WORKSPACE)\b' }
-      inside: { kind: command, matches: launcher }
+        (?x)
+        \brm[\ \t]+-[a-zA-Z]*[rR][a-zA-Z]*[\ \t] (?: (?: [^;&|\n] | \\\n )*? ["'\ \t] )? /? \\?
+        \$\{? (?: [A-FH-QS-Za-z_]\w* | R(?:[^\WU]\w*)? | G(?:[^\WI]\w*)? ) \}? \\? ["']? /
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }

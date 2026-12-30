@@ -12,8 +12,11 @@ files:
   - "scripts/**"
   - ".github/scripts/**"
 rule:
-  matches: gh-create
-  has: { field: argument, regex: "^label$" }
+  any:
+    - matches: gh-create
+      has: { field: argument, regex: "^label$" }
+    - matches: launcher
+      regex: '\bgh[ \t](([^;&|\n]|\\\n)*[ \t])?label[ \t](([^;&|\n]|\\\n)*[ \t])?create([\s"'')]|$)'
 ---
 id: issue-title-bracket-prefix
 language: Bash
@@ -30,12 +33,19 @@ files:
   - "scripts/**"
   - ".github/scripts/**"
 rule:
-  matches: gh-create
-  all:
-    - has: { field: argument, regex: "^issue$" }
-    - has:
-        field: argument
-        any:
-          - regex: '^(--title=|-t=?)["'']?\[[A-Za-z0-9_-]+\]'
-          - regex: '^["'']?\[[A-Za-z0-9_-]+\]'
-            follows: { regex: "^(-t|--title)$" }
+  any:
+    - matches: gh-create
+      all:
+        - has: { field: argument, regex: "^issue$" }
+        - has:
+            field: argument
+            any:
+              - regex: '^(--title=|-t=?)["'']?\[[A-Za-z0-9_-]+\]'
+              - regex: '^["'']?\[[A-Za-z0-9_-]+\]'
+                follows: { regex: "^(-t|--title)$" }
+    - matches: launcher
+      regex: |-
+        (?x)
+        \bgh[\ \t] (?: (?: [^;&|\n] | \\\n )* [\ \t] )? issue[\ \t]
+        (?: (?: [^;&|\n] | \\\n )* [\ \t] )? create[\ \t]
+        (?: (?: [^;&|\n] | \\\n )* [\ \t] )? (?: -t | --title ) [=\ \t]* \\?["']? \[[A-Za-z0-9_-]+\]

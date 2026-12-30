@@ -22,7 +22,7 @@ ignores:
 rule:
   any:
     - matches: launcher
-      regex: '(curl|wget)\s[^;&|]*\|\s*(sudo\s+(-\S+\s+)*)?(\S*/)?(bash|dash|zsh|sh)\b'
+      regex: '(curl|wget)[ \t]([^;&|\n]|\\\n)*\|\s*(sudo\s+(-\S+\s+)*)?(\S*/)?(bash|dash|zsh|sh)\b'
     - kind: pipeline
       has:
         stopBy: end
@@ -30,11 +30,16 @@ rule:
         regex: |-
           (?x)
           ^ (?: \w+=\S*\s+ )*
-          (?: (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+ (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )* )*
+          (?:
+            (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+
+            (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )*
+            | (?:\S*/)? timeout \s+ (?: -\S+\s+ )* \S+\s+
+          )*
           (?:\S*/)?
           (?:
-            (?:bash|dash|ksh|zsh|sh) (?: \s+-[abd-z]* | \s+--[a-z-]+ )* (?: \s+-[a-z]*s\b [\s\S]* | \s+- )?
-            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+- (?: \s[\s\S]* )? )?
+            (?:bash|dash|ksh|zsh|sh) (?: \s+-[abd-z]*[oO]\s+\w+ | \s+-[abd-z]* | \s+--[a-z-]+ )*
+              (?: \s+-[a-z]*s\b [\s\S]* | \s+- | \s+/dev/stdin (?: \s[\s\S]* )? )?
+            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
           )
           \s* $
         not:

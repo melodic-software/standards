@@ -30,7 +30,7 @@ rule:
             regex: "^--no-verify$"
             not: { follows: { regex: "^(-m|-F|-o|--message|--file)$" } }
     - matches: launcher
-      regex: '\bgit\s([^;&|]*\s)?--no-verify([\s"'')]|$)'
+      regex: '\bgit[ \t](([^;&|\n]|\\\n)*[ \t])?--no-verify([\s"'')]|$)'
     - kind: variable_assignment
       regex: '^LEFTHOOK=["'']?0["'']?$'
     - regex: '^((-e|--env)=)?["'']?LEFTHOOK=0(\\n)?["'']?$'

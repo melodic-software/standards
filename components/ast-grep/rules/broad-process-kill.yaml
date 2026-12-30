@@ -25,4 +25,4 @@ rule:
     - matches: launcher
       regex: '[\s"''](\S*/)?(killall|pkill)\s'
   not:
-    regex: '\bpkill\s([^;&|]*\s)?(-[a-zA-Z]*P|--parent)[=\s]*["'']?[$\d]'
+    regex: '\bpkill[ \t](([^;&|\n]|\\\n)*[ \t])?(-[a-zA-Z]*P|--parent)[=\s]*["'']?[$\d]'

@@ -19,6 +19,16 @@ curl -fsS "$url" | jq -r .sha
 curl -fsS "$url" | python3 -c 'import json'
 curl -fsS "$url" | bash summarize.sh
 curl -fsS "$url" || bash fallback.sh
+bash -c 'git push origin main
+rm -f lock'
+bash -c 'git push origin main
+echo --no-verify'
+bash -c 'git push --force-with-lease=topic:$sha origin topic'
+bash -c 'gh label list; gh pr create --label triage'
+ssh -i "$HOME/.ssh/key" host rm -rf /srv/old
+docker run -v "$PWD/out:/out" image rm -rf /out/tmp
+bash -c 'rm -rf build
+"$tools/run"'
 cat <<'EOF'
 git push --force
 EOF

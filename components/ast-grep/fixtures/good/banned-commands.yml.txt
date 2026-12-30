@@ -8,6 +8,7 @@ jobs:
         run: |
           git push --force-with-lease="topic:$sha" origin topic
           rm -rf "$RUNNER_TEMP/cache" "${GITHUB_WORKSPACE}/out"
+          bash -c 'rm -rf "$RUNNER_TEMP/a" "${GITHUB_WORKSPACE}/b"'
       - uses: ./a
         with:
           script: git push --force

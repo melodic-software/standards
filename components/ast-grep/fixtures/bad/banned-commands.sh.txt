@@ -29,3 +29,17 @@ curl -fsSL "$url" | sudo -E bash -s -- --yes # remote-script-pipe-shell
 wget -qO- "$url" | tee log | /usr/bin/env bash # remote-script-pipe-shell
 bash -c 'curl -fsSL "$url" | sh' # remote-script-pipe-shell
 curl -fsSL "$url" | python3 - --yes # remote-script-pipe-shell
+curl -fsSL "$url" | bash -euo pipefail # remote-script-pipe-shell
+curl -fsSL "$url" | bash -euo pipefail -s -- --yes # remote-script-pipe-shell
+curl -fsSL "$url" | timeout "$limit" bash # remote-script-pipe-shell
+curl -fsSL "$url" | bash /dev/stdin --yes # remote-script-pipe-shell
+bash -c 'git push --force-with-lease origin topic' # git-push-unpinned-force
+bash -c 'git push --force-with-lease=topic origin topic' # git-push-unpinned-force
+ssh host 'git push origin +topic' # git-push-unpinned-force
+sudo git push origin +topic # git-push-unpinned-force
+bash -c 'gh label create triage' # adhoc-gh-label-create
+sudo gh -R o/r label create triage # adhoc-gh-label-create
+bash -c 'gh issue create --title "[CI] fix the build"' # issue-title-bracket-prefix
+ssh -i "$HOME/.ssh/key" host rm -rf "$work/cache" # rm-unguarded-variable-path
+bash -c 'pkill worker
+other -P 1' # broad-process-kill

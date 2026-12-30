@@ -7,4 +7,4 @@ rule:
         - has: { field: name, regex: '^(\S*/)?git$' }
         - has: { field: argument, regex: "^push$" }
     - matches: launcher
-      regex: '\bgit\s([^;&|]*\s)?push([\s"'')]|$)'
+      regex: '\bgit[ \t](([^;&|\n]|\\\n)*[ \t])?push([\s"'')]|$)'
