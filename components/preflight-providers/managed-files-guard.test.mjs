@@ -91,9 +91,9 @@ async function flaggedPaths(repoRoot, files = [MANAGED]) {
 }
 
 test("managed-files-guard accepts an exact source copy at github-iac's overridden destination", async (t) => {
-  const file = ".github/workflows/on-pull-request-review.yml";
+  const file = ".github/workflows/pr-check-contract.yml";
   const source = readFileSync(
-    path.join(ROOT, "components/pr-review/on-pull-request-review-version-bump.yml"),
+    path.join(ROOT, "components/pr-check-contract/pr-check-contract-hosted.yml"),
     "utf8",
   );
   const repoRoot = usePullRequest(t, {
