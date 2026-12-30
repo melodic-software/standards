@@ -347,8 +347,8 @@
         "pull-requests": "write"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/run-automation-lanes.yml": {
-      "allowedInputs": ["lanes"],
+    "melodic-software/ci-workflows/.github/workflows/run-automations.yml": {
+      "allowedInputs": ["allowlist"],
       "allowedSecrets": {
         "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
