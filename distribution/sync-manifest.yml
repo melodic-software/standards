@@ -13,12 +13,6 @@ components:
   command-label-caller:
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
-  comment-hygiene:
-    files:
-      components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
-  configuration-switches:
-    files:
-      components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
@@ -32,7 +26,6 @@ components:
       components/dotnet-analysis/SonarLint.xml: eng/dotnet-analysis/SonarLint.xml
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
-      components/dotnet-analysis/global.json: global.json
       components/dotnet-analysis/nuget.config: nuget.config
   editorconfig:
     files:
@@ -43,9 +36,6 @@ components:
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
-  go-analysis:
-    files:
-      .golangci.yml: .golangci.yml
   issue-forms:
     files:
       components/issue-body-contract/forms/agent-ready.yml: .github/ISSUE_TEMPLATE/agent-ready.yml
@@ -67,27 +57,12 @@ components:
   lychee-online-game-studio:
     files:
       components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online-game-studio.yml
-  lychee-online-games:
+  lychee-online-tools:
     files:
-      components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online-games.yml
-  markdownlint-home:
-    files:
-      components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
-  model-levels:
-    files:
-      components/model-routing/levels.json: .github/actions/run-automation-core/levels.json
-  node-runtime:
-    files:
-      .node-version: .node-version
+      components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online-tools.yml
   npm-config:
     files:
       .npmrc: .npmrc
-  pages-publish:
-    files:
-      components/cloud-environment/pages-publish: .local/bin/pages-publish
-  path-detection:
-    files:
-      components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
@@ -109,9 +84,6 @@ components:
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
-  preview-deploy-caller:
-    files:
-      components/preview-deploy/on-preview-deploy.yml: .github/workflows/on-preview-deploy.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
@@ -129,15 +101,9 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
-  stateful-verify-caller:
-    files:
-      components/stateful-verify/pr-verify-stateful.yml: .github/workflows/pr-verify-stateful.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  trusted-actors:
-    files:
-      components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -183,12 +149,10 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -204,17 +168,13 @@ targets:
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config-extras
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
-      - stateful-verify-caller
       - telemetry-schedule-caller
-      - tsconfig
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
@@ -226,19 +186,15 @@ targets:
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - pr-check-contract-hosted-caller
       - pr-review-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - vendor-module-purity
     dest-overrides:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
-      vendor-module-purity:
-        components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
     locally-owned:
       pr-unblock-caller:
         reason: >-
@@ -247,26 +203,19 @@ targets:
   melodic-software/ci-workflows:
     managed:
       - check-defaults
-      - comment-hygiene
+      - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config-extras
-      - model-levels
-      - node-runtime
       - npm-config
-      - path-detection
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
       - tsconfig
       - vendor-module-purity
     dest-overrides:
-      comment-hygiene:
-        components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
       lefthook-config-extras:
         components/lefthook/lefthook-extras.yaml: lefthook.yml
-      path-detection:
-        components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
@@ -286,40 +235,34 @@ targets:
       pr-unblock-caller:
         reason: >-
           Hosts verify-trigger.yml and unblock-pull-request.yml. Its caller must use `$/`.
-      preview-deploy-caller:
-        reason: >-
-          Hosts the release-deploy-preview.yml reusable itself and has no workflow that calls it.
       red-main-recovery-caller:
         reason: >-
           Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
+      work-implement-caller:
+        reason: >-
+          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
-    dest-overrides:
-      configuration-switches:
-        components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
@@ -327,15 +270,11 @@ targets:
       - command-label-caller
       - editorconfig
       - lychee-online-claude-code-plugins
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - telemetry-schedule-caller
-      - trusted-actors
-      - tsconfig
     dest-overrides:
       ruff:
         ruff.toml: .ruff-standards.toml
@@ -353,6 +292,9 @@ targets:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd test program, which no other repository has.
       work-admission-caller:
         reason: >-
           Triggers workflow_run on its local On Pull Request Merge workflow and validates runs
@@ -380,19 +322,14 @@ targets:
       - ad-hoc-agent-caller
       - command-label-caller
       - editorconfig
-      - go-analysis
       - issue-triage-caller
       - lefthook-config
-      - markdownlint-home
-      - node-runtime
       - npm-config
-      - pages-publish
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
@@ -400,26 +337,24 @@ targets:
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
-      markdownlint-home:
-        components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
-      pages-publish:
-        components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
+    locally-owned:
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
       - editorconfig
       - lychee-online-game-studio
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
@@ -427,35 +362,6 @@ targets:
     dest-overrides:
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
-  melodic-software/games:
-    managed:
-      - ad-hoc-agent-caller
-      - codeql-scan
-      - command-label-caller
-      - gardening-schedule-caller
-      - lychee-online-games
-      - node-runtime
-      - npm-config
-      - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - preview-deploy-caller
-      - red-main-recovery-caller
-      - stateful-verify-caller
-      - tsconfig
-      - work-implement-caller
-    dest-overrides:
-      lychee-online-games:
-        components/lychee-online/targets/games.yml: .github/workflows/maintenance-check-links-online.yml
-    locally-owned:
-      editorconfig:
-        reason: >-
-          Generates part of its .editorconfig from its engine files, so the canonical copy would
-          drop the engine rules.
-      repository-text:
-        reason: >-
-          Generates part of its .gitattributes from its engine files, so the canonical copy would
-          drop the art, sound and engine rules.
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
@@ -463,7 +369,6 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
-      - go-analysis
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
@@ -476,11 +381,9 @@ targets:
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -488,16 +391,11 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - trusted-actors
     dest-overrides:
-      configuration-switches:
-        components/configuration-switches/switches.json: .github/governance-verify/switches.json
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
-      trusted-actors:
-        components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
     locally-owned:
       pr-unblock-caller:
         reason: >-
@@ -523,26 +421,6 @@ targets:
         reason: >-
           Its .gitattributes stores media in Git LFS and keeps captured sources byte for byte. The
           canonical copy would drop those rules.
-  melodic-software/mcp-servers:
-    managed:
-      - ad-hoc-agent-caller
-      - codeql-scan
-      - command-label-caller
-      - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
-      - lefthook-config
-      - node-runtime
-      - npm-config
-      - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
-      - repository-text
-      - telemetry-schedule-caller
-      - tsconfig
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/pr-pipeline-sandbox:
     managed:
       - ad-hoc-agent-caller
@@ -556,7 +434,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
-      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
@@ -568,7 +445,6 @@ targets:
       - command-label-caller
       - editorconfig
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -602,3 +478,22 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
+  melodic-software/tools:
+    managed:
+      - ad-hoc-agent-caller
+      - codeql-scan
+      - command-label-caller
+      - editorconfig
+      - gardening-schedule-caller
+      - lychee-online-tools
+      - npm-config
+      - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - red-main-recovery-caller
+      - repository-text
+      - tsconfig
+      - work-implement-caller
+    dest-overrides:
+      lychee-online-tools:
+        components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml

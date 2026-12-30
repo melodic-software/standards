@@ -218,7 +218,7 @@ check_shared_default_mode() {
   git -C "$enforcing_repo" add old-error.js
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
   assert_exit 'without a Biome mode, standards-lint-js lets an old error in a touched file through' 0 "$?"
-  assert_contains 'without a Biome mode, standards-lint-js counts the old error' "$hook_out" 'left out 1 error(s)'
+  assert_contains 'without a Biome mode, standards-lint-js counts the old error' "$hook_out" 'left out 1 finding(s)'
 
   printf 'console.log("new");\n' >>"$enforcing_repo/old-error.js"
   git -C "$enforcing_repo" add old-error.js
@@ -233,6 +233,37 @@ check_shared_default_mode() {
   assert_exit 'the mode of the repository wins over the shared Biome default' 1 "$?"
 }
 check_shared_default_mode
+
+check_excluded_files() {
+  local mode="$1" exclude hook_out copy='console.log( "copy" )'
+  exclude='{ "checks": { "staticAnalysis": { "mode": "'$mode'", "tools": { "biome": { "exclude": [
+    { "glob": "vendor/**", "reason": "a copy" }] } } } } }'
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
+  mkdir -p "$enforcing_repo/vendor"
+  printf '%s\n' "$copy" >"$enforcing_repo/vendor/copy.js"
+  printf '%s\n' "$exclude" >"$enforcing_repo/automation.json"
+  git -C "$enforcing_repo" add vendor/copy.js automation.json
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "$mode: an exclusion in automation.json does not count in the commit that adds it" 1 "$?"
+
+  git -C "$enforcing_repo" reset -q vendor/copy.js
+  commit_settings "$enforcing_repo" "$exclude"
+  git -C "$enforcing_repo" add vendor/copy.js
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "$mode: standards-lint-js leaves out a file that automation.json excludes" 0 "$?"
+  run_hook_job "$enforcing_repo" standards-format-js >/dev/null
+  assert_eq "$mode: standards-format-js does not change that file" "$copy" "$(cat "$enforcing_repo/vendor/copy.js")"
+
+  printf '%s\n' "$copy" >"$enforcing_repo/own.js"
+  git -C "$enforcing_repo" add own.js
+  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  assert_exit "$mode: standards-lint-js still checks the other files" 1 "$?"
+  assert_contains "$mode: the other file is named" "$hook_out" 'own.js:1'
+  assert_not_contains "$mode: the excluded file is not named" "$hook_out" 'vendor/copy.js'
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
+}
+check_excluded_files enforcing
+check_excluded_files auto
 
 check_unusable_shared_default() {
   local label="$1" content="$2" hook_out standards_clone defaults_file stated_fix

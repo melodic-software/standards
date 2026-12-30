@@ -1,0 +1,30 @@
+# Global agent settings
+
+[`preferences.json`](preferences.json) holds the owner's settings that apply in every agent session, local or in the cloud. Edit them only there, then run `npm run render:global-agent-settings`.
+
+## Structure
+
+- **Shared preferences:** the top-level keys describe what the owner wants, without naming a tool. One adapter per tool in [`adapters/`](adapters) translates them.
+- **Native settings:** `native` holds settings that only one tool has, in that tool's own format.
+- **Rendered files:** [`rendered/`](rendered) holds one file per tool and format, so a reader needs no program. A test fails when they are stale.
+
+| Preference | Claude Code | Codex | Antigravity CLI |
+| --- | --- | --- | --- |
+| `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
+| `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
+| `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
+| `refusedCommands` | Deny rules, also with options between the words | Not translated yet: needs a [`.rules` file](https://developers.openai.com/codex/rules), a type that the language coverage check does not know | Deny rules that match only the first words |
+
+## What belongs elsewhere
+
+- **One computer:** paths, local servers, status line and notifications belong in `dotfiles`.
+- **One run:** model, limits and sandbox of an automated run belong in `ci-workflows`.
+- **Private:** this repository is public, so the file names no person, private repository or address.
+
+## Admission evidence
+
+- **Live consumers:** `dotfiles` reads `rendered/claude-code.json` on every computer. The [cloud environment](../cloud-environment/README.md) and `ci-workflows` are planned.
+- **Owner and outcome:** the owner of the settings. One change reaches every place. To roll back, revert the change here.
+- **Delivery boundary:** the rendered files are data that no program runs. They include access rules, so branch protection is the control.
+- **Alternatives and overlap:** [Rulesync](https://github.com/dyoshikawa/rulesync) 58.0.0, tested on 2026-12-30, translates access rules but has no setting for output style, memory or effort. It published 12 major versions between 2026-12-12 and 2026-12-29.
+- **Legal and security fit:** first-party, no packages, no secrets.

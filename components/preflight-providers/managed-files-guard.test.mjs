@@ -15,7 +15,7 @@ import process from "node:process";
 import { Readable } from "node:stream";
 import test from "node:test";
 
-import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths.mjs";
+import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths-index.mjs";
 import {
   commitFiles,
   GIT_ENV,
@@ -91,13 +91,13 @@ async function flaggedPaths(repoRoot, files = [MANAGED]) {
 }
 
 test("managed-files-guard accepts an exact source copy at github-iac's overridden destination", async (t) => {
-  const file = ".github/governance-verify/switches.json";
+  const file = ".github/workflows/on-pull-request-review.yml";
   const source = readFileSync(
-    path.join(ROOT, "components/configuration-switches/switches.json"),
+    path.join(ROOT, "components/pr-review/on-pull-request-review-version-bump.yml"),
     "utf8",
   );
   const repoRoot = usePullRequest(t, {
-    base: { [file]: "{}\n" },
+    base: { [file]: "on: push\n" },
     head: { [file]: source, "value.txt": "first value\n" },
   });
   const env = { PREFLIGHT_REPOSITORY: "melodic-software/github-iac" };
@@ -175,17 +175,13 @@ test("managed-files-guard refuses new source bytes committed with the wrong mode
 });
 
 test("managed-files-guard uses the indexed mode when core.fileMode is false", async (t) => {
-  const file = "dot_local/bin/executable_pages-publish";
-  const source = path.join(ROOT, "components/cloud-environment/pages-publish");
-  const repoRoot = usePullRequest(t, { base: {}, head: {} });
-  const env = { PREFLIGHT_REPOSITORY: "melodic-software/dotfiles" };
-  const options = { repoRoot, files: [file], env };
-  git(repoRoot, "config", "core.fileMode", "false");
-  writeFiles(repoRoot, { [file]: readFileSync(source, "utf8") });
-  git(repoRoot, "add", "--chmod=-x", file);
-  assert.equal((await runManagedFilesGuard(options))[0]?.rule, "managed-file-edit");
-  git(repoRoot, "update-index", "--chmod=+x", file);
-  assert.deepEqual(await runManagedFilesGuard(options), []);
+  const repo = usePullRequest(t, { base: {}, head: {} });
+  git(repo, "config", "core.fileMode", "false");
+  writeFiles(repo, COPY);
+  git(repo, "add", "--chmod=+x", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), [MANAGED]);
+  git(repo, "update-index", "--chmod=-x", MANAGED);
+  assert.deepEqual(await flaggedPaths(repo), []);
 });
 
 test("managed-files-guard checks the worktree executable bit when Git tracks it", async (t) => {

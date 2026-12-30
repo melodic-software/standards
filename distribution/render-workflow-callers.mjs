@@ -18,12 +18,7 @@ import {
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
-import {
-  renderAdHocAgent,
-  renderGardeningSchedule,
-  renderPreviewDeploy,
-  renderStatefulVerify,
-} from "./render-opt-in-callers.mjs";
+import { renderAdHocAgent, renderGardeningSchedule } from "./render-opt-in-callers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -431,10 +426,8 @@ export function renderAllCallers() {
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
-    "components/preview-deploy/on-preview-deploy.yml": renderPreviewDeploy(ciUses),
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
-    "components/stateful-verify/pr-verify-stateful.yml": renderStatefulVerify(ciUses),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
     ".github/workflows/on-work-admission.yml": workAdmission,

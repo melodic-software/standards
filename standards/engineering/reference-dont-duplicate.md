@@ -34,6 +34,20 @@ The Rule of Three is not a cost calculus: the claim that three copies makes main
 
 Before adding or changing something an organization convention governs (a name, a layout, a check, a workflow, a setting), read the convention at its canonical source at that moment, not from memory, a local copy or a neighboring repository. When local practice has drifted from the source, reconcile at the source: bring the local copy back to it, or, where the local practice is right, change the source first and let consumers follow. Never leave the two disagreeing, and never settle it by writing a second rule beside the first.
 
+## Share a rule from one source
+
+A tool may depend on a standard; a standard never depends on a tool, because [dependencies point away from implementation details](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles#dependency-inversion). A rule that several repositories follow therefore lives with its [owner](https://github.com/melodic-software/standards/blob/main/README.md#ownership-boundaries) and names no plugin, agent product or command that applies it.
+
+A consumer takes the rule in the first way that fits and keeps no list of its own:
+
+1. **Read it at run time:** automation and agents that can reach the source. A run that cannot read it stops.
+2. **Fetch it at a recorded commit, or generate it:** anything that ships to others or must work offline. A check fails when the result differs from the source.
+3. **Link it:** pages for readers.
+
+A tool that other organizations use takes their rule from their configuration or documents. Its built-in default applies only where they name none.
+
+Hold this with a check that has one shared implementation and runs [in a Git hook and CI](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#the-rules). Code and configuration files follow [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
+
 ## Classify a file's role before flagging
 
 Each file plays one of three roles toward a given fact:
@@ -44,7 +58,7 @@ Each file plays one of three roles toward a given fact:
 
 ## What stays inline versus what must be cited
 
-**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it. A model name is not such a token: name the [model level](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md), or the alias of its class, without a version, where the file accepts no level.
+**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it. A model name is not such a token: name the [model level](https://github.com/melodic-software/ci-workflows/blob/main/GLOSSARY.md#model-level), or the alias of its class, without a version, where the file accepts no level.
 
 **Must be cited, never recapped:** definitions, criteria, "when to use" descriptions, mapping tables, examples, threshold numbers, and exception clauses, meaning anything specific and subject to change. A one-line recap drifts when the source updates; the citation alone is sufficient.
 

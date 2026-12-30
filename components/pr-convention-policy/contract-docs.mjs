@@ -18,8 +18,8 @@ export const NO_ISSUE_MARKER = "No related issue";
 export const NON_CLOSING_MARKER = "Refs";
 
 const STANDARDS_BLOB = "https://github.com/melodic-software/standards/blob/main";
-const LOOP_LANE =
-  "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md";
+const OWNER_STOPS =
+  "https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract";
 
 function keyMismatch(textsPath, texts, namesPath, names) {
   const keys = Object.keys(texts ?? {});
@@ -338,14 +338,14 @@ In repositories the automation lanes serve, workflow lifecycle and human-action 
 live exclusively in the organization \`Work status\` issue field (\`needs-owner-decision\`,
 \`needs-reporter-info\`, \`needs-human\`) with no mirror label. Three routing and pull-request hold
 labels remain, and each means one thing (defined in \`melodic-software/github-iac\` \`Labels.cs\`;
-see [loop-lane convention](${LOOP_LANE}#when-work-stops-for-the-owner)):
+see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner):
 
 - \`session-owned\`: a local session or swarm is actively driving the issue or pull request, so
   the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
   actively driven session or swarm pull requests, and clear it on handoff back to the lanes. It
   says who works the item, not whether a person is present.
 - \`needs-human\` (pull requests only): pull requests carry no issue fields, so this label holds a
-  pull request when an owner decision is needed, and only that: ownership is \`session-owned\`. On
+  pull request when the owner must act, and only that: ownership is \`session-owned\`. On
   issues, set \`Work status\` instead; \`needs-human\` there also covers a manual step only the
   owner can do.
 - \`needs-session\` (pull requests only): a \`pr-unblock\` stop that a local session builder takes
@@ -359,7 +359,7 @@ label, and intake triage takes it from there.
 
 - \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\`, \`components/issue-body-contract/contract.json\`, and \`components/issue-fields/fields.json\`.
 - \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): links contributors and agents here for full PR rules.
-- \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/naming.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/factory-handoff-contract/README.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
+- \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/naming.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
 - \`melodic-software/claude-code-plugins\` \`lib/references/pr-pipeline.md\`.
 `;
 }

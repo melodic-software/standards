@@ -13,11 +13,9 @@ import {
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
-import { parseBiomeJsonOutput, runBiomeCheck } from "./biome-check.mjs";
 import { parseCommentHygieneOutput, runCommentHygiene } from "./comment-hygiene.mjs";
 import { parseCommentLintStderr, runCommentLint } from "./comment-lint.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { parseKnipJsonOutput } from "./knip-check.mjs";
 import { parseLycheeJsonOutput, runLycheeOffline } from "./lychee-offline.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-content.mjs";
@@ -127,7 +125,7 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
     "README.md": "# demo\n",
   });
   try {
-    const badPath = ["/", "Users", "/alice/repos/demo"].join("");
+    const badPath = ["/", "Users", "/jdoe/repos/demo"].join("");
     writeFileSync(path.join(repo, "notes.txt"), `see ${badPath}\n`, "utf8");
 
     const findings = await runPreCommitContent({
@@ -142,6 +140,7 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
     );
     assert.equal(findings[0].checkId, "pre-commit-content");
     assert.equal(findings[0].severity, "error");
+    assert.equal(findings[0].rule, "machine-specific-path");
 
     const clean = await runPreCommitContent({
       repoRoot: repo,
@@ -379,28 +378,7 @@ test("automation-schema validates automation.json against schema and reports vio
   }
 });
 
-test("biome, ruff, and knip parsers produce normalized diagnostics", async () => {
-  const biomeDiags = parseBiomeJsonOutput(
-    JSON.stringify({
-      diagnostics: [
-        {
-          category: "lint/suspicious/noDebugger",
-          severity: "error",
-          description: "Unexpected debugger statement.",
-          location: {
-            path: { file: "src/index.js" },
-            sourceCode: "const a = 1;\ndebugger;\n",
-            span: [13, 22],
-          },
-        },
-      ],
-    }),
-    "/tmp/repo",
-  );
-  assert.equal(biomeDiags.length, 1);
-  assert.equal(biomeDiags[0].file, "src/index.js");
-  assert.equal(biomeDiags[0].line, 2);
-
+test("the ruff parser produces normalized diagnostics", async () => {
   const ruffDiags = parseRuffJsonOutput(
     JSON.stringify([
       {
@@ -416,16 +394,6 @@ test("biome, ruff, and knip parsers produce normalized diagnostics", async () =>
   assert.equal(ruffDiags[0].rule, "F401");
   assert.equal(ruffDiags[0].file, "app.py");
 
-  const knipDiags = parseKnipJsonOutput(
-    JSON.stringify({
-      files: ["src/dead.ts"],
-      issues: [{ file: "src/utils.ts", exports: [{ name: "unusedFn", line: 10 }] }],
-    }),
-  );
-  assert.equal(knipDiags.length, 2);
-  assert.equal(knipDiags[0].rule, "unused-file");
-  assert.equal(knipDiags[1].rule, "unused-exports");
-
   const repo = initGitRepo({
     "automation.json": JSON.stringify({ checks: { languages: ["python", "javascript"] } }),
     "bad.py": "import os\n",
@@ -434,9 +402,6 @@ test("biome, ruff, and knip parsers produce normalized diagnostics", async () =>
     const ruffLive = await runRuffCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(ruffLive.length >= 1);
     assert.ok(ruffLive[0].rule === "F401" || ruffLive[0].rule === "tool-unavailable");
-
-    const biomeClean = await runBiomeCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
-    assert.deepEqual(biomeClean, []);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -474,106 +439,6 @@ test("comment-lint preserves merge-base enforcement when branch lowers comment_l
     assert.ok(
       findings.some((f) => f.file === "app.js" && f.severity === "error"),
       `expected merge-base blocking comment-lint finding, got: ${JSON.stringify(findings)}`,
-    );
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
-test("biome layers repo config over standards baseline and respects auto mode for grandfathered errors", async () => {
-  const repo = initGitRepo({
-    "automation.json": JSON.stringify({
-      checks: {
-        languages: ["javascript"],
-        staticAnalysis: { mode: "enforcing", tools: { biome: { mode: "auto" } } },
-      },
-    }),
-    "biome.json": JSON.stringify({
-      formatter: { lineWidth: 100 },
-    }),
-    "legacy.js": "export function run() {\n  console.log('grandfathered');\n  return 1;\n}\n",
-  });
-  try {
-    writeFileSync(
-      path.join(repo, "legacy.js"),
-      "export function run() {\n  console.log('grandfathered');\n  return 2;\n}\n",
-      "utf8",
-    );
-    const grandfathered = await runBiomeCheck({
-      repoRoot: repo,
-      files: ["legacy.js"],
-      baseRef: "main",
-      env: process.env,
-    });
-    assert.ok(
-      grandfathered.every((f) => f.severity !== "error"),
-      `expected grandfathered error in auto mode not to block, got: ${JSON.stringify(grandfathered)}`,
-    );
-
-    writeFileSync(
-      path.join(repo, "fresh.js"),
-      "export function fresh() {\n  console.log('new');\n}\n",
-      "utf8",
-    );
-    const newFinding = await runBiomeCheck({
-      repoRoot: repo,
-      files: ["fresh.js"],
-      baseRef: "main",
-      env: process.env,
-    });
-    assert.ok(
-      newFinding.some((f) => f.file === "fresh.js" && f.severity === "error"),
-      `expected standards baseline rule (noConsole) to block on new file despite local biome.json, got: ${JSON.stringify(newFinding)}`,
-    );
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
-test("the root config of the hook checkout inside .git never triggers a Biome error", async () => {
-  const repo = initGitRepo({
-    "automation.json": JSON.stringify({
-      checks: {
-        languages: ["javascript"],
-        staticAnalysis: { mode: "enforcing" },
-      },
-    }),
-    "clean.js":
-      'export function formatGreeting(recipientName, fallbackGreeting) {\n  return [fallbackGreeting, recipientName].join(", ");\n}\n',
-  });
-  try {
-    mkdirSync(path.join(repo, ".git/info/lefthook-remotes/standards-main"), { recursive: true });
-    writeFileSync(
-      path.join(repo, ".git/info/lefthook-remotes/standards-main/biome.jsonc"),
-      JSON.stringify({ root: true }),
-      "utf8",
-    );
-
-    const cleanFindings = await runBiomeCheck({
-      repoRoot: repo,
-      files: ["clean.js"],
-      baseRef: "main",
-      env: process.env,
-    });
-    assert.deepEqual(cleanFindings, []);
-
-    writeFileSync(
-      path.join(repo, "bad.js"),
-      "export function bad() {\n  console.log('nope');\n}\n",
-      "utf8",
-    );
-    const badFindings = await runBiomeCheck({
-      repoRoot: repo,
-      files: ["bad.js"],
-      baseRef: "main",
-      env: process.env,
-    });
-    assert.ok(
-      badFindings.some(
-        (f) =>
-          f.file === "bad.js" && f.severity === "error" && f.rule === "lint/suspicious/noConsole",
-      ),
-      `expected accurate standards lint error on bad.js, got: ${JSON.stringify(badFindings)}`,
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });

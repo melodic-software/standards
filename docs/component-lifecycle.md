@@ -64,21 +64,10 @@ checks as opinionated heuristics with false positives and false negatives.
 
 ## Enforcement rollout
 
-Every new behavioral gate has an explicit rollout recorded in its admission
-change:
-
-1. Run it against the live consumer in observation or report-only mode.
-2. Classify every finding as a defect, a narrowly justified exception, or tool
-   noise; change shared defaults only when the evidence generalizes.
-3. Promote it to blocking after the baseline is understood, the failure output
-   is actionable, and a clean run proves the configured boundary.
-4. Remove the report-only path or attach it to a named completion issue with an
-   owner and deadline. Indefinite advisory enforcement is not adoption.
-
-A deterministic check may begin blocking only when the admission PR already
-contains equivalent observation evidence from the live consumer and explains
-why no baseline period is needed. Exceptions are precise, owned, time-bounded
-where the risk can change, and tested so they cannot silently widen.
+Agents first fix every repository that a new or tightened rule would block; only
+then may the rule block, and it never starts as a warning. The job
+[Check Callers](../README.md#ci-posture) fails the change until then, for the
+checks and repositories that it covers.
 
 ## Operation and re-audit
 

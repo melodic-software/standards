@@ -24,11 +24,7 @@ A **Component** whose files a **Target** repository maintains itself instead of 
 
 ### Managed
 
-A **Component** whose files are delivered byte-for-byte from this repository to a **Target** repository through distribution sync; hand-editing a managed copy in a target pull request fails the managed-files guard.
-
-### Ratchet
-
-A policy check that blocks new violations or regressions while optionally allowing documented, bounded legacy exceptions to be burned down over time.
+A **Component** whose files are delivered byte-for-byte from this repository to a **Target** repository through distribution sync.
 
 ### Standard
 

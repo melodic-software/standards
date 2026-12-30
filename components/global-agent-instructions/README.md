@@ -9,6 +9,7 @@ Every place downloads the file from `main` when it needs it, so no repository ho
 | Place | Reader | When a change arrives |
 | --- | --- | --- |
 | The owner's computers | `dotfiles`, through a chezmoi external | At the next nightly apply |
+| Agents started by `ci-workflows` | The step that prepares a run | At the next run |
 | Claude Code cloud sessions | [`setup.sh`](../cloud-environment/README.md#global-agent-instructions) | When the environment cache is rebuilt, after about two days |
 
 A failed download on a computer keeps the last text.
@@ -17,7 +18,7 @@ A failed download on a computer keeps the last text.
 
 - **What qualifies:** a rule that applies in every repository and describes how the owner works. What only one repository needs belongs in its `AGENTS.md`. Longer or occasional guidance belongs in a skill, which loads on demand.
 - **Evidence:** a new or changed rule needs a test that shows better results on the hard cases and no loss on the others.
-- **Limit:** 5,000 bytes, set in [`automation.json`](../../automation.json), because every session loads the whole file.
+- **Limit:** `maxLines` and `maxBytes` in [`automation.json`](../../automation.json), because every session loads the whole file. The values are the strictest that the vendors publish: Anthropic's [target per file](https://code.claude.com/docs/en/memory#write-effective-instructions), and Google's [limit per file](https://antigravity.google/docs/rules), which is below OpenAI's [default for all files together](https://developers.openai.com/codex/guides/agents-md). A test of a longer text decides whether to change them.
 - **Public:** this repository is public, so the text names no person, private repository, address or amount.
 
 ## Admission evidence

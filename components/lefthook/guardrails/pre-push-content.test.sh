@@ -189,13 +189,13 @@ $HINT" "$(new_push)"
 new_repo
 commit_text notes.md $'line one\nline two\nsee '"$FAKE_LINUX"$' here\n' "path"
 expect "a pushed commit that adds a home path blocks" \
-  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $(short HEAD))
+  "1|notes.md:3: machine-specific path (home folder of one person) (commit $(short HEAD))
 $HINT" "$(new_push)"
 
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"' see '"$FAKE_LINUX"$'\n' "both"
 expect "a pushed line holding a token and a home path reports both findings" \
-  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $(short HEAD))
+  "1|notes.md:3: machine-specific path (home folder of one person) (commit $(short HEAD))
 notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
 $HINT" "$(new_push)"
 
@@ -214,7 +214,7 @@ commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "swap"
 swapped="$(short HEAD)"
 commit_text notes.md $'line one\nline two\n' "clean up"
 expect "each commit of one push blocks on the line it adds, in push order, naming that commit" \
-  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $pathed)
+  "1|notes.md:3: machine-specific path (home folder of one person) (commit $pathed)
 notes.md:3: secret or credential pattern: GitHub PAT (commit $swapped)
 $HINT" "$(new_push)"
 
@@ -222,7 +222,7 @@ new_repo
 commit_text 'dir\new.md' $'see '"$FAKE_LINUX"$' here\n' "backslash"
 out="$(new_push)"
 expect "a home path in a file whose name holds a backslash blocks, naming the whole file and its commit" yes \
-  "$([[ "$out" == "1|"*'dir\new.md:1: machine-specific path (Linux user path detected) (commit '"$(short HEAD))"* ]] && echo yes || echo "$out")"
+  "$([[ "$out" == "1|"*'dir\new.md:1: machine-specific path (home folder of one person) (commit '"$(short HEAD))"* ]] && echo yes || echo "$out")"
 
 new_repo
 commit_text $'odd\nname.md' $'token='"$FAKE_GHP"$'\n' "newline"
@@ -297,11 +297,11 @@ git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 git -C "$REPO" switch -q "$BRANCH"
 commit_text notes.md $'line one\nbranch change\n' "branch"
 git -C "$REPO" merge -q --no-commit origin/main >/dev/null 2>&1
-printf 'line one\nresolved at %s\nsee %s here\n' "${SL}home${SL}bob${SL}build${SL}out.log" "$FAKE_LINUX" >"$REPO/notes.md"
+printf 'line one\nresolved at %s\nsee %s here\n' "${SL}home${SL}rroe${SL}build${SL}out.log" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 git -C "$REPO" commit -q --no-edit --no-verify
 expect "a path a merge's own resolution adds blocks beside one the remote's main brings" \
-  "1|notes.md:2: machine-specific path (Linux user path detected) (commit $(short HEAD))
+  "1|notes.md:2: machine-specific path (home folder of one person) (commit $(short HEAD))
 $HINT" "$(new_push)"
 
 new_repo
@@ -546,7 +546,6 @@ expect "a push to a remote without a known default branch is checked the same wa
 
 mkdir -p "$WORK/copy/lefthook"
 cp -R "$HERE" "$PLUGIN/lib" "$WORK/copy/lefthook"
-cp -R "$PLUGIN/../path-detection" "$WORK/copy"
 partial="$WORK/copy/lefthook/${HERE##*/}"
 for state in missing empty; do
   spoil_part "$state" "$partial/push-destination.sh"

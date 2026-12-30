@@ -55,11 +55,16 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 | Update | Edit canonical source; sync proposes the delta. |
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
-| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. When the component stays on every target that has the file, list the file under its `previous-destinations` instead. |
-| Relocate | Change destination and list old path under `previous-destinations`; sync writes new path and deletes tracked regular old file atomically. Remove entry after convergence. |
+| Retire | Point every reader in the target at the original and merge that first. Then remove the component from the target, or from the manifest, and run `node distribution/dest-paths.mjs write`. The next sync pull request deletes the copy. |
+| Hand over the original | The target keeps the file as its own. Make the component `locally-owned` there and run `node distribution/dest-paths.mjs write`, then remove the component and run it again. Without the first run the sync deletes the file. |
+| Relocate | Change the destination and run `node distribution/dest-paths.mjs write`. The next sync pull request writes the new path and deletes the old one. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
-Deselection never deletes downstream files; `apply` only removes tracked regular files listed in `previous-destinations` and refuses untracked/symlink entries before writing.
+`dest-paths.mjs write` records under `retired` in [`dest-paths.json`](dest-paths.json) every path that a target no longer gets, with each version of the file that was ever here. `apply` deletes a retired path only while its content is one of those versions, so a file that the repository changed or never got from here stays. The sync pull request and the summary of the sync run list each such file until its repository deletes it or its component is `locally-owned`. A `locally-owned` component is never retired. The entries can stay for good: once the copy is gone they do nothing.
+
+If a reader was missed, the target's required checks fail on the sync pull request and the copy stays on its default branch. Point the reader at the original, or put the component back. A reader that no check runs, such as an editor, is not caught, so look for it before you retire the file.
+
+A repository that leaves the manifest as a whole gets no sync pull request. Remove its copies by hand.
 
 ## Commands
 
@@ -82,7 +87,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 ## Non-synced and handoff consumers
 
 - **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. The contracts of the shared workflows live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
-- **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact; workflow execution and tool pins live in `ci-workflows`.
+- **Go analysis:** A repository without its own `.golangci.yml` uses the one of this repository, in CI from [`download-standards`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/download-standards/action.yml) and locally as in [`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml). `go-analysis` still delivers a copy to `dotfiles`.
 
 ## managed-files-guard
 
@@ -122,12 +127,10 @@ The version-bump variant maps to the same destination via `dest-overrides` and a
 
 [Caller and prerequisites](../components/pr-unblock/README.md)
 
-## ad-hoc-agent and stateful-verify opt-in caller components
+## ad-hoc-agent and gardening-schedule opt-in caller components
 
 - [`ad-hoc-agent-caller`](../components/ad-hoc-agent/README.md) materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1` (`actions.lock: []`) for operator/console dispatch. Details live in [`components/ad-hoc-agent/README.md`](../components/ad-hoc-agent/README.md).
 - [`gardening-schedule-caller`](../components/gardening-schedule/README.md) installs `.github/workflows/on-gardening-schedule.yml` for weekday and manual runs on public repositories only. Private repositories use `ad-hoc-agent-caller` for manual runs.
-- `preview-deploy-caller` (opt-in) materializes `.github/workflows/on-preview-deploy.yml` calling `melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@v1` (`actions.lock: []`, `cloudflare-workers-assets`), triggered only on `workflow_dispatch` (`lifecycle` `ephemeral` | `persistent`, `project_name`, `build_dir`, `target_number` for Issue or PR, `preview_alias`) or same-repo pull requests carrying the `preview` label, with optional `PREVIEW_DEPLOY_TOKEN` and `PREVIEW_DEPLOY_ACCOUNT_ID` secrets that fail soft as `skipped-unconfigured` when absent. Details live in [`components/preview-deploy/README.md`](../components/preview-deploy/README.md).
-- `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@v1` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
 
 ## Wave 1 private repository cloud automation rollout contract
 
@@ -141,5 +144,5 @@ Before enrolling private repositories into autonomous cloud automation callers (
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
 | `game-studio` | `0` (no work admission or implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review, auto-fix and central merge are on; keep `work-admission` and `work-implement` off until a first run passes |

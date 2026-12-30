@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=24 <25"
   },
+  "imports": {
+    "#harness/*": "./harness/*"
+  },
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",
     "@biomejs/biome": "2.6.11",
@@ -40,7 +43,6 @@
     "lint:dependabot-automerge-lockstep": "node components/dependabot-policy/automerge-lockstep.mjs",
     "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root . --repository melodic-software/standards",
     "lint:distributed-workflows": "node distribution/audit-distributed-workflows.mjs",
-    "lint:factory-handoff-contract": "node components/factory-handoff-contract/validate.mjs --file components/factory-handoff-contract/fixtures/good/handoff.md",
     "lint:github-actions-conventions": "node components/github-actions-conventions/naming-lint.mjs --root . --mode enforcing",
     "lint:glossary-policy": "node components/glossary-policy/check-glossaries.mjs --repo .",
     "lint:issue-forms": "node components/issue-body-contract/issue-forms.mjs check",
@@ -48,7 +50,6 @@
     "lint:literal-ban-policy": "node components/literal-ban-policy/check-literal-bans.mjs --root . && node components/literal-ban-policy/check-literal-bans.mjs --root . --policy components/literal-ban-policy/model-version.json",
     "lint:markdown-existence": "node components/markdown-existence/check-markdown-existence.mjs --root .",
     "lint:max-file-lines": "node components/max-file-lines/check-max-file-lines.mjs --root .",
-    "lint:model-routing": "node components/model-routing/check-model-routing.mjs",
     "lint:no-magic-ids": "node components/no-magic-ids/check-no-magic-ids.mjs --root . --mode advisory",
     "lint:policy-ratchets": "node components/policy-ratchets/check-policy-ratchets.mjs --root .",
     "lint:pr-convention-copies": "node components/pr-convention-policy/lockstep-drift.mjs copies",
@@ -70,9 +71,10 @@
     "test:dependabot-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
     "test:dest-paths": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/dest-paths.test.mjs",
     "test:distributed-workflows": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/audit-distributed-workflows.test.mjs",
-    "test:factory-handoff-contract": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/factory-handoff-contract/validate.test.mjs",
     "test:github-actions-conventions": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/github-actions-conventions/*.test.mjs\"",
     "test:glossary-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/glossary-policy/*.test.mjs\"",
+    "render:global-agent-settings": "node components/global-agent-settings/render.mjs && biome format --write components/global-agent-settings/rendered",
+    "test:global-agent-settings": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-settings/render.test.mjs",
     "test:global-agent-instructions": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-instructions/instructions.test.mjs",
     "test:issue-fields": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-fields/fields.test.mjs",
     "test:issue-forms": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-body-contract/issue-forms.test.mjs",
@@ -80,18 +82,16 @@
     "test:literal-ban-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/literal-ban-policy/*.test.mjs\"",
     "test:markdown-existence": "node --import ./harness/use-test-git-settings.mjs --test components/markdown-existence/check-markdown-existence.test.mjs",
     "test:max-file-lines": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/max-file-lines/check-max-file-lines.test.mjs",
-    "test:model-routing": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/model-routing/levels.test.mjs",
     "test:no-magic-ids": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/no-magic-ids/check-no-magic-ids.test.mjs",
     "test:policy-ratchets": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/policy-ratchets/*.test.mjs\"",
     "test:pr-convention-lockstep": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/pr-convention-policy/lockstep-*.test.mjs\"",
     "test:pr-convention-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:pr-preflight": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/pr-preflight.test.mjs components/pr-convention-policy/describe-contract.test.mjs",
     "test:preflight-providers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/preflight-providers/*.test.mjs\"",
-    "test:repo-contracts": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 harness/contracts/check-repo-contracts.test.mjs harness/contracts/org-kernel.test.mjs",
+    "test:repo-contracts": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 harness/contracts/check-repo-contracts.test.mjs",
     "test:runner-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/shared-files/*.test.mjs",
-    "test:source-syntax": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/source-syntax/check-source-syntax.test.mjs",
     "test:vendor-module-purity": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/render-workflow-callers.test.mjs distribution/caller-conditions.test.mjs"
   },

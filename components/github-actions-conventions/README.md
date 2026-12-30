@@ -49,7 +49,7 @@ Update all coupled sites in the same rollout:
 
 1. **Required checks:** Renaming a required check blocks merges with `mergeStateStatus: BLOCKED`. Keep `CI Status` as the sole required check; renaming it requires dual-reporting, switching the `github-iac` ruleset, then removing the alias.
 2. **Runner policy:** Add the new reusable path contract in `components/runner-policy/policy.json` before consumers switch.
-3. **Synced files:** List relocated destinations under `previous-destinations` in `distribution/sync-manifest.yml`.
+3. **Synced files:** Change the destination in `distribution/sync-manifest.yml` and run `node distribution/dest-paths.mjs write`; the sync deletes the old path.
 4. **`workflow_run` triggers:** Update `workflows:` when a triggering workflow's `name:` changes.
 5. **Ghost runs:** Delete old deleted-workflow runs after no open branch/PR references the old file.
 6. **Action paths:** Update `ci-workflows` `@main` action callers in the same rollout.

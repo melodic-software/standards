@@ -462,16 +462,16 @@
       "reason": "Hold labels such as needs-human must block a merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
     },
     {
-      "path": ".github/workflows/pr-require-checks-queue-holds.yml",
-      "repository": "melodic-software/ci-workflows",
-      "rules": ["workflows-switch-missing"],
-      "reason": "Hold labels must also block a queued merge while the WORKFLOWS_DISABLED switch is on, so this check always runs."
-    },
-    {
       "path": ".github/workflows/on-ci-budget-failover.yml",
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflows-switch-missing"],
       "reason": "Only a person starts it, to change where CI runs, so it must work while the WORKFLOWS_DISABLED switch is on."
+    },
+    {
+      "path": ".github/workflows/maintenance-reconcile-ci-budget-failover.yml",
+      "repository": "melodic-software/github-iac",
+      "rules": ["workflows-switch-missing"],
+      "reason": "It turns WORKFLOWS_DISABLED on when the CI budget is used up, so it must keep running then to turn it off in the new month. Its condition stops it when a person turned the switch on."
     },
     {
       "path": ".github/workflows/ad-hoc-agent.yml",

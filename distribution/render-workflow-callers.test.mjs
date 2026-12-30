@@ -201,9 +201,7 @@ test("the synced review callers fit the 100-line limit that a consumer sets for 
 test("each caller forwards exactly the secrets it needs", () => {
   const claudeSecrets = ["CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"];
   const adHocSecrets = [...claudeSecrets, "CODEX_AUTH_JSON", "OPENAI_API_KEY", "GEMINI_API_KEY"];
-  const previewSecrets = ["PREVIEW_DEPLOY_TOKEN", "PREVIEW_DEPLOY_ACCOUNT_ID"];
   const secretsByJob = new Map([
-    ["deploy-preview", previewSecrets],
     ["run-ad-hoc-agent", adHocSecrets],
     ["review-pull-request", claudeSecrets],
     ["unblock-pull-request", claudeSecrets],
@@ -235,7 +233,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["admit-work-items", ["id-token", "issues"]],
     ["admit-work-items-reactive", ["id-token", "issues"]],
     ["analyze-telemetry", ["id-token", "issues"]],
-    ["deploy-preview", ["issues", "pull-requests"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
     ["maintenance-scan-codeql", ["security-events"]],
@@ -248,7 +245,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["run-gardening-schedule", ["id-token"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
-    ["verify-stateful", ["pull-requests"]],
   ]);
   for (const { source, id, job } of callerJobs) {
     const writes = Object.keys(job.permissions).filter(
@@ -260,11 +256,9 @@ test("each caller job holds only the write permissions it needs", () => {
 
 test("each lane checks both switches locally or through a shared workflow", () => {
   const jobsOutsideLanes = new Set([
-    "deploy-preview",
     "maintenance-scan-codeql",
     "maintenance-scan-secrets-and-code",
     "pr-check-contract",
-    "verify-stateful",
   ]);
   const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
   assert.ok(laneStarts.length > 0);
@@ -296,10 +290,6 @@ test("a caller refuses the triggers it cannot trust", () => {
     [`${AD_HOC_CALLER}#run-ad-hoc-agent`]: [onDefaultBranch],
     "components/command-label/on-command-label.yml#verify-trigger": [
       "github.event.sender.type != 'Bot'",
-    ],
-    "components/preview-deploy/on-preview-deploy.yml#deploy-preview": [
-      "github.event.pull_request.head.repo.full_name == github.repository",
-      "contains(github.event.pull_request.labels.*.name, 'preview')",
     ],
     "components/work-admission/on-work-admission.yml#admit-work-items-reactive": [
       runSucceeded,
@@ -641,64 +631,6 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
         hold: false,
       },
     });
-  }
-});
-
-const previewJob = jobsOf("components/preview-deploy/on-preview-deploy.yml")["deploy-preview"];
-
-function previewInputsOf(github, inputs = {}) {
-  const values = {};
-  for (const [key, value] of Object.entries(previewJob.with)) {
-    values[key] = value.startsWith("${{")
-      ? evaluateWorkflowValue(value, { github, inputs })
-      : value;
-  }
-  return { ...values, "options-json": JSON.parse(values["options-json"]) };
-}
-
-test("a preview on a pull request targets its head without dispatch inputs", () => {
-  const github = {
-    event_name: "pull_request",
-    event: { pull_request: { number: 42, head: { sha: "head" } } },
-    sha: "merge",
-  };
-  assert.deepEqual(previewInputsOf(github), {
-    provider: "cloudflare-workers-assets",
-    lifecycle: "ephemeral",
-    "project-name": "",
-    "build-dir": "dist",
-    "target-number": "42",
-    "commit-sha": "head",
-    "options-json": { "preview-alias": "", "target-kind": "pr" },
-  });
-});
-
-const manualPreview = { event_name: "workflow_dispatch", sha: "dispatch" };
-
-test("a manual preview leaves the target kind to the reusable workflow", () => {
-  const inputs = {
-    lifecycle: "persistent",
-    project_name: "docs-site",
-    build_dir: "public",
-    target_number: "24",
-    preview_alias: "",
-  };
-  assert.deepEqual(previewInputsOf(manualPreview, inputs), {
-    provider: "cloudflare-workers-assets",
-    lifecycle: "persistent",
-    "project-name": "docs-site",
-    "build-dir": "public",
-    "target-number": "24",
-    "commit-sha": "dispatch",
-    "options-json": { "preview-alias": "", "target-kind": "" },
-  });
-});
-
-test("a manual preview without a target keeps the alias in a single JSON value", () => {
-  for (const alias of ["", "demo", 'demo"\\\n{1}","target-kind":"pr']) {
-    const values = previewInputsOf(manualPreview, { preview_alias: alias, target_number: "" });
-    assert.equal(values["target-number"], "");
-    assert.deepEqual(values["options-json"], { "preview-alias": alias, "target-kind": "" });
   }
 });
 

@@ -190,8 +190,8 @@
         "**/*.bicep",
         "**/*.tf"
       ],
-      "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` circuit breakers.",
-      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` circuit breakers) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` kill switches.",
+      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
       "notAFix": "another name that starts with a vendor, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },
@@ -265,9 +265,9 @@
         "**/*.jsonl"
       ],
       "message": "Legacy orphan artifact branch prefix (`dossier/` or `investigation/item-`) referenced.",
-      "fixGuidance": "Attach sanitized logs, research findings, and verification bundles as native GitHub Issue Artifacts (`gh issue artifact`) instead of ephemeral Git branches per components/factory-handoff-contract/README.md in melodic-software/standards.",
+      "fixGuidance": "Attach sanitized logs, research findings, and verification bundles as native GitHub Issue Artifacts (`gh issue artifact`) instead of ephemeral Git branches per components/literal-ban-policy/README.md in melodic-software/standards.",
       "notAFix": "another ephemeral branch prefix such as `artifacts/`, or an exception.",
-      "sourceStandard": "components/factory-handoff-contract/README.md"
+      "sourceStandard": "components/literal-ban-policy/README.md#artifact-branches"
     },
     {
       "id": "git-no-verify-in-automation",
@@ -488,6 +488,17 @@
       "fixGuidance": "Install the tool as a pinned dependency, or download a pinned version to a file and verify its checksum before running it, per standards/process/agent-safety.md in melodic-software/standards.",
       "notAFix": "saving the script to a file and running it unverified, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "standard-links-plugin-content",
+      "target": "content",
+      "pattern": "claude-code-plugins/(?:blob|tree|raw|main)/",
+      "flags": "",
+      "pathGlobs": ["standards/**/*.md", "guidance/**/*.md"],
+      "message": "A standard links to content inside the plugin repository.",
+      "fixGuidance": "State the rule here, or move it here, and let the plugin read it, per standards/engineering/reference-dont-duplicate.md#share-a-rule-from-one-source in melodic-software/standards.",
+      "notAFix": "the same path without a link, a copy of the content in both places, or an exception.",
+      "sourceStandard": "standards/engineering/reference-dont-duplicate.md#share-a-rule-from-one-source"
     }
   ]
 }

@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT = path.join(HERE, "..");
-export const INDEX_RELATIVE_PATH = "distribution/dest-paths.json";
+import {
+  BLOB_SHA,
+  INDEX_RELATIVE_PATH,
+  lookupDestPaths,
+  ROOT,
+  readDestPathsIndex,
+} from "./dest-paths-index.mjs";
 
 export function parseDestPathsArgs(argv) {
   let sourceRoot = ROOT;
@@ -36,44 +41,59 @@ export function parseDestPathsArgs(argv) {
   return { sourceRoot, target };
 }
 
-export function readDestPathsIndex(sourceRoot = ROOT) {
-  const indexPath = path.join(sourceRoot, INDEX_RELATIVE_PATH);
-  let parsed;
-  try {
-    parsed = JSON.parse(fs.readFileSync(indexPath, "utf8"));
-  } catch (error) {
-    throw new Error(`failed to read ${indexPath}: ${error.message}`);
+function everyVersion(sourceRoot, source) {
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd: sourceRoot,
+      encoding: "utf8",
+      maxBuffer: Number.POSITIVE_INFINITY,
+    });
+  const isShallow = git("rev-parse", "--is-shallow-repository").trim() === "true";
+  const history = git("log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--", source);
+  const versions = history
+    .split("\n")
+    .flatMap((line) => line.split(" ").slice(2, 4))
+    .filter((blob) => BLOB_SHA.test(blob) && !/^0+$/u.test(blob));
+  if (isShallow || versions.length === 0) {
+    throw new Error(
+      `This clone lacks the full history of ${source}, so older copies of it cannot be recognized. Fix: run \`node distribution/dest-paths.mjs write\` in a full clone.`,
+    );
   }
-  if (
-    parsed === null ||
-    typeof parsed !== "object" ||
-    parsed.schemaVersion !== 1 ||
-    parsed.targets === null ||
-    typeof parsed.targets !== "object" ||
-    Array.isArray(parsed.targets)
-  ) {
-    throw new Error(`invalid dest-paths index at ${indexPath}`);
-  }
-  return parsed;
+  return [...new Set(versions)];
 }
 
-export function lookupDestPaths(index, target) {
-  const paths = index.targets[target];
-  if (paths === undefined) {
-    return [];
-  }
-  if (!Array.isArray(paths) || !paths.every((entry) => typeof entry === "string")) {
-    throw new Error(`invalid dest-paths entry for ${target}`);
-  }
-  return paths;
+function sortedByKey(entries) {
+  return Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-export function lookupSourcePath(index, target, destination) {
-  const source = index.sources?.[target]?.[destination];
-  return typeof source === "string" ? source : null;
+function buildRetired(sourceRoot, validated, targets, previous) {
+  const retired = {};
+  const versions = new Map();
+  for (const target of validated.targetNames) {
+    const owned = validated.localByTarget
+      .get(target)
+      .flatMap((component) => validated.filesByComponent.get(component));
+    const kept = new Set([...targets[target], ...owned.map(([, destination]) => destination)]);
+    const ownedSources = new Set(owned.map(([source]) => source));
+    const left = Object.entries({
+      ...previous.retired?.[target],
+      ...previous.sources?.[target],
+    }).filter(([destination, source]) => !kept.has(destination) && !ownedSources.has(source));
+    if (left.length === 0) continue;
+    retired[target] = sortedByKey(left);
+    for (const [destination, source] of left) {
+      const isRecorded = previous.retired?.[target]?.[destination] === source;
+      if (!isRecorded) versions.set(source, everyVersion(sourceRoot, source));
+      else if (!versions.has(source)) versions.set(source, previous.retiredVersions[source]);
+    }
+  }
+  return { retired, retiredVersions: sortedByKey(versions) };
 }
 
-export async function buildDestPathsIndex(sourceRoot = ROOT) {
+export async function buildDestPathsIndex(
+  sourceRoot = ROOT,
+  previous = readDestPathsIndex(sourceRoot),
+) {
   const { loadValidatedManifest, managedDestPaths, resolveManagedFiles } = await import(
     "./sync-manifest.mjs"
   );
@@ -92,7 +112,8 @@ export async function buildDestPathsIndex(sourceRoot = ROOT) {
     sources[slug] = Object.fromEntries(mappings.map(([source, dest]) => [dest, source]));
   }
   const sourceModes = Object.fromEntries(validated.sourceModes);
-  return { schemaVersion: 1, targets, sources, sourceModes };
+  const retired = buildRetired(sourceRoot, validated, targets, previous);
+  return { schemaVersion: 1, targets, sources, sourceModes, ...retired };
 }
 
 async function buildAllowedIndex() {

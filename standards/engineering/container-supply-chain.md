@@ -23,9 +23,9 @@ The OSV source lane evaluates supported manifests, lockfiles, and SBOM inputs pr
 
 Image-producing repositories therefore retain the source scan and add an image scan of the exact artifact destined for publication or execution. Scan a locally built image or exported Docker archive before publication, then retain the image digest with the result. OSV documents that [image scanning](https://google.github.io/osv-scanner/usage/scan-image) analyzes the exported image without executing its code.
 
-CI preserves OSV's documented [return-code meanings](https://google.github.io/osv-scanner/output/). A scanner/tool failure or a scan that found no packages is not converted into a clean result. Known-vulnerability findings follow the adopted rollout mode and vulnerability policy rather than being confused with an infrastructure failure.
+CI preserves OSV's documented [return-code meanings](https://google.github.io/osv-scanner/output/). A scanner/tool failure or a scan that found no packages is not converted into a clean result. Known-vulnerability findings follow the vulnerability policy rather than being confused with an infrastructure failure.
 
-A new image lane may be report-only only for a bounded baseline-and-triage period with an owner and completion issue. Promotion to the agreed blocking policy is part of adoption, not an optional future improvement. Every accepted vulnerability records the advisory, affected artifact digest, reason, owner, tracking issue, and expiry; an expired exception fails closed.
+A new image lane blocks from its first run; its findings are fixed or accepted first ([enforcement rollout](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md#enforcement-rollout)). Every accepted vulnerability records the advisory, affected artifact digest, reason, owner, tracking issue, and expiry; an expired exception fails closed.
 
 ## Artifact identity and lifecycle
 

@@ -61,6 +61,7 @@ function makeGit(t, cwd) {
   return { git, commit, env };
 }
 
+const RETIRED_BLOB = "1".repeat(40);
 const DAILY_SCHEDULE = "17 6 * * 0,2-6";
 const MONDAY_SCHEDULE = "17 6 * * 1";
 
@@ -82,10 +83,17 @@ components:
   base:
     files:
       base.txt: base.txt
-    previous-destinations:
-      - old-base.txt
 targets:
 ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base\n`).join("")}`,
+  );
+  writeFileSync(
+    path.join(temp, "distribution", "dest-paths.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      targets: {},
+      retired: { "melodic-software/alpha": { "old-base.txt": "old-base.txt" } },
+      retiredVersions: { "old-base.txt": [RETIRED_BLOB] },
+    }),
   );
   writeFileSync(path.join(temp, "lychee.toml"), PRIVATE_INVENTORY);
   writeFileSync(path.join(temp, "base.txt"), "v2\n");
@@ -285,14 +293,21 @@ test("the nightly run syncs a public target again after a deferred sync", (t) =>
   assert.equal(openPullRequestOutdated.output, both);
 });
 
-test("the nightly run syncs a public target that still has a retired file", (t) => {
-  const retired = { path: "old-base.txt", mode: "100644", type: "blob", sha: "0".repeat(40) };
-  const nightly = runNightly(t, {
-    [ALPHA_PULLS]: [],
-    [alphaTree("HEAD")]: { ...CURRENT_TREE, tree: [...CURRENT_TREE.tree, retired] },
-  });
-  assert.equal(nightly.status, 0, nightly.stderr);
-  assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+test("the nightly run syncs a public target that still has a retired copy, but not one that changed it", (t) => {
+  const nightlyWith = (sha) => {
+    const leftover = { path: "old-base.txt", mode: "100644", type: "blob", sha };
+    const nightly = runNightly(t, {
+      [ALPHA_PULLS]: [],
+      [alphaTree("HEAD")]: { ...CURRENT_TREE, tree: [...CURRENT_TREE.tree, leftover] },
+    });
+    assert.equal(nightly.status, 0, nightly.stderr);
+    return nightly.output;
+  };
+  assert.equal(
+    nightlyWith(RETIRED_BLOB),
+    "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n",
+  );
+  assert.equal(nightlyWith("2".repeat(40)), "run=true\ntargets=melodic-software/vault\n");
 });
 
 test("the nightly run skips only the public target whose sync pull request fails", (t) => {

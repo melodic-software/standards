@@ -78,13 +78,13 @@ expected. Draft from the repository's PR template, else the
 
 ## Pull request lifecycle
 
-- **Hold at creation time:** Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `"refuse"`), or apply `needs-human` (owner decision required) or `do-not-merge` (hard merge block) at creation time when drafts are refused.
+- **Hold at creation time:** Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `"refuse"`), or apply `needs-human` (the owner must act) or `do-not-merge` (hard merge block) at creation time when drafts are refused.
 - **Check merge queue before pushing:** Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not.
 - **Repo-parity pre-PR discovery:** Before opening or pushing a PR, discover and run local repo-parity checks in priority order: (1) `automation.json` (`checks.prePrCommand`, falling back to `checks.affectedTestCommand`), (2) `docs/conventions/source-control.yaml`, then (3) `AGENTS.md`. In shell test fixtures, print the working directory with `printf '%s\n' "$PWD"` instead of bare `pwd` so secret scanners (GitGuardian) do not misread bare `pwd` tokens.
 - **Synchronized reviewer barrier:** Wait for all configured review surfaces on the current head (both CI review lanes and Codex when enabled) to finish before pushing a fix round, then batch valid fixes into one push rather than chasing partial review feedback.
 - **Round-1 allowlist-first baseline:** When authoring or modifying a heuristic parser or guardrail, establish the allowlist-first invariant in Round 1 (enumerate safe forms explicitly before narrowing heuristics) so later rounds harden edge cases without destabilizing benign inputs.
 - **Review convergence circuit-breaker:** After `loop.review-rounds` review rounds on a PR, only regressions, crashes, security defects, or unmet acceptance criteria block merge; route speculative grammar edge cases on heuristic parsers to a single follow-up hardening issue rather than extending unbounded fix loops.
-- **Capability-based PR lifecycle:** Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); Tier 3 holds follow [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md).
+- **Capability-based PR lifecycle:** Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); holds for the owner follow the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).
 
 ## Issues
 
@@ -167,14 +167,14 @@ In repositories the automation lanes serve, workflow lifecycle and human-action 
 live exclusively in the organization `Work status` issue field (`needs-owner-decision`,
 `needs-reporter-info`, `needs-human`) with no mirror label. Three routing and pull-request hold
 labels remain, and each means one thing (defined in `melodic-software/github-iac` `Labels.cs`;
-see [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner)):
+see the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract) for when work stops for the owner):
 
 - `session-owned`: a local session or swarm is actively driving the issue or pull request, so
   the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
   actively driven session or swarm pull requests, and clear it on handoff back to the lanes. It
   says who works the item, not whether a person is present.
 - `needs-human` (pull requests only): pull requests carry no issue fields, so this label holds a
-  pull request when an owner decision is needed, and only that: ownership is `session-owned`. On
+  pull request when the owner must act, and only that: ownership is `session-owned`. On
   issues, set `Work status` instead; `needs-human` there also covers a manual step only the
   owner can do.
 - `needs-session` (pull requests only): a `pr-unblock` stop that a local session builder takes
@@ -188,5 +188,5 @@ label, and intake triage takes it from there.
 
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs` (`npm run lint:contract-docs`): generates this file from `components/pr-convention-policy/policy.json`, `components/issue-body-contract/contract.json`, and `components/issue-fields/fields.json`.
 - `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): links contributors and agents here for full PR rules.
-- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/factory-handoff-contract/README.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.
+- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.
 - `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`.

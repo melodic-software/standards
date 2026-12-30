@@ -11,10 +11,10 @@
 /docs/conventions/source-control.yaml @kyle-sexton
 /docs/conventions/standards.yaml @kyle-sexton
 /docs/conventions/ecosystems/ @kyle-sexton
-/docs/conventions/ecosystem-test-helpers/ @kyle-sexton
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
 /distribution/ @kyle-sexton
+/harness/checkouts.mjs @kyle-sexton
 /components/check-defaults/ @kyle-sexton
 /components/cloud-environment/ @kyle-sexton
 /components/codeql-scan/ @kyle-sexton
@@ -26,8 +26,6 @@
 /components/lychee/ @kyle-sexton
 /components/lychee-online/ @kyle-sexton
 /components/managed-files-guard/ @kyle-sexton
-/components/model-routing/ @kyle-sexton
-/components/path-detection/ @kyle-sexton
 /components/pr-check-contract/ @kyle-sexton
 /components/pr-convention-policy/ @kyle-sexton
 /components/pr-review/ @kyle-sexton

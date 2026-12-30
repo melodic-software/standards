@@ -71,6 +71,17 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   value = 2;
 }'
 
+assert_reported 'a browser function that the file does not declare' noRestrictedGlobals 'print("done");'
+printf '%s\n' \
+  'import { open } from "node:fs/promises";' \
+  '' \
+  'export const print = (text: string): boolean => process.stdout.write(text);' \
+  'print(location.href);' \
+  'window.print();' \
+  'export const file = await open("notes.txt");' >"$consumer/declared.ts"
+lint biome.json declared.ts >/dev/null
+assert_exit 'a declared or imported name, window.print and location pass' 0 "$?"
+
 printf 'import { two } from "./cycle-b.ts";\n\nexport const one = (): number => two();\n' >"$consumer/cycle-a.ts"
 printf 'import { one } from "./cycle-a.ts";\n\nexport const two = (): number => one();\n' >"$consumer/cycle-b.ts"
 out="$(lint biome.json cycle-a.ts)"
@@ -153,6 +164,16 @@ printf '{ "checks": { "runChecks": { "biome": false } } }\n' >"$layered/automati
 out="$(biome_sh check --error-on-warnings -- src/many-params.ts src/result.ts)"
 assert_not_contains 'biome.sh follows an automation.json that is not staged' "$out" 'useMaxParams'
 printf '{}\n' >"$layered/automation.json"
+
+printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "exclude": [
+  { "glob": "src/**", "reason": "a copy" }] } } } } }\n' >"$layered/automation.json"
+biome_sh check --error-on-warnings -- src/many-params.ts >/dev/null
+assert_exit 'biome.sh leaves out a file that automation.json excludes, also when that is not staged' 0 "$?"
+git -C "$layered" add automation.json
+printf '{}\n' >"$layered/automation.json"
+biome_sh check --error-on-warnings -- src/many-params.ts >/dev/null
+assert_exit 'biome.sh checks a file again when its exclusion is gone, also when that is not staged' 1 "$?"
+git -C "$layered" add automation.json
 
 tools_without_biome="$consumer/tools-without-biome"
 mkdir "$tools_without_biome"

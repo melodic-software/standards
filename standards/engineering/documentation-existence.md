@@ -13,7 +13,7 @@ Could a reader with repository search derive this content from the code itself?
 
 Content whose source of truth is the page itself, what code cannot express:
 
-- **Decision records** explain which alternatives were rejected and why. Code shows only the winning form. Use the [`/architecture:adr` skill](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/adr/SKILL.md) to decide whether to write a record.
+- **Decision records** explain which alternatives were rejected and why when code cannot show it. A record must pass the [qualification rubric](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md#qualification) and receive Tier 3 owner approval ([autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)).
 - **Glossary**: what the words behind the names in the code mean; [glossaries.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/glossaries.md) owns this surface.
 - **Navigation**: one thin index whose entries are pointers with just enough context to route a reader to the scenario-scoped file they need, never summaries of what those files say. [progressive-disclosure.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/progressive-disclosure.md) owns the layering shape; link validity is the deterministic edge a tool can own.
 - **Policy and wiring**: the decisions, empirical findings, and operator recipes [documentation-and-citations.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/documentation-and-citations.md) names as what the repo records instead of upstream bodies.
@@ -36,7 +36,7 @@ Navigation, policy and wiring go into these files, never into a page of their ow
 Hand-written restatement of anything the code expresses: how-it-works narration, API and behavior descriptions, module-by-module walkthroughs, architecture recaps of what the structure already shows. Two exceptions are sanctioned elsewhere and stand:
 
 - The **Expose** role in [reference-dont-duplicate.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md): onboarding restatement with a pointer back to the source.
-- **Automated derivation**: a page generated from code (an API reference from doc comments, schema docs from types) is a derived artifact, not a second source, admitted only while its regeneration is automated. A hand-maintained copy of generated output is refused.
+- **Automated derivation**: a page generated from code (an API reference from doc comments, schema docs from types) is a derived artifact, not a second source, admitted only while its regeneration is automated. A hand-maintained copy of generated output is refused. A hand-maintained copy with only a recorded recheck trigger or as-of date is not automated derivation and is refused.
 
 ## Failed admission is deleted, not updated
 

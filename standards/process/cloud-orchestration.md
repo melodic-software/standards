@@ -1,6 +1,6 @@
 # Cloud-first local orchestration
 
-Organization runbook for operating a local session as a thin human-in-the-loop orchestrator across local and cloud work through [`gh-preflight`](https://github.com/melodic-software/gh-preflight) and [`cloud-delegate`](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md) (MCP tools or the matching CLI commands). Standing safety and autonomy rules in [agent-safety.md](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md) and [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md) govern every dispatched run without restatement.
+Organization runbook for operating a local session as a thin human-in-the-loop orchestrator across local and cloud work through [`gh-preflight`](https://github.com/melodic-software/gh-preflight) and [`cloud-delegate`](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md) (MCP tools or the matching CLI commands). Standing safety and autonomy rules in [agent-safety.md](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md) and [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md) govern every dispatched run without restatement.
 
 ## Automate first, keep runs fast
 
@@ -9,8 +9,9 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 
 ## Local vs cloud boundary
 
-- **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, GPU- or host-bound hardware tasks, and research on the live web, which the [cloud agent's tool profiles](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/agent-execution/tool-policy.ts) deny.
+- **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, and GPU- or host-bound hardware tasks.
 - **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell (`mode: readonly`). Pass `runTests: true` to `start_readonly_cloud_run` (`mode: verify`) for safe report-only test runs in the cloud sandbox with no repository writes or pull request.
+- **Offload to cloud, web research:** put the question into an issue and add `needs-research`. The [research agent](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0014-give-research-the-open-web-and-nothing-worth-stealing.md) has the open web and posts its report on the issue. The label starts nothing where `WORKFLOWS_DISABLED` is `true` or `automation.json` turns the research stage off. In a private repository the agent sees no code, and only issues and comments that people wrote and edited. Its searches can reveal what the issue says, so leave out secrets and private details that the question does not need.
 - **Offload to cloud, draft pull request:** scoped changes with acceptance criteria that the run can check itself.
 
 ## Local harness diversification
@@ -31,7 +32,7 @@ Skip whichever harness is already driving the active session, and fan out indepe
 
 1. Check local host headroom and peer overlap (`gh preflight peers -R <owner>/<repo>`) before queuing heavy local work.
 2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the budget.
-3. On a [refusal](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#refusals), distinguish transient capacity limits from permanent policy refusals:
+3. On a [refusal](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md#refusals), distinguish transient capacity limits from permanent policy refusals:
    - **Transient capacity refusals:** on `RUN_LIMIT_REACHED`, wait via `await_cloud_event` on the returned `activeRunIds` and retry once a slot opens; on `API_RESERVE_REACHED`, wait until `retryAt` and retry. Do not fall back to local work just because cloud slots are full.
    - **Permanent policy refusals or missing tools** (`CHANGES_NOT_ALLOWED`, `NOT_INSTALLED`, `USAGE_ALLOWANCE_EXHAUSTED`, `NOT_ENABLED`, or an unavailable tool): work locally and report the reason verbatim. Never widen an allowlist or start the run another way.
 4. Done when: target repositories, permitted workflows, peer overlap, and local vs. cloud placement for each slice are confirmed.
@@ -44,12 +45,12 @@ Skip whichever harness is already driving the active session, and fan out indepe
    - **Tracked multi-step work:** `gh preflight issue tree`, which validates each issue against its contract before it creates any and links parents and blockers. Fill the acceptance criteria and `Out of scope` where the issue's form has them, per [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
 2. Attach same-owner sibling repositories with `contextRepos` only when needed. The start tools take no documentation URLs, so put the facts the run needs into the task.
 3. Pass narrow task instructions and issue or PR artifact pointers instead of pasting raw logs into local context.
-4. If a start returns no run ID, follow [Starting runs](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#starting-runs) before you start it again.
+4. If a start returns no run ID, follow [Starting runs](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md#starting-runs) before you start it again.
 5. Done when: every cloud slice has a recorded issue, PR, or workflow run ID and zero unapproved side effects were started.
 
 ## Step 3: Park event-driven
 
-1. Wait with `await_cloud_event` on the run or pull request, and call it again after a timeout. It uses live events where GitHub sends them and spaces its own status checks [where it does not](https://github.com/melodic-software/mcp-servers/blob/main/servers/cloud-delegate/README.md#waiting), so never add a loop, `gh run watch`, or `gh preflight dispatch --watch`, which wraps it.
+1. Wait with `await_cloud_event` on the run or pull request, and call it again after a timeout. It uses live events where GitHub sends them and spaces its own status checks [where it does not](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md#waiting), so never add a loop, `gh run watch`, or `gh preflight dispatch --watch`, which wraps it.
 2. Continue unblocked local alignment, prototyping, or review work while cloud runs execute.
 3. Done when: each awaited run reaches a terminal outcome or surfaces an actionable timeout or failure state.
 

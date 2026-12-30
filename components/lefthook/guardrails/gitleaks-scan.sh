@@ -3,14 +3,6 @@
 find_part non_reindent_ranges_awk non-reindent-ranges.awk git-hooks
 require_scan_program "$non_reindent_ranges_awk" || return 1
 
-gl_toml_re2_literal() {
-  local s="$1"
-  s="${s//\\E/\\E\\\\E\\Q}"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  printf '%s' "$s"
-}
-
 gl_absolute_to() {
   case "$2" in
     '' | /* | [A-Za-z]:/* | [A-Za-z]:\\*) printf -v "$1" '%s' "$2" ;;
@@ -36,28 +28,6 @@ gl_write_config() {
   local rules
   read_file rules "$gitleaks_cfg_base"
   if [[ -z "$rules" ]] || ! printf '%s' "$rules" >"$cfg"; then scan_failed "$cfg"; fi
-  if [[ -n "$scan_root" ]]; then
-    local candidate parts="" esc base
-    hpp::_root_candidates "$scan_root"
-    for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
-      esc="$(gl_toml_re2_literal "$candidate")"
-      [[ -z "$parts" ]] || parts+="|"
-      parts+="\\\\Q${esc}\\\\E"
-    done
-    if [[ -n "$parts" ]]; then
-      hpp::_root_name_to base "$scan_root"
-      {
-        printf '\n[[rules]]\n'
-        printf 'id = "path-machine-repo"\n'
-        printf 'description = "Machine-specific repo path detected"\n'
-        printf 'regex = "(?i)(?:%s)"\n' "$parts"
-        if [[ -n "$base" && "$base" != *[$'\n\r\"\\']* ]]; then
-          hpp::_lowercase_to base "$base"
-          printf 'keywords = ["%s"]\n' "$base"
-        fi
-      } >>"$cfg" || scan_failed "$cfg"
-    fi
-  fi
   printf '%s' '{{- range .}}{{.Commit}}{{"\x1f"}}{{.RuleID}}{{"\x1f"}}{{.Description}}{{"\x1f"}}{{.StartLine}}{{"\x1f"}}{{.File}}{{"\x00"}}{{end}}' \
     >"$CHECKS_TMP/gl.tmpl" || scan_failed .
   mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .

@@ -9,3 +9,7 @@ Both clients use the same connection pool.
 ## Consequences
 
 The clients share the connection limit.
+
+## Confirmation
+
+Verified by the shared transport integration check.

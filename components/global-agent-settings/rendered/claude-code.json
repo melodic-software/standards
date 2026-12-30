@@ -1,0 +1,60 @@
+{
+  "autoCompactEnabled": true,
+  "availableModels": ["opus", "sonnet", "fable"],
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "modelSettings": {
+    "opus": {
+      "effortLevel": "high"
+    },
+    "sonnet": {
+      "effortLevel": "high"
+    }
+  },
+  "skillOverrides": {
+    "auto-mode-setup": "off",
+    "dataviz": "off",
+    "schedule": "off"
+  },
+  "switchModelsOnFlag": false,
+  "syncClaudeAiPlugins": false,
+  "syncClaudeAiSkills": false,
+  "outputStyle": "Concise",
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "deny": [
+      "Agent(web-fetch)",
+      "RemoteTrigger",
+      "mcp__claude-code-remote",
+      "Read(//**/.aws/**)",
+      "Read(//**/.azure/msal_token_cache.*)",
+      "Read(//**/.claude/.credentials.json)",
+      "Read(//**/.codex/auth.json)",
+      "Read(//**/.config/gh/hosts.yml)",
+      "Read(//**/.env)",
+      "Read(//**/.env.*.local)",
+      "Read(//**/.env.dev)",
+      "Read(//**/.env.development)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.prod)",
+      "Read(//**/.env.production)",
+      "Read(//**/.env.staging)",
+      "Read(//**/.env.test)",
+      "Read(//**/.envrc)",
+      "Read(//**/.pulumi/credentials.json)",
+      "Read(//**/.ssh/**)",
+      "Read(//**/*.key)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.pem)",
+      "Read(//**/*.pfx)",
+      "Read(//**/*.ppk)",
+      "Read(//**/GitHub CLI/hosts.yml)",
+      "Bash(gh *pr *merge *--admin*)",
+      "PowerShell(gh *pr *merge *--admin*)",
+      "Bash(git credential fill*)",
+      "PowerShell(git credential fill*)",
+      "Bash(git -* credential fill*)",
+      "PowerShell(git -* credential fill*)"
+    ]
+  }
+}

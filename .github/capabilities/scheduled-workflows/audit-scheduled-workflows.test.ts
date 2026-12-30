@@ -5,13 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 
+import type { GhApi } from "../shared/github.ts";
+import { listPrivateRepositories } from "../shared/private-repositories.ts";
+import { listAssigned } from "../shared/tracking-issue.ts";
 import {
   auditPrivateRepositories,
   auditScheduledWorkflows,
   code,
-  type GhApi,
-  listAssigned,
-  listPrivateRepositories,
   twoCyclesAgo,
 } from "./audit-scheduled-workflows.ts";
 
@@ -20,6 +20,7 @@ const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-work
 const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
 const SCRIPT = path.join(import.meta.dirname, "audit-scheduled-workflows.ts");
+const SELECT_SCRIPT = path.join(import.meta.dirname, "../shared/private-repositories.ts");
 const RUN_URL = "https://github.com/melodic-software/standards/actions/runs/1";
 const ASSIGNEE = "on-call";
 const DAILY = "on: { schedule: [{ cron: '17 7 * * *' }] }";
@@ -56,6 +57,7 @@ interface FakeIssue {
 
 interface FakeGitHub {
   workflows: FakeWorkflow[];
+  updateRuns?: Record<string, (FakeRun & { name: string })[]>;
   issues?: FakeIssue[];
   issueAuthor?: string;
   extraRepositories?: object[];
@@ -64,6 +66,7 @@ interface FakeGitHub {
   failWith?: string;
 }
 
+const UPDATES_ID = 1000;
 const HEALTHY: FakeWorkflow = {
   repo: "standards",
   file: "healthy.yml",
@@ -95,26 +98,33 @@ function fakeGh(github: FakeGitHub) {
     return blob(item?.earlierText ?? item?.text ?? "");
   };
 
-  const readRuns = (repo: string, id: string, query: URLSearchParams) => {
-    const event = query.get("event");
-    assert.ok(event === "schedule" || event === "workflow_run");
-    const item = registered(repo, id);
+  const selectRuns = <Run extends FakeRun>(repo: string, runs: Run[], query: URLSearchParams) => {
     const created = query.get("created")?.replace(">=", "");
     const status = query.get("status");
     const hasStatus = ({ conclusion }: FakeRun) =>
       status === "completed" ? conclusion !== null : !status || conclusion === status;
-    const runs = ((event === "schedule" ? item?.runs : item?.followUpRuns) ?? [])
+    return runs
       .filter((run) => !created || new Date(run.at) >= new Date(created))
       .filter(hasStatus)
       .slice(0, Number(query.get("per_page")))
-      .map((run, index) => ({
+      .map(({ at, jobs: _, ...run }, index) => ({
+        ...run,
         id: index + 1,
-        created_at: run.at,
+        created_at: at,
         status: run.conclusion === null ? "in_progress" : "completed",
-        conclusion: run.conclusion,
         html_url: `https://github.com/melodic-software/${repo}/actions/runs/${String(index + 1)}`,
       }));
-    return { workflow_runs: runs };
+  };
+
+  const readRuns = (repo: string, id: string, query: URLSearchParams) => {
+    if (Number(id) === UPDATES_ID) {
+      return { workflow_runs: selectRuns(repo, github.updateRuns?.[repo] ?? [], query) };
+    }
+    const event = query.get("event");
+    assert.ok(event === "schedule" || event === "workflow_run");
+    const item = registered(repo, id);
+    const runs = (event === "schedule" ? item?.runs : item?.followUpRuns) ?? [];
+    return { workflow_runs: selectRuns(repo, runs, query) };
   };
 
   const readRunJobs = (repo: string, runId: string) => {
@@ -141,13 +151,17 @@ function fakeGh(github: FakeGitHub) {
     return item?.earlierText === null ? [] : [{ sha: "abc123" }];
   };
 
-  const listWorkflows = (repo: string) =>
-    inRepository(repo).map((item, index) => ({
+  const listWorkflows = (repo: string) => [
+    ...inRepository(repo).map((item, index) => ({
       id: index + 1,
       path: `.github/workflows/${item.file}`,
       state: item.state ?? "active",
       updated_at: item.updatedAt ?? "2026-01-01T00:00:00Z",
-    }));
+    })),
+    ...(github.updateRuns?.[repo]
+      ? [{ id: UPDATES_ID, path: "dynamic/dependabot/dependabot-updates", state: "active" }]
+      : []),
+  ];
 
   const readActions = (repo: string, rest: readonly string[], query: URLSearchParams) => {
     if (rest[1] === "runs" && rest[3] === "jobs") return readRunJobs(repo, rest[2] ?? "");
@@ -782,14 +796,20 @@ test("a sync target that GitHub does not list as public is private", () => {
   );
 });
 
-function runCommand(t: TestContext, command: string, ghLines: string[], env: NodeJS.ProcessEnv) {
+function runCommand(
+  t: TestContext,
+  command: string,
+  ghLines: string[],
+  env: NodeJS.ProcessEnv,
+  script = SCRIPT,
+) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "audit-scheduled-workflows-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   fs.writeFileSync(path.join(scratch, "gh"), ["#!/bin/sh", ...ghLines, ""].join("\n"), {
     mode: 0o755,
   });
   const output = path.join(scratch, "output");
-  const result = spawnSync(process.execPath, [SCRIPT, command], {
+  const result = spawnSync(process.execPath, [script, command], {
     cwd: path.resolve(import.meta.dirname, "../../.."),
     encoding: "utf8",
     env: {
@@ -861,7 +881,7 @@ test("neither audit starts without an assignee", (t) => {
 });
 
 test("the selected private names are masked before they become an output", (t) => {
-  const { result, output } = runCommand(t, "select-private", ["echo '[[]]'"], {});
+  const { result, output } = runCommand(t, "", ["echo '[[]]'"], {}, SELECT_SCRIPT);
   assert.equal(result.status, 0, result.stderr);
   const names = output.trim().replace("repositories=", "").split(",");
   assert.ok(names.length > 1);
@@ -875,4 +895,55 @@ test("the preview refuses to print private names in a workflow log", (t) => {
   const { result } = runCommand(t, "preview-private", ["exit 1"], { GITHUB_ACTIONS: "true" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /only on a local machine/u);
+});
+
+const updateRun = (job: string, day: string, conclusion: string, number: number) => ({
+  name: `${job} - Update #${String(number)}`,
+  at: `2026-12-${day}T02:41:00Z`,
+  conclusion,
+});
+
+test("a Dependabot job whose newest two runs failed is listed beside a job that succeeds", () => {
+  const updateRuns = {
+    standards: [
+      updateRun("npm_and_yarn in /broken", "23", "failure", 9),
+      updateRun("npm_and_yarn in /good", "23", "success", 8),
+      updateRun("npm_and_yarn in /broken", "16", "failure", 7),
+      updateRun("npm_and_yarn in /good", "16", "success", 6),
+      updateRun("npm_and_yarn in /broken", "10", "success", 5),
+    ],
+  };
+  const row =
+    "| `standards` | [`npm_and_yarn in /broken`](<https://github.com/melodic-software/standards/network/updates>) | by Dependabot | 2026-12-10 | [`failure`](https://github.com/melodic-software/standards/actions/runs/1) 2026-12-23 |";
+  const { issueBody, summary } = audit({ workflows: [HEALTHY], updateRuns });
+  assert.ok(issueBody.includes(row), issueBody);
+  assert.doesNotMatch(issueBody, /\/good/u);
+  assert.match(summary, /failing: 1 \(`standards\/npm_and_yarn in \/broken`\)/u);
+
+  const secret = { ...HEALTHY, repo: "secret-app" };
+  const inPrivate = auditPrivate({
+    workflows: [secret],
+    updateRuns: { "secret-app": updateRuns.standards },
+    issueAuthor: "melodic-standards-sync[bot]",
+  });
+  assert.match(String(inPrivate.writes[0]?.body.body), /npm_and_yarn in \/broken/u);
+  assert.doesNotMatch(inPrivate.summary, /npm_and_yarn/u);
+});
+
+test("a Dependabot job that failed once, recovered or left the configuration is not listed", () => {
+  const job = "npm_and_yarn in /app";
+  const allowed = [
+    [updateRun(job, "23", "failure", 2), updateRun(job, "16", "success", 1)],
+    [
+      updateRun(job, "23", "success", 3),
+      updateRun(job, "16", "failure", 2),
+      updateRun(job, "10", "failure", 1),
+    ],
+    [updateRun(job, "14", "failure", 2), updateRun(job, "10", "failure", 1)],
+  ];
+  for (const standards of allowed) {
+    const { writes, summary } = audit({ workflows: [HEALTHY], updateRuns: { standards } });
+    assert.deepEqual(writes, []);
+    assert.match(summary, /succeeding: 2/u);
+  }
 });

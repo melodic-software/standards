@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   commitFiles,
@@ -13,9 +11,8 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { lintFiles } from "./lib/biome-findings.mjs";
+import { lintFiles, resolveBiome } from "./lib/biome-findings.mjs";
 
-const COMMAND = fileURLToPath(import.meta.resolve("./lib/biome-lint-staged.mjs"));
 const STANDARDS = path.resolve(import.meta.dirname, "../..");
 const FILE = "src/app.js";
 const log = (value) => `console.log(${value});\n`;
@@ -29,7 +26,7 @@ function useConsumer(t, files) {
   const { rootDir } = useRepository(t);
   const remote = path.join(rootDir, ".git/info/lefthook-remotes/standards-main");
   fs.mkdirSync(path.dirname(remote), { recursive: true });
-  fs.symlinkSync(STANDARDS, remote);
+  fs.symlinkSync(STANDARDS, remote, "junction");
   commitFiles(rootDir, { ...settings("auto"), ...files });
   return rootDir;
 }
@@ -46,8 +43,11 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
   });
 }
 
+// Why: Biome prints its paths with backslashes on Windows.
+const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
+
 const LEFT_OUT =
-  /^standards-lint-js: left out (\d+) error\(s\) that these files already had before this commit\./mu;
+  /^standards-lint-js: left out (\d+) finding\(s\) that these files already had before this commit\./mu;
 
 function assertPasses({ status, stderr }, leftOut) {
   assert.equal(status, 0, stderr);
@@ -57,6 +57,15 @@ function assertPasses({ status, stderr }, leftOut) {
 test("an old error passes, and the hook says that it was left out", (t) => {
   const rootDir = useConsumer(t, { [FILE]: log(1) });
   assertPasses(commitHook(rootDir, { [FILE]: `export const a = 1;\n${log(1)}` }), "1");
+});
+
+test("a repository without automation.json keeps to its own rules", (t) => {
+  const rootDir = useConsumer(t, {});
+  git(rootDir, "rm", "-q", "automation.json");
+  commitFiles(rootDir, { "biome.json": "{}\n" });
+  const { status, stdout, stderr } = commitHook(rootDir, { [FILE]: log(1) });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout + stderr, /Checked 1 file/u);
 });
 
 test("a file without errors passes without a message", (t) => {
@@ -109,6 +118,64 @@ test("a new file with an error is refused", (t) => {
   assert.match(stderr, / 0 before, 1 now\.$/mu);
 });
 
+const assertNonNull = (name) =>
+  `export const ${name} = (value: string | null): string => value!;\n`;
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`a new warning is refused in ${mode} mode, as in CI`, (t) => {
+    const rootDir = useConsumer(t, settings(mode));
+    const run = commitHook(rootDir, { "src/app.ts": assertNonNull("one") });
+    assert.equal(run.status, 1);
+    assert.match(joinOutput(run), /lint\/style\/noNonNullAssertion/u);
+  });
+}
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`imports that are not sorted are refused in ${mode} mode, unless a comment says why`, (t) => {
+    const imports =
+      'import b from "./b.js";\nimport a from "./a.js";\n\nexport const c = [a, b];\n';
+    const rootDir = useConsumer(t, settings(mode));
+    const run = commitHook(rootDir, { [FILE]: imports });
+    assert.equal(run.status, 1);
+    assert.match(joinOutput(run), /assist\/source\/organizeImports/u);
+    const reason =
+      "// biome-ignore assist/source/organizeImports: false-positive: b must load first\n";
+    assert.equal(commitHook(rootDir, { [FILE]: reason + imports }).status, 0);
+  });
+}
+
+const UNFORMATTED = {
+  "app.js": "export const a = [1,\n 2];\n",
+  "page.css": "a{color:red}\n",
+  "page.html":
+    '<!doctype html>\n<html lang="en"><head><title>a</title></head><body><p>a</p></body></html>\n',
+};
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`files that are not formatted are left to standards-format-js in ${mode} mode`, (t) => {
+    const { status, stdout, stderr } = commitHook(useConsumer(t, settings(mode)), UNFORMATTED);
+    assert.equal(status, 0, stdout + stderr);
+  });
+}
+
+test("an old warning passes, and one more or one moved to a new file is refused", (t) => {
+  const rootDir = useConsumer(t, { "src/app.ts": assertNonNull("one") });
+  assertPasses(
+    commitHook(rootDir, { "src/app.ts": `${assertNonNull("one")}export const a = 1;\n` }),
+    "1",
+  );
+  const more = commitHook(rootDir, { "src/app.ts": assertNonNull("one") + assertNonNull("two") });
+  assert.equal(more.status, 1);
+  assert.match(
+    more.stderr,
+    /^src\/app\.ts: \[lint\/style\/noNonNullAssertion\] 1 before, 2 now\.$/mu,
+  );
+  const moved = { "src/app.ts": "export const a = 1;\n", "src/part.ts": assertNonNull("one") };
+  const { status, stderr } = commitHook(rootDir, moved);
+  assert.equal(status, 1);
+  assert.match(stderr, /^src\/part\.ts: .* 0 before, 1 now\.$/mu);
+});
+
 const tooManyParameters = (name) =>
   `export const ${name} = (a, b, c, d, e, f) => a + b + c + d + e + f;\n`;
 
@@ -140,7 +207,7 @@ test("an override of the repository applies to the old content too", (t) => {
 const FLOATING = "lint/nursery/noFloatingPromises";
 const ASYNC_GO =
   "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
-const IMPORT_GO = 'import { go } from "./go.ts";\n';
+const IMPORT_GO = 'import { go } from "./go.ts";\n\n';
 const callsTo = (first, second) =>
   `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
 const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
@@ -151,9 +218,9 @@ test("an edited old error that Biome sees only through another file is left to C
   assertPasses(run, undefined);
   assert.match(
     run.stderr,
-    /^standards-lint-js: did not compare 1 error\(s\) .* CI compares them /mu,
+    /^standards-lint-js: did not compare 1 finding\(s\) .* CI compares them /mu,
   );
-  assert.match(run.stderr, /^src\/use\.ts:2: \[lint\/nursery\/noFloatingPromises\] /mu);
+  assert.match(run.stderr, /^src\/use\.ts:3: \[lint\/nursery\/noFloatingPromises\] /mu);
   assert.doesNotMatch(run.stderr, /before, \d+ now/u);
 });
 
@@ -169,7 +236,7 @@ test("an old error of another file does not hide a new error of the same rule", 
   const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
   assert.equal(status, 1);
   assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-  assert.match(stderr, /^standards-lint-js: did not compare 1 error/mu);
+  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
 });
 
 test("an edited old error passes beside an old error of another file", (t) => {
@@ -311,14 +378,14 @@ for (const mode of ["enforcing", "auto"]) {
           overrides: [{ includes: ["src/**"], ...turnOff("noConsole") }],
         }),
       });
-      const { status, stdout, stderr } = commitHook(rootDir, {
+      const run = commitHook(rootDir, {
         [FILE]: log(1),
         "new/app.js": log(1),
         "dist/app.js": log(1),
         "vendor/app.js": log(1),
       });
-      const output = stdout + stderr;
-      assert.equal(status, 1, output);
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
       assert.match(output, /new\/app\.js:1.*noConsole/u);
       assert.doesNotMatch(output, /(?:src|dist|vendor)\/app\.js/u);
     });
@@ -344,12 +411,12 @@ for (const mode of ["enforcing", "auto"]) {
           ...turnOff("noGlobalIsNan"),
         }),
       });
-      const { status, stdout, stderr } = commitHook(rootDir, {
+      const run = commitHook(rootDir, {
         [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2 || isNaN(1);\n`,
         "generated/app.js": "debugger;\n",
       });
-      const output = stdout + stderr;
-      assert.equal(status, 1, output);
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
       assert.match(output, /src\/app\.js:2.*noDebugger/u);
       assert.doesNotMatch(output, /noConsole|noGlobalIsNan|noDoubleEquals|generated/u);
     });
@@ -376,16 +443,36 @@ test("a configuration that Biome rejects does not count as a clean file", (t) =>
   assert.match(stderr, /rejects its configuration; its error is above\. Fix: /u);
 });
 
-test("a comparison that cannot start does not count as a clean file", (t) => {
-  const rootDir = useConsumer(t, { [FILE]: log(1) });
-  const { status, stderr } = spawnSync(process.execPath, [COMMAND, FILE], {
-    cwd: rootDir,
-    encoding: "utf8",
-    env: { ...GIT_ENV, BIOME_CONFIG: "missing.json" },
-  });
+const LAUNCHER = "node_modules/.bin/biome";
+
+test("Biome that breaks during the comparison does not count as a clean file", (t) => {
+  const rootDir = useConsumer(t, { ".gitignore": "node_modules/\n" });
+  writeFiles(rootDir, { [LAUNCHER]: "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n" });
+  fs.chmodSync(path.join(rootDir, LAUNCHER), 0o755);
+  const { status, stderr } = commitHook(rootDir, { [FILE]: log(1) });
   assert.equal(status, 2);
-  assert.match(stderr, /^standards-lint-js: .*missing\.json/u);
+  assert.match(stderr, /^standards-lint-js: biome exited 2: broken rule$/mu);
 });
+
+for (const [description, packages, expected] of [
+  ["starts the program of the one installed platform package", ["cli-win32-x64/biome.exe"], 0],
+  [
+    "leaves the choice between two platform packages to the launcher",
+    ["cli-linux-x64/biome", "cli-linux-x64-musl/biome"],
+    null,
+  ],
+  ["starts the launcher without a platform package", [], null],
+]) {
+  test(`the hook ${description}`, (t) => {
+    const { rootDir } = useRepository(t);
+    const programs = packages.map((name) => `node_modules/@biomejs/${name}`);
+    writeFiles(rootDir, Object.fromEntries([LAUNCHER, ...programs].map((name) => [name, ""])));
+    assert.equal(
+      resolveBiome(rootDir, LAUNCHER),
+      path.join(rootDir, programs[expected] ?? LAUNCHER),
+    );
+  });
+}
 
 test("Biome that fails does not count as a clean lint", (t) => {
   const { rootDir } = useRepository(t);

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 import {
   CONFIG_PROBE_ORDER,
@@ -56,8 +57,11 @@ export function readChecks() {
   };
 }
 
-export function readWorktreeChecks() {
-  const readText = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
+export function readWorktreeChecks(root = ".") {
+  const readText = (file) => {
+    const target = path.join(root, file);
+    return existsSync(target) ? readFileSync(target, "utf8") : null;
+  };
   const config = findConfig(readText);
   return config && parseChecks(config);
 }

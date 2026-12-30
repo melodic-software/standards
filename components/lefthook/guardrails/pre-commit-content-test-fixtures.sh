@@ -12,9 +12,9 @@ source "$PLUGIN/lib/real-tool.sh"
 SL='/'
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
 FAKE_OPENAI="sk-$(printf 'A%.0s' {1..20})"
-FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
+FAKE_LINUX="${SL}home${SL}jdoe${SL}projects${SL}demo${SL}src${SL}main.sh"
 FAKE_MAC_SHARED="${SL}Users${SL}Shared${SL}cache"
-FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
+FAKE_MAC="${SL}Users${SL}jdoe${SL}projects${SL}demo"
 
 n=0
 new_repo() {
@@ -36,7 +36,7 @@ check() {
   printf '%s|%s' "$rc" "$err"
 }
 
-check_without_gitleaks() { PATH="$NO_GL" check "$@"; }
+check_with_fallback() { PATH="$OLD_GIT:$PATH" check "$@"; }
 
 rc_of() {
   local got
@@ -49,6 +49,12 @@ OVER='is over 1048576 bytes in its added lines, so the content scan did not read
 export FAKE_GHP FAKE_OPENAI FAKE_LINUX FAKE_MAC FAKE_MAC_SHARED HINT OVER
 
 big_lines() { head -c 1200000 /dev/zero | tr '\0' 'a' | fold -w 99; }
+
+OLD_GIT="$WORK/old-git"
+mkdir "$OLD_GIT"
+printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
+  "$BASH" "$(real_tool::path git)" >"$OLD_GIT/git"
+chmod +x "$OLD_GIT/git"
 
 NO_GL="$WORK/no-gitleaks"
 mkdir "$NO_GL"

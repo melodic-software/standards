@@ -136,3 +136,14 @@ path_without() {
     chmod +x "$farm/jq"
   fi
 }
+
+landed_root() {
+  local root="$TEST_TMPDIR/$1" repo
+  IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
+  mkdir -p "$root"
+  aged_wt "$repo" "$root/wt" "feat/$1"
+  printf '%s' "$repo"
+}
+reap_env() {
+  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_NOW="$NOW_TS" "$@"
+}

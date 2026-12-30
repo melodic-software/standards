@@ -129,15 +129,13 @@ async function runPolicySuites(): Promise<void> {
     "test:actions-lock",
     "test:vendor-module-purity",
     "test:shared-files",
-    "test:source-syntax",
     "test:global-agent-instructions",
+    "test:global-agent-settings",
     "test:preflight-providers",
     "test:issue-forms",
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
-    "test:factory-handoff-contract",
-    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -149,8 +147,6 @@ async function runPolicySuites(): Promise<void> {
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
-    "test:model-routing",
-    "lint:model-routing",
     "test:glossary-policy",
     "lint:glossary-policy",
     "test:adr-policy",
@@ -216,7 +212,6 @@ function runRepoHygieneTests(): void {
     "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
     "components/yamllint/yamllint.test.sh",
-    "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
   ]);
 }
@@ -282,6 +277,8 @@ function runDistributionLane(): void {
     "--test",
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
+    "components/command-timing/compare-times.test.mjs",
+    "components/command-timing/time-git-hooks.test.mjs",
   ]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);
@@ -301,6 +298,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-run.test.sh",
     "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/lib/worktree-reap-remove.test.sh",
     "components/worktree-reap/worktree-claim.test.sh",
@@ -311,6 +309,7 @@ function runShellLane(): void {
     "components/worktree-reap/worktree-reap-discovery-branches.test.sh",
     "components/worktree-reap/prune-gone-branches.test.sh",
     "components/worktree-reap/worktree-reap.test.sh",
+    "components/worktree-reap/worktree-retired-clones.test.sh",
   ]);
 }
 
@@ -355,11 +354,13 @@ function runLefthookLane(): void {
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
+      "components/lefthook/pre-push-input.test.sh",
       "components/lefthook/pre-push-preflight.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",
       "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
+      "components/lefthook/guardrails/home-folder-rule.test.sh",
       "components/lefthook/guardrails/hook-stdin.test.sh",
       "components/lefthook/guardrails/pre-commit-content-limits.test.sh",
       "components/lefthook/guardrails/pre-commit-content-merges.test.sh",

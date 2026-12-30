@@ -50,9 +50,13 @@ An entry that the `policy-ratchets` refuse, such as one without a category or a 
 
 For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.
 
-`org-var-vendor-leak` permits canonical per-provider circuit breakers (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `claude-code-plugins` and `github-iac` migrate that switch.
+`org-var-vendor-leak` permits canonical per-provider kill switches (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `claude-code-plugins` and `github-iac` migrate that switch.
 
 `switch-inverted-polarity` bans inverted comparisons against `'false'` on `*_DISABLED` (`== 'false'`, `!= 'false'`) and `*_ENABLED` (`== 'false'`) Actions variables in `.github/workflows/*.{yml,yaml}` so switches use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED`), while carrying the same `vars.CLAUDE_EVALS_DISABLED` baseline exception until that switch migrates.
+
+## Artifact branches
+
+`legacy-artifact-branch-ref`: attach sanitized logs, reports and verification bundles to the issue as native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), never on a Git branch that exists only to hold them.
 
 ## Shell rules
 
@@ -70,7 +74,7 @@ The following rules report the command's first line, even when its options conti
 
 `remote-script-pipe-shell` reports a shell or interpreter only when it runs what it reads from the pipe: `curl … | python3 -c '…'` and `curl … | bash summarize.sh` read data. In PowerShell, both `(iwr $url).Content | iex` and `irm ($base + '/a.ps1') | iex` pass the download to the interpreter. A stage that writes its output to a file, as in `curl … | cat >log | sh`, sends nothing further down the pipe. The commands inside `bash -c '…'`, `{ … }`, `( … )` and `>(…)` decide what those pass on: `curl … | bash -c 'cat >/dev/null' | sh` passes and `curl … | bash -c 'cat' | sh` does not. A here-document follows the same path: `cat <<'EOF' | bash` runs its text, and `cat >log <<'EOF' | bash` does not.
 
-Machine-specific paths have no rule here, because [`path-detection`](../path-detection/README.md) owns their patterns and exemptions.
+Machine-specific paths have no rule here, because the [home folder rule](../lefthook/guardrails/README.md#the-home-folder-rule) finds them.
 
 ## Admission evidence
 
@@ -82,7 +86,3 @@ Machine-specific paths have no rule here, because [`path-detection`](../path-det
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
 - **Verification:** `check-literal-bans.test.mjs` fires every rule and checks the allow comments. `shell-rules.test.mjs` checks the shell spellings and the time budget, and `shell-sources.test.mjs` what is read from a workflow. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.
-
-## Enforcement rollout
-
-**Blocking** in every repository.

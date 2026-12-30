@@ -23,7 +23,6 @@
       "editorconfigExclude": "components/[^/]+/fixtures/bad/",
       "markdownExtraGlobs": "!components/**/fixtures/bad/**",
       "lycheeOfflineExclude": "components/[^/]+/fixtures/bad",
-      "machineSpecificPathsExclude": ":(exclude)components/path-detection/**",
       "commentHygieneExclude": ":(exclude)components/*/fixtures/bad/**",
       "commentLintMaxFindings": 0
     },
@@ -31,7 +30,10 @@
       "hermeticTestCommits": "error",
       "banLegacyGithubJs": "error",
       "contextBudgets": {
-        "components/global-agent-instructions/instructions.md": { "maxBytes": 5000 }
+        "components/global-agent-instructions/instructions.md": {
+          "maxBytes": 24000,
+          "maxLines": 200
+        }
       }
     }
   },
@@ -59,8 +61,6 @@
     "checks": { "enabled": true },
     "ad-hoc": { "enabled": true },
     "work-implementation": { "enabled": false },
-    "exploration": { "enabled": false },
-    "research": { "enabled": false },
     "code-simplification": { "enabled": false },
     "code-tidying": { "enabled": false },
     "merge-risk": {

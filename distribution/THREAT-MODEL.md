@@ -25,8 +25,8 @@ release inputs.
 - All destinations pass preflight before the first copy, and locally owned
   files are never materialized.
 - The engine does not stage, commit, push, authenticate, or infer adoption
-  from repository access. It deletes only a managed component's tracked
-  `previous-destinations` (see the relocation limitation below).
+  from repository access. It deletes only unchanged copies of files that it
+  once delivered (see the deletion limitation below).
 
 Protected assets are canonical component bytes and executable modes, manifest
 ownership and dependency declarations, downstream locally owned content,
@@ -86,7 +86,7 @@ it does not authorize publication.
 | --- | --- | --- |
 | A path escapes the repository, writes Git metadata, or contains control characters. | Both the authoring schema and the production engine reject C0 and DEL controls. The engine restricts source and destination paths to safe relative segments free of `.`/`..`, backslashes, drive roots, controls, and `.git`; destination prefix collisions are rejected. | Control-injection no-write, unsafe traversal, invalid path, and file/directory collision cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
 | Ambiguous YAML changes ownership or selection. | The manifest must be one YAML document with unique mapping keys and must satisfy a closed Draft 2020-12 schema. Names and selections are sorted and unique. | Duplicate-key, unknown-key, version, duplicate-selection, and uppercase-target cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
-| Two components claim one source or destination, or a target omits a dependency. | Validation enforces unique default destination ownership across components, validates per-target `dest-overrides` against managed components and safe repo paths without no-op aliases, rejects per-target effective destination collisions, file/directory prefix conflicts, and `previous-destinations` overlaps, rejects dependency cycles, and requires each managed component's direct capabilities to be managed or locally owned. | Collision, `dest-overrides`, missing-dependency, and dependency-cycle cases in [`sync-manifest.test.sh`](sync-manifest.test.sh) and [`sync-manifest-dest-overrides.test.sh`](sync-manifest-dest-overrides.test.sh). |
+| Two components claim one source or destination, or a target omits a dependency. | Validation enforces unique default destination ownership across components, validates per-target `dest-overrides` against managed components and safe repo paths without no-op aliases, rejects per-target effective destination collisions and file/directory prefix conflicts, rejects dependency cycles, and requires each managed component's direct capabilities to be managed or locally owned. | Collision, `dest-overrides`, missing-dependency, and dependency-cycle cases in [`sync-manifest.test.sh`](sync-manifest.test.sh) and [`sync-manifest-dest-overrides.test.sh`](sync-manifest-dest-overrides.test.sh). |
 | Unreviewed or special source bytes are materialized. | Every manifest and source is exactly one tracked stage-zero regular Git file. Its worktree hash must equal the indexed object, and only regular or executable Git modes are accepted. | Untracked-source, dirty-source, index-mode, and production-target materialization cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
 | A destination symlink or local file redirects or loses data. | The physical target must be the Git root. Every parent and destination rejects symlinks and non-regular shapes; existing files must be tracked stage-zero regular files, while untracked collisions fail. | Untracked-destination atomicity and destination-symlink cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
 | A valid target is applied to the wrong checkout, or unavailable index evidence is treated as absence. | Apply requires exactly one strictly parsed normal GitHub `origin` whose normalized owner/repository matches the manifest target. Every `git ls-files` status is propagated before evidence is consumed. Origin identity detects accidental checkout mismatch; it does not authenticate the remote. | Missing/mismatched-origin and injected index-inspection-failure cases prove nonzero exit before any write. |
@@ -114,16 +114,13 @@ They are not duplicated here.
   local writer between validation and copy. The supported CI model uses an
   isolated checkout with no concurrent writers; other callers must provide the
   same isolation.
-- Deselecting a component never deletes its old downstream files. This protects
-  locally owned data but leaves stale-file discovery and coordinated retirement
-  to a reviewed one-time change.
-- A relocation deletes downstream files: `apply` removes each path a managed
-  component lists under `previous-destinations`. The list is reviewed manifest
-  data, and the deletion is limited to a path the target tracks as a stage-0
-  regular file and that no component currently writes; an untracked, symlinked
-  or non-regular file there stops the apply before any write. A wrong entry
-  still deletes a tracked file in every target managing that component, so a
-  sync PR that deletes needs the same review as one that writes.
+- Removing or relocating a component deletes downstream files: `apply` removes
+  each path under `retired` in `dest-paths.json`. The deletion is limited to a
+  path that no component currently writes and that the target tracks as a
+  regular file whose Git blob is a version this repository once had. A changed
+  or untracked file stays. A target that depends on an unchanged copy without a
+  check that reads it can still lose it, so a sync PR that deletes needs the
+  same review as one that writes.
 - The target origin is identity evidence, not proof that GitHub served or
   authenticated the checkout. The target index proves only tracked path shape;
   neither establishes that the downstream revision is current, protected, or

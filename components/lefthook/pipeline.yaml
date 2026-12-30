@@ -327,6 +327,17 @@ pre-commit:
                     - "*.jq"
                     - "**/*.jq"
                   fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+                - name: standards-lint-systemd
+                  tags:
+                    - lint
+                    - systemd
+                  script: standards-lint-systemd.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{service,socket,timer}"
+                    - "**/*.{service,socket,timer}"
+                  fail_text: "Correct the setting or section that systemd-analyze names above, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
                 - name: standards-literal-ban
                   tags:
                     - lint
