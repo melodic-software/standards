@@ -65,7 +65,7 @@ timeout() {
 }
 ln() { :; }
 report_hook_tool() { :; }
-install_ci_release_tools && install_registry_hook_tools
+install_ci_release_tools && install_registry_hook_tools && install_psscriptanalyzer
 `;
 const fakePrograms = path.join(scratch, "programs");
 mkdirSync(fakePrograms);
