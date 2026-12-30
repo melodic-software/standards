@@ -29,6 +29,16 @@ test("duplicate YAML keys fail closed", async () => {
   );
 });
 
+test("a YAML alias fails closed", async () => {
+  const root = await repository({
+    workflows: { "ci.yml": `env:\n  A: &value one\n  B: *value\n${HOSTED_WORKFLOW}` },
+  });
+  assert.deepEqual(
+    (await audit(root)).map(({ rule }) => rule),
+    ["workflow-parse"],
+  );
+});
+
 test("a workflow nested too deeply to parse is a finding and the other files are still audited", async () => {
   const root = await repository({
     workflows: {

@@ -13,4 +13,4 @@ checks_require_tool sqruff 'the version that https://github.com/melodic-software
 . "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1
 select_files_in_scope sqruff "$@"
 ignore_user_config
-xargs -0 sqruff --nocolor lint --format human -- <"$in_scope"
+xargs -0 sqruff --nocolor --config "$standards_root/components/lefthook/sqruff.cfg" lint --format human -- <"$in_scope"

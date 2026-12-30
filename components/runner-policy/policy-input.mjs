@@ -11,7 +11,6 @@ export class ConfigurationError extends Error {
 
 export function parseUniqueJson(source, location) {
   const document = parseDocument(source, {
-    maxAliasCount: 0,
     merge: false,
     prettyErrors: true,
     schema: "json",

@@ -37,6 +37,8 @@ The sync copies the file into `melodic-software/ci-workflows`, next to the `reso
 - **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`.
 - **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded.
 
+A file that a repository leaves out of a tool under `checks.staticAnalysis.tools.<tool>.exclude` in its `automation.json` counts as excluded, with the reason given there, also when another tool still reads it. An entry with a `rule` leaves out one rule only, so the file counts as checked. Such an entry never lets an unknown type pass.
+
 Two cases need more than a name:
 
 - A `.tmpl` file fails when the extension before `.tmpl` is unknown.
