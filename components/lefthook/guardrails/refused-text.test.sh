@@ -100,6 +100,11 @@ git -C "$REPO" config user.email "$REFUSED"
 stage notes.md "$REFUSED"
 out="$(run_check pre-commit)"
 expect 'refuses the address also when the repository sets it as user.email' 1 "${out%%|*}"
+printf '[user]\n\temail = %s\n' "$REFUSED" >"$WORK/included"
+git config --file "$GIT_CONFIG_GLOBAL" include.path "$WORK/included"
+out="$(run_check pre-commit)"
+expect 'refuses the address also when an included file sets it as user.email' 1 "${out%%|*}"
+git config --file "$GIT_CONFIG_GLOBAL" --unset include.path
 expect 'passes other text' '0|' "$(staged notes.md 'mail someone@else.test')"
 
 new_repo

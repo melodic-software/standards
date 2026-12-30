@@ -112,7 +112,7 @@
     },
     {
       "id": "glossary-policy",
-      "summary": "Validates GLOSSARY.md and GLOSSARY-MAP.md naming, heading entries, links, byte budget, and shared-term relationships",
+      "summary": "Validates GLOSSARY.md and GLOSSARY-MAP.md naming, heading entries, links, and shared-term relationships",
       "surfaces": ["docs", "glossaries"],
       "profile": "fast",
       "matchGlobs": [
@@ -134,7 +134,7 @@
     },
     {
       "id": "adr-policy",
-      "summary": "Checks ADR filenames, number history, content, word counts, baselines, and local links",
+      "summary": "Checks ADR filenames, number history, content, baselines, and local links",
       "surfaces": ["docs", "adrs"],
       "profile": "fast",
       "matchGlobs": ["**/*"],

@@ -19,7 +19,7 @@ import {
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
-import { renderAdHocAgent, renderGardeningSchedule } from "./render-opt-in-callers.mjs";
+import { renderAdHocAgent } from "./render-opt-in-callers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -227,6 +227,7 @@ const REPORT_STATUS_JOB = `
     uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
@@ -282,7 +283,7 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json",${reportsStatus ? '"approval-environment":"merge-approval",' : ""}"broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -400,7 +401,10 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
-  const gardeningSchedule = renderGardeningSchedule(ciUses);
+  const automationEvent = renderAutomationEvent(ciUses, {
+    gateName: GATE_NAME,
+    reviewName: REVIEW_NAME,
+  });
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
@@ -412,18 +416,12 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/automation-event/on-automation-event.yml": renderAutomationEvent(ciUses, {
-      gateName: GATE_NAME,
-      reviewName: REVIEW_NAME,
-    }),
+    "components/automation-event/on-automation-event.yml": automationEvent,
+    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
-    ".github/workflows/on-command-label.yml": commandLabel,
-    "components/gardening-schedule/on-gardening-schedule.yml": gardeningSchedule,
-    ".github/workflows/on-gardening-schedule.yml": gardeningSchedule,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
-    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
@@ -434,14 +432,11 @@ export function renderAllCallers() {
     }),
     ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
-    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
-    ".github/workflows/on-work-admission.yml": workAdmission,
     "components/work-implement/on-work-implement.yml": workImplement,
-    ".github/workflows/on-work-implement.yml": workImplement,
   };
 }
 

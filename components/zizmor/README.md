@@ -7,7 +7,7 @@ repository's own live config; the sync does not copy it into other
 repositories. It sets five rules:
 
 - `dependabot-cooldown` requires a 7-day `cooldown.default-days`, the org floor
-  in [dependabot-policy](../dependabot-policy/README.md) (`cooldownMinimumDays`),
+  in [dependabot-policy](../dependabot-policy/README.md) (`cooldownDays.patch`),
   which equals zizmor's default.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
@@ -163,7 +163,7 @@ per ref. Composite actions outside `.github` and the repository root are not
 read. `sweep.test.sh` covers the script.
 
 When any check reports a finding for a public repository, the `File Issues` job runs
-[`file-issues.sh`](file-issues.sh) to open
+[`file-issues.mjs`](file-issues.mjs) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
 token holds `issues: write` on the flagged repositories only. A clone, token,

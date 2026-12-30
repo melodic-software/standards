@@ -10,5 +10,9 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": [".github/capabilities"]
+  "include": [
+    ".github/capabilities",
+    "components/issue-body-contract/issue-body.mts",
+    "components/issue-body-contract/issue-body.test.mts"
+  ]
 }

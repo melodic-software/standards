@@ -143,6 +143,12 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     (n) => `import${" ".repeat(n)}!\ngit(dir, ${JSON.stringify("com" + "mit")}, "-m", "x");\n`,
     20_000,
   ],
+  [
+    "a WGSL diagnostic with long inner whitespace",
+    inLineOf("a.wgsl"),
+    (n) => `diagnostic(off, ${" ".repeat(n)}derivative_uniformity);\n`,
+    20_000,
+  ],
 ]) {
   test(`${reader.scanner.name} reads text with ${name} in linear time`, () => {
     assertLinearGrowth(name, { ...reader, contentOfSize, size });

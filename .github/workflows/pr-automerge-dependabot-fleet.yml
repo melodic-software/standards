@@ -46,6 +46,8 @@ jobs:
       - name: Select repositories
         id: select
         env:
+          GH_TOKEN: ${{ github.token }}
+          INCLUDE_PRIVATE_REPOSITORIES: "false"
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
           LOCAL_MERGE_AUTHORITIES: >-
             {"melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}

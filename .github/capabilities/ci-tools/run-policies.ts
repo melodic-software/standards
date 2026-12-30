@@ -226,6 +226,7 @@ function runGitHubActionsLane(): number {
     "components/actionlint/actionlint.test.sh",
     "components/zizmor/zizmor.test.sh",
     "components/zizmor/sweep.test.sh",
+    "components/zizmor/file-issues.test.sh",
   ]);
   run("npm", ["run", "test:workflow-callers"]);
   run("npm", ["run", "lint:workflow-callers"]);
@@ -279,7 +280,6 @@ function runShellLane(): void {
     "harness/shell/with-test-git-settings.test.sh",
     "harness/shell/lefthook-scripts.test.sh",
     "harness/shell/run-tests.test.sh",
-    "components/zizmor/file-issues.test.sh",
   ]);
   run("bash", [
     "harness/shell/run-tests.sh",

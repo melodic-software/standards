@@ -22,21 +22,21 @@ class CliConfig(NamedTuple):
     census: Callable[[list[Path], str], tuple[list[dict], dict]]
 
 
+def _one_per_content(records: list[dict]) -> list[dict]:
+    by_hash: dict[str, dict] = {}
+    for r in records:
+        by_hash.setdefault(r["sha256"], r)
+    return list(by_hash.values())
+
+
 def totals(records: list[dict], dedupe: bool) -> dict:
-    chosen = records
-    duplicates = 0
-    if dedupe:
-        by_hash: dict[str, dict] = {}
-        for r in records:
-            by_hash.setdefault(r["sha256"], r)
-        chosen = list(by_hash.values())
-        duplicates = len(records) - len(chosen)
+    chosen = _one_per_content(records) if dedupe else records
     cl = sum(r.get("comment_lines", 0) for r in chosen)
     lines = sum(r.get("lines", 0) for r in chosen)
     cb = sum(r.get("comment_bytes", 0) for r in chosen)
     return {
         "files": len(chosen),
-        "duplicate_copies_collapsed": duplicates,
+        "duplicate_copies_collapsed": len(records) - len(chosen),
         "comment_lines": cl,
         "lines": lines,
         "comment_ratio": round(cl / lines, 4) if lines else 0.0,
@@ -69,6 +69,21 @@ def by_language(records: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: (-r["comment_lines"], r["language"]))
 
 
+def _total_line(label: str, t: dict) -> str:
+    return (
+        f"{label}: files={t['files']} comment_lines={t['comment_lines']} lines={t['lines']} "
+        f"ratio={t['comment_ratio']:.1%} comment_bytes={t['comment_bytes']} approx_tokens={t['approx_tokens']}"
+    )
+
+
+def _most_commented(files: list[dict], top: int) -> list[str]:
+    ranked = sorted(files, key=lambda r: (-r.get("comment_lines", 0), r["path"]))
+    return [
+        f"{r.get('comment_lines', 0)}\t{r.get('lines', 0)}\t{r['path']}"
+        for r in _one_per_content(ranked)[:top]
+    ]
+
+
 def render(report: dict, top: int) -> str:
     out = []
     src = report["sources"]
@@ -77,19 +92,14 @@ def render(report: dict, top: int) -> str:
         f"lines={src.get('lines') or 'n/a'} bytes={src.get('bytes') or 'n/a (pip install pygments)'} "
         f"complexity={src.get('complexity') or 'n/a (install scc)'}"
     )
-    for key, label in (("raw", "raw   "), ("deduped", "deduped")):
-        t = report[key]
-        out.append(
-            f"{label}: files={t['files']} comment_lines={t['comment_lines']} lines={t['lines']} "
-            f"ratio={t['comment_ratio']:.1%} comment_bytes={t['comment_bytes']} approx_tokens={t['approx_tokens']}"
-            + (
-                f" (collapsed {t['duplicate_copies_collapsed']} byte-identical copies)"
-                if key == "deduped"
-                else ""
-            )
-        )
+    deduped = report["deduped"]
+    out.append(_total_line("raw   ", report["raw"]))
+    out.append(
+        _total_line("deduped", deduped)
+        + f" (collapsed {deduped['duplicate_copies_collapsed']} byte-identical copies)"
+    )
     out.append("tokens are an estimate: comment_bytes / 4")
-    unread = report["deduped"].get("unread_files", 0)
+    unread = deduped.get("unread_files", 0)
     if unread:
         out.append(
             f"NOTE: {unread} file(s) no analyzer could read are counted as 0 comments — "
@@ -104,18 +114,7 @@ def render(report: dict, top: int) -> str:
     if top:
         out.append("")
         out.append(f"top {top} files by comment_lines (deduplicated)")
-        seen: set[str] = set()
-        shown = 0
-        for r in sorted(
-            report["files"], key=lambda r: (-r.get("comment_lines", 0), r["path"])
-        ):
-            if r["sha256"] in seen:
-                continue
-            seen.add(r["sha256"])
-            out.append(f"{r.get('comment_lines', 0)}\t{r.get('lines', 0)}\t{r['path']}")
-            shown += 1
-            if shown >= top:
-                break
+        out.extend(_most_commented(report["files"], top))
     if "delta" in report:
         d = report["delta"]
         out.append("")

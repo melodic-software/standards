@@ -38,7 +38,6 @@ class Block(NamedTuple):
     public: bool
     why: str = ""
     read: frozenset[int] = frozenset()
-    any_length: bool = False
 
 
 class Span(NamedTuple):

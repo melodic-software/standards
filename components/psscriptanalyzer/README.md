@@ -16,8 +16,12 @@ to this file in the clone of standards.
 The runner is `Invoke-Pssa.ps1` in the
 [`psscriptanalyzer` action of `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/psscriptanalyzer),
 whose `analyzer-version` input holds the one analyzer version. The Git hook
-`standards-psscriptanalyzer` runs only the [custom rules](#custom-rule).
-To run every rule locally, use the `check-cmd` or `fix-cmd` in
+`standards-psscriptanalyzer` checks up to 8 staged files against the four
+formatting rules (`PSUseConsistentIndentation`, `PSUseConsistentWhitespace`,
+`PSPlaceOpenBrace`, `PSPlaceCloseBrace`) via `Invoke-Formatter` and runs the
+[custom rules](#custom-rule) in one `pwsh` process; commits touching more than
+8 files defer formatting to pre-push and CI. To run every rule or auto-format
+locally, use the `check-cmd` or `fix-cmd` in
 [`powershell.org.yaml`](../../docs/conventions/ecosystems/powershell.org.yaml).
 
 `psscriptanalyzer.test.sh` proves with `fixtures/` that the settings load and flag

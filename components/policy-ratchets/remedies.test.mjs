@@ -384,6 +384,11 @@ const REMEDIES = [
     violation: { path: "pytest.ini", content: "[pytest]\naddopts = --reruns 2\n" },
     fixed: { path: "pytest.ini", content: "[pytest]\naddopts = --strict-markers\n" },
   },
+  {
+    rule: "ban-gdtoolkit-config",
+    violation: { path: ".gdlintrc", content: "max-line-length: 120\n" },
+    fixed: { path: "scripts/player.gd", content: "var speed: float = 1.0\n" },
+  },
 ];
 
 function findingsFor(file, contextBudgets, advisory = false) {

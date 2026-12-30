@@ -351,13 +351,19 @@ function fleetFixture(t) {
 test("the distribution audit reports each recovery violation", OPTIONS, async (t) => {
   const { manifest, fleetRoot } = fleetFixture(t);
   const source = "components/recovery/caller-fleet.yml";
-  manifest.components = { [RECOVERY]: { files: { [source]: LISTENER } } };
+  manifest.components = {
+    [RECOVERY]: { files: { [source]: LISTENER } },
+    [SHARED_CALLER]: manifest.components[SHARED_CALLER],
+  };
+  const [[sharedSource, sharedDestination]] = Object.entries(
+    manifest.components[SHARED_CALLER].files,
+  );
+  const sharedCaller = fs.readFileSync(path.join(ROOT, sharedSource), "utf8");
   manifest.targets = {
     [MANAGED]: { managed: [RECOVERY] },
     [GO_REPO]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
   };
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
-  fs.rmSync(path.join(fleetRoot, MANAGED, LISTENER));
   const brokenGate = parse(GATE_FIXTURE);
   delete brokenGate.on.schedule;
   brokenGate.jobs["ci-status"].steps[0].with.draft = "allow";
@@ -366,7 +372,12 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
     caller,
     fleetRoot,
     manifest: stringify(manifest),
-    extraFiles: { [GATE]: GATE_FIXTURE, [LISTENER]: caller, "automation.json": "{}" },
+    extraFiles: {
+      [GATE]: GATE_FIXTURE,
+      [sharedSource]: sharedCaller,
+      [sharedDestination]: sharedCaller,
+      "automation.json": "{}",
+    },
   });
   const errors = findings.join("\n");
   for (const [issue, pattern] of Object.entries({
@@ -390,7 +401,7 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(byState.disabled.length, 3);
   assert.deepEqual(
     byState.absent.map((row) => row.repository),
-    ["melodic-software/ci-workflows"],
+    ["melodic-software/asset-library", "melodic-software/ci-workflows"],
   );
   assert.equal(
     byState.enabled.length,
@@ -411,27 +422,36 @@ test("the Go gate receives the review caller and the shared automation caller", 
   }
 });
 
-test("the shared caller must listen to every finished gate run", (t) => {
+test("the shared caller must listen to the finished gate runs of every branch", (t) => {
   const fixture = fleetFixture(t);
   const [[source, destination]] = Object.entries(fixture.manifest.components[SHARED_CALLER].files);
-  const caller = parse(fs.readFileSync(path.join(ROOT, source), "utf8"));
-  const rowAfter = (change) => {
+  const text = fs.readFileSync(path.join(ROOT, source), "utf8");
+  const findingsAfter = (change) => {
+    const caller = parse(text);
     Object.assign(caller.on.workflow_run, change);
     writeFile(fixture.fleetRoot, `${GO_REPO}/${destination}`, stringify(caller));
-    const { rows, findings } = auditRecoveryContracts(fixture);
-    const { state } = rows.find(({ repository }) => repository === GO_REPO);
-    return { state, findings: findings.filter((finding) => finding.includes("listen for")) };
+    const { findings } = auditRecoveryContracts(fixture);
+    return findings.filter((finding) => finding.includes("listen for"));
   };
-  assert.deepEqual(rowAfter({}), { state: "enabled", findings: [] });
-  assert.equal(rowAfter({ workflows: ["On Pull Request Review"] }).findings.length, 1);
+  assert.deepEqual(findingsAfter({}), []);
+  for (const change of [
+    { workflows: ["On Pull Request Review"] },
+    { types: ["requested"] },
+    { branches: ["main"] },
+    { "branches-ignore": ["main"] },
+  ]) {
+    const findings = findingsAfter(change);
+    assert.equal(findings.length, 1, JSON.stringify(change));
+    assert.match(findings[0], /on every branch/u);
+  }
 });
 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {
   const fixture = fleetFixture(t);
   const { manifest, fleetRoot } = fixture;
-  const [source] = Object.keys(manifest.components[RECOVERY].files);
+  const [source] = Object.keys(manifest.components[SHARED_CALLER].files);
   const override = ".github/workflows/custom-recovery.yml";
-  manifest.targets[MANAGED]["dest-overrides"] = { [RECOVERY]: { [source]: override } };
+  manifest.targets[MANAGED]["dest-overrides"] = { [SHARED_CALLER]: { [source]: override } };
   writeFile(
     fleetRoot,
     `${MANAGED}/${override}`,

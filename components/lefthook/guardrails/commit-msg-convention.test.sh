@@ -107,6 +107,10 @@ expect "commit.cleanup=strip: # lines are comments though no editor ran" 0 "$(no
 git -C "$REPO" config commit.cleanup verbatim
 expect "commit.cleanup=verbatim: a # line is the subject though an editor ran" 1 "$(msg "$REPO" $'#123 note\nABC-9: real subject')"
 git -C "$REPO" config --unset commit.cleanup
+git -C "$REPO" config commit.cleanup strip
+git -C "$REPO" config core.commentChar ' '
+expect "core.commentChar: a line that starts with the configured space is skipped" 0 "$(msg "$REPO" $' junk comment\nABC-1: subject')"
+git -C "$REPO" config --unset commit.cleanup
 git -C "$REPO" config core.commentChar ';'
 expect "core.commentChar lines are skipped" 0 "$(msg "$REPO" $'; junk comment\nABC-1: subject')"
 expect "core.commentChar: a # line is the subject" 1 "$(msg "$REPO" $'# not a comment now\nABC-1: subject')"

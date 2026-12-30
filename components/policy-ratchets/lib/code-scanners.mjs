@@ -415,6 +415,28 @@ function evaluatePerFileMutationReport(files, changedSet) {
   return buildMutationReport({ detected, survived, total, scopedFiles, findings });
 }
 
+const BANNED_GDTOOLKIT_CONFIG_RE = /(?:^|\/)\.?gd(?:lint|format)rc$/iu;
+const GDTOOLKIT_CONFIG_REMEDY =
+  "Consumer gdtoolkit config file is disallowed because gdlint parses it with unsafe PyYAML yaml.Loader. Fix: delete the file and use the shared GDScript configuration. Not a fix: emptying the file, renaming it, or adding an exception.";
+
+export function evaluateBannedGdtoolkitConfigs(files) {
+  const findings = [];
+  for (const file of files) {
+    const normalized = normalizePath(file.path);
+    if (!BANNED_GDTOOLKIT_CONFIG_RE.test(normalized)) continue;
+    findings.push(
+      Object.freeze({
+        rule: "ban-gdtoolkit-config",
+        severity: "error",
+        file: normalized,
+        line: 1,
+        message: `${normalized}: ${GDTOOLKIT_CONFIG_REMEDY}`,
+      }),
+    );
+  }
+  return Object.freeze(findings);
+}
+
 export function evaluateDiffMutationReport({ mutationReport, changedFiles } = {}) {
   if (!mutationReport) return skippedMutationReport();
   const changedSet =

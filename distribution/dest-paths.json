@@ -10,15 +10,9 @@
       ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
     ],
@@ -26,32 +20,26 @@
       ".editorconfig",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
+      "lefthook.yml"
+    ],
+    "melodic-software/asset-library": [
+      ".editorconfig",
+      ".github/workflows/maintenance-scan-secrets-and-code.yml",
+      ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
     ],
     "melodic-software/automation-console": [
       ".editorconfig",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -90,15 +78,9 @@
       ".editorconfig",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "eng/dotnet-analysis/BannedSymbols.production.txt",
@@ -222,15 +204,9 @@
       ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
     ],
@@ -270,12 +246,8 @@
       ".editorconfig",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-gardening-schedule.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
-      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -284,58 +256,46 @@
   "sources": {
     "melodic-software/.github": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/ISSUE_TEMPLATE/bug.md": "components/issue-body-contract/templates/bug.md",
       ".github/ISSUE_TEMPLATE/feature.md": "components/issue-body-contract/templates/feature.md",
       ".github/ISSUE_TEMPLATE/task.md": "components/issue-body-contract/templates/task.md",
-      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/PULL_REQUEST_TEMPLATE.md": "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/agent-prompts": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+    },
+    "melodic-software/asset-library": {
+      ".editorconfig": ".editorconfig",
+      "lefthook.yml": "lefthook.yml",
+      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
+      ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml"
     },
     "melodic-software/automation-console": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/azure-iac": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -369,8 +329,8 @@
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       "eng/dotnet-analysis/BannedSymbols.production.txt": "components/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt": "components/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
@@ -381,17 +341,11 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/claude-code-plugins": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -500,20 +454,14 @@
     },
     "melodic-software/pr-pipeline-sandbox": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review-status.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/provisioning": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -549,17 +497,13 @@
     },
     "melodic-software/tools": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".editorconfig": ".editorconfig",
-      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/tools.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
-      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml"
     }
   },
   "sourceModes": {
@@ -579,7 +523,6 @@
     "components/dotnet-analysis/dotnet.tests.globalconfig": "100644",
     "components/dotnet-analysis/nuget.config": "100644",
     ".editorconfig": "100644",
-    "components/gardening-schedule/on-gardening-schedule.yml": "100644",
     "components/github-actions-conventions/workflow-yaml.mjs": "100644",
     "components/issue-body-contract/templates/bug.md": "100644",
     "components/issue-body-contract/templates/feature.md": "100644",
@@ -612,15 +555,36 @@
       ".github/ISSUE_TEMPLATE/agent-ready.yml": "components/issue-body-contract/forms/agent-ready.yml",
       ".github/ISSUE_TEMPLATE/bug-report.yml": "components/issue-body-contract/forms/bug-report.yml",
       ".github/ISSUE_TEMPLATE/feature-request.yml": "components/issue-body-contract/forms/feature-request.yml",
-      ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml"
+      ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/agent-prompts": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".node-version": ".node-version"
     },
     "melodic-software/automation-console": {
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".node-version": ".node-version"
     },
@@ -631,7 +595,14 @@
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
     },
     "melodic-software/claude-code-account-rotation": {
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".node-version": ".node-version"
     },
     "melodic-software/claude-code-plugins": {
@@ -654,8 +625,15 @@
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       ".github/workflows/on-merge-group-review-status.yml": "components/pr-review/on-merge-group-review-status.yml",
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/provisioning": {
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
@@ -663,7 +641,12 @@
     "melodic-software/tools": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".node-version": ".node-version"
     }

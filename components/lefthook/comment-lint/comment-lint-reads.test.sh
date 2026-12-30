@@ -54,7 +54,7 @@ assert_eq 'every staged script is judged when all are read together' \
   $'a.sh:2\nb.sh:2\nbashrc:3\nc.sh:2\nd d.sh:2' "$found"
 assert_eq 'nine staged files start as many git and grep processes as two' "$calls_for_two" "$calls"
 
-printf '{"conventions":{"commentPolicy":{"lint":"block","docMaxLines":5,"allow":["^# a note"],"exclude":["a.sh"]}}}\n' >automation.json
+printf '{"conventions":{"commentPolicy":{"lint":"block","docScope":"public","allow":["^# a note"],"exclude":["a.sh"]}}}\n' >automation.json
 lint
 assert_eq 'the allow list and the exclusion in automation.json apply' $'b.sh:3\nc.sh:3\nd d.sh:3' "$found"
 assert_eq 'one start of jq reads all of them' 1 "$(grep -c '^jq$' "$work/calls")"

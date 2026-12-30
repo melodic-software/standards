@@ -138,11 +138,41 @@ check_tool_failure() {
   expect_stated_fix_passes 'no lua_versions' "$job" clean.lua
 }
 
+check_cyclomatic_complexity() {
+  local lines=() i
+  lines+=('local function classify(value)')
+  for ((i = 1; i <= 19; i++)); do
+    lines+=("  if value == $i then return $i end")
+  done
+  lines+=('  return 0' 'end' '' 'print(classify(1))')
+  write boundary.lua "${lines[@]}"
+  run_job "$job" boundary.lua
+  assert_exit 'a function at cyclomatic complexity 20 passes' 0 "$rc"
+
+  lines=('local function classify(value)')
+  for ((i = 1; i <= 20; i++)); do
+    lines+=("  if value == $i then return $i end")
+  done
+  lines+=('  return 0' 'end' '' 'print(classify(1))')
+  write boundary.lua "${lines[@]}"
+  expect_job_fails 'a function at cyclomatic complexity 21' 'error[high_cyclomatic_complexity]' "$job" boundary.lua
+
+  lines=('local function classify_low(value)')
+  for ((i = 1; i <= 10; i++)); do
+    lines+=("  if value == $i then return $i end")
+  done
+  lines+=('  return 0' 'end' '' 'print(classify_low(1))')
+  write boundary.lua "${lines[@]}"
+  expect_stated_fix_passes 'splitting the complex function below the cap' "$job" boundary.lua
+  rm -f "$consumer/boundary.lua"
+}
+
 check_layout
 check_hook_formats
 check_undefined_variable
 check_readme_globals
 check_global_usage
+check_cyclomatic_complexity
 check_syntax
 check_tool_failure
 

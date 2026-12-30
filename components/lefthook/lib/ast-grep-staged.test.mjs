@@ -451,6 +451,13 @@ const NON_JS_RULES = [
     bad: '#!/usr/bin/env bash\nif [ "$a" != "b" ]; then\n  echo no\nelse\n  echo yes\nfi\n',
     good: '#!/usr/bin/env bash\nif [ "$a" = "b" ]; then\n  echo yes\nelse\n  echo no\nfi\n',
   },
+  {
+    name: "Lua (.lua)",
+    file: "src/check.lua",
+    rule: "positive-condition-first-lua",
+    bad: "local function pick(ok)\n  if not ok then\n    return 0\n  else\n    return 1\n  end\nend\n",
+    good: "local function pick(ok)\n  if ok then\n    return 1\n  else\n    return 0\n  end\nend\n",
+  },
 ];
 
 for (const { name, file, rule, bad, good } of NON_JS_RULES) {

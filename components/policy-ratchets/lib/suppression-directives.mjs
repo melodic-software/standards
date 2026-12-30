@@ -26,6 +26,9 @@ const PROGRAM_KINDS = [
   "ruby",
   "powershell",
   "lua",
+  "gdscript",
+  "sql",
+  "wgsl",
 ];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
 const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS, "html"];
@@ -194,6 +197,24 @@ export const DIRECTIVES = [
     allowsLead: false,
     wholeFile: /start$/u,
     reasonHome: "aloneBelow",
+  }),
+  directive("gdlint", ["gdscript"], String.raw`gdlint(?:\s*:\s*(?:ignore|disable)|-ignore)`, {
+    rules: String.raw`\s*(?:=|:)\s*(?<rules>${COMMA_LIST})`,
+    wholeFile: /disable/u,
+  }),
+  directive("gdformat", ["gdscript"], String.raw`(?:gdformat|fmt)\s*:\s*off`, {
+    wholeFile: /off$/u,
+    reasonHome: "aloneBelow",
+  }),
+  directive("sqruff", ["sql"], String.raw`${NOQA}\s*:\s*disable`, {
+    rules: EQUALS_LIST,
+    flags: "iu",
+    wholeFile: /^/u,
+  }),
+  directive("sqruff", ["sql"], String.raw`${NOQA}(?!\s*:\s*enable\b)`, {
+    rules: String.raw`\s*:\s*(?<rules>[A-Za-z]+[0-9]+(?:[\s,]+[A-Za-z]+[0-9]+)*)`,
+    flags: "iu",
+    reasonHome: "anywhere",
   }),
   directive("markdownlint", ["markdown"], "markdownlint-disable(?:-line|-next-line|-file)?", {
     rules: String.raw`\s+(?<rules>(?!--)[\w-]+(?![\w:-])(?:\s+(?!--)[\w-]+(?![\w:-]))*)`,

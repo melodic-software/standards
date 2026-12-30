@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/lychee.schema.json",
+  "title": "lychee configuration",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "verbose": { "type": "string" },
+    "no_progress": { "type": "boolean" },
+    "cache": { "type": "boolean" },
+    "max_cache_age": { "type": "string" },
+    "cache_exclude_status": { "$ref": "#/$defs/statusList" },
+    "offline": { "type": "boolean" },
+    "include": { "$ref": "#/$defs/stringArray" },
+    "exclude": { "$ref": "#/$defs/stringArray" },
+    "exclude_file": { "$ref": "#/$defs/stringArray" },
+    "exclude_path": { "$ref": "#/$defs/stringArray" },
+    "exclude_all_private": { "type": "boolean" },
+    "exclude_private": { "type": "boolean" },
+    "exclude_link_local": { "type": "boolean" },
+    "exclude_loopback": { "type": "boolean" },
+    "exclude_mail": { "type": "boolean" },
+    "include_mail": { "type": "boolean" },
+    "include_verbatim": { "type": "boolean" },
+    "include_wikilinks": { "type": "boolean" },
+    "include_fragments": {
+      "oneOf": [{ "type": "boolean" }, { "type": "string", "enum": ["none", "full", "local"] }]
+    },
+    "hidden": { "type": "boolean" },
+    "no_ignore": { "type": "boolean" },
+    "glob_ignore_case": { "type": "boolean" },
+    "extensions": { "$ref": "#/$defs/stringArray" },
+    "scheme": { "$ref": "#/$defs/stringArray" },
+    "remap": { "$ref": "#/$defs/stringArray" },
+    "header": { "$ref": "#/$defs/stringMap" },
+    "accept": { "$ref": "#/$defs/statusList" },
+    "accept_timeouts": { "type": "boolean" },
+    "max_redirects": { "type": "integer", "minimum": 0 },
+    "max_retries": { "type": "integer", "minimum": 0 },
+    "max_concurrency": { "type": "integer", "minimum": 1 },
+    "threads": { "type": "integer", "minimum": 1 },
+    "timeout": { "type": "integer", "minimum": 1 },
+    "retry_wait_time": { "type": "integer", "minimum": 0 },
+    "user_agent": { "type": "string" },
+    "insecure": { "type": "boolean" },
+    "method": { "type": "string" },
+    "base": { "type": "string" },
+    "base_url": { "type": "string" },
+    "basic_auth": { "$ref": "#/$defs/stringArray" },
+    "github_token": { "type": "string" },
+    "root_dir": { "type": "string" },
+    "fallback_extensions": { "$ref": "#/$defs/stringArray" },
+    "index_files": { "$ref": "#/$defs/stringArray" },
+    "format": { "type": "string" },
+    "output": { "type": "string" },
+    "require_https": { "type": "boolean" },
+    "cookie_jar": { "type": "string" },
+    "dump": { "type": "boolean" },
+    "dump_inputs": { "type": "boolean" },
+    "mode": { "type": "string" },
+    "suggest": { "type": "boolean" }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "statusList": {
+      "type": "array",
+      "items": {
+        "oneOf": [{ "type": "string" }, { "type": "integer" }]
+      }
+    }
+  }
+}

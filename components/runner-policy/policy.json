@@ -226,7 +226,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
-      "allowedInputs": ["review-outcome", "head-sha"],
+      "allowedInputs": ["review-outcome", "approval-environment", "head-sha"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",

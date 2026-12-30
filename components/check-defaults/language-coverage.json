@@ -23,6 +23,7 @@
         "**/*.ogg",
         "**/*.pdf",
         "**/*.png",
+        "**/*.tga",
         "**/*.ttf",
         "**/*.wav",
         "**/*.webp",
@@ -163,8 +164,12 @@
       "reason": "The package tool writes the file and verifies it."
     },
     {
-      "globs": ["**/*.wgsl", "**/*.gdshader"],
-      "reason": "Shaders: only a graphics device or the Godot engine can compile them, so the game that uses them checks them."
+      "globs": ["**/*.gdshader"],
+      "reason": "Godot shaders: only the Godot engine compiles .gdshader files, so the project that uses them checks them."
+    },
+    {
+      "globs": ["**/*.toc"],
+      "reason": "World of Warcraft addon manifest: no shared linter exists; repository tests parse and validate it."
     },
     {
       "globs": ["**/*.pl", "**/*.java"],
@@ -254,7 +259,12 @@
     "standards-ast-grep": {
       "linter": ["ast-grep"]
     },
+    "standards-lua": {
+      "formatter": ["stylua"],
+      "linter": ["selene"]
+    },
     "standards-psscriptanalyzer": {
+      "formatter": ["psscriptanalyzer"],
       "linter": ["psscriptanalyzer"]
     },
     "standards-actionlint": {
@@ -428,11 +438,6 @@
     },
     "powershell": {
       "extensions": [".ps1", ".psm1", ".psd1"],
-      "noCommitHook": {
-        "formatter": {
-          "psscriptanalyzer": "The commit hook lints and formats nothing. CI checks the format."
-        }
-      },
       "capabilities": {
         "formatter": "psscriptanalyzer",
         "linter": "psscriptanalyzer",
@@ -443,17 +448,9 @@
     },
     "lua": {
       "extensions": [".lua"],
-      "noCommitHook": {
-        "formatter": {
-          "stylua": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
-        },
-        "linter": {
-          "selene": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
-        }
-      },
       "capabilities": {
         "formatter": "stylua",
-        "linter": "selene",
+        "linter": "selene+ast-grep",
         "typecheck": {
           "reason": "No type checker is chosen."
         },
@@ -521,7 +518,7 @@
       "extensions": [".sql"],
       "capabilities": {
         "formatter": {
-          "reason": "sqruff fix rewrote large parts of the files and still left findings."
+          "reason": "Default pre-commit formatting stays off because sqruff formatting is dialect-dependent; repositories that declare a dialect in .sqruff can run sqruff fix."
         },
         "linter": "sqruff",
         "typecheck": {
@@ -530,9 +527,7 @@
         "deadCode": {
           "reason": "Unused tables and columns show only in the code that queries them."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a sqruff rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "awk": {
@@ -582,9 +577,25 @@
         "deadCode": {
           "reason": "No chosen tool finds unused functions."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a gdlint rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "wgsl": {
+      "extensions": [".wgsl"],
+      "capabilities": {
+        "formatter": {
+          "reason": "No standalone WGSL formatter is enrolled yet."
+        },
+        "linter": {
+          "reason": "No standalone WGSL linter is enrolled yet; repository tests and WebGPU validation check shaders."
+        },
+        "typecheck": {
+          "reason": "No standalone WGSL type checker is enrolled yet; naga can validate WGSL without a graphics device if later enrolled."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused shader functions."
+        },
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "markdown": {
@@ -640,9 +651,7 @@
       "capabilities": {
         "formatter": "tombi",
         "linter": "tombi",
-        "typecheck": {
-          "reason": "No shared check validates TOML against a schema."
-        },
+        "typecheck": "tombi",
         "deadCode": {
           "reason": "Unused parts have no meaning in this format."
         },

@@ -1,10 +1,13 @@
 # shellcheck shell=sh
 
 src=$0
-case "$src" in
-  *\\*) src=$(printf '%s\n' "$src" | tr '\134' '/') ;;
-  *) ;;
-esac
+# Why: a process start takes about 25 ms on Windows, and every hook job runs these lines.
+while :; do
+  case "$src" in
+    *\\*) src=${src%%\\*}/${src#*\\} ;;
+    *) break ;;
+  esac
+done
 standards_root=${src%/.lefthook/*}
 case "$src" in
   */info/lefthook-remotes/*/.lefthook/pre-push/*) [ ! -e ".lefthook/pre-push/${src##*/}" ] || exit 0 ;;

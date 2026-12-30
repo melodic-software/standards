@@ -1,0 +1,64 @@
+toml-version = "v1.0.0"
+
+[[schemas]]
+path = "schemas/typos.schema.json"
+include = [
+  "_typos.toml",
+  "**/_typos.toml",
+  "typos.toml",
+  "**/typos.toml",
+  ".typos.toml",
+  "**/.typos.toml",
+]
+
+[[schemas]]
+path = "schemas/ruff.schema.json"
+include = [
+  "ruff.toml",
+  "**/ruff.toml",
+  ".ruff.toml",
+  "**/.ruff.toml",
+  "ruff-*.toml",
+  "**/ruff-*.toml",
+]
+
+[[schemas]]
+path = "schemas/ty.schema.json"
+include = [
+  "ty.toml",
+  "**/ty.toml",
+]
+
+[[schemas]]
+path = "schemas/lychee.schema.json"
+include = [
+  "lychee.toml",
+  "**/lychee.toml",
+  ".lychee.toml",
+  "**/.lychee.toml",
+]
+
+[[schemas]]
+path = "schemas/stylua.schema.json"
+include = [
+  "stylua.toml",
+  "**/stylua.toml",
+  ".stylua.toml",
+  "**/.stylua.toml",
+]
+
+[[schemas]]
+path = "schemas/selene.schema.json"
+include = [
+  "selene.toml",
+  "**/selene.toml",
+]
+
+[[schemas]]
+path = "schemas/gitleaks.schema.json"
+include = [
+  ".gitleaks.toml",
+  "**/.gitleaks.toml",
+  "gitleaks*.toml",
+  "**/gitleaks*.toml",
+]

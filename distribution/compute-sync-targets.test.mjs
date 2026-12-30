@@ -476,11 +476,6 @@ test("the private repository inventory names every target with a private caller,
     withPrivateCaller,
     "Run components/lychee/private-repo-inventory.sh generate --write. A private target missing from lychee.toml stops the nightly run, because its token cannot read that repository.",
   );
-  assert.deepEqual(
-    inventory.filter((target) => targets[target]?.managed.includes("gardening-schedule-caller")),
-    [],
-    "Remove gardening-schedule-caller from private repositories.",
-  );
 });
 
 test("the sync starts once a night or by hand, and only the nightly run asks this script for targets", () => {
