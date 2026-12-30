@@ -275,6 +275,7 @@ for (const [name, rule, reason, problem] of [
   ["no link", "legacy-switch-alias", "false-positive: a sample", /not "<category>: <why>/u],
   ["an unknown rule", "gh-label", REASON, /gh-label names no rule of components\/literal-ban/u],
   ["the model rule", "model-version", REASON, /model-version names no rule of components/u],
+  ["the account rule", "known-account-id", REASON, /known-account-id names no rule of components/u],
 ]) {
   test(`an exception with ${name} is an invalid setting`, (t) => {
     const ratchets = { bannedLiteralExceptions: { [rule]: { [SCRIPT]: reason } } };
@@ -332,13 +333,14 @@ for (const [name, content, advisedCount] of [
   });
 }
 
-for (const [name, content, base] of [
+for (const [name, content, base, ratchets] of [
   ["an old copy", ACCOUNT, ACCOUNT],
   ["an old copy that moves", `\n${ACCOUNT}`, ACCOUNT],
   ["a file without a base", ACCOUNT, undefined],
+  ["a new copy where banned literals only warn", ACCOUNT, "", { bannedLiterals: "warn" }],
 ]) {
   test(`only advises about a known account ID in ${name}`, () => {
-    const { blocked, advised } = judge(content, base);
+    const { blocked, advised } = judge(content, base, { ratchets });
     assert.deepEqual([blocked, advised.map(([rule]) => rule)], [[], ["known-account-id"]]);
   });
 }

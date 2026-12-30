@@ -63,12 +63,11 @@ function evaluateNames({ files, baseFiles, rule, namePattern }) {
 export const evaluateModelVersions = (files, baseFiles) =>
   evaluateNames({ files, baseFiles, rule: MODEL_VERSION, namePattern: MODEL_NAME });
 
-export function evaluateKnownAccountIds(files, baseFiles, ratchets) {
-  if (ratchets.bannedLiterals === "off") return [];
-  const exceptions = ratchets.bannedLiteralExceptions[KNOWN_ACCOUNT_ID.id] ?? {};
+export function evaluateKnownAccountIds(files, baseFiles, { bannedLiterals }) {
+  if (bannedLiterals === "off") return [];
   return evaluateNames({
-    files: files.filter(({ path }) => !Object.hasOwn(exceptions, path)),
-    baseFiles,
+    files,
+    baseFiles: bannedLiterals === "warn" ? null : baseFiles,
     rule: KNOWN_ACCOUNT_ID,
     namePattern: ACCOUNT_ID,
   });
