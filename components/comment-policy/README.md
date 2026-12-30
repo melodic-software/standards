@@ -136,17 +136,16 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 ## Changing it
 
-Edit [`comment-policy.org.yaml`](comment-policy.org.yaml) and copy it byte for
-byte to this repository's `docs/conventions/comment-policy.org.yaml`. The lint here reads
-only the file in this folder.
+Edit [`comment-policy.org.yaml`](comment-policy.org.yaml). The lint reads
+this file directly.
 
 Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under
 `necessary`. [`comment-policy.test.sh`](comment-policy.test.sh) fails when the
 file holds a repository-specific key, a pattern misses its marker or matches an
-ordinary comment, a reason breaks that shape, or the copy differs.
+ordinary comment, or a reason breaks that shape.
 
-Rollback: change the value in the org file, the copy and the pins in
+Rollback: change the value in the org file and the pins in
 [`comment-policy.test.sh`](comment-policy.test.sh). CI reads the new value with its next run, a
 clone with its next Lefthook fetch. Keep this folder while any repository's
 `automation.json` (`conventions.standardsRepository`) or legacy
