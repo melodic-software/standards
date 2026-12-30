@@ -150,7 +150,7 @@ test("a caller that is already red passes when the change adds nothing there", (
     before: 10,
     now: 10,
     repositories: "octo/caller",
-    alsoChange: { "components/policy-ratchets/lib/new.mjs": "" },
+    alsoChange: { "components/policy-ratchets/new.mjs": "" },
   });
   assert.equal(status, 0, stderr);
   assert.match(stdout, /octo\/caller: 1 -> 1/u);
@@ -395,31 +395,52 @@ for (const [name, rule] of [
   });
 }
 
-test("a change of a file that the language-coverage engine imports starts the comparison", () => {
-  const folder = "components/check-defaults";
-  const engine = fs.readFileSync(path.join(ROOT, folder, "check-language-coverage.mjs"), "utf8");
-  const imported = [...engine.matchAll(/ from "(\.[^"]+)"/gu)].map(([, file = ""]) =>
-    path.posix.join(folder, file),
-  );
-  const { sources = [] } = SHARED_CHECKS.find(({ name }) => name === "language-coverage") ?? {};
-  assert.ok(imported.length > 0, "the engine imports files of this repository");
-  assert.deepEqual(
-    imported.filter((file) => !sources.includes(file) && !sources.includes(path.dirname(file))),
-    [],
-    "Fix: add these files to the sources of language-coverage in check-callers.ts",
-  );
-});
-
-test("language-coverage returns the packed file of a caller", async () => {
+test("language-coverage runs with only its sources and returns the packed file of a caller", async () => {
   const caller = commitFiles(path.join(work, "packed-caller"), { "notes.md": "# Notes\n" });
   fs.writeFileSync(path.join(caller, "data.zip"), gzipSync("packed"));
   git(caller, "add", "--all");
+  const onlySources = copySources("language-coverage", path.join(work, "standards-sources"));
+  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(onlySources, "node_modules"));
   const check = SHARED_CHECKS.find(({ name }) => name === "language-coverage");
-  const findings = await check?.findBlocking(ROOT, caller);
+  const findings = await check?.findBlocking(onlySources, caller);
   assert.deepEqual(
     findings?.map(({ rule, file }) => [rule, file]),
     [["committed-binary", "data.zip"]],
   );
+});
+
+test("the Biome check leaves the reasons in a caller's config for the checks after it", () => {
+  commitFiles(path.join(remotes, "octo/explained.git"), {
+    ".github/workflows/pr.yml": CALLER_WORKFLOW,
+    "biome.jsonc": `{
+  "files": {
+    "includes": [
+      "**",
+      // outside-limit: the publisher owns this file: https://example.com/
+      "!data/published.js"
+    ]
+  }
+}
+`,
+    "data/published.js": "export {};\n",
+  });
+  const repo = copySources("language-coverage", path.join(work, "standards-explained"));
+  const otherTools = '"ruff", "golangci", "ast-grep", "ty", "hadolint", "yamllint"';
+  const ciWorkflows = commitFiles(path.join(work, "ci-explained"), {
+    ...answerOptions(
+      `{ biome: "true", "biome-mode": "auto", ...Object.fromEntries([${otherTools}].map((tool) => [tool, "false"])) }`,
+    ),
+    [STATIC_ANALYSIS]: "export const runStaticAnalysisCheck = () => ({ blockingFindings: [] });",
+  });
+  commitFiles(repo, { [CHECK_DEFAULTS]: "{}" });
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  commitFiles(repo, { [CHECK_DEFAULTS]: "{ }" });
+  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(repo, "node_modules"));
+
+  const { status, stdout, stderr } = runCheck(repo, "octo/explained", ciWorkflows);
+  assert.match(stdout, /^biome octo\/explained: 0 -> 0$/mu);
+  assert.match(stdout, /^language-coverage octo\/explained: 0 -> 0$/mu);
+  assert.equal(status, 0, stderr);
 });
 
 test("a tool that a caller switched off has no findings, and an option that ci-workflows renamed is an error", async (t) => {
