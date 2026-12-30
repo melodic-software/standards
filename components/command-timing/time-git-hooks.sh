@@ -23,7 +23,7 @@ make_tree() {
   # Why: without a default branch the push hooks take the whole history as new.
   git -C "$tree" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   git -C "$tree" checkout -q -b timed
-  cp -R "$here/fixture/." "$tree/"
+  cp -R "$here/fixtures/." "$tree/"
   printf '\nA short line.\n' >>"$tree/README.md"
   git -C "$tree" add hook-timing README.md
   git -C "$tree" update-index --chmod=+x hook-timing/hello.sh
