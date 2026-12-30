@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-30.1'
+SCRIPT_VERSION='2026-12-30.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -401,6 +401,36 @@ install_registry_hook_tools() {
   rm -rf "$work"
 }
 
+run_apt() { timeout "$(hook_tool_seconds_left)" apt-get "$@"; }
+install_missing_packages() {
+  local entry
+  local -a packages=()
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1 || packages+=("${entry#*:}")
+  done
+  if ((${#packages[@]} > 0)); then
+    { run_apt update -y && run_apt install -y --no-install-recommends "${packages[@]}"; } >>"$LOG" 2>&1
+  fi
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1
+    report_hook_tool "${entry%%:*}" "$?"
+  done
+}
+install_apt_hook_tools() { install_missing_packages gawk systemd-analyze:systemd; }
+install_psscriptanalyzer() {
+  local action version status=1
+  action="$(scratch_file psscriptanalyzer-action)"
+  if fetch_to "$CI_WORKFLOWS_RAW/.github/actions/psscriptanalyzer/action.yml" "$action"; then
+    version="$(action_default "$action" analyzer-version)"
+    [[ -n "$version" ]] &&
+      timeout "$(hook_tool_seconds_left)" pwsh -NoProfile -NonInteractive -Command \
+        "Install-PSResource PSScriptAnalyzer -Version $version -Scope AllUsers -TrustRepository" >>"$LOG" 2>&1
+    status=$?
+  fi
+  rm -f "$action"
+  report_hook_tool PSScriptAnalyzer "$status"
+}
+
 has_every_hook_remote() {
   local checkout="$1" declared fetched=("$1"/.git/info/lefthook-remotes/*/.git)
   declared="$(grep -cE '^[[:space:]-]*git_url:' "$checkout/lefthook.yml")"
@@ -560,6 +590,7 @@ track_e_log="$(scratch_file env-track-e)"
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
     record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
   fi
+  install_apt_hook_tools
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
     -o /tmp/msprod.deb >>"$LOG" 2>&1 &&
@@ -567,9 +598,11 @@ track_e_log="$(scratch_file env-track-e)"
     apt-get update -y >>"$LOG" 2>&1 &&
     apt-get install -y powershell >>"$LOG" 2>&1; then
     log 'powershell installed'
+    install_psscriptanalyzer
   else
     log 'WARN powershell install failed'
     record_degraded_tool powershell 'powershell install failed'
+    record_degraded_tool PSScriptAnalyzer 'powershell install failed'
   fi
 ) &
 

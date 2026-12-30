@@ -448,6 +448,81 @@ PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAI
 assert_eq 'tombi and gdtoolkit install at the versions that CI pins' \
   $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
 
+apt_bin="$hook_tmp/apt-bin"
+mkdir -p "$apt_bin"
+cat >"$apt_bin/apt-get" <<'SH'
+#!/bin/bash
+echo "$*" >>"$TEST_APT_CALLS"
+[[ "$1" != install ]] || printf '#!/bin/sh\n' >"${0%/*}/planted-command"
+[[ "$1" != install ]] || chmod 0755 "${0%/*}/planted-command"
+SH
+chmod 0755 "$apt_bin/apt-get"
+export TEST_APT_CALLS="$hook_tmp/apt-calls"
+install_planted() { PATH="$apt_bin:$PATH" install_missing_packages planted-command:planted-package bash 2>&1; }
+assert_eq 'a missing command is installed from its Ubuntu package and not reported' '' "$(install_planted)"
+assert_eq 'apt installs only the package of the missing command' \
+  $'update -y\ninstall -y --no-install-recommends planted-package' "$(cat "$TEST_APT_CALLS")"
+: >"$TEST_APT_CALLS"
+assert_eq 'apt does not run when every command is there' '' "$(install_planted)$(cat "$TEST_APT_CALLS")"
+rm "$apt_bin/planted-command"
+printf '#!/bin/sh\nexit 100\n' >"$apt_bin/apt-get"
+assert_contains 'a package that apt cannot install is reported' "$(install_planted)" 'planted-command was not installed.'
+
+cat >"$apt_bin/curl" <<'SH'
+#!/bin/bash
+[[ "${*: -3:1}" == */actions/psscriptanalyzer/action.yml ]] || exit 1
+printf 'inputs:\n  analyzer-version:\n    default: 9.8.7\n' >"${*: -1}"
+SH
+printf '#!/bin/sh\nfor last; do :; done\necho "$last" >>"$TEST_APT_CALLS"\n' >"$apt_bin/pwsh"
+chmod 0755 "$apt_bin/curl" "$apt_bin/pwsh"
+assert_eq 'PSScriptAnalyzer is installed at the version of its CI action' \
+  'Install-PSResource PSScriptAnalyzer -Version 9.8.7 -Scope AllUsers -TrustRepository' \
+  "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1 && cat "$TEST_APT_CALLS")"
+printf '#!/bin/sh\nexit 1\n' >"$apt_bin/pwsh"
+assert_contains 'a failed PSScriptAnalyzer install is reported' \
+  "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1)" 'PSScriptAnalyzer was not installed.'
+
+declare -A other_source=(
+  [bash]='part of the image'
+  [gdformat]='command of gdtoolkit'
+  [gdlint]='command of gdtoolkit'
+  [gh - preflight]='extension of gh that setup.sh installs'
+  [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
+  [node]='setup.sh installs it with nvm'
+  [pwsh]='command of the powershell package that setup.sh installs'
+  [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [selene]='only lua.yaml calls it; a repository that opts in installs it'
+  [stylua]='only lua.yaml calls it; a repository that opts in installs it'
+)
+tools_of_hooks() {
+  grep -rhoE --include='*.sh' --exclude='*.test.sh' 'checks_(require|missing)_tool [A-Za-z][A-Za-z0-9-]*' "$@" |
+    cut -d' ' -f2 | sort -u
+}
+printf '#!/bin/sh\nexit 1\n' >"$apt_bin/curl"
+hook_log="$LOG"
+LOG="$hook_tmp/every-installer.log"
+for installer in install_ci_release_tools install_registry_hook_tools install_apt_hook_tools install_psscriptanalyzer; do
+  PATH="$apt_bin:$PATH" "$installer" 2>/dev/null
+done
+installed_tools="$(sed -nE 's/^[^ ]+ (WARN )?([^ ]+) (installed for the git hooks|was not installed).*/\2/p' "$LOG")"
+LOG="$hook_log"
+tools_without_source() {
+  local tool
+  for tool in $(tools_of_hooks "$@"); do
+    [[ -n "${other_source[$tool]:-}" ]] || grep -qxF -- "$tool" <<<"$installed_tools" || printf '%s\n' "$tool"
+  done
+}
+hook_folders=("$root/.lefthook" "$root/components/lefthook")
+assert_eq 'setup.sh installs each tool that a shared hook requires, or other_source above says where it comes from' '' \
+  "$(tools_without_source "${hook_folders[@]}")"
+assert_eq 'other_source names only tools that a shared hook requires' '' \
+  "$(comm -23 <(printf '%s\n' "${!other_source[@]}" | sort) <(tools_of_hooks "${hook_folders[@]}"))"
+mkdir -p "$hook_tmp/planted-hooks"
+printf 'checks_require_tool gawk x\nchecks_require_tool planted-tool x\n' >"$hook_tmp/planted-hooks/hook.sh"
+assert_eq 'a hook tool that nothing installs is found' planted-tool "$(tools_without_source "$hook_tmp/planted-hooks")"
+
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \
   "$(SECONDS=$((deadline - 50)) && hook_tool_seconds_left)"
@@ -479,7 +554,7 @@ assert_eq 'a checkout adds no second line when lefthook itself is missing' '' \
   "$(PATH="$hook_tmp/bin:/usr/bin:/bin" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
 
 main_flow="${script_text##*MELODIC_SETUP_LIBONLY}"
-for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
+for step in install_ci_release_tools install_registry_hook_tools install_psscriptanalyzer install_apt_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
   assert_contains "the script runs $step" "$main_flow" "$step"
 done
 after_wait="${main_flow#*$'\nwait\n'}"
