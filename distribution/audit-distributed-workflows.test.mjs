@@ -411,19 +411,28 @@ test("the Go gate receives the review caller and the shared automation caller", 
   }
 });
 
-test("the shared caller must listen to every finished gate run", (t) => {
+test("the shared caller must listen to the finished gate runs of every branch", (t) => {
   const fixture = fleetFixture(t);
   const [[source, destination]] = Object.entries(fixture.manifest.components[SHARED_CALLER].files);
-  const caller = parse(fs.readFileSync(path.join(ROOT, source), "utf8"));
-  const rowAfter = (change) => {
+  const text = fs.readFileSync(path.join(ROOT, source), "utf8");
+  const findingsAfter = (change) => {
+    const caller = parse(text);
     Object.assign(caller.on.workflow_run, change);
     writeFile(fixture.fleetRoot, `${GO_REPO}/${destination}`, stringify(caller));
-    const { rows, findings } = auditRecoveryContracts(fixture);
-    const { state } = rows.find(({ repository }) => repository === GO_REPO);
-    return { state, findings: findings.filter((finding) => finding.includes("listen for")) };
+    const { findings } = auditRecoveryContracts(fixture);
+    return findings.filter((finding) => finding.includes("listen for"));
   };
-  assert.deepEqual(rowAfter({}), { state: "enabled", findings: [] });
-  assert.equal(rowAfter({ workflows: ["On Pull Request Review"] }).findings.length, 1);
+  assert.deepEqual(findingsAfter({}), []);
+  for (const change of [
+    { workflows: ["On Pull Request Review"] },
+    { types: ["requested"] },
+    { branches: ["main"] },
+    { "branches-ignore": ["main"] },
+  ]) {
+    const findings = findingsAfter(change);
+    assert.equal(findings.length, 1, JSON.stringify(change));
+    assert.match(findings[0], /on every branch/u);
+  }
 });
 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {
