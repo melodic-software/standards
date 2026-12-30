@@ -3,17 +3,15 @@ min_version: "2.0.5"
 assert_lefthook_installed: true
 glob_matcher: doublestar
 
+extends:
+  - .lefthook/repository.yml
+
 remotes:
   - git_url: https://github.com/melodic-software/standards
     ref: main
     refetch_frequency: 24h
     configs:
       - components/lefthook/default.yaml
-      - components/lefthook/pre-push-extras.yaml
 
 pre-commit:
   parallel: true
-  # Bad fixtures break the rules on purpose; each component's *.test.sh reads them:
-  # https://lefthook.dev/configuration/exclude/
-  exclude:
-    - "components/*/fixtures/bad/**"

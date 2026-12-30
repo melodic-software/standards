@@ -47,12 +47,9 @@ assert_eq 'gardening-schedule-caller goes only to the approved targets' \
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
-assert_eq 'lefthook-config covers the standard stub repositories' \
-  '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \
-  "$(managing_targets lefthook-config)"
-assert_eq 'lefthook-config-extras covers automation-console and ci-workflows' \
-  '["melodic-software/automation-console","melodic-software/ci-workflows"]' \
-  "$(managing_targets lefthook-config-extras)"
+assert_eq 'every active target gets the shared lefthook.yml. Fix: add lefthook-config to the repository named here and put its own jobs in .lefthook/repository.yml. Not a fix: a lefthook.yml of its own' \
+  '["melodic-software/claude-code-plugins"]' \
+  "$(yq -o=json -I=0 '[.targets | to_entries[] | select(.value.managed | contains(["lefthook-config"]) | not) | .key] | sort' "$actual_manifest")"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/game-studio enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \

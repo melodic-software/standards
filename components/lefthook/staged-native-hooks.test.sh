@@ -295,19 +295,9 @@ check_lychee_offline
 
 check_pre_push_shellcheck() {
   local job=standards-pre-push-shellcheck repo="$work/pre-push-sc" origin_bare="$work/pre-push-origin.git"
-  assert_contains "$job says to fix ShellCheck finding" "$(stated_text standards-pre-push-shellcheck)" 'Fix the ShellCheck finding'
   if ! command -v shellcheck >/dev/null 2>&1; then
     skip_case 'shellcheck not installed'
     return 0
-  fi
-
-  if command -v lefthook >/dev/null 2>&1; then
-    local val_repo="$work/validate-pre-push-extras"
-    make_repo "$val_repo"
-    cp "$root"/components/lefthook/*.yaml "$val_repo/"
-    printf 'extends:\n  - pre-push-extras.yaml\n' >"$val_repo/lefthook.yml"
-    (cd "$val_repo" && lefthook validate >/dev/null 2>&1)
-    assert_exit 'lefthook validate accepts components/lefthook/pre-push-extras.yaml' 0 "$?"
   fi
 
   git init -q --bare "$origin_bare"
@@ -330,6 +320,7 @@ check_pre_push_shellcheck() {
   rc=$?
   assert_nonzero "$job catches SC2317 dataflow finding on branch-changed shell file" "$rc"
   assert_contains "$job reports SC2317 on dataflow.sh" "$out" 'SC2317'
+  assert_contains "$job says how to fix the finding" "$out" 'Fix the ShellCheck finding'
 
   out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"(delete) 0000000000000000000000000000000000000000 refs/heads/old $base_sha" 2>&1)"
   rc=$?

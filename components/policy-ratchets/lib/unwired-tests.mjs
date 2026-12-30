@@ -11,7 +11,7 @@ import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const RULE = "unwired-test";
 const WORKFLOW_PREFIX = ".github/workflows/";
-const LEFTHOOK_FILES = new Set(["lefthook.yml", "lefthook.yaml"]);
+const LEFTHOOK_FILES = new Set(["lefthook.yml", "lefthook.yaml", ".lefthook/repository.yml"]);
 const SCRIPT_TEST_RE = /(?:^|\/)[^/]+\.test\.(?:sh|bash|ps1|py)$/u;
 const TEST_FILE_RES = [...Object.values(TEST_FILE_PATTERNS), SCRIPT_TEST_RE];
 

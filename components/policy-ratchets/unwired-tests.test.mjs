@@ -78,6 +78,15 @@ const cases = [
     unwired: ["hooks/pull.test.sh"],
   },
   {
+    name: "a job of the repository's own hook file names",
+    contents: {
+      ...runs("echo ok"),
+      ".lefthook/repository.yml": "pre-push:\n  jobs:\n    - run: bash hooks/push.test.sh\n",
+    },
+    run: ["hooks/push.test.sh"],
+    unwired: ["hooks/pull.test.sh"],
+  },
+  {
     name: "a Lefthook job names from its root",
     contents: {
       ...runs("echo ok"),

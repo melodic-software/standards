@@ -97,4 +97,7 @@ while read -r base tip; do
   tip_idx=$((tip_idx + 1))
 done <"$CHECKS_TMP/push-ranges"
 
+if ((status != 0)); then
+  printf '%s\n' "Fix the ShellCheck finding at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains each rule. To exempt one intentional line, put '# shellcheck disable=SC<number> # <why>' above it. Not a fix: turning ShellCheck off or skipping pre-push." >&2
+fi
 exit "$status"

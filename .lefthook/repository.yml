@@ -1,0 +1,12 @@
+pre-commit:
+  # Bad fixtures break the rules on purpose; each component's *.test.sh reads them:
+  # https://lefthook.dev/configuration/exclude/
+  exclude:
+    - "components/*/fixtures/bad/**"
+
+pre-push:
+  jobs:
+    - name: standards-pre-push-shellcheck
+      script: standards-pre-push-shellcheck.sh
+      runner: sh
+      use_stdin: true

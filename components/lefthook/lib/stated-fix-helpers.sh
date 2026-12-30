@@ -78,7 +78,7 @@ stated_text() {
       print
       exit
     }
-  ' "$root"/components/lefthook/{pipeline,lua,native-extras,pre-push-extras}.yaml
+  ' "$root"/components/lefthook/{pipeline,lua,native-extras}.yaml
 }
 
 run_job() {
