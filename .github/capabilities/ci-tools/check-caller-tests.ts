@@ -6,7 +6,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-const TESTED_FOLDERS = ["components", "distribution", "harness"];
+const THIS_CHECK = ".github/capabilities/ci-tools/check-caller-tests.ts";
+const TESTED_PATHS = ["components", "distribution", "harness", THIS_CHECK];
 const READS_STANDARDS = "REAL_STANDARDS_ROOT|download-standards/checkout\\.sh";
 const MAX_BUFFER = 64 * 1024 * 1024;
 const SHOWN_LINES = 40;
@@ -23,7 +24,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function changesTestedFiles(base: string): boolean {
-  const scope = [...TESTED_FOLDERS, ":!*.md", ":!*.test.*"];
+  const scope = [...TESTED_PATHS, ":!*.md", ":!*.test.*"];
   return git(".", "diff", "--name-only", base, "HEAD", "--", ...scope) !== "";
 }
 
