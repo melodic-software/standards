@@ -99,7 +99,7 @@ A repository whose scripts source files that Git does not hold, for example file
   `shell`, `go`, `js`, `python`, `toml`, `gdscript`, `sql`, `docker`, `jq`, `systemd`, `lua`, `powershell`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, `policy-ratchets`, and tool names).
 - `exclude_tags` under the hook (`pre-commit: { exclude_tags: [typos] }`; at the top level it does nothing), in the repository's `.lefthook/repository.yml` or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups. A list in `lefthook-local.yml` replaces the one in `.lefthook/repository.yml`, so repeat the entries that must stay skipped.
-- To change one job of `pipeline.yaml`, repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:
+- To change one job of `pipeline.yaml` or a `commit-msg` job (group `standards-commit-msg`), repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:
 
   ```yaml
   pre-commit:
