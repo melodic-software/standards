@@ -530,9 +530,7 @@
         "deadCode": {
           "reason": "Unused tables and columns show only in the code that queries them."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a sqruff rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "awk": {
@@ -582,9 +580,7 @@
         "deadCode": {
           "reason": "No chosen tool finds unused functions."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a gdlint rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "markdown": {
