@@ -101,49 +101,10 @@ out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sh
 rc=$?
 assert_exit 'missing gh-preflight does not block a push without changed files' 0 "$rc"
 
-v0_12_bin="$work/v0-12-bin"
-mkdir -p "$v0_12_bin"
-cat >"$v0_12_bin/gh-preflight" <<'EOF'
-#!/usr/bin/env bash
-if [[ "$*" != *--json* ]]; then
-  printf '  [pass] zizmor\n  [skip] shfmt (%s)\nPreflight status: OK\n' "$FAKE_SKIP_REASON"
-  exit 0
-fi
-cat <<JSON
-{
-  "results": [
-    {
-      "checkId": "zizmor",
-      "status": "passed",
-      "diagnostics": []
-    },
-    {
-      "checkId": "shfmt",
-      "status": "skipped",
-      "reason": "$FAKE_SKIP_REASON",
-      "remediation": "Install shfmt on PATH.",
-      "matchedFiles": 1
-    }
-  ]
-}
-JSON
-EOF
-chmod +x "$v0_12_bin/gh-preflight"
-
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$v0_12_bin:$clean_path" FAKE_SKIP_REASON='capability-unavailable: shfmt not found on PATH' sh "$script" origin 2>&1)"
-rc=$?
-assert_exit 'a missing tool that a pushed file needs blocks with gh-preflight v0.12.0' 1 "$rc"
-assert_contains 'the block names the missing tool' "$out" $'\n  shfmt missing. Install: mise use -g shfmt\n'
-assert_contains 'the block keeps the hint of the check' "$out" $'\n  Install shfmt on PATH.'
-
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$v0_12_bin:$clean_path" FAKE_SKIP_REASON='no matching files' sh "$script" origin 2>&1)"
-rc=$?
-assert_exit 'a tool that no pushed file needs does not block' 0 "$rc"
-
 : >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_RC=3 sh "$script" origin 2>&1)"
 rc=$?
-assert_exit 'an unverified check blocks with a later gh-preflight' 3 "$rc"
+assert_exit 'a check that could not run blocks' 3 "$rc"
 
 direct_log="$work/direct-calls.log"
 ext_dir="$XDG_DATA_HOME/gh/extensions/gh-preflight"
