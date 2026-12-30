@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import { runCheck } from "./provider.mjs";
 
+const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const CHECKS = ["pre-commit-content", "comment-lint"];
 const REPORT_POLICY = "comment_lint: report\ncomment_posture: necessary\n";
 const BLOCK_POLICY = "comment_lint: block\ncomment_posture: necessary\n";
@@ -104,6 +105,15 @@ const NO_BASE_CASES = {
   "a clone of one branch": {
     make: (t) => cloneBranch(t, makeOrigin(t)),
     advice: "git fetch origin refs/heads/main:refs/remotes/origin/main",
+    isRepaired: true,
+  },
+  "a clone of one branch of a repository on master": {
+    make(t) {
+      const origin = makeOrigin(t);
+      git(origin, "branch", "-m", "master");
+      return cloneBranch(t, origin);
+    },
+    advice: "git fetch origin refs/heads/master:refs/remotes/origin/master",
     isRepaired: true,
   },
   "a branch that shares no commit with main": {
@@ -256,6 +266,68 @@ for (const checkId of CHECKS) {
   });
 }
 
+const longFile = (count) => "export const value = 1;\n".repeat(count);
+const editorConfig = readFileSync(path.join(STANDARDS_ROOT, ".editorconfig"), "utf8");
+const managed = {
+  checkId: "managed-files-guard",
+  file: ".editorconfig",
+  committed: "root = false\n",
+  env: { ...process.env, PREFLIGHT_REPOSITORY: "melodic-software/.github" },
+  rule: "managed-file-edit",
+};
+
+for (const { checkId, given = "", file, committed, uncommitted, rule, ...options } of [
+  {
+    checkId: "policy-ratchets",
+    file: "app.js",
+    committed: "// eslint-disable-next-line no-console\nconsole.log(1);\n",
+    rule: "no-suppression-growth",
+  },
+  {
+    checkId: "max-file-lines",
+    file: "app.js",
+    committed: longFile(6000),
+    rule: "max-file-lines-exceeded",
+  },
+  { ...managed, given: " without a list of files", files: null },
+  { ...managed, given: " with a copy that is not committed", uncommitted: editorConfig },
+]) {
+  test(`${checkId}${given} fails in a clone of one branch until its base is fetched`, async (t) => {
+    const origin = makeRepository(t);
+    commitFile(origin, file, "first\n");
+    git(origin, "switch", "-q", "-c", "change");
+    commitFile(origin, file, committed);
+    git(origin, "switch", "-q", "main");
+    const repo = cloneBranch(t, origin);
+    if (uncommitted) writeFileSync(path.join(repo, file), uncommitted);
+
+    const run = () => runCheck({ checkId, repoRoot: repo, files: [file], ...options });
+    const [problem, ...others] = notRun(await run());
+    assert.deepEqual(others, []);
+    assert.equal(problem?.rule, "no-merge-base");
+    followAdvice(repo, problem);
+    const findings = await run();
+    assert.deepEqual(
+      findings.map((item) => [item.rule, item.file]),
+      [[rule, file]],
+    );
+  });
+}
+
+for (const checkId of [...CHECKS, "policy-ratchets", "max-file-lines"]) {
+  test(`${checkId} without a default branch uses the base of gh preflight, but not HEAD`, async (t) => {
+    const repo = makeTrunk(t);
+    const base = git(repo, "rev-parse", "HEAD");
+    commitFile(repo, "app.js", "export const value = 1;\n");
+    const run = (GH_PREFLIGHT_BASE_REF) => {
+      const env = { ...process.env, GH_PREFLIGHT_BASE_REF };
+      return runCheck({ checkId, repoRoot: repo, files: ["app.js"], env });
+    };
+    assert.deepEqual(await run(base), []);
+    assert.equal(notRun(await run("HEAD"))[0]?.rule, "no-merge-base");
+  });
+}
+
 test("pre-commit-content fails when Git cannot list the changed lines", async (t) => {
   const repo = makeRepository(t);
   writeFileSync(path.join(repo, "app.js"), "export const value = 1;\n");
@@ -303,6 +375,28 @@ test(
     }
   },
 );
+
+test("pre-commit-content keeps the file of a finding with and without a line number", async (t) => {
+  const repo = makeRepository(t);
+  const finding = "secret or credential pattern:";
+  for (const [printed, file, line] of [
+    [`notes.md:7: ${finding} GitHub PAT`, "notes.md", 7],
+    [`notes.md: ${finding} a secret pattern (line unknown)`, "notes.md", undefined],
+    [`notes:7: ${finding} a secret pattern (line unknown)`, "notes:7", undefined],
+  ]) {
+    const env = standIn(
+      t,
+      "bash",
+      `case "$1" in */pre-commit-content.sh) echo '${printed}' >&2; echo 'guardrails: remove the secrets' >&2; exit 1 ;; esac\nexec "$real" "$@"`,
+    );
+    const options = { checkId: "pre-commit-content", repoRoot: repo, files: [file], env };
+    const findings = await runCheck(options);
+    assert.deepEqual(
+      findings.map((item) => [item.file, item.line]),
+      [[file, line]],
+    );
+  }
+});
 
 test(
   "pre-commit-content reports a finding that it cannot place without a file",

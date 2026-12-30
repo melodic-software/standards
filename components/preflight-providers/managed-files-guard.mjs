@@ -11,8 +11,9 @@ import {
 } from "../../distribution/dest-paths-index.mjs";
 import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
-import { resolveDefaultBaseRef, resolveMergeBase } from "./git-base.mjs";
+import { findBase, resolveBase, resolveMergeBase } from "./git-base.mjs";
 
+const CHECK_ID = "managed-files-guard";
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const EXPECTED_STANDARDS_REPO = "melodic-software/standards";
 const AUTOMATION_FILE = "automation.json";
@@ -54,7 +55,7 @@ const PORCELAIN_PREFIX_LENGTH = "XY ".length;
 let cachedDefaultIndex = null;
 
 function makeGuardDiagnostic({ rule, file, message, remediation }) {
-  const diagnostic = { checkId: "managed-files-guard", severity: "error", message };
+  const diagnostic = { checkId: CHECK_ID, severity: "error", message };
   if (typeof rule === "string" && rule.length > 0) {
     diagnostic.rule = rule;
   }
@@ -124,8 +125,7 @@ function untrackedMode(repoRoot, file, stat) {
   return tracksMode === "true" && (stat.mode & 0o100) !== 0 ? "100755" : "100644";
 }
 
-function matchesGitCopy({ repoRoot, baseRef, file, mode }, bytes, stat) {
-  const base = baseRef.trim() || resolveDefaultBaseRef(repoRoot);
+function matchesGitCopy({ repoRoot, base, file, mode }, bytes, stat) {
   const mergeBase = resolveMergeBase(repoRoot, "HEAD", base);
   if (!mergeBase) return false;
 
@@ -178,14 +178,12 @@ function checkManagedFile({ target, ...copy }) {
   ];
 }
 
-function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
+function resolveGitChangedFiles(repoRoot, effectiveBase, destPaths) {
   if (!existsSync(path.join(repoRoot, ".git"))) {
     throw new Error(
       "managed-files-guard requires a git repository when no file list is provided (pass --files-stdin or --file).",
     );
   }
-  const explicitBase = String(baseRef ?? "").trim();
-  const effectiveBase = explicitBase || resolveDefaultBaseRef(repoRoot);
   if (!effectiveBase) {
     throw new Error(
       "managed-files-guard could not resolve a git base ref (pass --base <ref> or --files-stdin).",
@@ -214,12 +212,23 @@ function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
   }
 }
 
+function findChanges({ repoRoot, files, baseRef, destPaths, env }) {
+  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
+  if (Array.isArray(files)) {
+    const needsBase = files.some((file) => destPaths.includes(file));
+    return { base, problems: needsBase ? problems : [], changedFiles: files };
+  }
+  const isComparable = problems.length === 0;
+  const changedFiles = isComparable ? resolveGitChangedFiles(repoRoot, base, destPaths) : [];
+  return { base, problems, changedFiles };
+}
+
 function excludeInheritedFiles(repoRoot, candidates) {
   if (candidates.length === 0 || !existsSync(path.join(repoRoot, ".git"))) {
     return candidates;
   }
   try {
-    const defaultBase = resolveDefaultBaseRef(repoRoot);
+    const defaultBase = resolveBase({ repoRoot });
     if (!defaultBase.startsWith("origin/")) {
       return candidates;
     }
@@ -653,11 +662,15 @@ export async function runManagedFilesGuard({
   if (destPaths.length === 0) {
     return [];
   }
-  const changedFiles = Array.isArray(files)
-    ? files
-    : resolveGitChangedFiles(repoRoot, baseRef, destPaths);
+  const { base, problems, changedFiles } = findChanges({
+    repoRoot,
+    files,
+    baseRef,
+    destPaths,
+    env,
+  });
   if (changedFiles.length === 0) {
-    return [];
+    return problems;
   }
 
   const managedSet = new Set(destPaths);
@@ -669,7 +682,7 @@ export async function runManagedFilesGuard({
       const source = lookupSourcePath(index, target, file);
       const mode = index.sourceModes?.[source];
       diagnostics.push(
-        ...checkManagedFile({ repoRoot, file, standardsRoot, source, mode, baseRef, target }),
+        ...checkManagedFile({ repoRoot, file, standardsRoot, source, mode, base, target }),
       );
       continue;
     }
@@ -691,6 +704,7 @@ export async function runManagedFilesGuard({
   }
 
   return [
+    ...problems,
     ...excludeInheritedFiles(repoRoot, diagnostics),
     ...(await checkOwnHookFile({ repoRoot, changedFiles, managedSet, standardsRoot })),
     ...checkStandardsLink(repoRoot, changedFiles),

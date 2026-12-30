@@ -4,6 +4,7 @@ import process from "node:process";
 import { makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master"];
+const CALLER_BASE_KEY = "GH_PREFLIGHT_BASE_REF";
 const REMOTE_TIMEOUT_MS = 5000;
 
 function gitCommitExists(repoRoot, ref) {
@@ -15,7 +16,7 @@ function gitCommitExists(repoRoot, ref) {
   return result.status === 0;
 }
 
-export function resolveDefaultBranch(repoRoot) {
+function resolveDefaultBranch(repoRoot) {
   const symbolic = spawnSync(
     "git",
     ["-C", repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
@@ -35,11 +36,7 @@ export function resolveDefaultBranch(repoRoot) {
   return "";
 }
 
-export function resolveDefaultBaseRef(repoRoot) {
-  return resolveDefaultBranch(repoRoot) || (gitCommitExists(repoRoot, "HEAD") ? "HEAD" : "");
-}
-
-export function resolveGitSha(repoRoot, ref) {
+function resolveGitSha(repoRoot, ref) {
   const res = spawnSync("git", ["-C", repoRoot, "rev-parse", "--verify", "--quiet", ref], {
     encoding: "utf8",
   });
@@ -65,10 +62,15 @@ function gitPrints(repoRoot, args, expected) {
 const shellWord = (text) =>
   /^[\w./:+@-]+$/u.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
-function remoteHasBranch(repoRoot, branch) {
-  const args = ["-C", repoRoot, "ls-remote", "--exit-code", "origin", `refs/heads/${branch}`];
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-  return spawnSync("git", args, { env, timeout: REMOTE_TIMEOUT_MS }).status === 0;
+function findBranchOnOrigin(repoRoot, candidates) {
+  const refs = candidates.map((branch) => `refs/heads/${branch}`);
+  const { stdout } = spawnSync("git", ["-C", repoRoot, "ls-remote", "origin", ...refs], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    timeout: REMOTE_TIMEOUT_MS,
+  });
+  const found = new Set((stdout ?? "").split("\n").map((line) => line.split("\t")[1]));
+  return candidates.find((_, at) => found.has(refs[at]));
 }
 
 function adviseOnMissingBase(repoRoot, baseRef) {
@@ -77,8 +79,10 @@ function adviseOnMissingBase(repoRoot, baseRef) {
   if (hasBase && !isShallow) {
     return `To put this branch on '${baseRef}', run: git rebase --root --onto ${shellWord(baseRef)}. `;
   }
-  const branch = (baseRef || "main").replace(/^origin\//u, "");
-  if (!remoteHasBranch(repoRoot, branch)) {
+  const wanted = baseRef ? [baseRef] : DEFAULT_BASE_CANDIDATES;
+  const names = new Set(wanted.map((ref) => ref.replace(/^origin\//u, "")));
+  const branch = findBranchOnOrigin(repoRoot, [...names]);
+  if (!branch) {
     return "";
   }
   const target = branch === baseRef ? `refs/heads/${branch}` : `refs/remotes/origin/${branch}`;
@@ -86,10 +90,35 @@ function adviseOnMissingBase(repoRoot, baseRef) {
   return `To get the base, run: git fetch${isShallow ? " --unshallow" : ""} origin${refspec}. `;
 }
 
-export const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
+const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
   makeNotCheckedDiagnostic({
     checkId,
     rule: "no-merge-base",
     message: `${baseRef ? `HEAD and '${baseRef}' have no merge base in this clone` : `This clone has no default branch (${DEFAULT_BASE_CANDIDATES.join(", ")}) to compare HEAD with`}, so the committed changes were not checked.`,
     remediation: `${adviseOnMissingBase(repoRoot, baseRef)}Without a base to compare with, leave this check out: gh preflight check --skip ${checkId}`,
   });
+
+export function resolveBase({ repoRoot, baseRef, env = {} }) {
+  const base = String(baseRef ?? "").trim() || resolveDefaultBranch(repoRoot);
+  const callerBase = String(env[CALLER_BASE_KEY] ?? "").trim();
+  return base || (callerBase === "HEAD" ? "" : callerBase);
+}
+
+export function findBase({ checkId, repoRoot, baseRef, env }) {
+  const base = resolveBase({ repoRoot, baseRef, env });
+  const isMissing = !base && gitCommitExists(repoRoot, "HEAD");
+  return { base, problems: isMissing ? [makeNoMergeBaseDiagnostic(checkId, repoRoot, base)] : [] };
+}
+
+export function findMergeBase({ checkId, repoRoot, baseRef, env }) {
+  const base = resolveBase({ repoRoot, baseRef, env });
+  const headSha = resolveGitSha(repoRoot, "HEAD");
+  const mergeBase = resolveMergeBase(repoRoot, headSha, base);
+  const isMissing = headSha && !mergeBase;
+  return {
+    base,
+    headSha,
+    mergeBase,
+    problems: isMissing ? [makeNoMergeBaseDiagnostic(checkId, repoRoot, base)] : [],
+  };
+}

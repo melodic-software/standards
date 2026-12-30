@@ -13,12 +13,7 @@ import {
   namesToolFailure,
   splitFinding,
 } from "./diagnostic.mjs";
-import {
-  makeNoMergeBaseDiagnostic,
-  resolveDefaultBranch,
-  resolveGitSha,
-  resolveMergeBase,
-} from "./git-base.mjs";
+import { findMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "pre-commit-content";
 const GUARDRAILS_DIR = path.join(getStandardsRoot(), "components/lefthook/guardrails");
@@ -31,7 +26,7 @@ const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:)/u;
 const FINISHED_RE = /^guardrails: remove the secrets/mu;
 const WITHHELD_NAME_RE = /\[a (?:file|folder) whose name contains a secret; rename it\]/u;
 const FINDING_SEPARATOR_RE =
-  /:(\d+): (?=secret or credential pattern: |machine-specific path \()|: (?=secret or credential pattern in the path: )/gu;
+  /:(\d+): (?=secret or credential pattern: (?!.*\(line unknown\))|machine-specific path \()|: (?=secret or credential pattern(?: in the path)?: )/gu;
 
 function classifyRule(message) {
   if (/secret|token|credential|gitleaks|private key/iu.test(message)) {
@@ -124,12 +119,10 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   });
   all.push(...worktreeRun.diagnostics);
 
-  const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
-  const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  if (headSha && !mergeBase) {
-    all.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
-  } else if (mergeBase !== headSha) {
+  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
+  const { headSha, mergeBase } = found;
+  all.push(...found.problems);
+  if (mergeBase && mergeBase !== headSha) {
     const pushInput = `refs/heads/HEAD ${headSha} refs/remotes/origin/HEAD ${mergeBase}\n`;
     const pushRun = runGuardrailScript({
       scriptPath: PRE_PUSH_SCRIPT,
