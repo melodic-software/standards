@@ -46,6 +46,19 @@ assert_dir_exists "depth-2: worktree root itself is never swept" "$ROOT_D2"
 assert_dir_exists "depth-2: an empty root inside another root is never swept" "$ROOT_D2/inner-root"
 assert_dir_exists "depth-2: symlinked outside worktree stays untouched" "$OUTSIDE_D2/ext-a/wt-ext"
 
+ROOT_FC="$TEST_TMPDIR/root-full-clones"
+mkdir -p "$ROOT_FC/container"
+git clone -q "$_ORIGIN_D2A" "$ROOT_FC/clone-top"
+git clone -q "$_ORIGIN_D2A" "$ROOT_FC/container/clone-nested"
+OUT_FC="$(reap_out --root "$ROOT_FC")"
+assert_exit "full clones: a root with only full clones is no failure" 0 "$?"
+for clone in clone-top container/clone-nested; do
+  assert_eq "full clones: $clone gets one skip line that names the fix" 1 \
+    "$(grep -c "^  skip full-clone  *$ROOT_FC/$clone (a full clone, .* Fix: " <<<"$OUT_FC")"
+  assert_dir_exists "full clones: $clone stays" "$ROOT_FC/$clone/.git"
+done
+assert_contains "full clones: the summary counts them" "$OUT_FC" "skipped: full-clone=2"
+
 IFS=$'\t' read -r REPO_SQ ORIGIN_SQ < <(mkrepo_with_origin) || exit 2
 ROOT_SQ="$TEST_TMPDIR/root-squash"
 mkdir -p "$ROOT_SQ"

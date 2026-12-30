@@ -5,7 +5,6 @@ import process from "node:process";
 
 export interface RepoRecord {
   repository: string;
-  private: boolean;
   sandbox: boolean;
   installed: boolean;
   defaultBranch?: string | undefined;
@@ -20,14 +19,11 @@ export interface AuditState {
 
 export interface AuditBatch {
   batch_id: string;
-  private: boolean;
-  repositories_csv: string;
   repositories: RepoRecord[];
 }
 
 export interface RepoAuditResult {
   repository: string;
-  private: boolean;
   sandbox: boolean;
   installed: boolean;
   headSha: string;
@@ -57,7 +53,7 @@ export const ZIZMOR_CHECK = "Audit with zizmor";
 export const PINS_CHECK = "Check action pins";
 export const DEPENDABOT_CHECK = "Check Dependabot policy";
 const ISSUE_CHECKS: readonly string[] = [ZIZMOR_CHECK, PINS_CHECK, DEPENDABOT_CHECK];
-const MAX_BATCHES_PER_VISIBILITY = 2;
+const MAX_BATCHES = 2;
 const TARGET_REPOS_PER_BATCH = 5;
 
 export function resolveCiWorkflowsCheckout(repoRoot: string): string {
@@ -122,36 +118,13 @@ export function selectDeltaRepositories(
   );
 }
 
-export function partitionBatches(
-  repos: readonly RepoRecord[],
-  maxBatchesPerVisibility = MAX_BATCHES_PER_VISIBILITY,
-): AuditBatch[] {
-  const batches: AuditBatch[] = [];
-  for (const isPrivate of [false, true]) {
-    const group = repos
-      .filter((repo) => repo.private === isPrivate)
-      .sort((left, right) => left.repository.localeCompare(right.repository));
-    if (group.length === 0) continue;
-    const desired = Math.max(
-      1,
-      Math.min(maxBatchesPerVisibility, Math.ceil(group.length / TARGET_REPOS_PER_BATCH)),
-    );
-    const prefix = isPrivate ? "private" : "public";
-    const chunks: RepoRecord[][] = Array.from({ length: desired }, () => []);
-    for (const [index, repo] of group.entries()) {
-      chunks[index % desired]?.push(repo);
-    }
-    for (const [index, chunk] of chunks.entries()) {
-      if (chunk.length === 0) continue;
-      batches.push({
-        batch_id: `${prefix}-${String(index + 1)}`,
-        private: isPrivate,
-        repositories_csv: chunk.map((item) => item.repository).join(","),
-        repositories: chunk,
-      });
-    }
-  }
-  return batches;
+export function partitionBatches(repos: readonly RepoRecord[]): AuditBatch[] {
+  const sorted = [...repos].sort((left, right) => left.repository.localeCompare(right.repository));
+  const count = Math.min(MAX_BATCHES, Math.ceil(sorted.length / TARGET_REPOS_PER_BATCH));
+  return Array.from({ length: count }, (_, batch) => ({
+    batch_id: String(batch + 1),
+    repositories: sorted.filter((_repo, index) => index % count === batch),
+  }));
 }
 
 export function mergeAuditState(options: {
@@ -201,7 +174,6 @@ export function buildFlaggedEntries(
   flagged: {
     repository: string;
     installed: boolean;
-    private: boolean;
     sandbox: boolean;
     url: string;
     failed: string[];
@@ -222,7 +194,6 @@ export function buildFlaggedEntries(
       flagged.push({
         repository: result.repository,
         installed: result.installed,
-        private: result.private,
         sandbox: result.sandbox,
         url,
         failed: issueChecks,

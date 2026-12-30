@@ -135,9 +135,16 @@ dispatch, a Sunday (UTC) run, and the first run after a file in
 `AUDIT_CONFIG_FILES` in
 [`audit-fleet.ts`](../../.github/capabilities/fleet-audit/audit-fleet.ts) or the
 `ci-workflows` `merge-config.mjs` changes audit all of them.
-The selected repositories run in at most two public and two private `Audit`
-batches; a private batch clones with an App token scoped to its own
-repositories. Each clone has depth 1 with only the root files and `.github`.
+The selected repositories run in at most two `Audit` batches. Each clone has
+depth 1 with only the root files and `.github`.
+
+Private repositories run every day in a job of their own, `Audit Private
+Repositories`, because the log, the outputs and the artifacts of this
+repository are public. It captures everything the checks print, puts the
+findings of a repository in one issue there and shows only counts in the log.
+It closes the issue once the repository passes. Its list is every sync target
+that GitHub does not show as public; `File Issues` fails when the App
+installation has a private repository that is no sync target.
 
 The `ci-workflows`
 [`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
@@ -152,10 +159,9 @@ for a local run of `audit-fleet.ts` or its tests, set `CI_WORKFLOWS_DIR` to a
 [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over the same
 checkout with ignore comments disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line
 per ref. Composite actions outside `.github` and the repository root are not
-read. Private repositories outside the standards-sync App installation are
-visible to neither token. `sweep.test.sh` covers the script.
+read. `sweep.test.sh` covers the script.
 
-When any check reports a finding for a repository, the `File Issues` job runs
+When any check reports a finding for a public repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App

@@ -10,9 +10,6 @@ PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
 QUOTED_PATH_RE = re.compile(
     r"'((?:[A-Za-z]:[/\\]|/)[^'\r\n]+)'|\"((?:[A-Za-z]:[/\\]|/)[^\"\r\n]+)\""
 )
-INOTIFY_RE = re.compile(
-    r"inotify\s+wd:[0-9a-fA-F]+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)"
-)
 
 
 def _source_ok(paths: set[str], partial: list[str] | None = None) -> dict[str, object]:
@@ -177,34 +174,31 @@ def _scan_proc_cmdline(
             add_path(paths, m)
 
 
-def _scan_proc_inotify(entry: Path, inotify_inodes: set[str]) -> None:
-    fdinfo_dir = entry / "fdinfo"
-    if not (fdinfo_dir.is_dir() and os.access(fdinfo_dir, os.R_OK | os.X_OK)):
-        return
+def _scan_proc_maps(
+    entry: Path,
+    ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
+    owned: bool,
+    paths: set[str],
+) -> str | None:
+    proc_root, my_uid, _on_win, add_path = ctx
     try:
-        files = list(fdinfo_dir.iterdir())
-    except OSError:
-        return
-    for info_file in files:
-        if not info_file.name.isdigit():
-            continue
-        try:
-            txt = info_file.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        if "inotify " not in txt:
-            continue
-        for m in INOTIFY_RE.finditer(txt):
-            ino = int(m.group(1), 16)
-            sdev_raw = int(m.group(2), 16)
-            inotify_inodes.add(f"{sdev_raw >> 20}:{sdev_raw & 0xFFFFF}:{ino}")
+        with (entry / "maps").open(encoding="utf-8", errors="surrogateescape") as fh:
+            mapped = {ln.split(None, 5)[5].rstrip("\n") for ln in fh if "/" in ln}
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ESRCH) or _ignore_live_fd_race(
+            entry, proc_root, my_uid
+        ):
+            return None
+        return f"unreadable maps for pid {int(entry.name)}" if owned else None
+    for path in mapped:
+        add_path(paths, path)
+    return None
 
 
 def _scan_one_proc(
     entry: Path,
     ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
     paths: set[str],
-    inotify_inodes: set[str],
     partial: list[str],
 ) -> tuple[bool, str | None]:
     proc_root, my_uid, on_win, add_path = ctx
@@ -225,11 +219,12 @@ def _scan_one_proc(
             )
             return False, None
         return False, _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
-    err = _scan_proc_fds(entry, ctx, owned, paths)
+    err = _scan_proc_fds(entry, ctx, owned, paths) or _scan_proc_maps(
+        entry, ctx, owned, paths
+    )
     if err:
         return True, err
     _scan_proc_cmdline(entry, paths, add_path)
-    _scan_proc_inotify(entry, inotify_inodes)
     return True, None
 
 
@@ -238,40 +233,38 @@ def scan_processes(
     self_pids: set[int],
     on_win: bool,
     add_path: Callable[[set[str], str], None],
-) -> tuple[dict[str, object], list[str], list[str]]:
+) -> tuple[dict[str, object], list[str]]:
     win_lines: list[str] = []
     if on_win:
         raw_win = os.environ.get("IN_USE_WIN_PROCS", "")
         win_lines = [ln for ln in raw_win.splitlines() if ln.strip()]
         if not win_lines:
-            return _source_err("Windows Win32_Process query read no process"), [], []
+            return _source_err("Windows Win32_Process query read no process"), []
     pbase = Path(proc_root)
     if not pbase.is_dir() or not os.access(pbase, os.R_OK | os.X_OK):
         if on_win:
-            return _source_ok(set()), [], win_lines
-        return _source_err(f"proc root unreadable: {pbase}"), [], win_lines
+            return _source_ok(set()), win_lines
+        return _source_err(f"proc root unreadable: {pbase}"), win_lines
     try:
         entries = list(pbase.iterdir())
     except OSError as exc:
-        return _source_err(str(exc)), [], win_lines
+        return _source_err(str(exc)), win_lines
     my_uid = os.getuid() if hasattr(os, "getuid") else -1
     paths: set[str] = set()
-    inotify_inodes: set[str] = set()
     seen_any = False
     partial: list[str] = []
     ctx = (proc_root, my_uid, on_win, add_path)
     for entry in entries:
         if not entry.name.isdigit() or int(entry.name) in self_pids:
             continue
-        read_cwd, err = _scan_one_proc(entry, ctx, paths, inotify_inodes, partial)
+        read_cwd, err = _scan_one_proc(entry, ctx, paths, partial)
         if read_cwd:
             seen_any = True
         if err:
-            return _source_err(err), [], win_lines
+            return _source_err(err), win_lines
     if not seen_any and not on_win:
         return (
             _source_err(f"proc scan saw zero readable processes under {pbase}"),
-            [],
             win_lines,
         )
-    return _source_ok(paths, partial), sorted(inotify_inodes), win_lines
+    return _source_ok(paths, partial), win_lines

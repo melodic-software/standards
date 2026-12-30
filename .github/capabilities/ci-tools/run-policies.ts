@@ -149,8 +149,6 @@ async function runPolicySuites(): Promise<void> {
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
-    "test:model-routing",
-    "lint:model-routing",
     "test:glossary-policy",
     "lint:glossary-policy",
     "test:adr-policy",
@@ -311,6 +309,7 @@ function runShellLane(): void {
     "components/worktree-reap/worktree-reap-discovery-branches.test.sh",
     "components/worktree-reap/prune-gone-branches.test.sh",
     "components/worktree-reap/worktree-reap.test.sh",
+    "components/worktree-reap/worktree-retired-clones.test.sh",
   ]);
 }
 

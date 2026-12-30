@@ -43,6 +43,7 @@ const SHARED_REPOSITORIES = new Set([
 ]);
 const UPDATED_FILES = "STANDARDS_SYNC_SHARED_FILES";
 const REMOVED_COPIES = "STANDARDS_SYNC_REMOVED_COPIES";
+const KEPT_COPIES = "STANDARDS_SYNC_KEPT_COPIES";
 
 export { SyncManifestError };
 
@@ -155,6 +156,13 @@ function emitManagedMappings(validated, target) {
       `\nRemoves copies that standards no longer sends:\n\n${list}\nIf a check fails because a file is missing, point its reader at the original first. The copy stays on the default branch until this pull request merges.\n`,
     );
   }
+  const kept = process.env[KEPT_COPIES]?.split(",") ?? [];
+  if (kept.length > 0) process.stdout.write(`\n${describeKeptCopies(kept)}`);
+}
+
+function describeKeptCopies(files) {
+  const list = files.map((file) => `- \`${file}\`\n`).join("");
+  return `Copies that standards no longer sends, kept because the target repository changed them:\n\n${list}\nFor each one, point its readers at the original and delete it. If the repository needs its own version, record the component under \`locally-owned\` in \`distribution/sync-manifest.yml\` of standards; then this note stops.\n`;
 }
 
 function emitManagedDestPaths(validated, target) {
@@ -273,13 +281,8 @@ function preflightDestination(targetRoot, destination) {
 }
 
 function isUnchangedCopy(targetRoot, { destination, versions }) {
-  const entries = readExactIndexEntries(targetRoot, destination);
-  if (entries.length === 0) return false;
-  const [mode, blob, stage] = entries[0];
-  if (stage !== "0" || !isRegularMode(mode) || !versions.includes(blob)) {
-    process.stdout.write(`kept ${destination}: this repository changed it\n`);
-    return false;
-  }
+  const [mode, blob, stage] = readExactIndexEntries(targetRoot, destination)[0];
+  if (stage !== "0" || !isRegularMode(mode) || !versions.includes(blob)) return false;
   if (!lstatOrNull(path.join(targetRoot, destination))?.isFile()) {
     die(`retired copy is not a regular file in the worktree: ${destination}`);
   }
@@ -351,9 +354,15 @@ function applyTarget(validated, target, targetRootRequested) {
     die(`could not inspect Git index path: ${indexPaths[0]}`);
   }
   for (const [, destination] of mappings) preflightDestination(targetRoot, destination);
-  const removed = retired
+  const copies = retired.filter(
+    ({ destination }) => readExactIndexEntries(targetRoot, destination).length > 0,
+  );
+  const removed = copies
     .filter((copy) => isUnchangedCopy(targetRoot, copy))
     .map(({ destination }) => destination);
+  const kept = copies
+    .map(({ destination }) => destination)
+    .filter((destination) => !removed.includes(destination));
   for (const [source, destination] of mappings) {
     const mode = validated.sourceModes.get(source);
     const destinationAbs = path.join(targetRoot, destination);
@@ -369,6 +378,11 @@ function applyTarget(validated, target, targetRootRequested) {
     process.stdout.write(`removed retired copy ${file}\n`);
   }
   reportForPullRequest(REMOVED_COPIES, removed, target);
+  for (const file of kept) process.stdout.write(`kept ${file}: this repository changed it\n`);
+  reportForPullRequest(KEPT_COPIES, kept, target);
+  if (kept.length > 0 && process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, describeKeptCopies(kept));
+  }
 }
 
 const optionList = new Intl.ListFormat("en", { type: "disjunction" });

@@ -4,6 +4,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { OWNER } from "../shared/github.ts";
+import { readSyncTargets } from "../shared/private-repositories.ts";
 import {
   type AuditBatch,
   type AuditState,
@@ -22,6 +24,7 @@ import {
   shouldRunFullSweep,
   ZIZMOR_CHECK,
 } from "./fleet-plan.ts";
+import { runPrivateAudit } from "./private-audit.ts";
 import {
   type CheckOutcome,
   cloneRepository,
@@ -117,41 +120,27 @@ function collectRepositories(): void {
       "--paginate",
       "installation/repositories?per_page=100",
       "--jq",
-      '.repositories[] | select(.archived | not) | {name, private, defaultBranch: .default_branch, pushedAt: .pushed_at, sandbox: (any(.topics[]?; . == "sandbox"))}',
+      ".repositories[] | select(.archived | not) | {name, private}",
     ],
     { encoding: "utf8", env: { ...process.env, GH_TOKEN: appToken } },
   );
   const pub = parseJsonLines<{ name: string; defaultBranch?: string; sandbox: boolean }>(pubRaw);
-  const inst = parseJsonLines<{
-    name: string;
-    private: boolean;
-    defaultBranch?: string;
-    pushedAt?: string;
-    sandbox: boolean;
-  }>(instRaw);
+  const inst = parseJsonLines<{ name: string; private: boolean }>(instRaw);
   const installedNames = new Set(inst.map((repo) => repo.name));
-  const privateList = inst.filter((repo) => repo.private);
+  const syncTargets = readSyncTargets();
+  const unlistedPrivate = inst.filter(
+    (repo) => repo.private && !syncTargets.includes(`${OWNER}/${repo.name}`),
+  ).length;
 
   const publicShas = fetchHeadShas(pub, publicToken);
 
-  const repos: RepoRecord[] = [
-    ...pub.map((repo) => ({
-      repository: repo.name,
-      private: false,
-      sandbox: repo.sandbox,
-      installed: installedNames.has(repo.name),
-      defaultBranch: repo.defaultBranch,
-      headSha: publicShas.get(repo.name) ?? "",
-    })),
-    ...privateList.map((repo) => ({
-      repository: repo.name,
-      private: true,
-      sandbox: repo.sandbox,
-      installed: true,
-      defaultBranch: repo.defaultBranch,
-      headSha: repo.pushedAt ?? "",
-    })),
-  ];
+  const repos: RepoRecord[] = pub.map((repo) => ({
+    repository: repo.name,
+    sandbox: repo.sandbox,
+    installed: installedNames.has(repo.name),
+    defaultBranch: repo.defaultBranch,
+    headSha: publicShas.get(repo.name) ?? "",
+  }));
 
   const standardsConfigHash = computeStandardsAuditHash(process.cwd());
   const priorState = readOptionalState(process.env.STATE_FILE || "");
@@ -165,11 +154,9 @@ function collectRepositories(): void {
   const selected = selectDeltaRepositories(repos, priorState, fullSweep);
   const batches = partitionBatches(selected);
 
-  const pubCount = repos.filter((repo) => !repo.private).length;
-  const privCount = repos.filter((repo) => repo.private).length;
   const skippedCount = repos.length - selected.length;
   process.stdout.write(
-    `Public repositories: ${String(pubCount)}; private installation repositories: ${String(privCount)}; ` +
+    `Public repositories: ${String(repos.length)}; ` +
       `full-sweep=${String(fullSweep)}; auditing ${String(selected.length)} in ${String(batches.length)} batch(es) ` +
       `(skipped ${String(skippedCount)} unchanged)\n`,
   );
@@ -178,6 +165,7 @@ function collectRepositories(): void {
   writeOutput("batch-count", String(batches.length));
   writeOutput("standards-config-sha", standardsConfigHash);
   writeOutput("full-sweep", String(fullSweep));
+  writeOutput("unlisted-private", String(unlistedPrivate));
 }
 
 function resolveZizmorConfig(): void {
@@ -230,7 +218,6 @@ function auditRepository(repo: RepoRecord, tools: AuditTools): RepoAuditResult {
 
   return {
     repository: repo.repository,
-    private: repo.private,
     sandbox: repo.sandbox,
     installed: repo.installed,
     headSha: repo.headSha,
@@ -382,5 +369,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   else if (cmd === "resolve-zizmor-config") resolveZizmorConfig();
   else if (cmd === "run-batch") process.exitCode = runBatch();
   else if (cmd === "finalize") finalizeAudit();
+  else if (cmd === "private") runPrivateAudit(import.meta.filename);
   else throw new Error(`Unknown audit-fleet subcommand '${cmd}'`);
 }
