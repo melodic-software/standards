@@ -232,7 +232,6 @@ targets:
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config-extras
-      - node-runtime
       - npm-config
       - policy-ratchets-schema
       - psscriptanalyzer
@@ -251,6 +250,9 @@ targets:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
           maintenance-scan-codeql-caller.yml.
+      node-runtime:
+        reason: >-
+          Its actions install this version for every repository, so it moves the version itself.
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
@@ -357,7 +359,6 @@ targets:
       - editorconfig
       - issue-triage-caller
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -382,6 +383,9 @@ targets:
       markdownlint-home:
         reason: >-
           chezmoi downloads the file from standards. The pull request there deletes the copy.
+      node-runtime:
+        reason: >-
+          Each machine installs this version. A bump also moves its mise lock file.
       pages-publish:
         reason: >-
           chezmoi downloads the file from standards. The pull request there deletes the copy.
