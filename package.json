@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=24 <25"
   },
+  "imports": {
+    "#harness/*": "./harness/*"
+  },
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",
     "@biomejs/biome": "2.6.11",
