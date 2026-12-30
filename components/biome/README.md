@@ -66,6 +66,14 @@ is required, because a plain `"error"` keeps the shared list:
 }
 ```
 
+`noRestrictedGlobals` refuses a name such as `print`, `name` or `event` that the file
+neither declares nor imports. Such a name is also a browser global, so TypeScript and
+`noUndeclaredVariables` take it for the browser's own. The list is
+[`confusing-browser-globals`](https://www.npmjs.com/package/confusing-browser-globals)
+1.0.11 without the names that browser code here uses correctly on their own, such as
+`location`, `innerWidth` and `addEventListener`: the whole list gave 585 findings, and
+none was a mistake (Biome 2.6.12). `window.print` stays allowed.
+
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then

@@ -54,6 +54,10 @@ For `model-version`, only the comment counts, and not in a workflow or action fi
 
 `switch-inverted-polarity` bans inverted comparisons against `'false'` on `*_DISABLED` (`== 'false'`, `!= 'false'`) and `*_ENABLED` (`== 'false'`) Actions variables in `.github/workflows/*.{yml,yaml}` so switches use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED`), while carrying the same `vars.CLAUDE_EVALS_DISABLED` baseline exception until that switch migrates.
 
+## Artifact branches
+
+`legacy-artifact-branch-ref`: attach sanitized logs, reports and verification bundles to the issue as native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), never on a Git branch that exists only to hold them.
+
 ## Shell rules
 
 `rm-unguarded-variable-path` reports only a variable with more path after it, because only there does an empty value reach another folder: `rm -rf "$work"` deletes nothing when `work` is empty. ShellCheck reports this only for `/*` and system folders ([SC2115](https://www.shellcheck.net/wiki/SC2115)). [Bash](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html) stops on an empty `${work:?}` and replaces it in `${work:-/srv/scratch}`, so both pass; `${work?}`, `${work-/srv/scratch}`, `${work:-}`, `${work:-$other}` and `${work:+$work}` can still be empty, and so can a command substitution. The rule trusts `GITHUB_WORKSPACE` and `RUNNER_TEMP`, which [the runner always sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables), only in the commands that a `run` step itself executes, and not after the step assigns or unsets them or in the child shell of `env -i`, `env -u`, `sudo` or an assignment in front. After `export -n` only a child shell loses them, and a change inside `( … )` or one stage of a pipeline ends there. In `env -i rm -rf "$RUNNER_TEMP/cache"` the step expands the path before `env` runs, so that passes. A script, a here-document and a command for `ssh` or a container can run elsewhere, so there they need a guard. In a here-document whose delimiter has no quotes, the step itself writes the path into the text, so an unescaped `$RUNNER_TEMP` passes there and `\$RUNNER_TEMP` does not.
@@ -70,7 +74,7 @@ The following rules report the command's first line, even when its options conti
 
 `remote-script-pipe-shell` reports a shell or interpreter only when it runs what it reads from the pipe: `curl … | python3 -c '…'` and `curl … | bash summarize.sh` read data. In PowerShell, both `(iwr $url).Content | iex` and `irm ($base + '/a.ps1') | iex` pass the download to the interpreter. A stage that writes its output to a file, as in `curl … | cat >log | sh`, sends nothing further down the pipe. The commands inside `bash -c '…'`, `{ … }`, `( … )` and `>(…)` decide what those pass on: `curl … | bash -c 'cat >/dev/null' | sh` passes and `curl … | bash -c 'cat' | sh` does not. A here-document follows the same path: `cat <<'EOF' | bash` runs its text, and `cat >log <<'EOF' | bash` does not.
 
-Machine-specific paths have no rule here, because [`path-detection`](../path-detection/README.md) owns their patterns and exemptions.
+Machine-specific paths have no rule here, because the [home folder rule](../lefthook/guardrails/README.md#the-home-folder-rule) finds them.
 
 ## Admission evidence
 

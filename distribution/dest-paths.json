@@ -77,7 +77,6 @@
       "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json",
       "lefthook.yml",
       "nuget.config"
     ],
@@ -118,7 +117,6 @@
       "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json",
       "lefthook.yml",
       "nuget.config"
     ],
@@ -131,7 +129,6 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version",
       ".npmrc",
       ".ruff-standards.toml"
     ],
@@ -216,7 +213,6 @@
       "eng/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json",
       "lefthook.yml",
       "nuget.config"
     ],
@@ -370,7 +366,6 @@
       "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json": "components/dotnet-analysis/global.json",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
@@ -406,7 +401,6 @@
       "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json": "components/dotnet-analysis/global.json",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
@@ -428,7 +422,6 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/claude-code-plugins.yml",
-      ".node-version": ".node-version",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
@@ -508,7 +501,6 @@
       "eng/dotnet-analysis/SonarLint.xml": "components/dotnet-analysis/SonarLint.xml",
       "eng/dotnet-analysis/dotnet.globalconfig": "components/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
-      "global.json": "components/dotnet-analysis/global.json",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
@@ -614,7 +606,6 @@
     "components/dotnet-analysis/SonarLint.xml": "100644",
     "components/dotnet-analysis/dotnet.globalconfig": "100644",
     "components/dotnet-analysis/dotnet.tests.globalconfig": "100644",
-    "components/dotnet-analysis/global.json": "100644",
     "components/dotnet-analysis/nuget.config": "100644",
     ".editorconfig": "100644",
     "components/gardening-schedule/on-gardening-schedule.yml": "100644",
@@ -629,7 +620,6 @@
     "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",
-    ".node-version": "100644",
     ".npmrc": "100644",
     "components/policy-ratchets/ratchet-overrides.schema.json": "100644",
     "components/pr-check-contract/pr-check-contract.yml": "100644",
@@ -666,6 +656,9 @@
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".node-version": ".node-version"
+    },
+    "melodic-software/claude-code-plugins": {
       ".node-version": ".node-version"
     },
     "melodic-software/game-studio": {

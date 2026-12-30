@@ -13,6 +13,7 @@ import {
 } from "../shared/private-repositories.ts";
 import { listAssigned, readIssueAssignee, syncIssue } from "../shared/tracking-issue.ts";
 import { HOUR_MS, MIN_WINDOW_MS, twoCyclesAgo } from "./cron-schedule.ts";
+import { listFailingUpdateJobs } from "./dependabot-jobs.ts";
 import {
   CANCELLED_RUNS_THAT_FAIL,
   code,
@@ -141,16 +142,23 @@ function parseTriggers(blob: Blob | null): Triggers {
   return workflow?.on ?? {};
 }
 
-function listUnattendedWorkflows(gh: GhApi, repository: string): UnattendedWorkflow[] {
-  const directory = readGitObject(gh, repository, "HEAD:.github/workflows");
+function listRegisteredWorkflows(gh: GhApi, repository: string): Map<string, RegisteredWorkflow> {
   const pages = gh([
     "--paginate",
     "--slurp",
     `repos/${OWNER}/${repository}/actions/workflows?per_page=100`,
   ]) as { workflows: RegisteredWorkflow[] }[];
-  const registered = new Map(
+  return new Map(
     pages.flatMap((page) => page.workflows).map((workflow) => [workflow.path, workflow]),
   );
+}
+
+function listUnattendedWorkflows(
+  gh: GhApi,
+  repository: string,
+  registered: ReadonlyMap<string, RegisteredWorkflow>,
+): UnattendedWorkflow[] {
+  const directory = readGitObject(gh, repository, "HEAD:.github/workflows");
   return (directory?.entries ?? [])
     .filter(({ name }) => /\.ya?ml$/u.test(name))
     .flatMap(({ name, object }) => {
@@ -245,26 +253,57 @@ function judgeScheduled(
   return { outcome, row: describeFailure(workflow, newestRun, lastSuccess) };
 }
 
+interface Judgment {
+  name: string;
+  outcome: string;
+  row?: string;
+}
+
+function judgeWorkflow(gh: GhApi, workflow: UnattendedWorkflow, now: Date): Judgment {
+  const name = `${workflow.repository}/${workflow.file}`;
+  const judge = workflow.event === "schedule" ? judgeScheduled : judgeFollowUp;
+  const state = workflow.registration?.state ?? "active";
+  if (state !== "active") return { name, outcome: state };
+  return { name, ...withContext(name, () => judge(gh, workflow, now)) };
+}
+
+function judgeUpdateJobs(
+  gh: GhApi,
+  repository: string,
+  registered: ReadonlyMap<string, RegisteredWorkflow>,
+  now: Date,
+): Judgment[] {
+  const name = `${repository}/Dependabot`;
+  const failing = withContext(name, () => listFailingUpdateJobs(gh, repository, registered, now));
+  if (failing?.length === 0) return [{ name, outcome: "succeeding" }];
+  return (failing ?? []).map(({ job, row }) => ({
+    name: `${repository}/${job}`,
+    outcome: "failing",
+    row,
+  }));
+}
+
 export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): string {
-  const workflows = listPublicRepositories(gh).flatMap((name) => listUnattendedWorkflows(gh, name));
+  const repositories = listPublicRepositories(gh).map((name) => ({
+    name,
+    registered: listRegisteredWorkflows(gh, name),
+  }));
+  const workflows = repositories.flatMap(({ name, registered }) =>
+    listUnattendedWorkflows(gh, name, registered),
+  );
   const isOwnSchedule = ({ repository, event }: UnattendedWorkflow) =>
     event === "schedule" && `${OWNER}/${repository}` === options.repository;
   if (!workflows.some(isOwnSchedule)) {
     throw new Error(`no scheduled workflow found in ${options.repository}, so the read is broken`);
   }
-  const rows: string[] = [];
-  const outcomes = new Map<string, string[]>();
-  for (const workflow of workflows) {
-    const name = `${workflow.repository}/${workflow.file}`;
-    const judge = workflow.event === "schedule" ? judgeScheduled : judgeFollowUp;
-    const state = workflow.registration?.state ?? "active";
-    const { outcome, row } =
-      state === "active"
-        ? withContext(name, () => judge(gh, workflow, options.now))
-        : { outcome: state };
-    if (row) rows.push(row);
-    outcomes.set(outcome, [...(outcomes.get(outcome) ?? []), name]);
-  }
+  const judgments = [
+    ...workflows.map((workflow) => judgeWorkflow(gh, workflow, options.now)),
+    ...repositories.flatMap(({ name, registered }) =>
+      judgeUpdateJobs(gh, name, registered, options.now),
+    ),
+  ];
+  const rows = judgments.flatMap(({ row }) => row ?? []);
+  const outcomes = Map.groupBy(judgments, ({ outcome }) => outcome);
   syncIssue(
     gh,
     {
@@ -278,10 +317,10 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
     rows.length > 0 ? renderIssueBody(rows, options.runUrl) : undefined,
     options.runUrl,
   );
-  const counts = [...outcomes].map(([outcome, names]) =>
+  const counts = [...outcomes].map(([outcome, judged]) =>
     outcome === "succeeding"
-      ? `- ${outcome}: ${String(names.length)}`
-      : `- ${outcome}: ${String(names.length)} (${names.map(code).join(", ")})`,
+      ? `- ${outcome}: ${String(judged.length)}`
+      : `- ${outcome}: ${String(judged.length)} (${judged.map(({ name }) => code(name)).join(", ")})`,
   );
   return `## Scheduled and follow-up workflows in public repositories\n\n${counts.join("\n")}\n${rows.length > 0 ? `\n${renderTable(rows)}\n` : ""}`;
 }
@@ -300,7 +339,8 @@ function listFailingRows(
   repository: string,
   now: Date,
 ): { checked: number; rows: string[] } {
-  const active = listUnattendedWorkflows(gh, repository).filter(
+  const registered = listRegisteredWorkflows(gh, repository);
+  const active = listUnattendedWorkflows(gh, repository, registered).filter(
     ({ registration }) => registration?.state === "active",
   );
   const rows = active.flatMap((workflow) => {
@@ -310,7 +350,11 @@ function listFailingRows(
     const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
     return [describeFailure(workflow, describeRun(failingRun), lastSuccess)];
   });
-  return { checked: active.length, rows };
+  const updateJobs = listFailingUpdateJobs(gh, repository, registered, now);
+  return {
+    checked: active.length + (updateJobs ? 1 : 0),
+    rows: [...rows, ...(updateJobs ?? []).map(({ row }) => row)],
+  };
 }
 
 export function auditPrivateRepositories(

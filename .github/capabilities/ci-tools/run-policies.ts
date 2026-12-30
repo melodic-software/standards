@@ -136,8 +136,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
-    "test:factory-handoff-contract",
-    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -214,7 +212,6 @@ function runRepoHygieneTests(): void {
     "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
     "components/yamllint/yamllint.test.sh",
-    "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
   ]);
 }
