@@ -260,10 +260,10 @@ install_ci_release_tool() {
     install_release_binary "$tool" "$installer" "$work"
 }
 install_sqruff() {
-  local shared="$2/actions/_shared/install-release.sh" installer="$2/actions/check-static-analysis/install-sqruff.sh"
-  mkdir -p "${shared%/*}" "${installer%/*}" && cp "$1" "$shared" &&
+  local installer="$1/actions/check-static-analysis/install-sqruff.sh"
+  mkdir -p "${installer%/*}" &&
     fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/install-sqruff.sh" "$installer" &&
-    install_release_binary sqruff "$installer" "$2"
+    install_release_binary sqruff "$installer" "$1"
 }
 install_hadolint() {
   local work="$1" installer="$1/install-hadolint.sh"
@@ -285,22 +285,26 @@ install_golangci_lint() {
     install_release_binary golangci-lint "$folder/install-linux.sh" "$2"
 }
 install_ci_release_tools() {
-  local work tool installer
+  local work tool shared script
   if ! work="$(mktemp -d)"; then
     log 'WARN ci-release-tools: mktemp -d failed'
     record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
     return 1
   fi
-  installer="$work/install-release.sh"
-  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
+  # Why: the installers of CI call each other by their place below .github/actions.
+  shared="$work/actions/_shared"
+  mkdir -p "$shared"
+  for script in install-release.sh download-verified.sh; do
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/$script" "$shared/$script"
+  done
   for tool in "${CI_RELEASE_TOOLS[@]}"; do
     (
-      install_ci_release_tool "$tool" "$installer" "$work"
+      install_ci_release_tool "$tool" "$shared/install-release.sh" "$work"
       report_hook_tool "$tool" "$?"
     ) &
   done
   (
-    install_sqruff "$installer" "$work"
+    install_sqruff "$work"
     report_hook_tool sqruff "$?"
   ) &
   (

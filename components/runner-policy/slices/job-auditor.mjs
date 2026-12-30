@@ -2,9 +2,10 @@ import { isMapping } from "../policy-input.mjs";
 import { actionCallFindings } from "./action-calls.mjs";
 import { finding } from "./constants.mjs";
 import { externalCallError } from "./external-reusable.mjs";
-import { localCallError, parseLocalReusableWorkflowReference } from "./local-reusable.mjs";
 
-export function auditWorkflowJob({ file, workflow, jobId, job, policy, workflowIndex }) {
+const isLocalCall = (uses) => uses.startsWith("./") || uses.startsWith("$/");
+
+export function auditWorkflowJob({ file, workflow, jobId, job, policy }) {
   if (!isMapping(job)) {
     return [finding("job-shape", file, jobId, "job must be a mapping")];
   }
@@ -17,8 +18,6 @@ export function auditWorkflowJob({ file, workflow, jobId, job, policy, workflowI
       contracts: policy.approvedActionContracts,
     });
   }
-  const error = parseLocalReusableWorkflowReference(job.uses).attempted
-    ? localCallError(file, job, workflowIndex)
-    : externalCallError(job, policy, workflow);
+  const error = isLocalCall(job.uses) ? undefined : externalCallError(job, policy, workflow);
   return error === undefined ? [] : [finding("runner-target-contract", file, jobId, error)];
 }

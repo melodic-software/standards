@@ -319,7 +319,10 @@ cat >"$hook_tmp/release-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */_shared/install-release.sh)
-    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && echo "$URL $SHA256 $ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
+    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && bash "${0%/*}/download-verified.sh" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
+    ;;
+  */_shared/download-verified.sh)
+    echo 'echo "$URL $SHA256 $ARCHIVE_MEMBER"'
     ;;
   */install-sqruff.sh)
     echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
