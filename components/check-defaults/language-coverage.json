@@ -557,9 +557,7 @@
         }
       },
       "capabilities": {
-        "formatter": {
-          "reason": "No formatter is chosen."
-        },
+        "formatter": "biome",
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
         "deadCode": {
