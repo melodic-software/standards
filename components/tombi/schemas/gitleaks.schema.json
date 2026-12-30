@@ -3,29 +3,26 @@
   "$id": "https://standards.melodic.software/tombi/schemas/gitleaks.schema.json",
   "title": "Gitleaks configuration",
   "type": "object",
-  "additionalProperties": false,
   "properties": {
     "title": { "type": "string" },
     "minVersion": { "type": "string" },
     "extend": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "useDefault": { "type": "boolean" },
         "path": { "type": "string" },
         "disabledRules": { "$ref": "#/$defs/stringArray" }
       }
     },
-    "allowlist": { "$ref": "#/$defs/allowlist" },
+    "allowlist": { "$ref": "#/$defs/globalAllowlist" },
     "allowlists": {
       "type": "array",
-      "items": { "$ref": "#/$defs/allowlist" }
+      "items": { "$ref": "#/$defs/globalAllowlist" }
     },
     "rules": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["id"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
@@ -53,7 +50,6 @@
     },
     "allowlist": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "description": { "type": "string" },
         "condition": { "type": "string", "enum": ["AND", "OR"] },
@@ -63,6 +59,17 @@
         "regexes": { "$ref": "#/$defs/stringArray" },
         "stopwords": { "$ref": "#/$defs/stringArray" }
       }
+    },
+    "globalAllowlist": {
+      "allOf": [
+        { "$ref": "#/$defs/allowlist" },
+        {
+          "type": "object",
+          "properties": {
+            "targetRules": { "$ref": "#/$defs/stringArray" }
+          }
+        }
+      ]
     }
   }
 }

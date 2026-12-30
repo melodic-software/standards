@@ -3,7 +3,6 @@
   "$id": "https://standards.melodic.software/tombi/schemas/lychee.schema.json",
   "title": "lychee configuration",
   "type": "object",
-  "additionalProperties": false,
   "properties": {
     "verbose": { "type": "string" },
     "no_progress": { "type": "boolean" },
@@ -32,7 +31,7 @@
     "extensions": { "$ref": "#/$defs/stringArray" },
     "scheme": { "$ref": "#/$defs/stringArray" },
     "remap": { "$ref": "#/$defs/stringArray" },
-    "header": { "$ref": "#/$defs/stringArray" },
+    "header": { "$ref": "#/$defs/stringMap" },
     "accept": { "$ref": "#/$defs/statusList" },
     "accept_timeouts": { "type": "boolean" },
     "max_redirects": { "type": "integer", "minimum": 0 },
@@ -45,6 +44,9 @@
     "insecure": { "type": "boolean" },
     "method": { "type": "string" },
     "base": { "type": "string" },
+    "base_url": { "type": "string" },
+    "basic_auth": { "$ref": "#/$defs/stringArray" },
+    "github_token": { "type": "string" },
     "root_dir": { "type": "string" },
     "fallback_extensions": { "$ref": "#/$defs/stringArray" },
     "index_files": { "$ref": "#/$defs/stringArray" },
@@ -53,12 +55,18 @@
     "require_https": { "type": "boolean" },
     "cookie_jar": { "type": "string" },
     "dump": { "type": "boolean" },
-    "dump_inputs": { "type": "boolean" }
+    "dump_inputs": { "type": "boolean" },
+    "mode": { "type": "string" },
+    "suggest": { "type": "boolean" }
   },
   "$defs": {
     "stringArray": {
       "type": "array",
       "items": { "type": "string" }
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
     },
     "statusList": {
       "type": "array",

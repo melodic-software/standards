@@ -94,7 +94,7 @@ const SCHEMA_CASES = [
   {
     file: "_typos.toml",
     valid: '[default]\nlocale = "en-us"\nignore-hex = true\n',
-    invalid: "[default]\nnot_a_real_option = true\n",
+    invalid: '[default]\nlocale = "mars"\n',
   },
   {
     file: "ruff.toml",
@@ -109,8 +109,9 @@ const SCHEMA_CASES = [
   },
   {
     file: "lychee.toml",
-    valid: 'hidden = true\naccept = ["200..=299"]\n',
-    invalid: "not_a_real_option = 42\n",
+    valid:
+      'hidden = true\nbase_url = "https://example.com"\naccept = ["200..=299"]\n\n[header]\naccept = "text/html"\n',
+    invalid: 'header = ["accept: text/html"]\n',
   },
   {
     file: "stylua.toml",
@@ -120,16 +121,17 @@ const SCHEMA_CASES = [
   {
     file: "selene.toml",
     valid: 'std = "selene-std"\n\n[lints]\nmultiple_statements = "allow"\n',
-    invalid: "not_a_real_option = true\n",
+    invalid: '[lints]\nmultiple_statements = "invalid"\n',
   },
   {
     file: ".gitleaks.toml",
-    valid: 'minVersion = "v8.25.0"\n\n[[rules]]\nid = "demo"\nregex = "foo"\n',
-    invalid: "not_a_real_option = true\n",
+    valid:
+      'minVersion = "v8.25.0"\n\n[[allowlists]]\ntargetRules = ["demo"]\nregexes = ["^example$"]\n\n[[rules]]\nid = "demo"\nregex = "foo"\n',
+    invalid: '[[allowlists]]\ntargetRules = "demo"\n',
   },
 ];
 
-test("every vendored schema accepts valid config and rejects unknown keys or bad types offline", (t) => {
+test("every vendored schema accepts valid config and rejects invalid option types or values offline", (t) => {
   if (!hasTombi()) {
     t.skip("tombi not installed");
     return;

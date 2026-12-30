@@ -3,7 +3,6 @@
   "$id": "https://standards.melodic.software/tombi/schemas/selene.schema.json",
   "title": "selene configuration",
   "type": "object",
-  "additionalProperties": false,
   "properties": {
     "std": { "type": "string", "minLength": 1 },
     "exclude": {

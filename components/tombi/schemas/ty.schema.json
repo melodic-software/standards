@@ -3,11 +3,9 @@
   "$id": "https://standards.melodic.software/tombi/schemas/ty.schema.json",
   "title": "ty configuration",
   "type": "object",
-  "additionalProperties": false,
   "properties": {
     "environment": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "python-version": { "type": "string" },
         "python-platform": { "type": "string" },
@@ -19,7 +17,6 @@
     },
     "src": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "include": { "$ref": "#/$defs/stringArray" },
         "exclude": { "$ref": "#/$defs/stringArray" },
@@ -29,7 +26,6 @@
     },
     "analysis": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "allowed-unresolved-imports": { "$ref": "#/$defs/stringArray" },
         "replace-imports-with-any": { "$ref": "#/$defs/stringArray" },
@@ -39,7 +35,6 @@
     "rules": { "$ref": "#/$defs/rulesTable" },
     "terminal": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "output-format": {
           "type": "string",
@@ -52,7 +47,6 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {
           "include": { "$ref": "#/$defs/stringArray" },
           "exclude": { "$ref": "#/$defs/stringArray" },
