@@ -175,6 +175,7 @@
       ".editorconfig",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -460,6 +461,7 @@
     },
     "melodic-software/gh-preflight": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
@@ -576,6 +578,7 @@
   },
   "sourceModes": {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": "100644",
+    "components/automation-event/on-automation-event.yml": "100644",
     "components/check-defaults/check-defaults.json": "100644",
     "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",
