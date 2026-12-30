@@ -44,10 +44,6 @@ cover, what it costs, and what its output does to the person or agent reading it
 9. **Every blocking check records a reason and proves an allowed case.** See
    [Justifying a blocking check](#justifying-a-blocking-check) below.
 
-A new check may start as a warning.
-[Enforcement rollout](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md#enforcement-rollout) says when it must
-become an error.
-
 ## Justifying a blocking check
 
 This rule covers every check that blocks commits, pushes, or pull requests, whether it is a shared

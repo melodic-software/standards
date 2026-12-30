@@ -82,7 +82,3 @@ Machine-specific paths have no rule here, because [`path-detection`](../path-det
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
 - **Verification:** `check-literal-bans.test.mjs` fires every rule and checks the allow comments. `shell-rules.test.mjs` checks the shell spellings and the time budget, and `shell-sources.test.mjs` what is read from a workflow. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.
-
-## Enforcement rollout
-
-**Blocking** in every repository.
