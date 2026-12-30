@@ -111,6 +111,8 @@ test("a record may quote the admission test or hold another comment", () => {
     "",
     "The comment `<!-- ADR admission test` stays in one file.",
     "",
+    "    <!-- ADR admission test -->",
+    "",
     "```md",
     TEMPLATE,
     "```",
