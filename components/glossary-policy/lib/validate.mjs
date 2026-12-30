@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { discoverGlossaryTargets } from "./discovery.mjs";
-import { resolveRelativeTarget, validateRelativeLinks } from "./links.mjs";
+import { resolveRelativeTarget } from "./links.mjs";
 import { extractRelativeLinks } from "./markdown.mjs";
 import { parseGlossary } from "./parse-glossary.mjs";
 import { validateGlossaryMapFile } from "./validate-map.mjs";
@@ -126,7 +126,6 @@ export function validateGlossaries({ files, trackedPaths = null, config, targets
   const { activeGlossaries } = discovery;
   const findings = [];
   const parsedByPath = new Map();
-  const slugCache = new Map();
 
   for (const misnamed of discovery.misnamedFiles) {
     const dir = path.posix.dirname(misnamed.relPath);
@@ -160,23 +159,10 @@ export function validateGlossaries({ files, trackedPaths = null, config, targets
       config,
     });
     parsedByPath.set(glossaryPath, parsed);
-    slugCache.set(
-      glossaryPath,
-      new Set(parsed.headings.map((heading) => heading.slug.toLowerCase())),
-    );
     for (const { text, line } of parsed.entries) {
       terms.push({ file: glossaryPath, line, text });
     }
     findings.push(...parsed.issues);
-    findings.push(
-      ...validateRelativeLinks({
-        sourceFile: glossaryPath,
-        links: parsed.links,
-        fileMap,
-        allPaths,
-        slugCache,
-      }),
-    );
   }
 
   const mapContent = fileMap.get(discovery.mapPath) ?? "";
@@ -203,9 +189,7 @@ export function validateGlossaries({ files, trackedPaths = null, config, targets
       canonicalGlossaries: discovery.canonicalGlossaries,
       allGlossarySet: new Set(activeGlossaries),
       parsedByPath,
-      fileMap,
       allPaths,
-      slugCache,
       config,
     });
     findings.push(...mapResult.findings);

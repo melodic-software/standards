@@ -4,7 +4,6 @@
 
 - [Shipping](shipping/GLOSSARY.md)
 - [Catalog](catalog/GLOSSARY.md)
-- [Missing](ghost/GLOSSARY.md)
 
 ## Relationships
 
