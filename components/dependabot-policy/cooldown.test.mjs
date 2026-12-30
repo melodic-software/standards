@@ -7,7 +7,6 @@ import {
   auditWithPolicy,
   CONFORMANT,
   COOLDOWN,
-  configurationError,
   exception,
   minimalPolicy,
   rules,
@@ -174,11 +173,9 @@ test("shipped policy accepts Microsoft gomod platform excludes and rejects ecosy
   ]);
 });
 
-test("a floor that differs from the patch class fails closed", async () => {
+test("the lowest accepted wait follows the patch class", async () => {
   const policy = minimalPolicy();
-  policy.cooldownMinimumDays = 4;
-  await assert.rejects(
-    auditWithPolicy(policy),
-    configurationError("must equal policy.cooldownDays.patch"),
-  );
+  assert.deepEqual(await auditWithPolicy(policy), []);
+  policy.cooldownDays.patch = 8;
+  assert.deepEqual(rules(await auditWithPolicy(policy)), ["npm:/:cooldown-below-minimum"]);
 });
