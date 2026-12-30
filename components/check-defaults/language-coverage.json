@@ -290,6 +290,9 @@
     "standards-lint-jq": {
       "linter": ["jq"]
     },
+    "standards-lint-awk": {
+      "linter": ["gawk"]
+    },
     "standards-lint-systemd": {
       "linter": ["systemd-analyze"]
     }
@@ -524,11 +527,6 @@
     },
     "awk": {
       "extensions": [".awk"],
-      "noCommitHook": {
-        "linter": {
-          "gawk": "No commit hook runs it. CI does, in check-estate-extras."
-        }
-      },
       "capabilities": {
         "formatter": {
           "reason": "gawk --pretty-print is not a formatter: it moves functions and changed 250 of 251 files."
