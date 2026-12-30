@@ -9,12 +9,30 @@
       "enum": ["auto", "enforcing", "advisory"]
     }
   },
-  "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs"],
+  "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs", "commandTiming"],
   "properties": {
     "gitHookBudgetMs": {
       "description": "Longest time in milliseconds that all jobs of one Git hook may take together, in every repository.",
       "type": "integer",
       "minimum": 1
+    },
+    "commandTiming": {
+      "description": "How a command is timed before and after a change, and which slowdown fails. Both limits must be passed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pairs", "maxSlowdownSeconds", "maxSlowdownPercent", "gitHooks"],
+      "properties": {
+        "pairs": { "type": "integer", "minimum": 1 },
+        "maxSlowdownSeconds": { "type": "number", "exclusiveMinimum": 0 },
+        "maxSlowdownPercent": { "type": "number", "exclusiveMinimum": 0 },
+        "gitHooks": {
+          "description": "The Git hooks that are timed as a whole.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["pre-commit", "pre-push"] }
+        }
+      }
     },
     "staticAnalysis": {
       "type": "object",
