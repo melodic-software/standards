@@ -78,6 +78,16 @@ const LANGUAGES = {
     comments: [{ mark: "--", separator: /(?<=\S)\s+--/u }],
     block: luaBlockMarks,
   },
+  gdscript: { quotes: [...TRIPLE_QUOTES, DOUBLE, SINGLE], comments: [HASH] },
+  sql: {
+    quotes: [
+      quote("'", { escapeMark: "", isMultiline: true }),
+      quote('"', { escapeMark: "", isMultiline: true }),
+    ],
+    comments: [{ mark: "--", separator: /(?<=\S)\s+--/u }],
+    block: C_BLOCK_COMMENT,
+  },
+  wgsl: { quotes: [], comments: [SLASH], block: C_BLOCK_COMMENT },
   yaml: { quotes: [DOUBLE, RAW_SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   toml: { quotes: [...TRIPLE_QUOTES, DOUBLE, RAW_SINGLE], comments: [HASH] },
   hcl: { quotes: [DOUBLE], comments: [HASH, SLASH], block: C_BLOCK_COMMENT },

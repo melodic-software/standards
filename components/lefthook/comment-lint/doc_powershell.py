@@ -13,11 +13,6 @@ PS_HELP = re.compile(
     r"|ROLE|FUNCTIONALITY|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE|EXTERNALHELP)\b",
     re.IGNORECASE,
 )
-PS_NAMED_HELP = re.compile(
-    r"^\s*(?:#\s*)?\.(?:PARAMETER|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE"
-    r"|EXTERNALHELP)\s+\S+\s*$",
-    re.IGNORECASE,
-)
 PS_FUNCTION = r"(?:function|filter)\s+(?:\w+:)?([\w-]+)\s*(?:\([^)]*\))?\s*"
 PS_FUNCTION_HEAD = re.compile(PS_FUNCTION + r"\{", re.IGNORECASE)
 PS_FUNCTION_BODY = re.compile(r"\b" + PS_FUNCTION + r"$", re.IGNORECASE)
@@ -68,14 +63,8 @@ def powershell(file: DocFile) -> list[Block]:
             why = f"it hides the help inside {name} from Get-Help"
         shown = bool(name) and not why and _ps_exported(name or "", exported)
         read = frozenset(run if entry else ())
-        blocks.append(
-            Block(run, _ps_subject(name), entry or shown, why, read, any_length=shown)
-        )
+        blocks.append(Block(run, _ps_subject(name), entry or shown, why, read))
     return blocks
-
-
-def without_help_keywords(text: str) -> str:
-    return "" if PS_NAMED_HELP.match(text) else PS_HELP.sub("", text)
 
 
 def _ps_subject(function: str | None) -> str:

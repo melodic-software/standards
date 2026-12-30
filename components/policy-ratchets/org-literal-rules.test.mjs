@@ -85,13 +85,6 @@ const REMEDIES = {
     { path: SCRIPT, content: "echo ok > /tmp/out.log\n" },
     { path: SCRIPT, content: 'tmp="$(mktemp)" && echo ok > "$tmp"\n' },
   ],
-  "standard-links-plugin-content": [
-    {
-      path: "standards/engineering/a.md",
-      content: "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/a.md\n",
-    },
-    { path: "standards/engineering/a.md", content: "[Rule](code-comments.md)\n" },
-  ],
 };
 
 const evaluate = (file, settings = {}) => evaluatePolicyRatchets({ files: [file], ...settings });

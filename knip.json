@@ -3,6 +3,7 @@
   "workspaces": {
     ".": {
       "entry": [
+        ".github/capabilities/fleet-audit/public-issue-body.ts",
         "components/command-timing/compare-times.mjs",
         "components/lefthook/lib/{automation-conventions-query,biome-run,go-staged,policy-ratchets-staged,ty-staged}.mjs",
         "components/preflight-providers/provider.mjs",

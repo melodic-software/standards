@@ -31,9 +31,7 @@ function useConsumer(t, files) {
   return rootDir;
 }
 
-function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } = {}) {
-  writeFiles(rootDir, files);
-  git(rootDir, "add", "-A");
+function runHook(rootDir, targets, env = {}) {
   const hook =
     ".git/info/lefthook-remotes/standards-main/.lefthook/pre-commit/standards-lint-js.sh";
   return spawnSync("sh", [path.join(rootDir, hook), ...targets], {
@@ -41,6 +39,12 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
     encoding: "utf8",
     env: { ...GIT_ENV, ...env },
   });
+}
+
+function commitHook(rootDir, files, { env, targets = Object.keys(files) } = {}) {
+  writeFiles(rootDir, files);
+  git(rootDir, "add", "-A");
+  return runHook(rootDir, targets, env);
 }
 
 // Why: Biome prints its paths with backslashes on Windows.
@@ -94,6 +98,21 @@ test("only the new one of two errors of the same rule is listed", (t) => {
   assert.equal(status, 1);
   assert.match(stderr, /^src\/app\.js:1: \[lint\/suspicious\/noConsole\] /mu);
   assert.doesNotMatch(stderr, /^src\/app\.js:2: /mu);
+  assert.match(stderr, / 1 before, 2 now\.$/mu);
+});
+
+test("unstaged lines above an old and a new error keep each error on its own line", (t) => {
+  const tail = "export const a = 1;\n";
+  const rootDir = useConsumer(t, { [FILE]: log(1) + tail });
+  const staged = log(1) + log(2) + tail;
+  writeFiles(rootDir, { [FILE]: staged });
+  git(rootDir, "add", FILE);
+  const unstaged = "export const b = 2;\nexport const c = 3;\n";
+  writeFiles(rootDir, { [FILE]: unstaged + staged });
+  const { status, stderr } = runHook(rootDir, [FILE]);
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /^src\/app\.js:4: \[lint\/suspicious\/noConsole\] /mu);
+  assert.doesNotMatch(stderr, /^src\/app\.js:3: /mu);
   assert.match(stderr, / 1 before, 2 now\.$/mu);
 });
 
@@ -234,6 +253,15 @@ test("an error that Biome sees only through another file is refused in a new fil
 test("an old error of another file does not hide a new error of the same rule", (t) => {
   const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
   const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
+  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
+});
+
+test("two errors of one rule on one line are told apart by their columns", (t) => {
+  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
+  const change = { "src/use.ts": callsTo("go(1); save(1);", "save.name;") };
+  const { status, stderr } = commitHook(rootDir, change);
   assert.equal(status, 1);
   assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
   assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);

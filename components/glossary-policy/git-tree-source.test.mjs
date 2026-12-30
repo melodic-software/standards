@@ -43,9 +43,9 @@ test("--ref reads glossaries and repo config from the ref, not the working tree"
 
 test("--ref applies the config committed at the ref", async (t) => {
   const repo = makeCommittedRepo(t, {
-    "GLOSSARY.md": CLEAN_GLOSSARY,
+    "GLOSSARY.md": BROKEN_GLOSSARY,
     "README.md": README,
-    ".github/glossary-policy.json": '{ "maxBytes": 1, "forbidUnreferencedTerms": false }',
+    ".github/glossary-policy.json": '{ "forbidBoldTermDefinitions": false }',
   });
   rmSync(path.join(repo, ".github"), { recursive: true });
   rmSync(path.join(repo, "GLOSSARY.md"));
@@ -53,7 +53,7 @@ test("--ref applies the config committed at the ref", async (t) => {
   const { findings } = await checkRepository({ repoRoot: repo, ref: "HEAD" });
   assert.deepEqual(
     findings.map((item) => item.rule),
-    ["glossary-max-bytes"],
+    ["empty-glossary"],
   );
 });
 

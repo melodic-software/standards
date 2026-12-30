@@ -413,7 +413,7 @@ expect "an unknown level fails with the allowed levels and the fix" "2|1" \
 expect "the entry holds no named file descriptor and no coproc, which bash 3.2 lacks" "" \
   "$(grep -nE '(^|[^[:alnum:]_])coproc([[:space:]]|$)|[{][[:alnum:]_]+[}][<>]' "$CHECK")"
 
-for setting in 'comment_posture: strip' 'doc_scope: some' 'doc_max_lines: 41' 'class_c_max_lines: 0'; do
+for setting in 'comment_posture: strip' 'doc_scope: some' 'class_c_max_lines: 0'; do
   new_repo 'comment_lint: block' "$setting"
   stage_fixture planted.sh.txt src/a.sh
   got="$(check "$REPO")"
@@ -650,7 +650,7 @@ hidden_doc() {
   printf '/// <summary>A.</summary>\ninternal class A { }\n' >"$REPO/A.cs"
   git -C "$REPO" add -A
 }
-NOT_A_DOC_FIX=$'\nNot a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.'
+NOT_A_DOC_FIX=$'\nNot a fix for a doc comment: making the code public or exported, or an ordinary comment in its place.'
 new_repo 'comment_lint: block'
 hidden_doc
 expect "without doc_scope every doc comment passes" "0|" "$(check "$REPO")"
@@ -662,11 +662,13 @@ expect "doc_scope public: a doc comment on an internal class fails" "1" \
   "$(grep -c '^A.cs:1: doc comment on "internal class A", outside doc_scope public' <<<"$got")"
 expect "doc_scope public: the output says what is not a fix" "$NOT_A_FIX$NOT_A_DOC_FIX" $'\n'"$(grep '^Not a fix' <<<"$got")"
 
-new_repo 'comment_lint: block' 'doc_max_lines: 1'
-printf '/// A.\n/// B.\npublic class A { }\n' >"$REPO/A.cs"
+new_repo 'comment_lint: block' 'doc_scope: public'
+{
+  printf '/// A line of text.\n%.0s' {1..50}
+  printf 'public class A { }\n'
+} >"$REPO/A.cs"
 git -C "$REPO" add -A
-expect "doc_max_lines: a longer doc comment fails with its count" "1" \
-  "$(cd "$REPO" && bash "$CHECK" 2>&1 | grep -c '^A.cs:1: doc comment on "public class A", 2 lines of text, over doc_max_lines 1')"
+expect "doc_scope public: a doc comment on a public class passes at any length" "0|" "$(check "$REPO")"
 
 for c in 'code-tidying.yaml|comment_edit_scope: diff' 'code-tidying.local.yaml|comment_edit_scope: diff' \
   'comment-policy.local.yaml|comment_posture: necessary' 'comment-policy.local.yaml|# no policy key'; do

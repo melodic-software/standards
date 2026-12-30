@@ -7,7 +7,6 @@
   "required": [
     "schemaVersion",
     "scheduleInterval",
-    "cooldownMinimumDays",
     "cooldownDays",
     "fastTrack",
     "maxOpenPullRequests",
@@ -114,7 +113,6 @@
         }
       }
     },
-    "cooldownMinimumDays": { "type": "integer", "minimum": 1 },
     "cooldownDays": {
       "type": "object",
       "additionalProperties": false,
@@ -153,7 +151,7 @@
     "autoMerge": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ecosystems", "reviewOnly", "excludeSemverMajor", "requiredCheck"],
+      "required": ["ecosystems", "reviewOnly"],
       "properties": {
         "ecosystems": {
           "type": "array",
@@ -204,9 +202,7 @@
               "control": { "type": "string", "minLength": 1 }
             }
           }
-        },
-        "excludeSemverMajor": { "type": "boolean" },
-        "requiredCheck": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "githubActionsContract": {

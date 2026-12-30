@@ -42,7 +42,7 @@ assert_eq 'dependabot-github-actions covers the four pure github-actions reposit
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
 assert_eq 'gardening-schedule-caller goes only to the approved targets' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
+  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
   "$(managing_targets gardening-schedule-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \

@@ -1,19 +1,23 @@
 # No top-level settings or skip: https://lefthook.dev/configuration/remotes/
 commit-msg:
   jobs:
-    - name: standards-commit-msg-convention
-      tags:
-        - guardrails
-        - commit-msg
-      script: standards-commit-msg-convention.sh
-      runner: sh
-    - name: standards-commit-msg-refused-text
-      tags:
-        - guardrails
-        - security
-        - refused-text
-      script: standards-commit-msg-refused-text.sh
-      runner: sh
+    - name: standards-commit-msg
+      group:
+        parallel: true
+        jobs:
+          - name: standards-commit-msg-convention
+            tags:
+              - guardrails
+              - commit-msg
+            script: standards-commit-msg-convention.sh
+            runner: sh
+          - name: standards-commit-msg-refused-text
+            tags:
+              - guardrails
+              - security
+              - refused-text
+            script: standards-commit-msg-refused-text.sh
+            runner: sh
 pre-commit:
   jobs:
     - name: standards-pre-commit-worktree-guard

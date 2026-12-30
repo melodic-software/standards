@@ -29,7 +29,7 @@ Rules for shell commands, such as a forced push, are [ast-grep rules](../ast-gre
 
 [`policy.schema.json`](policy.schema.json) describes the fields. The scanner also refuses what a schema cannot express: a second rule with the same `id`, and a `pattern` with `flags` that JavaScript cannot compile, such as an open bracket, a repeated flag, or `u` together with `v`.
 
-`melodic-software/claude-code-plugins` runs `policy.json` from `main` over all lines, and an exception for a rule that `main` does not have yet is an error. So first correct what the new rule finds there, then merge the rule. Never name a file of one repository in `excludeGlobs`: it would be exempt in every repository.
+Never name a file of one repository in `excludeGlobs`: it would be exempt in every repository.
 
 ## Exceptions
 

@@ -274,6 +274,7 @@ function openIndex(rootDir, comparisonCommit) {
     readEntry: (filePath) => entryByPath.get(filePath) ?? null,
     baseTree,
     entryByPath,
+    index,
   };
 }
 
@@ -660,17 +661,38 @@ function selectStagedFiles(rootDir, comparisonCommit) {
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
-  return { trackedFiles, sources, wholeTree: { repositoryFiles: [] } };
+  const allPaths = [...sources[0].index.keys()].filter((filePath) =>
+    sources.every(({ index }) => index.has(filePath)),
+  );
+  return { trackedFiles, allPaths, sources, wholeTree: { repositoryFiles: [] } };
+}
+
+function existsInWorktree(rootDir, filePath) {
+  try {
+    return lstatSync(path.join(rootDir, filePath), { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    if (error?.code === "ENOTDIR") return false;
+    throw error;
+  }
 }
 
 function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {
   const source = openWorkingTree(rootDir, comparisonCommit);
   const explicitFiles = resolveExplicitFiles(rootDir, files);
+  const present = (filePath) => existsInWorktree(rootDir, filePath);
   if (explicitFiles === null && !changedOnly) {
-    return { trackedFiles: listTrackedFiles(rootDir), sources: [source], wholeTree: {} };
+    const trackedFiles = listTrackedFiles(rootDir);
+    return {
+      trackedFiles,
+      allPaths: trackedFiles.filter(present),
+      sources: [source],
+      wholeTree: {},
+    };
   }
+  const trackedFiles = explicitFiles ?? listChangedTrackedFiles(rootDir, "HEAD");
   return {
-    trackedFiles: explicitFiles ?? listChangedTrackedFiles(rootDir, "HEAD"),
+    trackedFiles,
+    allPaths: trackedFiles.filter(present),
     sources: [source],
     wholeTree: collectWholeTree(rootDir, comparisonCommit, source),
   };
@@ -702,7 +724,7 @@ export function runPolicyRatchets(options = {}) {
   );
   const comparisonCommit =
     baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
-  const { trackedFiles, sources, wholeTree } = options.staged
+  const { trackedFiles, allPaths, sources, wholeTree } = options.staged
     ? selectStagedFiles(rootDir, comparisonCommit)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
@@ -730,6 +752,7 @@ export function runPolicyRatchets(options = {}) {
           files,
           bidiFiles,
           fixtureFiles,
+          trackedPaths: allPaths,
           ...wholeTree,
           ...helpers,
           gitBinaryPaths,

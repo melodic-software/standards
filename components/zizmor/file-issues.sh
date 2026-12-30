@@ -6,48 +6,9 @@ shopt -s inherit_errexit
 
 title='Daily fleet audit fails on the default branch'
 marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
-docs='https://github.com/melodic-software/standards/blob/main/components'
 
 render_issue_body() {
-  local repository="${1:?repository is required}"
-  local failed="${2:?failed checks are required}"
-  local url="${3:?failing job URL is required}"
-  cat <<EOF
-${marker}
-
-## Steps to reproduce
-
-1. Run the daily [fleet audit](${docs}/zizmor/README.md#fleet-sweep) against the default branch of \`${repository}\`.
-2. Open the failing job log at ${url} and expand the group \`Audit ${repository#*/}\`. Each finding is an error line there.
-
-## Expected behavior
-
-The default branch of \`${repository}\` passes all three checks with zero findings:
-
-- **Audit with zizmor**: the workflows and actions pass [zizmor](${docs}/zizmor/README.md).
-- **Check action pins**: every \`uses:\` ref is pinned as the \`unpinned-uses\` rule of the [same policy](${docs}/zizmor/README.md) requires.
-- **Check Dependabot policy**: \`.github/dependabot.yml\` meets the [Dependabot policy](${docs}/dependabot-policy/README.md).
-
-## Actual behavior
-
-The daily fleet audit failed on the default branch at: ${failed}.
-
-Latest failing job: ${url}
-
-## Fix
-
-Correct every finding of the checks named above in \`${repository}\` and merge the change to the default branch. For a Dependabot finding, the log also prints the command that shows it in full; where that finding names its own fix, make the change in the file it names, which can be the policy in \`melodic-software/standards\`. Close this issue once the next daily audit passes; the audit does not close it.
-
-Not a fix: a \`# zizmor: ignore\` comment, deleting \`.github/dependabot.yml\` or one of its \`updates\` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails, because the next audit reopens it.
-
-## Severity
-
-medium
-
-## Severity justification
-
-Until they are fixed, findings on the default branch leave a gap in workflow security, action pinning or dependency updates.
-EOF
+  node "$(dirname "${BASH_SOURCE[0]}")/../../.github/capabilities/fleet-audit/public-issue-body.ts" "$marker" "$@"
 }
 
 file_issue() {

@@ -1,0 +1,22 @@
+if not ready then -- finding
+  wait()
+else
+  start()
+end
+if (left ~= right) then -- finding
+  wait()
+else
+  start()
+end
+if value ~= nil then -- finding
+  wait()
+else
+  start()
+end
+if stopped then
+  stop()
+elseif not ready then -- finding
+  wait()
+else
+  start()
+end

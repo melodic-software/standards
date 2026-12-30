@@ -336,6 +336,9 @@ case "$url" in
   */install-hadolint.sh)
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/hadolint" && echo "from CI" >"$RUNNER_TEMP/ci-workflows/hadolint/hadolint"'
     ;;
+  */check-lua/action.yml)
+    printf '      env:\n        STYLUA_VERSION: 2.7.0\n        STYLUA_SHA256: stylua-pin\n        SELENE_VERSION: 0.33.0\n        SELENE_SHA256: selene-pin\n'
+    ;;
   *) exit 1 ;;
 esac >"$destination"
 SH
@@ -346,6 +349,12 @@ assert_eq 'sqruff installs with the installer of CI and its shared part' \
 assert_eq 'golangci-lint installs with the installer, the pin and the shared part of CI' \
   '1.2.3 pin-of-ci golangci-lint' "$(cat "$HOOK_BIN_DIR/golangci-lint")"
 assert_eq 'hadolint installs with the installer of CI' 'from CI' "$(cat "$HOOK_BIN_DIR/hadolint")"
+assert_eq 'stylua installs with the pin and shared installer of CI' \
+  'https://github.com/JohnnyMorganz/StyLua/releases/download/v2.7.0/stylua-linux-x86_64.zip stylua-pin stylua' \
+  "$(cat "$HOOK_BIN_DIR/stylua")"
+assert_eq 'selene installs with the pin and shared installer of CI' \
+  'https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-light-0.33.0-linux.zip selene-pin selene' \
+  "$(cat "$HOOK_BIN_DIR/selene")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
   "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
   "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"

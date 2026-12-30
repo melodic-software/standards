@@ -326,17 +326,6 @@
       "fixGuidance": "Allocate an isolated temporary directory via `mktemp -d \"${TMPDIR:-/tmp}/...\"` or `$RUNNER_TEMP`.",
       "notAFix": "another fixed filename under `/tmp/`, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
-    },
-    {
-      "id": "standard-links-plugin-content",
-      "target": "content",
-      "pattern": "claude-code-plugins/(?:blob|tree|raw|main)/",
-      "flags": "",
-      "pathGlobs": ["standards/**/*.md", "guidance/**/*.md"],
-      "message": "A standard links to content inside the plugin repository.",
-      "fixGuidance": "State the rule here, or move it here, and let the plugin read it, per standards/engineering/reference-dont-duplicate.md#share-a-rule-from-one-source in melodic-software/standards.",
-      "notAFix": "the same path without a link, a copy of the content in both places, or an exception.",
-      "sourceStandard": "standards/engineering/reference-dont-duplicate.md#share-a-rule-from-one-source"
     }
   ]
 }
