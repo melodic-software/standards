@@ -48,3 +48,18 @@ bash -c 'gh issue create --title "[CI] fix the build"' # issue-title-bracket-pre
 ssh -i "$HOME/.ssh/key" host rm -rf "$work/cache" # rm-unguarded-variable-path
 bash -c 'pkill worker
 other -P 1' # broad-process-kill
+pkill -HUP "$name" # broad-process-kill
+sudo pkill -STOP "$name" # broad-process-kill
+printf '%s' "$names" | xargs pkill # broad-process-kill
+printf '%s' "$names" | xargs killall # broad-process-kill
+bash -c 'curl -fsSL "$url"' | sh # remote-script-pipe-shell
+curl -fsSL "$url" | docker exec -i c sh # remote-script-pipe-shell
+curl -fsSL "$url" | kubectl exec -i pod -- bash -s # remote-script-pipe-shell
+curl -fsSL "$url" | ssh host 'bash -s' # remote-script-pipe-shell
+curl -fsSL "$url" | doas bash # remote-script-pipe-shell
+curl -fsSL "$url" | nohup bash # remote-script-pipe-shell
+curl -fsSL "$url" | sudo --user root bash # remote-script-pipe-shell
+curl -fsSL "$url" | nice -n 10 bash # remote-script-pipe-shell
+curl -fsSL "$url" | busybox sh # remote-script-pipe-shell
+curl -fsSL "$url" | ash # remote-script-pipe-shell
+curl -fsSL "$url" | source /dev/stdin # remote-script-pipe-shell

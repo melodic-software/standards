@@ -114,7 +114,7 @@ const REMEDIES = [
     name: "zero-workflow-comments above a command",
     violation: workflow(
       "      - run: |",
-      "          # false-positive: a sample ast-grep-ignore: raw-git-push-force",
+      "          # ast-grep-ignore: raw-git-push-force -- false-positive: a sample",
       "          echo hi",
     ),
     fixed: workflow("      - run: echo hi"),
@@ -122,7 +122,7 @@ const REMEDIES = [
   {
     rule: "zero-workflow-comments",
     name: "zero-workflow-comments behind a command",
-    violation: workflow("      - run: |", "          echo hi # ast-grep-ignore"),
+    violation: workflow("      - run: |", "          echo hi ## ast-grep-ignored"),
     fixed: workflow("      - run: echo hi"),
   },
   {

@@ -4,4 +4,4 @@ rule:
   kind: command
   any:
     - has: { field: name, regex: '^(\S*/)?(curl|wget)$' }
-    - { matches: launcher, regex: '\s(curl|wget)\s' }
+    - { matches: launcher, regex: '[\s"''](\S*/)?(curl|wget)\s' }

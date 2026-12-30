@@ -98,6 +98,11 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     (n) => `uses: a/b@${"a".repeat(40)} # v1${".0".repeat(n)}!\n`,
     5_000,
   ],
+  [
+    "many comment signs",
+    inWorkflow(evaluateWorkflowComments, "error"),
+    (n) => `${"#".repeat(n)}\n`,
+  ],
   ["a run key", inWorkflow(evaluateInlineRunLines), (n) => `run:${tabsBeforeValue(n)}\n`],
   ["a script key", inWorkflow(evaluateInlineScriptLines), (n) => `script:${tabsBeforeValue(n)}\n`],
   ["a uses key", inWorkflow(evaluateActionShaPins), (n) => `uses:${tabsBeforeValue(n)}\n`],

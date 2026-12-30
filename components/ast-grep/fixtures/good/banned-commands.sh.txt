@@ -7,6 +7,12 @@ git commit -m 'never use --no-verify or git push --force'
 echo "git push --force"
 kill "$pid"
 pkill -P "$pid" worker
+pkill -HUP -P "$pid"
+pkill -AP "$pid" worker
+curl -fsS "$url" | xargs bash
+curl -fsS "$url" | docker exec -i c sh -c 'cat >/srv/list'
+curl -fsS "$url" | sudo tee /srv/bin/sh
+curl -fsS "$url" | ssh host 'cat >install.sh'
 command -v pkill
 gh label list
 gh issue create --title "Fix the build" --body "[CI]"

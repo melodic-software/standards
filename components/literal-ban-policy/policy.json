@@ -241,15 +241,21 @@
     {
       "id": "remote-script-pipe-powershell",
       "target": "content",
-      "pattern": "\\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b[^;]*\\|\\s*(?:iex|Invoke-Expression)\\b|\\b(?:iex|Invoke-Expression)\\b[^;|]*\\(\\s*(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b",
+      "pattern": "\\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b(?:(?!\\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b)[^;])*(?<!\\|)\\|(?!\\|)\\s*(?:iex|Invoke-Expression)\\b|\\b(?:iex|Invoke-Expression)\\b(?:(?!\\b(?:iex|Invoke-Expression)\\b)[^;|])*\\(\\s*(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b",
       "flags": "i",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
         ".github/actions/**/action.yml",
         ".github/actions/**/action.yaml",
-        "scripts/**",
-        ".github/scripts/**"
+        "scripts/**/*.ps1",
+        "scripts/**/*.psm1",
+        "scripts/**/*.sh",
+        "scripts/**/*.bash",
+        ".github/scripts/**/*.ps1",
+        ".github/scripts/**/*.psm1",
+        ".github/scripts/**/*.sh",
+        ".github/scripts/**/*.bash"
       ],
       "excludeGlobs": [
         "**/*.test.*",

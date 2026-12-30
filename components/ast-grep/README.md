@@ -39,13 +39,13 @@ Other languages have no such rule: a C# `CancellationToken` or a Python method s
 - `remote-script-pipe-shell`: a download piped into a shell or interpreter that runs its input.
 - `rm-unguarded-variable-path`: a recursive delete of a path below a variable that can be empty. [Bash](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html) stops on an empty `${work:?}`; ShellCheck [SC2115](https://www.shellcheck.net/wiki/SC2115) covers only `/*` and system folders. `rm-unguarded-variable-path-in-step` is the same rule for `run` steps, where [the runner always sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables) `RUNNER_TEMP` and `GITHUB_WORKSPACE`.
 
-A command behind a [launcher](utils/launcher.yaml) such as `sudo`, `bash -c '…'` or `docker exec` counts too. There the text decides, so `docker exec c echo pkill x` is a false finding.
+A command behind a [launcher](utils/launcher.yaml) such as `sudo`, `bash -c '…'` or `docker exec` counts too. There the text decides, so `docker exec c echo pkill x` and `curl … | docker exec c echo sh` are false findings.
 
 In a workflow or action file, the [`zero-workflow-comments`](../policy-ratchets/README.md#rules) ratchet blocks an `ast-grep-ignore` comment whatever its reason. An exclusion in `automation.json` counts once it is on the base branch.
 
 Review these, which no rule reads:
 
-- PowerShell, except [`remote-script-pipe-powershell`](../literal-ban-policy/policy.json), and the text of a here-document that a shell runs.
+- PowerShell, except [`remote-script-pipe-powershell`](../literal-ban-policy/policy.json), which reads one line at a time, and the text of a here-document that a shell runs.
 - A shell script without a `.sh` or `.bash` extension.
 - A step whose text is one folded command over several lines, and a `run` step that empties `RUNNER_TEMP` first.
 - In a quoted program such as `bash -c '…'`: a lease with something other than a SHA after the colon, and in a step a delete below a variable whose name starts with `RU` or `GI`.

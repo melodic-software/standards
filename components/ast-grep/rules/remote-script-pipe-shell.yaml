@@ -35,27 +35,33 @@ rule:
       has:
         stopBy: end
         kind: command
-        regex: |-
-          (?x)
-          ^ (?: \w+=\S*\s+ )*
-          (?:
-            (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+
-            (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )*
-            | (?:\S*/)? timeout \s+ (?: -\S+\s+ )* \S+\s+
-          )*
-          (?:\S*/)?
-          (?:
-            (?:bash|dash|ksh|zsh|sh) (?: \s+-[abd-z]*[oO]\s+\w+ | \s+-[abd-z]* | \s+--[a-z-]+ )*
-              (?: \s+-[a-z]*s\b [\s\S]* | \s+- | \s+/dev/stdin (?: \s[\s\S]* )? )?
-            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+-[a-zA-Z]+ )* (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
-          )
-          \s* $
+        all:
+          - any:
+              - matches: launcher
+                regex: '[\s"''](\S*/)?(bash|dash|ash|ksh|zsh|sh)(\s+(-[a-z]*s\b[^"'']*|-|/dev/stdin))?["'']?\s*$'
+                not: { regex: '\s-c\s|\b(tee|xargs)\b' }
+              - regex: '^(source|\.)\s+/dev/stdin\s*$'
+              - regex: |-
+                  (?x)
+                  ^ (?: \w+=\S*\s+ )*
+                  (?:
+                    (?:\S*/)? (?:sudo|env|command|exec|nice|timeout) \s+
+                    (?: -u\s+\S+\s+ | -\S+\s+ | \w+=\S*\s+ )*
+                    | (?:\S*/)? timeout \s+ (?: -\S+\s+ )* \S+\s+
+                  )*
+                  (?:\S*/)?
+                  (?:
+                    (?:bash|dash|ash|ksh|zsh|sh) (?: \s+-[abd-z]*[oO]\s+\w+ | \s+-[abd-z]* | \s+--[a-z-]+ )*
+                      (?: \s+-[a-z]*s\b [\s\S]* | \s+- | \s+/dev/stdin (?: \s[\s\S]* )? )?
+                    | (?: python[0-9.]* | node | perl | ruby ) (?: \s+-[a-zA-Z]+ )* (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
+                  )
+                  \s* $
+          - any:
+              - follows: { stopBy: end, matches: download-stage }
+              - inside:
+                  { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }
         not:
           any:
             - inside: { matches: reads-redirect }
             - nthChild: { position: 1, reverse: true }
               inside: { kind: pipeline, inside: { matches: reads-redirect } }
-        any:
-          - follows: { stopBy: end, matches: download-stage }
-          - inside:
-              { stopBy: { kind: pipeline }, follows: { stopBy: end, matches: download-stage } }

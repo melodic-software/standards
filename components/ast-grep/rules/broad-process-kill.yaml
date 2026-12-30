@@ -23,6 +23,6 @@ rule:
     - kind: command
       has: { field: name, regex: '^(\S*/)?(killall|pkill)$' }
     - matches: launcher
-      regex: '[\s"''](\S*/)?(killall|pkill)\s'
+      regex: '[\s"''](\S*/)?(killall|pkill)([\s"'')]|$)'
   not:
-    regex: '\bpkill[ \t](([^;&|\n]|\\\n)*[ \t])?(-[a-zA-Z]*P|--parent)[=\s]*["'']?[$\d]'
+    regex: '\bpkill[ \t](([^;&|\n]|\\\n)*[ \t])?(-[a-zA-Z]?[a-z]*P|--parent)[=\s]*["'']?[$\d]'

@@ -103,10 +103,14 @@ test("remote-script-pipe-powershell flags a download that PowerShell runs, on on
     "irm $url -OutFile a.json; Get-Content a.txt | iex",
     "irm $url | ConvertFrom-Json",
     "# irm $url | iex",
+    "irm $url || iex $local",
+    "irm $url | irm $other | iex",
   ];
   const findings = await scanFixture(t, {
     "scripts/setup.ps1": lines.join("\n"),
     ".github/workflows/setup.yml": "jobs:\n  a:\n    steps:\n      - run: irm $url | iex\n",
+    "scripts/README.md": "Never run irm $url | iex.\n",
+    "scripts/corpus.jsonl": '{"text":"irm $url | iex"}\n',
   });
   const matched = findings
     .filter((item) => item.rule === "remote-script-pipe-powershell")
@@ -115,7 +119,7 @@ test("remote-script-pipe-powershell flags a download that PowerShell runs, on on
     new Set(matched),
     new Set([
       ".github/workflows/setup.yml:4",
-      ...[1, 2, 3, 4, 5].map((line) => `scripts/setup.ps1:${line}`),
+      ...[1, 2, 3, 4, 5, 10].map((line) => `scripts/setup.ps1:${line}`),
     ]),
   );
 });
@@ -324,6 +328,9 @@ for (const [id, repeated, start = "", end = ""] of [
   ["floating-runner-latest", "runs-on: x ", "ubuntu-latest "],
   ["actions-lock-narrow", "gh actions-lock ", "", "--no-narrow"],
   ["actions-lock-narrow", "gh actions-lock` "],
+  ["remote-script-pipe-powershell", "irm x | "],
+  ["remote-script-pipe-powershell", "iex "],
+  ["remote-script-pipe-powershell", "iex ( "],
 ]) {
   const label = `${id} on ${JSON.stringify(start + repeated + end)}`;
   test(`${label} scales linearly within the CPU budget`, (t) => {

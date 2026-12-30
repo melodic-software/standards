@@ -67,7 +67,7 @@ Before one of these blocks, correct what it finds in the repositories that run i
 | Rule | Target |
 |---|---|
 | A JavaScript or TypeScript wait has a limit | ast-grep, the shape of the shell rule |
-| A recursive delete guards its variable in every shell file | wider `files` for `rm-unguarded-variable-path` |
+| A recursive delete guards its variable in every `.sh` and `.bash` file | wider `files` for `rm-unguarded-variable-path` |
 | `npx` runs only with `--no` | literal ban |
 
 ### Judgment-based
