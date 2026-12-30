@@ -6,4 +6,4 @@
 
 ## Build
 
-- Inject the clock instead of calling the current time directly, and default to UTC.
+- Inject the clock (UTC by default), randomness and generated identifiers instead of reading them directly. Log each seed, and sort results whose order matters.
