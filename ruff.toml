@@ -58,6 +58,9 @@ allow-magic-value-types = []
 "**/constants.py" = ["PLR2004"]
 "**/constants/**" = ["PLR2004"]
 
+[lint.isort]
+split-on-trailing-comma = false
+
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
@@ -68,5 +71,6 @@ ban-relative-imports = "all"
 [format]
 quote-style = "double"
 indent-style = "space"
+skip-magic-trailing-comma = true
 docstring-code-format = true
 docstring-code-line-length = "dynamic"

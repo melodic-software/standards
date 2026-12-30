@@ -49,6 +49,11 @@ excludes. The shared file must sit at the repository root: Ruff resolves a
 `per-file-ignores` pattern against the folder of the file that declares it, so
 from a subfolder `**/tests/**` does not match the repository's tests.
 
+`skip-magic-trailing-comma` is on, so code has one layout, however it was laid out before:
+a trailing comma does not keep a list split that fits on a line. Ruff then warns unless
+`split-on-trailing-comma` is off, which does the same for imports. `line-length` is
+Ruff's default, so a Ruff run without this file breaks lines at the same width.
+
 `fixtures/` and `ruff.test.sh` prove lint, format, banned-API, and timezone-aware
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.

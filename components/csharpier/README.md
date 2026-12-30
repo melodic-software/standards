@@ -15,20 +15,20 @@ Because CSharpier is a third-party formatter outside the .NET SDK, its
 maintenance and OpenSSF Scorecard health are monitored by the quarterly
 ecosystem radar.
 
-## Files
+## File
 
-- [`.csharpierrc.json`](.csharpierrc.json): canonical formatting options
-  (`printWidth: 100`, 4-space indentation, LF line endings), aligned with
-  [`.editorconfig`](../../.editorconfig).
-- [`dotnet-tools.json`](dotnet-tools.json): template for a consuming
-  repository's `.config/dotnet-tools.json` pinning the local tool manifest.
+[`dotnet-tools.json`](dotnet-tools.json) is a template for a consuming
+repository's `.config/dotnet-tools.json` pinning the local tool manifest.
+
+There is no shared CSharpier configuration. CSharpier takes the indentation and the
+line endings from [`.editorconfig`](../../.editorconfig), and its
+[default print width](https://csharpier.com/docs/Configuration#print-width) is 100.
 
 ## Adoption
 
-1. Copy `.csharpierrc.json` to the repository root. It is not synced.
-2. Add the pinned `csharpier` entry from `dotnet-tools.json` to
+1. Add the pinned `csharpier` entry from `dotnet-tools.json` to
    `.config/dotnet-tools.json` and run `dotnet tool restore`.
-3. Wire a staged pre-commit job in `.lefthook/repository.yml`:
+2. Wire a staged pre-commit job in `.lefthook/repository.yml`:
 
 ```yaml
 pre-commit:
@@ -44,10 +44,3 @@ pre-commit:
 
 In CI, run `dotnet csharpier check .` (or rely on `dotnet format whitespace`
 where CSharpier is not yet adopted).
-
-## Verification
-
-`csharpier.test.sh` validates `.csharpierrc.json` and `dotnet-tools.json`
-structure and pins unconditionally, and exercises `csharpier check` against
-`fixtures/good/Clean.cs` and `fixtures/bad/Messy.cs.txt` when `csharpier` is
-installed.
