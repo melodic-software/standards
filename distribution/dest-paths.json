@@ -70,7 +70,6 @@
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/workflows/on-automation-event.yml",
-      ".github/workflows/on-command-label.yml",
       ".npmrc",
       "lefthook.yml",
       "schemas/v1/ratchet-overrides.schema.json"
@@ -321,7 +320,6 @@
     "melodic-software/ci-workflows": {
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",
       "lefthook.yml": "lefthook.yml",
@@ -594,6 +592,7 @@
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh",
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
     },
     "melodic-software/claude-code-account-rotation": {
