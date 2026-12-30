@@ -16,7 +16,7 @@ import {
 } from "./configured-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase } from "./git-base.mjs";
 import { runGoTest } from "./go-test.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
@@ -177,11 +177,14 @@ async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
     ];
   }
   const { runPolicyRatchets } = await import("../policy-ratchets/check-policy-ratchets.mjs");
-  const effectiveBaseRef = baseRef || resolveDefaultBaseRef(repoRoot);
+  const { base, problems } = findBase({ checkId: "policy-ratchets", repoRoot, baseRef });
+  if (problems.length > 0) {
+    return problems;
+  }
   const evaluation = runPolicyRatchets({
     rootDir: repoRoot,
     files: files ?? undefined,
-    baseRef: effectiveBaseRef,
+    baseRef: base,
   });
   const blocking = evaluation.blockingFindings.map((item) =>
     makeDiagnostic({

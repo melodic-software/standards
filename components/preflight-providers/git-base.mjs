@@ -13,7 +13,7 @@ function gitCommitExists(repoRoot, ref) {
   return result.status === 0;
 }
 
-export function resolveDefaultBranch(repoRoot) {
+function resolveDefaultBranch(repoRoot) {
   const symbolic = spawnSync(
     "git",
     ["-C", repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
@@ -33,11 +33,7 @@ export function resolveDefaultBranch(repoRoot) {
   return "";
 }
 
-export function resolveDefaultBaseRef(repoRoot) {
-  return resolveDefaultBranch(repoRoot) || (gitCommitExists(repoRoot, "HEAD") ? "HEAD" : "");
-}
-
-export function resolveGitSha(repoRoot, ref) {
+function resolveGitSha(repoRoot, ref) {
   const res = spawnSync("git", ["-C", repoRoot, "rev-parse", "--verify", "--quiet", ref], {
     encoding: "utf8",
   });
@@ -84,10 +80,29 @@ function adviseOnMissingBase(repoRoot, baseRef, checkId) {
   return `To propose this branch for '${baseRef}', put its commits on top of it. Run: git rebase --root --onto ${shellWord(baseRef)}. A branch that stays separate has no base to compare with, so leave this check out: gh preflight check --skip ${checkId}.`;
 }
 
-export const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
+const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
   makeNotCheckedDiagnostic({
     checkId,
     rule: "no-merge-base",
     message: `${baseRef ? `HEAD and '${baseRef}' have no merge base in this clone` : "This clone has no default branch to compare HEAD with"}, so the committed changes were not checked.`,
     remediation: adviseOnMissingBase(repoRoot, baseRef, checkId),
   });
+
+export function findBase({ checkId, repoRoot, baseRef }) {
+  const base = String(baseRef ?? "").trim() || resolveDefaultBranch(repoRoot);
+  const isMissing = !base && gitCommitExists(repoRoot, "HEAD");
+  return { base, problems: isMissing ? [makeNoMergeBaseDiagnostic(checkId, repoRoot, base)] : [] };
+}
+
+export function findMergeBase({ checkId, repoRoot, baseRef }) {
+  const { base } = findBase({ checkId, repoRoot, baseRef });
+  const headSha = resolveGitSha(repoRoot, "HEAD");
+  const mergeBase = resolveMergeBase(repoRoot, headSha, base);
+  const isMissing = headSha && !mergeBase;
+  return {
+    base,
+    headSha,
+    mergeBase,
+    problems: isMissing ? [makeNoMergeBaseDiagnostic(checkId, repoRoot, base)] : [],
+  };
+}

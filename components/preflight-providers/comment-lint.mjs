@@ -14,12 +14,7 @@ import {
   namesToolFailure,
   splitFinding,
 } from "./diagnostic.mjs";
-import {
-  makeNoMergeBaseDiagnostic,
-  resolveDefaultBranch,
-  resolveGitSha,
-  resolveMergeBase,
-} from "./git-base.mjs";
+import { findMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "comment-lint";
 const STANDARDS_ROOT = getStandardsRoot();
@@ -191,12 +186,9 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   }
 
   const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
-  const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
-  const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  if (headSha && !mergeBase) {
-    hygieneDiagnostics.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
-  }
+  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef });
+  const { base: effectiveBase, headSha, mergeBase } = found;
+  hygieneDiagnostics.push(...found.problems);
   const hasCommittedDiff = Boolean(mergeBase && mergeBase !== headSha);
   const committedSettings = hasCommittedDiff
     ? resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env)

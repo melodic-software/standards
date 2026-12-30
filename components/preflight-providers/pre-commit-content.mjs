@@ -13,12 +13,7 @@ import {
   namesToolFailure,
   splitFinding,
 } from "./diagnostic.mjs";
-import {
-  makeNoMergeBaseDiagnostic,
-  resolveDefaultBranch,
-  resolveGitSha,
-  resolveMergeBase,
-} from "./git-base.mjs";
+import { findMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "pre-commit-content";
 const GUARDRAILS_DIR = path.join(getStandardsRoot(), "components/lefthook/guardrails");
@@ -124,12 +119,10 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   });
   all.push(...worktreeRun.diagnostics);
 
-  const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
-  const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  if (headSha && !mergeBase) {
-    all.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
-  } else if (mergeBase !== headSha) {
+  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef });
+  const { headSha, mergeBase } = found;
+  all.push(...found.problems);
+  if (mergeBase && mergeBase !== headSha) {
     const pushInput = `refs/heads/HEAD ${headSha} refs/remotes/origin/HEAD ${mergeBase}\n`;
     const pushRun = runGuardrailScript({
       scriptPath: PRE_PUSH_SCRIPT,

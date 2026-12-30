@@ -91,6 +91,16 @@ function repository(t, files) {
   return repoRoot;
 }
 
+test("each check fails in a repository without a base", async (t) => {
+  for (const run of [runStaticAnalysis, runBiome, runKnip, runGltf]) {
+    const repoRoot = repository(t, { "package.json": "{}", "biome.json": "{}" });
+    git(repoRoot, "checkout", "-q", "-b", "topic");
+    commitFiles(repoRoot, {});
+    const [problem] = await check(t, { run, repoRoot, baseRef: "" });
+    assert.equal(problem?.rule, "no-merge-base");
+  }
+});
+
 test("knip runs alone and reports under its own name", async (t) => {
   const diagnostics = await check(t, {
     repoRoot: repository(t, { "app/package.json": "{}" }),

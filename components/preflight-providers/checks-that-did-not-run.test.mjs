@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import { runCheck } from "./provider.mjs";
 
+const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const CHECKS = ["pre-commit-content", "comment-lint"];
 const REPORT_POLICY = "comment_lint: report\ncomment_posture: necessary\n";
 const BLOCK_POLICY = "comment_lint: block\ncomment_posture: necessary\n";
@@ -167,6 +168,55 @@ for (const checkId of CHECKS) {
     );
     const [problem] = notRun(await runCheck({ checkId, repoRoot: repo, files: ["app.js"], env }));
     assert.match(problem?.message ?? "", /SIGKILL/u);
+  });
+}
+
+const longFile = (count) => "export const value = 1;\n".repeat(count);
+const editorConfig = readFileSync(path.join(STANDARDS_ROOT, ".editorconfig"), "utf8");
+const managed = {
+  checkId: "managed-files-guard",
+  file: ".editorconfig",
+  committed: "root = false\n",
+  env: { ...process.env, PREFLIGHT_REPOSITORY: "melodic-software/.github" },
+  rule: "managed-file-edit",
+};
+
+for (const { checkId, given = "", file, committed, uncommitted, rule, ...options } of [
+  {
+    checkId: "policy-ratchets",
+    file: "app.js",
+    committed: "// eslint-disable-next-line no-console\nconsole.log(1);\n",
+    rule: "no-suppression-growth",
+  },
+  {
+    checkId: "max-file-lines",
+    file: "app.js",
+    committed: longFile(6000),
+    rule: "max-file-lines-exceeded",
+  },
+  { ...managed, given: " without a list of files", files: null },
+  { ...managed, given: " with a copy that is not committed", uncommitted: editorConfig },
+]) {
+  test(`${checkId}${given} fails in a clone of one branch until its base is fetched`, async (t) => {
+    const origin = makeRepository(t);
+    commitFile(origin, file, "first\n");
+    git(origin, "switch", "-q", "-c", "change");
+    commitFile(origin, file, committed);
+    const repo = path.join(makeFolder(t), "clone");
+    const url = pathToFileURL(origin).href;
+    git(origin, "clone", "-q", "--single-branch", "-b", "change", url, repo);
+    if (uncommitted) writeFileSync(path.join(repo, file), uncommitted);
+
+    const run = () => runCheck({ checkId, repoRoot: repo, files: [file], ...options });
+    const [problem, ...others] = notRun(await run());
+    assert.deepEqual(others, []);
+    assert.equal(problem?.rule, "no-merge-base");
+    followAdvice(repo, problem);
+    const findings = await run();
+    assert.deepEqual(
+      findings.map((item) => [item.rule, item.file]),
+      [[rule, file]],
+    );
   });
 }
 
