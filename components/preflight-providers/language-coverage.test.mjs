@@ -11,9 +11,7 @@ test("runLanguageCoverage returns zero diagnostics for covered and non-code file
 });
 
 test("runLanguageCoverage reports blocking A2 diagnostic for uncovered source extensions", async () => {
-  const diags = await runLanguageCoverage({
-    files: ["src/app.ts", "src/native.rs"],
-  });
+  const diags = await runLanguageCoverage({ files: ["src/app.ts", "src/native.rs"] });
   assert.equal(diags.length, 1);
   assert.equal(diags[0].checkId, "language-coverage");
   assert.equal(diags[0].rule, "uncovered-language-extension");

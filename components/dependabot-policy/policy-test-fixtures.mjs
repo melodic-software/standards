@@ -100,10 +100,7 @@ export async function auditEntries(entries, config) {
   });
 }
 
-export const exception = (entry, waiver) => ({
-  schemaVersion: 1,
-  exceptions: { [entry]: waiver },
-});
+export const exception = (entry, waiver) => ({ schemaVersion: 1, exceptions: { [entry]: waiver } });
 
 export const configurationError =
   (text = "") =>

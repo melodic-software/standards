@@ -69,20 +69,10 @@ test("verifyActionsLock passes on valid lockfile including self-repo $/ composit
         "    - uses: actions/setup-node@v7",
       ].join("\n"),
       ".github/workflows/actions.lock": buildLockfile({
-        workflows: {
-          ".github/workflows/ci.yml": ["actions/checkout@v7", "actions/setup-node@v7"],
-        },
+        workflows: { ".github/workflows/ci.yml": ["actions/checkout@v7", "actions/setup-node@v7"] },
         dependencies: {
-          "actions/checkout@v7": {
-            commit: `sha1-${SAMPLE_SHA}`,
-            owner_id: 1,
-            repo_id: 2,
-          },
-          "actions/setup-node@v7": {
-            commit: `sha1-${OTHER_SHA}`,
-            owner_id: 1,
-            repo_id: 3,
-          },
+          "actions/checkout@v7": { commit: `sha1-${SAMPLE_SHA}`, owner_id: 1, repo_id: 2 },
+          "actions/setup-node@v7": { commit: `sha1-${OTHER_SHA}`, owner_id: 1, repo_id: 3 },
         },
       }),
     },
@@ -145,16 +135,8 @@ test("verifyActionsLock detects missing refs, stale refs, orphan dependencies, a
             owner_id: 10,
             repo_id: 20,
           },
-          "actions/stale@v1": {
-            commit: `sha1-${SAMPLE_SHA}`,
-            owner_id: 1,
-            repo_id: 2,
-          },
-          "actions/orphan@v1": {
-            commit: `sha1-${SAMPLE_SHA}`,
-            owner_id: 1,
-            repo_id: 99,
-          },
+          "actions/stale@v1": { commit: `sha1-${SAMPLE_SHA}`, owner_id: 1, repo_id: 2 },
+          "actions/orphan@v1": { commit: `sha1-${SAMPLE_SHA}`, owner_id: 1, repo_id: 99 },
         },
       }),
     },

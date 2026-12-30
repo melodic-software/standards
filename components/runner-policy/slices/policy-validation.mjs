@@ -23,11 +23,7 @@ const POLICY_SCHEMA = parseUniqueJson(
   await readFile(POLICY_SCHEMA_PATH, "utf8"),
   `policy schema at ${POLICY_SCHEMA_PATH}`,
 );
-const SCHEMA_VALIDATOR = new Ajv2020({
-  allErrors: false,
-  strict: true,
-  validateFormats: false,
-});
+const SCHEMA_VALIDATOR = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
 
 function validateMinimumCallerPermissions(contract, reference, callerPermissionMaps) {

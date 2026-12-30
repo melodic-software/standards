@@ -76,10 +76,7 @@ export async function runCopyCheck() {
   const orgTemplate = await fetchText(COPY_SOURCES.orgTemplate);
   const committedTemplates = await readCommittedTemplates();
   return [
-    ...checkCopies(policy, {
-      ...(await readGateComposite(fetchTextOrNull)),
-      orgTemplate,
-    }),
+    ...checkCopies(policy, { ...(await readGateComposite(fetchTextOrNull)), orgTemplate }),
     ...checkGeneratedTemplate(policy, orgTemplate, committedTemplates),
   ];
 }

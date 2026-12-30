@@ -210,9 +210,7 @@ export function validateConfig(config, { location = "config", policy = null } = 
     throw new Error(`${location}.overrides must be an array`);
   }
   overrides.forEach((entry, index) => {
-    validateOverrideEntry(entry, `${location}.overrides[${index}]`, {
-      ceiling: effectiveDefault,
-    });
+    validateOverrideEntry(entry, `${location}.overrides[${index}]`, { ceiling: effectiveDefault });
   });
   const excludeGlobs = config.excludeGlobs ?? [];
   if (!Array.isArray(excludeGlobs)) {

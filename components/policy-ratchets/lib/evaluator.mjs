@@ -246,9 +246,7 @@ function collectMonotonicPairs(sources, ratchets) {
     run((f) => evaluateWorkflowLineCount(f, ratchets.maxWorkflowLines)),
     run((f) => evaluateJobTimeouts(f, ratchets.requireJobTimeout)),
     run((f) =>
-      evaluateActionShaPins(f, ratchets.requireShaPins, {
-        strict: ratchets.requireShaPinsStrict,
-      }),
+      evaluateActionShaPins(f, ratchets.requireShaPins, { strict: ratchets.requireShaPinsStrict }),
     ),
     run((f) => evaluateLegacyGithubJs(f, ratchets.banLegacyGithubJs)),
     [
@@ -375,11 +373,7 @@ export function strictestResult(baseResult, headResult) {
     [...baseResult.advisoryFindings, ...headResult.advisoryFindings],
     seenKeys,
   );
-  return {
-    ok: blockingFindings.length === 0,
-    blockingFindings,
-    advisoryFindings,
-  };
+  return { ok: blockingFindings.length === 0, blockingFindings, advisoryFindings };
 }
 
 export function strictestMode(modes) {

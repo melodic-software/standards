@@ -17,15 +17,9 @@ import {
 
 export { extractRelativeLinks, maskIgnoredMarkdown };
 
-export const HEADING_STYLE = Object.freeze({
-  ATX: "atx",
-  SETEXT: "setext",
-});
+export const HEADING_STYLE = Object.freeze({ ATX: "atx", SETEXT: "setext" });
 
-const SETEXT_LEVEL = Object.freeze({
-  "=": 1,
-  "-": 2,
-});
+const SETEXT_LEVEL = Object.freeze({ "=": 1, "-": 2 });
 
 const GFM_TABLE_SEPARATOR_RE =
   /^[ ]{0,3}(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?|\|\s*:?-+:?\s*\|)[ \t]*$/u;
@@ -100,14 +94,7 @@ function isNonParagraphBlockStart(line) {
 }
 
 function createHeadingRecord({ level, rawText, line, style, slug }) {
-  return {
-    level,
-    rawText,
-    text: stripInlineMarkdown(rawText),
-    slug: slug(rawText),
-    line,
-    style,
-  };
+  return { level, rawText, text: stripInlineMarkdown(rawText), slug: slug(rawText), line, style };
 }
 
 function updateParagraphState(rawLine, maskedLine, lineNumber, state) {

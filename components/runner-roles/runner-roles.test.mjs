@@ -20,10 +20,7 @@ const CLI_PATH = path.join(HERE, "runner-roles.mjs");
 async function loadSchemaValidator() {
   const schemaRaw = await readFile(SCHEMA_PATH, "utf8");
   const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
-  return {
-    ajv,
-    validate: ajv.compile(JSON.parse(schemaRaw)),
-  };
+  return { ajv, validate: ajv.compile(JSON.parse(schemaRaw)) };
 }
 
 function withRole(manifest, role, edit) {

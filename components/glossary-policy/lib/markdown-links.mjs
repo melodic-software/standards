@@ -133,10 +133,7 @@ function splitLinkTarget(target) {
   if (hashIdx === -1) {
     return { filePart: target, anchor: "" };
   }
-  return {
-    filePart: target.slice(0, hashIdx),
-    anchor: target.slice(hashIdx + 1),
-  };
+  return { filePart: target.slice(0, hashIdx), anchor: target.slice(hashIdx + 1) };
 }
 
 function normalizeRefLabel(label) {

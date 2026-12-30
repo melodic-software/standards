@@ -305,11 +305,7 @@ function selectRuff({ path: keys, value }) {
   const [setting, pattern] = keys[0] === "lint" ? keys.slice(1) : keys;
   if (/^(?:extend-)?per-file-ignores$/u.test(setting)) {
     return [
-      {
-        tool: "ruff per-file-ignores",
-        ...readRuffSelector(value),
-        scope: scopeOfPattern(pattern),
-      },
+      { tool: "ruff per-file-ignores", ...readRuffSelector(value), scope: scopeOfPattern(pattern) },
     ];
   }
   if (/^(?:extend-)?ignore$/u.test(setting)) {

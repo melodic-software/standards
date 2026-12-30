@@ -579,11 +579,7 @@ test("the command retries a failed read and exits non-zero without reporting", (
   );
   const result = spawnSync(process.execPath, [SCRIPT], {
     encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${scratch}:${process.env.PATH ?? ""}`,
-      ISSUE_ASSIGNEE: ASSIGNEE,
-    },
+    env: { ...process.env, PATH: `${scratch}:${process.env.PATH ?? ""}`, ISSUE_ASSIGNEE: ASSIGNEE },
   });
   assert.notEqual(result.status, 0);
   assert.equal(result.stdout, "");

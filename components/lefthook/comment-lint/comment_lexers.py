@@ -15,11 +15,7 @@ JQ_STATES = {
         (r'"', String, "#pop"),
         (r'[^"\\]+', String),
     ],
-    "interpolation": [
-        (r"\(", Text, "#push"),
-        (r"\)", Text, "#pop"),
-        include("root"),
-    ],
+    "interpolation": [(r"\(", Text, "#push"), (r"\)", Text, "#pop"), include("root")],
 }
 
 CLOUD_CONFIG_STATES = {"root": [(r"\A#cloud-config[ \t]*$", Comment.Preproc), inherit]}

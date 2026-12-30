@@ -540,12 +540,7 @@ jobs:
   for (const repository of ["melodic-software/standards", "melodic-software/claude-code-plugins"]) {
     assert.deepEqual(
       (
-        await lintRepository({
-          root: unexemptedRoot,
-          repository,
-          vocabulary,
-          mode: "enforcing",
-        })
+        await lintRepository({ root: unexemptedRoot, repository, vocabulary, mode: "enforcing" })
       ).map((item) => item.rule),
       ["workflow-filename"],
     );

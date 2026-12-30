@@ -120,10 +120,7 @@ export function openScope(tool) {
     !(runsWithSharedScope(tool) && FOLDERS_SKIPPED_BY_CI.test(file)) &&
     isKept({ file }) &&
     fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
-  return {
-    selectFiles: (files) => (isOn && !isAdvisory ? files.filter(isInScope) : []),
-    isKept,
-  };
+  return { selectFiles: (files) => (isOn && !isAdvisory ? files.filter(isInScope) : []), isKept };
 }
 
 if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {

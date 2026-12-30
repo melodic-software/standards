@@ -159,11 +159,7 @@ export function mergeAuditState(options: {
       passed[repo.repository] = repo.headSha;
     }
   }
-  return {
-    schemaVersion: 1,
-    standardsConfigHash,
-    passed,
-  };
+  return { schemaVersion: 1, standardsConfigHash, passed };
 }
 
 export function buildFlaggedEntries(

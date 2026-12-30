@@ -86,11 +86,7 @@ test("checkRunnerRoles accepts valid roles, fallbacks, model secrets on AGENT, a
       ].join("\n"),
     },
     (root) => {
-      const result = checkRunnerRoles({
-        root,
-        isPublic: false,
-        variables: VALID_PRIVATE_VARS,
-      });
+      const result = checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS });
       assert.deepEqual(result.findings, []);
       assert.equal(result.checkedWorkflows, 1);
     },
@@ -171,11 +167,7 @@ test("checkRunnerRoles flags bad roles, fallbacks, secrets, permissions, environ
       ].join("\n"),
     },
     (root) => {
-      const { findings } = checkRunnerRoles({
-        root,
-        isPublic: false,
-        checkVariables: false,
-      });
+      const { findings } = checkRunnerRoles({ root, isPublic: false, checkVariables: false });
       const messages = findings.map((item) => item.message);
       assert.ok(
         messages.some((m) => m.includes("hardcoded") && m.includes("names no runner role")),
@@ -389,10 +381,9 @@ test("checkRunnerRoles permits public ARM64 fallback expressions for caller-chos
       ].join("\n"),
     },
     (root) => {
-      const messages = checkRunnerRoles({
-        root,
-        isPublic: true,
-      }).findings.map((finding) => finding.message);
+      const messages = checkRunnerRoles({ root, isPublic: true }).findings.map(
+        (finding) => finding.message,
+      );
       assert.ok(
         messages.some(
           (m) => m.includes("static-arm") && m.includes("falls back to 'ubuntu-24.04-arm'"),

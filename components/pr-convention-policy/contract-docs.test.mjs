@@ -151,10 +151,7 @@ test("optionalSectionGuidance keys must equal optionalSections and stay disjoint
   assert.match(mismatch[0], /optionalSectionGuidance keys/);
 
   const overlap = validateInputs(
-    withBody({
-      optionalSections: ["Summary"],
-      optionalSectionGuidance: { Summary: "dup" },
-    }),
+    withBody({ optionalSections: ["Summary"], optionalSectionGuidance: { Summary: "dup" } }),
   );
   assert.equal(overlap.length, 1);
   assert.match(overlap[0], /overlaps body\.requiredSections/);

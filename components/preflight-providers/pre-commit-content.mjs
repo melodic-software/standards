@@ -84,11 +84,7 @@ function runGuardrailScript({ scriptPath, args, repoRoot, env, stdinText = "" })
     cwd: repoRoot,
     encoding: "utf8",
     input: stdinText,
-    env: {
-      ...process.env,
-      ...env,
-      CHECKS_UNSKIPPABLE: "1",
-    },
+    env: { ...process.env, ...env, CHECKS_UNSKIPPABLE: "1" },
   });
   if (result.error) {
     if (result.error.code === "ENOENT") {

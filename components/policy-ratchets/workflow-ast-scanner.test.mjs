@@ -160,10 +160,7 @@ test("evaluateWorkflowLineCount and evaluatePolicyRatchets enforce monotonic wor
           "name: Demo\n# zizmor: ignore[unpinned-uses]\njobs:\n  a:\n    if: a && b && c && d && e && f\n    steps:\n      - run: echo ok\n",
       },
     ],
-    ratchets: {
-      maxIfOperators: 4,
-      zeroWorkflowComments: "error",
-    },
+    ratchets: { maxIfOperators: 4, zeroWorkflowComments: "error" },
   });
   assert.equal(result.ok, false);
   assert.ok(result.blockingFindings.some((f) => f.rule === "max-if-operators"));

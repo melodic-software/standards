@@ -99,11 +99,7 @@ function getSchemaValidator() {
     readFileSync(POLICY_SCHEMA_PATH, "utf8"),
     `pr convention policy schema at ${POLICY_SCHEMA_PATH}`,
   );
-  const ajv = new Ajv2020({
-    allErrors: false,
-    strict: true,
-    validateFormats: false,
-  });
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
   cachedSchemaValidator = ajv.compile(policySchema);
   return cachedSchemaValidator;
 }

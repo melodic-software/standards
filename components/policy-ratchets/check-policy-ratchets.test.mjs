@@ -81,12 +81,8 @@ test("ratchet-overrides.schema.json has 1:1 key parity with policy.schema.json a
     validate({
       banIfFormatPacking: true,
       requireShaPins: false,
-      contextBudgets: {
-        "AGENTS.md": { maxBytes: 4096, maxLines: 80 },
-      },
-      maxWorkflowInputsByFile: {
-        ".github/workflows/pr-check.yml": 10,
-      },
+      contextBudgets: { "AGENTS.md": { maxBytes: 4096, maxLines: 80 } },
+      maxWorkflowInputsByFile: { ".github/workflows/pr-check.yml": 10 },
     }),
     true,
     ajv.errorsText(validate.errors),
@@ -140,9 +136,7 @@ jobs:
       maxParams: 3,
       noDeepParentTraversal: "error",
       cantFailTests: "error",
-      contextBudgets: {
-        "AGENTS.md": { maxBytes: 20, maxLines: 2 },
-      },
+      contextBudgets: { "AGENTS.md": { maxBytes: 20, maxLines: 2 } },
     },
     baseFiles: [],
     files: [
@@ -152,14 +146,8 @@ jobs:
         path: "src/app.ts",
         content: `import x from "${["..", "..", "..", "outside.ts"].join("/")}";\nexport function many(a: number, b: number, c: number, d: number) { return a + b + c + d; }\n`,
       },
-      {
-        path: "src/app.test.ts",
-        content: `test("empty", () => {\n  const x = 1;\n});\n`,
-      },
-      {
-        path: "AGENTS.md",
-        content: "line 1\nline 2\nline 3 exceeding byte cap\n",
-      },
+      { path: "src/app.test.ts", content: `test("empty", () => {\n  const x = 1;\n});\n` },
+      { path: "AGENTS.md", content: "line 1\nline 2\nline 3 exceeding byte cap\n" },
     ],
   });
 
@@ -310,9 +298,7 @@ test("cant-fail scanner parses Playwright destructured callback params and funct
 test("auto-mode context-budget compares growth strictly in the violated dimension", () => {
   const ratchets = {
     mode: "auto",
-    contextBudgets: {
-      "AGENTS.md": { maxBytes: 500, maxLines: 2 },
-    },
+    contextBudgets: { "AGENTS.md": { maxBytes: 500, maxLines: 2 } },
   };
   const baseFiles = [{ path: "AGENTS.md", content: "line 1\nline 2\nline 3\n" }];
 
@@ -679,10 +665,7 @@ jobs:
 
   assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "error");
   assert.equal(evaluateIfFormatPacking([packed]).length, 1);
-  const defaultResult = packingFindings({
-    mode: "enforcing",
-    files: [packed],
-  });
+  const defaultResult = packingFindings({ mode: "enforcing", files: [packed] });
   assert.equal(defaultResult.blocking.length, 1);
   const offResult = packingFindings({
     mode: "enforcing",
