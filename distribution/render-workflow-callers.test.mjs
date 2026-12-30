@@ -650,6 +650,7 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
 });
 
 test("the automation event caller receives every event and input of the automations it can start", () => {
+  const WORKFLOW_REPLACED_BY_THIS_CALLER = "On Issue Triage";
   const { on } = workflows["components/automation-event/on-automation-event.yml"];
   const { automation, ...inputs } = on.workflow_dispatch.inputs;
   const triggers = automation.options.map((name) => {
@@ -663,8 +664,9 @@ test("the automation event caller receives every event and input of the automati
     new Set(on.issues.types),
     collect(({ issues }) => issues?.types),
   );
+  assert.ok(!on.workflow_run.workflows.includes(WORKFLOW_REPLACED_BY_THIS_CALLER));
   assert.deepEqual(
-    new Set([...on.workflow_run.workflows, "On Issue Triage"]),
+    new Set([...on.workflow_run.workflows, WORKFLOW_REPLACED_BY_THIS_CALLER]),
     collect((trigger) => trigger.workflow_run?.workflows),
   );
   assert.deepEqual(
