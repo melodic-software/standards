@@ -495,6 +495,7 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
     hold: true,
     task_instructions: "instructions",
     issue_artifact_ref: "#12",
+    closes_issue: "#7",
     exclude_paths: "docs/**",
     context_repos: '["owner/one","owner/two"]',
     context_repo_ids: "101,102",
@@ -519,6 +520,7 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
       "context-repo-ids": "101,102",
       "prefetch-urls": "https://docs.example/a\nhttps://docs.example/b",
       hold: true,
+      "closes-issue": "#7",
     },
   });
 });
@@ -547,6 +549,7 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
         "context-repo-ids": "",
         "prefetch-urls": "",
         hold: false,
+        "closes-issue": "",
       },
     });
   }
