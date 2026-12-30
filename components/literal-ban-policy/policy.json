@@ -190,8 +190,8 @@
         "**/*.bicep",
         "**/*.tf"
       ],
-      "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` circuit breakers.",
-      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` circuit breakers) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` kill switches.",
+      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
       "notAFix": "another name that starts with a vendor, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },

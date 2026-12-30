@@ -16,7 +16,7 @@ const VALID_KINDS = new Set([
   "cost-gate",
   "capability-opt-in",
   "stage-opt-out",
-  "circuit-breaker",
+  "kill-switch",
 ]);
 const ORG_LOCKED_KINDS = new Set(["safety-brake", "cost-gate"]);
 

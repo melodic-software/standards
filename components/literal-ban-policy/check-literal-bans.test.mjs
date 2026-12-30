@@ -523,7 +523,7 @@ Compile with -O3, breathe O2, and route via balanced, strong, or frontier.
   );
 });
 
-test("org-var-vendor-leak catches vendor-prefixed vars across workflows and IaC while permitting canonical provider circuit breakers and CLAUDE_EVALS_DISABLED baseline", async (t) => {
+test("org-var-vendor-leak catches vendor-prefixed vars across workflows and IaC while permitting canonical provider kill switches and CLAUDE_EVALS_DISABLED baseline", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/vendor-vars.yml": `name: Vendor Vars
 on: workflow_dispatch
