@@ -123,9 +123,9 @@ Checks:
   blocking (`🔴 Important`); route speculative grammar edge cases on heuristic
   parsers as non-blocking (`🟡 Nit`) for a single follow-up hardening issue.
 - Apply the four-axis default policy (**Risk**, **Architecture**,
-  **Decisions**, **Break-glass**) and treat edits to `docs/review/**`,
-  `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as policy
-  self-edits (`standards/review/policy-defaults.md#four-axis-default-policy`).
+  **Decisions**, **Break-glass**). Judge a change of a review rule by what it
+  means, not by its path: a looser review rule or merge rule waits for the owner
+  (`standards/review/policy-defaults.md#policy-cascade-and-file-conventions`).
 
 ## Security lane scope
 
