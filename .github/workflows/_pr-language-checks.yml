@@ -94,7 +94,9 @@ jobs:
           sparse-checkout: |
             .github/actions/ruff
             .github/actions/check-static-analysis/tools/complexipy.mjs
+            .github/actions/check-static-analysis/tools/complexipy-requirements.txt
             .github/actions/check-static-analysis/tools/ty.mjs
+            .github/actions/check-static-analysis/tools/ty-requirements.txt
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - parallel:

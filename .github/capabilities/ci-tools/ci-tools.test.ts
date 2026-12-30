@@ -9,7 +9,12 @@ import { inspect } from "node:util";
 import { parse as parseYaml } from "yaml";
 
 import { normalizeArch, resolveToolSpec, SUPPORTED_ARCHES, TOOL_SPECS } from "./install-tool.ts";
-import { baseRefArguments, readPythonToolVersion, runCommandsParallel } from "./run-policies.ts";
+import {
+  baseRefArguments,
+  findPythonToolRequirements,
+  readPythonToolVersion,
+  runCommandsParallel,
+} from "./run-policies.ts";
 import {
   fetchRemoteAutomationSchema,
   validateAutomationDocument,
@@ -647,4 +652,9 @@ test("the Python lane reads its tool versions from ci-workflows and stops withou
   fs.mkdirSync(path.dirname(engine), { recursive: true });
   fs.writeFileSync(engine, 'const PINNED_TY_VERSION = "1.5.0";\n');
   assert.equal(readPythonToolVersion("ty", checkout), "1.5.0");
+
+  assert.equal(findPythonToolRequirements("ty", checkout), undefined);
+  const requirements = path.join(path.dirname(engine), "ty-requirements.txt");
+  fs.writeFileSync(requirements, "ty==1.5.0 --hash=sha256:aaaa\n");
+  assert.equal(findPythonToolRequirements("ty", checkout), requirements);
 });

@@ -394,12 +394,27 @@ export function readPythonToolVersion(
   );
 }
 
+export function findPythonToolRequirements(
+  tool: keyof typeof PYTHON_TOOL_PINS,
+  ciWorkflowsDirectory: string,
+): string | undefined {
+  const folder = path.dirname(PYTHON_TOOL_PINS[tool].file);
+  const file = path.join(ciWorkflowsDirectory, folder, `${tool}-requirements.txt`);
+  return ciWorkflowsDirectory && fs.existsSync(file) ? file : undefined;
+}
+
 function runPythonLane(): void {
   const homeBin = path.join(os.homedir(), ".local", "bin");
+  const ciWorkflowsDirectory = process.env.CI_WORKFLOWS_DIR ?? "";
+  const hashedTools: string[] = [];
   for (const tool of ["ruff", "complexipy", "ty"] as const) {
-    const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
+    const requirements = findPythonToolRequirements(tool, ciWorkflowsDirectory);
+    if (requirements) {
+      hashedTools.push("--requirement", requirements);
+      continue;
+    }
+    const version = readPythonToolVersion(tool, ciWorkflowsDirectory);
     run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
-    run(path.join(homeBin, tool), ["--version"]);
   }
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [
@@ -411,8 +426,10 @@ function runPythonLane(): void {
     "--require-hashes",
     "--requirement",
     "components/lefthook/comment-lint/requirements.txt",
+    ...hashedTools,
   ]);
   const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
+  for (const tool of ["ruff", "complexipy", "ty"]) run(tool, ["--version"], env);
   run(
     "bash",
     [
