@@ -82,7 +82,7 @@ case "\$*" in
 esac
 SH
 chmod +x "$work/bin/shellcheck"
-shared="<--rcfile><$remote/.lefthook/pre-commit/../../.shellcheckrc>"
+shared="<--rcfile><$remote/.shellcheckrc>"
 quick='<--extended-analysis=false>'
 
 lint_shell() {

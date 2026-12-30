@@ -40,6 +40,9 @@ assert_hook_script() {
   fi
 }
 
+assert_eq 'only lib/shared-hook.sh tells the shared hooks from a copy in a repository. Fix: start the script named here with the line that loads lib/shared-hook.sh, as standards-typos.sh does. Not a fix: a second copy of that check' \
+  '' "$(cd "$root" && grep -lE 'lefthook-remotes|^src=' .lefthook/*/*.sh)"
+
 while IFS= read -r script; do
   assert_hook_script "pre-commit/$script"
 done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,pipeline,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
