@@ -235,7 +235,11 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function judgeFile({ file, root, registry }) {
+function judgeFile({ file, root, registry, data }) {
+  const dataReason = reasonToExclude(file, data);
+  if (dataReason !== undefined) {
+    return { reason: dataReason };
+  }
   const folder = path.posix.dirname(file);
   const folderReason = reasonToExclude(path.posix.join(folder, NAME_ONLY), registry.exclude);
   if (folderReason !== undefined) {
@@ -280,7 +284,7 @@ export function evaluateLanguageCoverage({
   registry = loadLanguageCoverageRegistry(),
   repositoryExclude = [],
 }) {
-  const named = files
+  const tracked = files
     .map((file) =>
       String(file ?? "")
         .replaceAll("\\", "/")
@@ -288,15 +292,6 @@ export function evaluateLanguageCoverage({
     )
     .filter(Boolean);
   const data = readRepositoryData(root, registry);
-  const excluded = {};
-  const count = (reason) => {
-    excluded[reason] = (excluded[reason] ?? 0) + 1;
-  };
-  const tracked = named.filter((file) => {
-    const reason = reasonToExclude(file, data);
-    if (reason !== undefined) count(reason);
-    return reason === undefined;
-  });
   const unexplained = repositoryExclude.filter(
     ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
   );
@@ -305,11 +300,13 @@ export function evaluateLanguageCoverage({
     root,
     binaries: registry.raw.binaries,
     isKnownType: (file) => hasKnownType(file, registry),
+    isData: (file) => reasonToExclude(file, data) !== undefined,
   });
   const findings = new Set(unexplained.map(({ finding }) => finding));
+  const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry });
+    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)
@@ -319,7 +316,7 @@ export function evaluateLanguageCoverage({
     } else if (reason === undefined) {
       checked += 1;
     } else {
-      count(reason);
+      excluded[reason] = (excluded[reason] ?? 0) + 1;
     }
   }
   return { findings: [...findings], stats: { checked, excluded } };
