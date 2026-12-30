@@ -26,7 +26,6 @@ import {
   PRIVATE_MARKER,
   type RegisteredWorkflow,
   renderIssueBody,
-  renderPrivateIssueBody,
   renderTable,
   type ScheduledRun,
   type Triggers,
@@ -310,7 +309,9 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
       title: ISSUE_TITLE,
       recovered: RECOVERED,
     },
-    rows.length > 0 ? renderIssueBody(rows, options.runUrl) : undefined,
+    rows.length > 0
+      ? renderIssueBody({ visibility: "public", rows, runUrl: options.runUrl })
+      : undefined,
     options.runUrl,
   );
   const counts = [...outcomes].map(([outcome, judged]) =>
@@ -373,7 +374,8 @@ export function auditPrivateRepositories(
     },
     (name) => {
       const { checked, rows } = listFailingRows(gh, name, now);
-      const issueBody = rows.length > 0 ? renderPrivateIssueBody(rows, runUrl) : undefined;
+      const issueBody =
+        rows.length > 0 ? renderIssueBody({ visibility: "private", rows, runUrl }) : undefined;
       return { checked, failing: rows.length, issueBody };
     },
   );

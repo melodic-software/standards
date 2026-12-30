@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import process from "node:process";
+
+import {
+  FLEET_AUDIT_ISSUE_MARKER as MARKER,
+  renderFleetAuditIssueBody,
+  FLEET_AUDIT_ISSUE_TITLE as TITLE,
+} from "../../.github/capabilities/fleet-audit/report-format.ts";
+import { loadIssueBodyContract } from "../issue-body-contract/issue-body.mts";
+
+const gh = (args, capture = false) =>
+  execFileSync("gh", args, {
+    encoding: "utf8",
+    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+  });
+
+const hasMarker = (text) => text.startsWith(`${MARKER}\n`) || text.startsWith(`${MARKER}\r\n`);
+
+function fileIssue(entry, contractPath) {
+  const name = typeof entry?.repository === "string" ? entry.repository : "";
+  const failed = Array.isArray(entry?.failed) ? entry.failed : [];
+  const validFailed = failed.length > 0 && failed.every((x) => typeof x === "string" && x !== "");
+  const url = typeof entry?.url === "string" ? entry.url : "";
+  if (!name || !validFailed || !url) {
+    const failedText = validFailed ? failed.join(" and ") : "";
+    process.stderr.write(
+      `::error::incomplete flagged entry (repository='${name}' failed='${failedText}' url='${url}')\n`,
+    );
+    return false;
+  }
+  const repository = `melodic-software/${name}`;
+  const contract = contractPath ? loadIssueBodyContract(contractPath) : undefined;
+  const body = renderFleetAuditIssueBody({
+    visibility: "public",
+    repository,
+    failedChecks: failed,
+    runUrl: url,
+    ...(contract ? { contract } : {}),
+  });
+  const q = `q=repo:${repository} is:issue in:body "${MARKER}"`;
+  const raw = gh(["api", "-X", "GET", "search/issues", "-f", q, "--jq", ".items"], true);
+  const existing = JSON.parse(raw).find((item) => hasMarker(item.body ?? ""));
+  if (!existing) {
+    gh(["issue", "create", "-R", repository, "--type", "Bug", "--title", TITLE, "--body", body]);
+    return true;
+  }
+  const num = String(existing.number);
+  if (existing.state === "closed") gh(["issue", "reopen", num, "-R", repository]);
+  gh(["issue", "edit", num, "-R", repository, "--title", TITLE, "--body", body]);
+  process.stdout.write(`Updated ${repository}#${num}\n`);
+  return true;
+}
+
+let entries;
+try {
+  if (!process.env.FLAGGED) throw new Error("FLAGGED JSON array is required");
+  entries = JSON.parse(process.env.FLAGGED);
+  if (!Array.isArray(entries)) throw new Error("FLAGGED must be a JSON array");
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
+
+const contractPath = process.env.ISSUE_BODY_CONTRACT_PATH;
+let exitCode = 0;
+for (const entry of entries) {
+  const name = typeof entry?.repository === "string" ? entry.repository : "";
+  try {
+    if (fileIssue(entry, contractPath)) continue;
+  } catch (error) {
+    if (error instanceof Error && error.message) process.stderr.write(`${error.message}\n`);
+  }
+  process.stdout.write(`::error::could not file the issue in melodic-software/${name}\n`);
+  exitCode = 1;
+}
+process.exit(exitCode);

@@ -1,5 +1,10 @@
+import {
+  type IssueBodyContract,
+  loadIssueBodyContract,
+  renderContractIssueBody,
+} from "#components/issue-body-contract/issue-body.mts";
+
 import { OWNER } from "../shared/github.ts";
-import { heading, renderBugBody } from "../shared/issue-body.ts";
 import type { ScheduleEntry } from "./cron-schedule.ts";
 
 export interface ScheduledRun {
@@ -41,11 +46,6 @@ export const FOLLOW_UP_FAILED_SHARE = 0.2;
 const FOLLOW_UP_RULE = `at least ${String(FOLLOW_UP_FAILED_RUNS)} failed runs and at least ${String(FOLLOW_UP_FAILED_SHARE * 100)}% of the runs that succeeded or failed, among the newest 100 finished runs of the last 7 days`;
 
 const UPDATE_RULE = `The newest ${String(UPDATE_RUNS_THAT_FAIL)} runs of a Dependabot update job do not all fail.`;
-
-const GOAL =
-  "Every scheduled and follow-up job succeeds again. Such a job runs with nobody watching, so its work stays undone until someone acts on this issue.";
-
-const LIMITS_SOURCE = `[the audit that sets these limits](https://github.com/${OWNER}/standards/blob/main/.github/capabilities/scheduled-workflows/report-format.ts)`;
 
 export function code(text: string): string {
   return `\`${text.replaceAll(/[^\w ./*,:@-]/gu, "?")}\``;
@@ -108,30 +108,82 @@ export function renderTable(rows: readonly string[]): string {
   ].join("\n");
 }
 
-export function renderIssueBody(rows: readonly string[], runUrl: string): string {
-  return renderBugBody(MARKER, {
-    goal: GOAL,
-    "acceptance-criteria": `- Every workflow and update job listed under ${heading("actual-behavior")} has recovered. Proof: the daily check no longer lists any, and closes this issue.`,
-    "expected-behavior": `Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE} Source: ${LIMITS_SOURCE}.`,
-    "actual-behavior": `[This check](${runUrl}) found scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:
+export type RepositoryVisibility = "public" | "private";
 
-${renderTable(rows)}`,
-    "steps-to-reproduce": `1. Open the newest run of each workflow listed under ${heading("actual-behavior")}.
-2. If a workflow did not start, open its page and check its schedule.`,
-    context: `The daily check rewrites the list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual run does not. A workflow that is disabled on GitHub is left out.`,
-  });
+export interface ScheduledWorkflowIssueInput {
+  readonly visibility: RepositoryVisibility;
+  readonly rows: readonly string[];
+  readonly runUrl: string;
+  readonly contract?: IssueBodyContract;
 }
 
-export function renderPrivateIssueBody(rows: readonly string[], runUrl: string): string {
-  return renderBugBody(PRIVATE_MARKER, {
-    goal: GOAL,
-    "acceptance-criteria": `- Every workflow and update job listed under ${heading("actual-behavior")} has recovered. Proof: the daily check no longer lists any, and closes this issue.`,
-    constraints: `Fix: correct what made the run fail or run out of time, then re-run it or wait for the next scheduled run. Disabling the workflow, removing its schedule, ignoring the failed step or only raising \`timeout-minutes\` is not a fix.`,
-    "expected-behavior": `The newest scheduled run of every workflow in this repository succeeds. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE} Source: ${LIMITS_SOURCE}.`,
-    "actual-behavior": `[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:
+const ISSUE_GOAL =
+  "Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.";
 
-${renderTable(rows)}`,
-    "steps-to-reproduce": `Open the newest run of each workflow listed under ${heading("actual-behavior")}.`,
-    context: `The daily check rewrites the list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual or skipped run does not.`,
+const ISSUE_ACCEPTANCE_CRITERIA =
+  "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
+
+const COUNTING_CONSTRAINT =
+  "- A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
+
+const NON_FIX_CONSTRAINT =
+  "- Disabling the workflow, removing its schedule, ignoring the failed step, or only raising `timeout-minutes` is not a fix.";
+
+const LIMITS_SOURCE = `[the audit that sets these limits](https://github.com/${OWNER}/standards/blob/main/.github/capabilities/scheduled-workflows/report-format.ts)`;
+
+const EXPECTED_BEHAVIOR_COMMON = `A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE} Source: ${LIMITS_SOURCE}.`;
+
+interface VisibilityIssueCopy {
+  readonly marker: string;
+  readonly extraConstraints: readonly string[];
+  readonly expectedScheduled: string;
+  readonly actualSummary: string;
+  readonly stepsToReproduce: (actualHeading: string) => string;
+}
+
+const VISIBILITY_COPY: Readonly<Record<RepositoryVisibility, VisibilityIssueCopy>> = {
+  public: {
+    marker: MARKER,
+    extraConstraints: ["- A workflow that is disabled on GitHub is left out."],
+    expectedScheduled: `Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles.`,
+    actualSummary:
+      "scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:",
+    stepsToReproduce: (actualHeading) =>
+      [
+        `1. Open the newest run of each workflow listed under ${actualHeading}.`,
+        "2. If a workflow did not start, open its page and check its schedule.",
+      ].join("\n"),
+  },
+  private: {
+    marker: PRIVATE_MARKER,
+    extraConstraints: [],
+    expectedScheduled: "The newest scheduled run of every workflow in this repository succeeds.",
+    actualSummary: `scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:`,
+    stepsToReproduce: (actualHeading) =>
+      `Open the newest run of each workflow listed under ${actualHeading}.`,
+  },
+};
+
+export function renderIssueBody({
+  visibility,
+  rows,
+  runUrl,
+  contract,
+}: ScheduledWorkflowIssueInput): string {
+  const resolvedContract = contract ?? loadIssueBodyContract();
+  const actualHeading = resolvedContract.sections["actual-behavior"]?.heading ?? "Actual behavior";
+  const copy = VISIBILITY_COPY[visibility];
+  return renderContractIssueBody({
+    type: "bug",
+    marker: copy.marker,
+    sections: {
+      goal: ISSUE_GOAL,
+      "acceptance-criteria": ISSUE_ACCEPTANCE_CRITERIA,
+      constraints: [COUNTING_CONSTRAINT, ...copy.extraConstraints, NON_FIX_CONSTRAINT].join("\n"),
+      "expected-behavior": `${copy.expectedScheduled} ${EXPECTED_BEHAVIOR_COMMON}`,
+      "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
+      "steps-to-reproduce": copy.stepsToReproduce(actualHeading),
+    },
+    contract: resolvedContract,
   });
 }
