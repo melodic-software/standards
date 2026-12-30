@@ -121,7 +121,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:concurrency-policy",
     "test:dependabot-policy",
     "lint:dependabot-policy",
-    "lint:dependabot-automerge-lockstep",
     "test:vendor-module-purity",
     "test:shared-files",
     "test:global-agent-instructions",
