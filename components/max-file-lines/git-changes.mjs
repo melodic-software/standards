@@ -74,6 +74,23 @@ export function readFileAt(root, ref, file) {
   return gitOrNull(root, ["show", `${ref}:./${file}`])?.toString("utf8") ?? null;
 }
 
+export function readFilesAt(root, versions) {
+  const names = versions.map(({ ref, file }) => `${ref}:./${file}`);
+  const output = git(root, ["cat-file", "--batch=%(objectsize)"], {
+    input: `${names.join("\n")}\n`,
+  });
+  let offset = 0;
+  return names.map((name) => {
+    const headerEnd = output.indexOf(NEWLINE_BYTE, offset);
+    const header = output.toString("utf8", offset, headerEnd);
+    offset = headerEnd + 1;
+    if (header === `${name} missing`) return null;
+    const contentStart = offset;
+    offset += Number(header) + 1;
+    return output.toString("utf8", contentStart, offset - 1);
+  });
+}
+
 function parseRawDiff(stdout) {
   const tokens = stdout.split("\0");
   const changes = [];
