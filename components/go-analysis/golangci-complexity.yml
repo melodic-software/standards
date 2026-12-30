@@ -5,7 +5,7 @@ linters:
   enable:
     - depguard
     - errcheck
-    - gocyclo
+    - gocognit
     - govet
     - ineffassign
     - nolintlint
@@ -21,7 +21,7 @@ linters:
               desc: Use os or io standard-library functions instead of deprecated io/ioutil.
             - pkg: github.com/pkg/errors
               desc: Use standard-library errors and fmt.Errorf("%w") instead of archived github.com/pkg/errors.
-    gocyclo:
+    gocognit:
       min-complexity: 15
     nolintlint:
       allow-unused: false
