@@ -281,23 +281,19 @@ test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or sta
   );
 });
 
-test("selectDeltaRepositories skips unchanged passing repos and partitionBatches bounds VMs to 1-4", () => {
+test("selectDeltaRepositories skips unchanged passing repos and partitionBatches makes at most two batches", () => {
   const repos = Array.from({ length: 18 }, (_, index) => ({
     repository: `repo-${String(index + 1).padStart(2, "0")}`,
-    private: index >= 9,
     sandbox: false,
     installed: true,
     headSha: `sha-${String(index + 1)}`,
   }));
   const fullBatches = partitionBatches(repos);
-  assert.ok(fullBatches.length >= 1 && fullBatches.length <= 4);
+  assert.equal(fullBatches.length, 2);
   assert.equal(
     fullBatches.reduce((sum, batch) => sum + batch.repositories.length, 0),
     18,
   );
-  for (const batch of fullBatches) {
-    assert.ok(batch.repositories.every((repo) => repo.private === batch.private));
-  }
 
   const priorState = {
     schemaVersion: 1 as const,
@@ -310,24 +306,25 @@ test("selectDeltaRepositories skips unchanged passing repos and partitionBatches
     ["repo-17", "repo-18"],
   );
   const deltaBatches = partitionBatches(delta);
-  assert.equal(deltaBatches.length, 1);
-  assert.equal(deltaBatches[0]?.repositories_csv, "repo-17,repo-18");
+  assert.deepEqual(
+    deltaBatches.map((batch) => batch.repositories),
+    [delta],
+  );
 });
 
 test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and exclude failing ones", () => {
   const allRepos = [
-    { repository: "unchanged", private: false, sandbox: false, installed: true, headSha: "sha-1" },
-    { repository: "fixed", private: true, sandbox: false, installed: true, headSha: "sha-2" },
-    { repository: "broken", private: false, sandbox: false, installed: true, headSha: "sha-3" },
-    { repository: "external", private: false, sandbox: false, installed: false, headSha: "sha-4" },
+    { repository: "unchanged", sandbox: false, installed: true, headSha: "sha-1" },
+    { repository: "fixed", sandbox: false, installed: true, headSha: "sha-2" },
+    { repository: "broken", sandbox: false, installed: true, headSha: "sha-3" },
+    { repository: "external", sandbox: false, installed: false, headSha: "sha-4" },
   ];
   const batchReports = [
     {
-      batchId: "public-1",
+      batchId: "1",
       results: [
         {
           repository: "broken",
-          private: false,
           sandbox: false,
           installed: true,
           headSha: "sha-3",
@@ -336,7 +333,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
         },
         {
           repository: "external",
-          private: false,
           sandbox: false,
           installed: false,
           headSha: "sha-4",
@@ -346,11 +342,10 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
       ],
     },
     {
-      batchId: "private-1",
+      batchId: "2",
       results: [
         {
           repository: "fixed",
-          private: true,
           sandbox: false,
           installed: true,
           headSha: "sha-2",
@@ -374,14 +369,13 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
 
   const { flagged, uninstalled } = buildFlaggedEntries(
     batchReports,
-    new Map([["public-1", "https://example.invalid/jobs/1"]]),
+    new Map([["1", "https://example.invalid/jobs/1"]]),
     "https://example.invalid/runs/1",
   );
   assert.deepEqual(flagged, [
     {
       repository: "broken",
       installed: true,
-      private: false,
       sandbox: false,
       url: "https://example.invalid/jobs/1",
       failed: ["Audit with zizmor"],
@@ -509,7 +503,6 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
   const resultsDir = path.join(temp, "results");
   const failedResult = (repository: string, installed: boolean) => ({
     repository,
-    private: false,
     sandbox: false,
     installed,
     headSha: "sha",
@@ -574,7 +567,6 @@ function runBatchWithStubs(
     pins: readonly string[];
     dependabot?: string;
     repository?: string;
-    isPrivate?: boolean;
     nodeOptions?: string;
   },
 ) {
@@ -593,11 +585,10 @@ function runBatchWithStubs(
   ]);
   const { result, report } = spawnRunBatch(
     temp,
-    "public-1",
+    "1",
     [
       {
         repository: stubs.repository ?? "sample",
-        private: stubs.isPrivate ?? false,
         sandbox: false,
         installed: true,
         headSha: "sha-1",
@@ -632,7 +623,7 @@ const PIN_FINDING_STUB = [
 test("audit-fleet.ts finalize downloads the batch reports and writes the next state", (t) => {
   const temp = makeTemp(t, "audit-fleet-test-");
   const binDir = path.join(temp, "bin");
-  const repo = { repository: "ok", private: false, sandbox: false, installed: true, headSha: "s1" };
+  const repo = { repository: "ok", sandbox: false, installed: true, headSha: "s1" };
   const report = { batchId: "a", results: [{ ...repo, passed: true, failedChecks: [] }] };
   writeStub(binDir, "gh", [
     'printf "%s\\n" "$*" >"$GH_LOG"',
@@ -763,33 +754,18 @@ test("audit-fleet.ts run-batch flags a review-only policy entry whose directory 
   }
 });
 
-test("audit-fleet.ts run-batch names only the broken rule of a private repository's Dependabot settings", (t) => {
+test("audit-fleet.ts run-batch flags a repository whose Dependabot settings are unreadable", (t) => {
   const run = runBatchWithStubs(t, {
     audit: CLEAN_STUB,
     pins: CLEAN_STUB,
-    dependabot: UNGROUPED_DEPENDABOT,
-    isPrivate: true,
+    dependabot: "value: [",
   });
+  assert.equal(run.exitCode, 1);
   assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
-  assert.match(run.stdout, /::error::\.github\/dependabot\.yml: groups-missing\n/u);
-  assert.doesNotMatch(run.stdout, /npm:\//u);
-});
-
-test("audit-fleet.ts run-batch flags a repository whose Dependabot settings are unreadable", (t) => {
-  for (const isPrivate of [false, true]) {
-    const run = runBatchWithStubs(t, {
-      audit: CLEAN_STUB,
-      pins: CLEAN_STUB,
-      dependabot: "private-value: [",
-      isPrivate,
-    });
-    assert.equal(run.exitCode, 1);
-    assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
-    assert.deepEqual(run.flagged, ["sample"]);
-    assert.match(run.stdout, /::error::\.github\/dependabot\.yml or .+: unreadable-settings: /u);
-    assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
-    assert.equal(/not valid YAML/u.test(run.stderr), !isPrivate);
-  }
+  assert.deepEqual(run.flagged, ["sample"]);
+  assert.match(run.stdout, /::error::\.github\/dependabot\.yml or .+: unreadable-settings: /u);
+  assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
+  assert.match(run.stdout, /not valid YAML/u);
 });
 
 test("audit-fleet.ts run-batch fails without flagging a repository when the Dependabot analyzer is broken", (t) => {
