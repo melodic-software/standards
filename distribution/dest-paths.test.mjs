@@ -126,11 +126,10 @@ test("only named files are copied, and every named file still is", () => {
   ]);
 });
 
-test("azure-iac includes dotnet-analysis and node-runtime destinations", () => {
+test("azure-iac includes dotnet-analysis destinations", () => {
   const paths = lookupDestPaths(readDestPathsIndex(ROOT), "melodic-software/azure-iac");
   assert.ok(paths.includes("eng/dotnet-analysis/Directory.Build.props"));
   assert.ok(paths.includes("eng/dotnet-analysis/dotnet.globalconfig"));
-  assert.ok(paths.includes(".node-version"));
 });
 
 test("unknown target returns an empty list (no-op)", () => {

@@ -21,8 +21,6 @@ CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysi
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
 HOOK_BIN_DIR='/usr/local/bin'
 CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint zizmor)
-SQRUFF_RELEASES='https://github.com/quarylabs/sqruff/releases/download'
-SQRUFF_ASSET='sqruff-linux-x86_64-musl.tar.gz'
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
 HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
@@ -246,11 +244,10 @@ install_ci_release_tool() {
     install_release_binary "$tool" "$installer" "$work"
 }
 install_sqruff() {
-  local installer="$1" work="$2" action="$2/sqruff.yml" version
-  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-estate-extras/action.yml" "$action" || return 1
-  version="$(action_default "$action" sqruff-version)"
-  SHA256="$(action_default "$action" sqruff-sha256)" URL="$SQRUFF_RELEASES/v$version/$SQRUFF_ASSET" \
-  ARCHIVE_MEMBER=sqruff install_release_binary sqruff "$installer" "$work"
+  local shared="$2/actions/_shared/install-release.sh" installer="$2/actions/check-static-analysis/install-sqruff.sh"
+  mkdir -p "${shared%/*}" "${installer%/*}" && cp "$1" "$shared" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/install-sqruff.sh" "$installer" &&
+    install_release_binary sqruff "$installer" "$2"
 }
 install_hadolint() {
   local work="$1" installer="$1/install-hadolint.sh"
