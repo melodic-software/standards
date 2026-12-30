@@ -6,8 +6,8 @@ Every command, script, agent session and app that uses a person's sign-in draws 
 
 - **Know which limit a command uses.** REST, GraphQL and search have separate limits. Most `gh pr` and `gh issue` commands use GraphQL; `gh run`, `gh workflow`, `gh release` and `gh api <path>` use REST. To check a command, run it with `GH_DEBUG=api` and read the `X-Ratelimit-Resource` header.
 - **Read files from a clone.** `git fetch origin` and `git show origin/HEAD:<path>` make no API request. Read files through the API only when there is no clone.
-- **Make repeated reads conditional.** Send the saved `etag` in `If-None-Match`: an unchanged answer [does not count](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) against the primary limit. `gh api --cache` makes no conditional request; it repeats a stored answer until that expires.
-- **Give unattended automation its own limit.** Use a GitHub App installation token, or `GITHUB_TOKEN` in a workflow. A token with which an app acts for a person still uses that person's limit.
+- **Make repeated REST reads conditional.** Send the saved `etag` in `If-None-Match`: an unchanged answer [does not count](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) against the primary limit. `gh api --cache` makes no conditional request; it repeats a stored answer until that expires.
+- **Know whose limit a call uses.** It follows from the token, not from the tool. A person's own token uses that person's limit, and so does a token with which a GitHub App acts for a person. An [installation token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github-app-installations) of a GitHub App has its own limit, and so has [`GITHUB_TOKEN`](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github_token-in-github-actions) in a workflow. Give unattended automation one of these two.
 
 ## Wait for events
 
@@ -15,13 +15,11 @@ Every command, script, agent session and app that uses a person's sign-in draws 
 - **Without that tool,** wait for a pull request with `gh event listen`, where GitHub has enabled [Event Streams](https://docs.github.com/en/integrations/how-tos/using-github-event-streams) (a preview) for the account. Read the pull request once after `Listening for events.` appears, because earlier changes are not reported.
 - **Delete subscriptions that are no longer needed.** They outlive `gh event listen`, and at `Subscription limit exceeded` no new one can be made. Use `gh event subscription list` and `gh event subscription delete <id>`.
 - **When nothing sends an event,** poll on a fixed schedule with conditional requests, and no faster than the `x-poll-interval` header allows.
-- **Read the log of a finished job while its run continues** with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job_id>/logs`. `gh run view --log-failed` refuses until the whole run is complete.
+- **Read the log of a finished job while its run continues** from a file: `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job_id>/logs > job.log`, then `cat -v job.log`. Never print the raw log to a terminal: others can write text into it, and its escape sequences can change what the terminal shows. Without the flag, `gh` refuses such a log even when it writes to a file. `gh run view --log-failed` refuses until the whole run is complete.
 
 ## Write one at a time
 
 - **Send writes one after another, at least one second apart** ([GitHub's advice](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#pause-between-mutative-requests)). Creating content, such as comments and pull requests, has lower limits of its own, and what the person does on the website counts too.
-- **If `gh pr merge` leaves a pull request that is ready to merge out of the merge queue,** add it with the GraphQL mutation `enqueuePullRequest`, and pass the reviewed commit as `expectedHeadOid`:
-  `mutation { enqueuePullRequest(input: { pullRequestId: "<id>", expectedHeadOid: "<reviewed head sha>" }) { mergeQueueEntry { state position } } }`
 
 ## At a rate-limit error
 
