@@ -7,14 +7,16 @@ import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./autom
 import { runCommentHygiene } from "./comment-hygiene.mjs";
 import {
   dedupeDiagnostics,
+  keepListedFiles,
   makeDiagnostic,
   makeNotCheckedDiagnostic,
   makeUnfinishedDiagnostic,
   namesToolFailure,
+  splitFinding,
 } from "./diagnostic.mjs";
 import {
   makeNoMergeBaseDiagnostic,
-  resolveDefaultBaseRef,
+  resolveDefaultBranch,
   resolveGitSha,
   resolveMergeBase,
 } from "./git-base.mjs";
@@ -30,7 +32,7 @@ const LEVEL_BLOCK = "block";
 const LEVEL_UNAVAILABLE = "unavailable";
 const LEVEL_ERROR = "error";
 
-const FINDING_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
+const FINDING_SEPARATOR_RE = /:(\d+): /gu;
 const REMEDIATION =
   "Delete unnecessary or restating comments, or reshape the code so it needs no comment.";
 
@@ -97,14 +99,8 @@ function checkPythonPygments(env) {
 
 export function parseCommentLintStderr(stderrText, severity) {
   const diagnostics = [];
-  for (const rawLine of stderrText.split(/\r?\n/u)) {
-    const line = rawLine.trim();
-    const match = FINDING_LINE_RE.exec(line);
-    if (!match) {
-      continue;
-    }
-    const [, file, lineNum, message] = match;
-    if (file === "code-tidying" || file === "comment-lint" || file === "comment-lint-ci") {
+  for (const line of stderrText.split(/\r?\n/u)) {
+    if (line.search(FINDING_SEPARATOR_RE) < 0) {
       continue;
     }
     diagnostics.push(
@@ -112,9 +108,7 @@ export function parseCommentLintStderr(stderrText, severity) {
         checkId: CHECK_ID,
         rule: "comment-policy",
         severity,
-        file,
-        line: Number.parseInt(lineNum, 10),
-        message,
+        ...splitFinding(line, FINDING_SEPARATOR_RE),
         remediation: REMEDIATION,
       }),
     );
@@ -198,10 +192,10 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
 
   const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
   const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
+  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
   const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
   if (headSha && !mergeBase) {
-    hygieneDiagnostics.push(makeNoMergeBaseDiagnostic(CHECK_ID, effectiveBase));
+    hygieneDiagnostics.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
   }
   const hasCommittedDiff = Boolean(mergeBase && mergeBase !== headSha);
   const committedSettings = hasCommittedDiff
@@ -246,6 +240,5 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   if (!Array.isArray(files)) {
     return deduped;
   }
-  const allowed = new Set(files);
-  return deduped.filter((item) => !item.file || allowed.has(item.file));
+  return keepListedFiles(deduped, files);
 }

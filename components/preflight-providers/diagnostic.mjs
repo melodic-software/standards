@@ -41,6 +41,24 @@ export function makeDiagnostic({
   return diagnostic;
 }
 
+export function splitFinding(line, separator) {
+  const [match, ...others] = line.matchAll(separator);
+  if (!match || others.length > 0) {
+    return { message: line.trim() };
+  }
+  return {
+    file: line.slice(0, match.index),
+    line: Number.parseInt(match[1], 10),
+    message: line.slice(match.index + match[0].length),
+  };
+}
+
+export function keepListedFiles(diagnostics, files) {
+  const listedName = (file) => file.replaceAll("\\", "/").trim();
+  const listed = new Set(files.map(listedName));
+  return diagnostics.filter((item) => !item.file || listed.has(listedName(item.file)));
+}
+
 export function dedupeDiagnostics(items) {
   const seen = new Set();
   const out = [];

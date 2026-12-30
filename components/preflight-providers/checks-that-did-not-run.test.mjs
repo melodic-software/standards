@@ -51,6 +51,18 @@ function standIn(t, name, script) {
   return { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` };
 }
 
+const homePath = ["", "home", "jdoe", "demo"].join("/");
+
+const NO_COLON_ON_WINDOWS = {
+  skip: process.platform === "win32" && "a file name cannot hold a colon",
+};
+
+function followAdvice(repo, { remediation }) {
+  const command = /Run: (git .+?)\.(?: |$)/u.exec(remediation)?.[1];
+  assert.ok(command, remediation);
+  execFileSync("bash", ["-c", command], { cwd: repo, env: GIT_ENV, stdio: "pipe" });
+}
+
 const notRun = (findings) => findings.filter((item) => item.severity === "error" && !item.file);
 
 for (const checkId of CHECKS) {
@@ -69,8 +81,47 @@ for (const checkId of CHECKS) {
       assert.deepEqual(others, []);
       assert.equal(problem.rule, "no-merge-base");
       assert.ok(problem.message.includes(`'${baseRef}'`), problem.message);
-      assert.match(problem.remediation, /git fetch --unshallow.*--base/u);
+      assert.doesNotMatch(problem.remediation, /provider\.mjs|--unshallow/u);
     }
+    const [problem] = notRun(await run("unrelated"));
+    assert.match(problem.remediation, new RegExp(`--skip ${checkId}`, "u"));
+    followAdvice(repo, problem);
+    assert.deepEqual(await run("unrelated"), []);
+  });
+
+  for (const [clone, depth] of [
+    ["shallow", ["--depth=1"]],
+    ["full", []],
+  ]) {
+    test(`${checkId} fails in a ${clone} clone of one branch until its base is fetched`, async (t) => {
+      const origin = makeRepository(t);
+      git(origin, "switch", "-q", "-c", "change");
+      commitFile(origin, "app.js", "export const value = 1;\n");
+      git(origin, "switch", "-q", "main");
+      commitFile(origin, "main.js", "export const main = 1;\n");
+      const url = pathToFileURL(origin).href;
+      for (const baseRef of [undefined, "origin/main"]) {
+        const repo = path.join(makeFolder(t), "clone");
+        git(origin, "clone", "-q", ...depth, "--single-branch", "-b", "change", url, repo);
+        const run = () => runCheck({ checkId, repoRoot: repo, files: ["app.js"], baseRef });
+        const [problem, ...others] = notRun(await run());
+        assert.deepEqual(others, []);
+        assert.equal(problem?.rule, "no-merge-base");
+        followAdvice(repo, problem);
+        assert.deepEqual(await run(), []);
+      }
+    });
+  }
+
+  test(`${checkId} fails in a repository without a default branch and says how to name one`, async (t) => {
+    const repo = makeRepository(t);
+    git(repo, "branch", "-m", "trunk");
+    const run = () => runCheck({ checkId, repoRoot: repo, files: ["app.js"] });
+    const [problem] = notRun(await run());
+    assert.equal(problem?.rule, "no-merge-base");
+    assert.match(problem.remediation, /git branch main/u);
+    git(repo, "branch", "main");
+    assert.deepEqual(await run(), []);
   });
 
   test(`${checkId} fails in a clone without the commits it needs and passes once they are there`, async (t) => {
@@ -84,8 +135,9 @@ for (const checkId of CHECKS) {
 
     const run = () =>
       runCheck({ checkId, repoRoot: clone, files: ["app.js"], baseRef: "origin/main" });
-    assert.equal(notRun(await run())[0]?.rule, "no-merge-base");
-    git(clone, "fetch", "-q", "--unshallow", "origin");
+    const [problem] = notRun(await run());
+    assert.equal(problem?.rule, "no-merge-base");
+    followAdvice(clone, problem);
     assert.deepEqual(await run(), []);
   });
 
@@ -139,7 +191,7 @@ test("pre-commit-content keeps a finding whose file name is withheld", async (t)
 test("pre-commit-content keeps the findings of a file named like its script", async (t) => {
   const repo = makeRepository(t);
   const file = "pre-commit-content.sh";
-  writeFileSync(path.join(repo, file), `cd ${["", "home", "jdoe", "demo"].join("/")}\n`);
+  writeFileSync(path.join(repo, file), `cd ${homePath}\n`);
   const findings = await runCheck({ checkId: "pre-commit-content", repoRoot: repo, files: [file] });
   assert.deepEqual(
     findings.map((item) => [item.file, item.line]),
@@ -147,14 +199,71 @@ test("pre-commit-content keeps the findings of a file named like its script", as
   );
 });
 
-test("pre-commit-content fails when it cannot read the findings of its script", {
-  skip: process.platform === "win32" && "a file name cannot hold a colon",
-}, async (t) => {
+test(
+  "pre-commit-content places a finding whatever the name of the file",
+  NO_COLON_ON_WINDOWS,
+  async (t) => {
+    for (const file of ["a: b.txt", " lead.txt", "l:12: x.txt", "guardrails:x.txt", "a\\b.txt"]) {
+      const repo = makeRepository(t);
+      writeFileSync(path.join(repo, file), `cd ${homePath}\n`);
+      const run = (files) => runCheck({ checkId: "pre-commit-content", repoRoot: repo, files });
+      const listed = [file.trim().replaceAll("\\", "/")];
+      const findings = await run(listed);
+      assert.deepEqual(
+        findings.map((item) => [item.file.trim(), item.line]),
+        [[...listed, 1]],
+      );
+      assert.deepEqual(await run(["app.js"]), []);
+    }
+  },
+);
+
+test(
+  "pre-commit-content reports a finding that it cannot place without a file",
+  NO_COLON_ON_WINDOWS,
+  async (t) => {
+    const repo = makeRepository(t);
+    const file = "a:1: machine-specific path (b).txt";
+    writeFileSync(path.join(repo, file), `cd ${homePath}\n`);
+    const options = { checkId: "pre-commit-content", repoRoot: repo, files: [file] };
+    const [problem, ...others] = notRun(await runCheck(options));
+    assert.deepEqual(others, []);
+    assert.ok(problem?.message.includes(file), problem?.message);
+  },
+);
+
+test(
+  "comment-lint reports the finding of a file with a colon in its name",
+  NO_COLON_ON_WINDOWS,
+  async (t) => {
+    for (const [file, place] of [
+      ["g:x.js", "g:x.js"],
+      [" lead.js", " lead.js"],
+      ["l:12: x.js", undefined],
+    ]) {
+      const repo = makeRepository(t);
+      writeFileSync(path.join(repo, file), "// Set value to one\nexport const value = 1;\n");
+      const options = { checkId: "comment-lint", repoRoot: repo, files: [file.trim()] };
+      const findings = await runCheck(options);
+      assert.deepEqual(
+        findings.map((item) => [item.rule, item.file]),
+        [["comment-policy", place]],
+      );
+      assert.match(findings[0].message, /comment outside the necessary posture/u);
+    }
+  },
+);
+
+test("comment-lint fails when its script exits with the code for findings but names none", async (t) => {
   const repo = makeRepository(t);
-  const file = "guardrails:x.txt";
-  writeFileSync(path.join(repo, file), `cd ${["", "home", "jdoe", "demo"].join("/")}\n`);
-  const options = { checkId: "pre-commit-content", repoRoot: repo, files: [file] };
-  assert.equal(notRun(await runCheck(options)).length, 1);
+  writeFileSync(path.join(repo, "app.js"), "export const value = 1;\n");
+  const env = standIn(
+    t,
+    "bash",
+    'case "$1" in */comment-lint.sh) echo "stopped here" >&2; exit 1 ;; esac\nexec "$real" "$@"',
+  );
+  const options = { checkId: "comment-lint", repoRoot: repo, files: ["app.js"], env };
+  assert.match(notRun(await runCheck(options))[0]?.message ?? "", /exit 1\): stopped here/u);
 });
 
 test("comment-lint reports its findings and fails when it could not judge every file", async (t) => {

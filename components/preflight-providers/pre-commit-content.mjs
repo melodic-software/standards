@@ -6,14 +6,16 @@ import process from "node:process";
 import { getStandardsRoot } from "./automation-config.mjs";
 import {
   dedupeDiagnostics,
+  keepListedFiles,
   makeDiagnostic,
   makeNotCheckedDiagnostic,
   makeUnfinishedDiagnostic,
   namesToolFailure,
+  splitFinding,
 } from "./diagnostic.mjs";
 import {
   makeNoMergeBaseDiagnostic,
-  resolveDefaultBaseRef,
+  resolveDefaultBranch,
   resolveGitSha,
   resolveMergeBase,
 } from "./git-base.mjs";
@@ -28,8 +30,8 @@ const REMEDIATION =
 const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:)/u;
 const FINISHED_RE = /^guardrails: remove the secrets/mu;
 const WITHHELD_NAME_RE = /\[a (?:file|folder) whose name contains a secret; rename it\]/u;
-const FILE_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
-const FILE_MSG_RE = /^([^:\s][^:]*?):\s+(.+)$/u;
+const FINDING_SEPARATOR_RE =
+  /:(\d+): (?=secret or credential pattern: |machine-specific path \()|: (?=secret or credential pattern in the path: )/gu;
 
 function classifyRule(message) {
   if (/secret|token|credential|gitleaks|private key/iu.test(message)) {
@@ -43,49 +45,20 @@ function classifyRule(message) {
 
 export function parseContentScanStderr(stderrText) {
   const diagnostics = [];
-  for (const rawLine of stderrText.split(/\r?\n/u)) {
-    const line = rawLine.trim();
-    if (line.length === 0 || SUMMARY_PREFIX_RE.test(line) || namesToolFailure(line)) {
+  for (const line of stderrText.split(/\r?\n/u)) {
+    const isFinding = line.search(FINDING_SEPARATOR_RE) >= 0;
+    if (!isFinding && (!line.trim() || SUMMARY_PREFIX_RE.test(line) || namesToolFailure(line))) {
       continue;
     }
-    const namesFile = !WITHHELD_NAME_RE.test(line);
-    const fileLineMatch = namesFile && FILE_LINE_RE.exec(line);
-    if (fileLineMatch) {
-      const [, file, lineNum, message] = fileLineMatch;
-      diagnostics.push(
-        makeDiagnostic({
-          checkId: CHECK_ID,
-          rule: classifyRule(message),
-          severity: "error",
-          file,
-          line: Number.parseInt(lineNum, 10),
-          message,
-          remediation: REMEDIATION,
-        }),
-      );
-      continue;
-    }
-    const fileMsgMatch = namesFile && FILE_MSG_RE.exec(line);
-    if (fileMsgMatch) {
-      const [, file, message] = fileMsgMatch;
-      diagnostics.push(
-        makeDiagnostic({
-          checkId: CHECK_ID,
-          rule: classifyRule(message),
-          severity: "error",
-          file,
-          message,
-          remediation: REMEDIATION,
-        }),
-      );
-      continue;
-    }
+    const finding = WITHHELD_NAME_RE.test(line)
+      ? { message: line }
+      : splitFinding(line, FINDING_SEPARATOR_RE);
     diagnostics.push(
       makeDiagnostic({
         checkId: CHECK_ID,
-        rule: classifyRule(line),
+        rule: classifyRule(finding.message),
         severity: "error",
-        message: line,
+        ...finding,
         remediation: REMEDIATION,
       }),
     );
@@ -120,13 +93,18 @@ function runGuardrailScript({ scriptPath, args, repoRoot, env, stdinText = "" })
   }
   const diagnostics = parseContentScanStderr(result.stderr);
   const finished = FINISHED_RE.test(result.stderr) && !namesToolFailure(result.stderr);
-  if (!finished || diagnostics.length === 0) {
-    const script = path.basename(scriptPath);
-    diagnostics.push(
-      makeUnfinishedDiagnostic({ checkId: CHECK_ID, rule: "content-scan-error", script, result }),
-    );
+  if (finished && diagnostics.length > 0) {
+    return { status: result.status, diagnostics };
   }
-  return { status: result.status, diagnostics };
+  const script = path.basename(scriptPath);
+  const placed = diagnostics.filter((item) => item.file);
+  return {
+    status: result.status,
+    diagnostics: [
+      ...placed,
+      makeUnfinishedDiagnostic({ checkId: CHECK_ID, rule: "content-scan-error", script, result }),
+    ],
+  };
 }
 
 export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
@@ -147,10 +125,10 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   all.push(...worktreeRun.diagnostics);
 
   const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
+  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
   const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
   if (headSha && !mergeBase) {
-    all.push(makeNoMergeBaseDiagnostic(CHECK_ID, effectiveBase));
+    all.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
   } else if (mergeBase !== headSha) {
     const pushInput = `refs/heads/HEAD ${headSha} refs/remotes/origin/HEAD ${mergeBase}\n`;
     const pushRun = runGuardrailScript({
@@ -167,6 +145,5 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   if (!Array.isArray(files)) {
     return deduped;
   }
-  const allowed = new Set(files);
-  return deduped.filter((item) => !item.file || allowed.has(item.file));
+  return keepListedFiles(deduped, files);
 }

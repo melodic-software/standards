@@ -513,11 +513,12 @@ checks_filter_findings() {
       if (got < 0) exit 2
     }
     {
-      if (!match($0, /:[0-9]+: /)) next
-      path = substr($0, 1, RSTART - 1)
-      line = substr($0, RSTART + 1, RLENGTH - 3) + 0
-      n = count[path]
-      for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; break }
+      for (from = 1; match(substr($0, from), /:[0-9]+: /); from += RSTART) {
+        path = substr($0, 1, from + RSTART - 2)
+        line = substr($0, from + RSTART, RLENGTH - 3) + 0
+        n = count[path]
+        for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; next }
+      }
     }'
   rc=$?
   ((rc == 0 || rc == 141)) || checks_tool_failed awk "$rc" 'filtering the findings to the changed lines'
