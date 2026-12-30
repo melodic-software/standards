@@ -531,6 +531,47 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   }
 });
 
+const LOADED_PROGRAMS = {
+  ".sh": /(?:standards_root|\*\})\/(components\/[\w./-]+\.(?:mjs|sh))/g,
+  ".mjs": /\b(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g,
+};
+
+async function listLoadedFiles(programs) {
+  const files = new Set(programs);
+  for (const file of files) {
+    const pattern = LOADED_PROGRAMS[path.extname(file)];
+    if (!pattern) continue;
+    const text = await readFile(path.join(REPO_ROOT, file), "utf8");
+    for (const [, target] of text.matchAll(pattern)) {
+      const folder = target.startsWith(".") ? path.posix.dirname(file) : "";
+      files.add(path.posix.join(folder, target));
+    }
+  }
+  return [...files];
+}
+
+test("a lane that names a shared hook starts when a file that the hook loads changes", async () => {
+  const jobs = await readWorkflowJobs("_ci.yml");
+  const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
+  const groups = Object.entries(readFilterGroups(detectStep.with.filters));
+  const missing = [];
+  for (const [group, patterns] of groups) {
+    const hooks = patterns.filter((pattern) =>
+      /^\.lefthook\/pre-commit\/[\w-]+\.sh$/.test(pattern),
+    );
+    const loaded = await listLoadedFiles(hooks);
+    if (hooks.includes(".lefthook/pre-commit/standards-go.sh")) {
+      assert.ok(
+        loaded.includes("components/max-file-lines/git-changes.mjs"),
+        "imports are followed",
+      );
+    }
+    const uncovered = loaded.filter((file) => !patterns.some((it) => coversPattern(it, file)));
+    missing.push(...uncovered.map((file) => `${group}: ${file}`));
+  }
+  assert.deepEqual(missing, [], "Fix: add the component of each file to that filter in _ci.yml.");
+});
+
 test("a skipped policy job or step means that no path of its filter group changed", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
