@@ -40,7 +40,7 @@
           "analyzer": {
             "description": "Name of an analyzer in lib/statement-analyzers.mjs.",
             "type": "string",
-            "enum": ["actions-lock-narrow", "floating-runner-latest"]
+            "enum": ["actions-lock-narrow", "floating-runner-latest", "known-account-id"]
           },
           "pathGlobs": {
             "type": "array",

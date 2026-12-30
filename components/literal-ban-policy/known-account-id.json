@@ -1,0 +1,44 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "known-account-id",
+      "target": "content",
+      "analyzer": "known-account-id",
+      "pathGlobs": [
+        "**/*.cjs",
+        "**/*.cs",
+        "**/*.cts",
+        "**/*.go",
+        "**/*.js",
+        "**/*.jsx",
+        "**/*.mjs",
+        "**/*.mts",
+        "**/*.ps1",
+        "**/*.psm1",
+        "**/*.py",
+        "**/*.sh",
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.yaml",
+        "**/*.yml"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*_test.*",
+        "**/test_*.py",
+        "**/*fixture*",
+        "**/evals/**",
+        "**/fixtures/**",
+        "**/test/**",
+        "**/testdata/**",
+        "**/tests/**"
+      ],
+      "message": "Copy of the ID of a GitHub account that components/trusted-actors/trusted-actors.json in melodic-software/standards owns.",
+      "fixGuidance": "Read the ID from that file at run time, import the constant that the repository already has, or take the ID as an input.",
+      "notAFix": "a new constant, which is one more copy, or the login instead of the ID.",
+      "sourceStandard": "components/trusted-actors/README.md"
+    }
+  ]
+}

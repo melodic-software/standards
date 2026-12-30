@@ -12,6 +12,8 @@ The pre-commit hook of a repository that does not run [`policy-ratchets`](../pol
 
 [`model-version.json`](model-version.json) holds one more rule in a policy of its own, for model names with a version. `npm run lint:literal-ban-policy` runs both. [`policy-ratchets`](../policy-ratchets/README.md) applies the same rule to the names that a change adds, in every repository that runs it.
 
+[`known-account-id.json`](known-account-id.json) bans copies of the account IDs in [`trusted-actors.json`](../trusted-actors/trusted-actors.json), which its analyzer reads. Only `policy-ratchets` applies it, to the IDs that a change adds. It does not read JSON files, tests or fixtures.
+
 [`policy-ratchets`](../policy-ratchets/README.md) applies `policy.json` in every repository that runs it. By default each finding blocks, in the commit hook also an old one in a staged file; its `mode` and `bannedLiterals` settings can make the findings advisory.
 
 ## How a rule reads a file
@@ -40,7 +42,7 @@ For a rule of `policy.json`:
 
 An entry that the `policy-ratchets` refuse, such as one without a category or a link, is an error here too; at the commit of `--base` it excepts nothing, and the other entries still count.
 
-For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.
+For `model-version` and `known-account-id`, only the comment counts, and not in a workflow or action file: there, move the name or the ID to a script that the workflow calls.
 
 `org-var-vendor-leak` permits canonical per-provider kill switches (`*_PROVIDER_DISABLED`) and temporarily exempts `vars.CLAUDE_EVALS_DISABLED` as a baseline exception until `ci-workflows` migrates that switch.
 

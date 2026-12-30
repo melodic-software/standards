@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { DEFAULT_POLICY_PATH } from "../literal-ban-policy/lib/exceptions.mjs";
+import trustedActors from "../trusted-actors/trusted-actors.json" with { type: "json" };
 import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import { DEFAULT_RATCHETS, evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 import { collectOrgLiteralPairs } from "./lib/org-literal-rules.mjs";
@@ -11,6 +12,7 @@ import { automation, usePullRequest } from "./test-repository.mjs";
 const WORKFLOW = ".github/workflows/sample.yml";
 const FORM = ".github/ISSUE_TEMPLATE/task.yml";
 const SCRIPT = "scripts/sample.sh";
+const [KNOWN_ACCOUNT] = trustedActors.actors;
 
 const step = (line) => ({
   path: WORKFLOW,
@@ -293,19 +295,55 @@ test("auto mode blocks a new literal even where another rule had an old finding"
   ]);
 });
 
-test("a magic ID is reported and does not block, unless a repository asks for it", () => {
-  const file = { path: "src/actors.mjs", content: 'const actors = ["49699333"];\n' };
-  const { ok, advisoryFindings } = evaluate(file);
-  assert.equal(ok, true);
-  assert.deepEqual(
-    advisoryFindings.map(({ rule, line, severity }) => [rule, line, severity]),
-    [["no-magic-id", 1, "warning"]],
+const ACTORS = "src/actors.mjs";
+const ACCOUNT = `const reviewers = [${KNOWN_ACCOUNT.id}];\n`;
+const judge = (content, base, { path = ACTORS, ratchets } = {}) => {
+  const { blockingFindings, advisoryFindings } = evaluate(
+    { path, content },
+    { ratchets, ...(base === undefined ? {} : { baseFiles: [{ path, content: base }] }) },
   );
-  assert.deepEqual(blockedRules(evaluate(file, { ratchets: { magicIds: "error" } })), [
-    "no-magic-id",
-  ]);
-  assert.deepEqual(evaluate(file, { ratchets: { magicIds: false } }).advisoryFindings, []);
-  assert.deepEqual(evaluate({ ...file, path: "src/actors.test.mjs" }).advisoryFindings, []);
-  const named = { ...file, content: 'const FIELD_ID = "12345678";\n' };
-  assert.deepEqual(evaluate(named).advisoryFindings, []);
+  const linesOf = (findings) => findings.map(({ rule, line }) => [rule, line]);
+  return { blocked: linesOf(blockingFindings), advised: linesOf(advisoryFindings) };
+};
+const found = (line) => [["known-account-id", line]];
+
+for (const [name, content, base, path] of [
+  ["in a list", ACCOUNT, "", ACTORS],
+  ["in a named constant", `export const BOT_ID = ${KNOWN_ACCOUNT.id};\n`, "", ACTORS],
+  ["in compact JSON", `const bot = '{"id":${KNOWN_ACCOUNT.id}}';\n`, "", ACTORS],
+  ["in an e-mail address", `git config user.email "${KNOWN_ACCOUNT.id}+bot@x"\n`, "", SCRIPT],
+  ["in a workflow", `if: github.actor_id == ${KNOWN_ACCOUNT.id}\n`, "", WORKFLOW],
+]) {
+  test(`blocks the ID of a known account that a change adds ${name}`, () => {
+    assert.deepEqual(judge(content, base, { path }), { blocked: found(1), advised: [] });
+  });
+}
+
+test("blocks one more copy of a known account ID beside an old one", () => {
+  const { blocked, advised } = judge(`${ACCOUNT}${ACCOUNT}`, ACCOUNT);
+  assert.deepEqual([blocked.length, advised.length], [1, 1]);
 });
+
+for (const [name, content, base] of [
+  ["an old copy", ACCOUNT, ACCOUNT],
+  ["an old copy that moves", `\n${ACCOUNT}`, ACCOUNT],
+  ["a file without a base", ACCOUNT, undefined],
+]) {
+  test(`only advises about a known account ID in ${name}`, () => {
+    const { blocked, advised } = judge(content, base);
+    assert.deepEqual([blocked, advised.map(([rule]) => rule)], [[], ["known-account-id"]]);
+  });
+}
+
+for (const [name, content, settings] of [
+  ["another long number", "const FIELD_ID = 12345678;\n", {}],
+  ["a longer number that holds the ID", `const at = 1${KNOWN_ACCOUNT.id};\n`, {}],
+  ["a read of the list", "const { actors } = readTrustedList(process.env);\n", {}],
+  ["a test", ACCOUNT, { path: "src/actors.test.mjs" }],
+  ["a test fixture", ACCOUNT, { path: "src/review-fixtures.cjs" }],
+  ["a repository without banned literals", ACCOUNT, { ratchets: { bannedLiterals: false } }],
+]) {
+  test(`the known account rule reports nothing for ${name}`, () => {
+    assert.deepEqual(judge(content, "", settings), { blocked: [], advised: [] });
+  });
+}
