@@ -5,12 +5,18 @@ import { test } from "node:test";
 
 import { RENDERED, renderAll } from "./render.mjs";
 
+const contentOf = (name, text) => (name.endsWith(".json") ? JSON.parse(text) : text);
+
 test("the rendered files match the preferences", () => {
   const expected = renderAll();
   assert.deepEqual(new Set(readdirSync(RENDERED)), new Set(Object.keys(expected)));
   for (const [name, content] of Object.entries(expected)) {
     const found = readFileSync(path.join(RENDERED, name), "utf8");
-    assert.equal(found, content, `${name} is stale. Fix: npm run render:global-agent-settings`);
+    assert.deepEqual(
+      contentOf(name, found),
+      contentOf(name, content),
+      `${name} is stale. Fix: npm run render:global-agent-settings`,
+    );
   }
 });
 

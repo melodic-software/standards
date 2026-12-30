@@ -1,10 +1,6 @@
 {
   "autoCompactEnabled": true,
-  "availableModels": [
-    "opus",
-    "sonnet",
-    "fable"
-  ],
+  "availableModels": ["opus", "sonnet", "fable"],
   "disableClaudeAiConnectors": true,
   "enableArtifact": false,
   "modelSettings": {
