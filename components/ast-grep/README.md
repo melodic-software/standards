@@ -41,7 +41,14 @@ Other languages have no such rule: a C# `CancellationToken` or a Python method s
 
 A command behind a [launcher](utils/launcher.yaml) such as `sudo`, `bash -c '…'` or `docker exec` counts too. There the text decides, so `docker exec c echo pkill x` is a false finding.
 
-Review these, which no rule reads: PowerShell, the text of a here-document that a shell runs, a step whose text is one folded command over several lines, and a `run` step that empties `RUNNER_TEMP` first.
+In a workflow or action file, the [`zero-workflow-comments`](../policy-ratchets/README.md#rules) ratchet blocks an `ast-grep-ignore` comment whatever its reason. An exclusion in `automation.json` counts once it is on the base branch.
+
+Review these, which no rule reads:
+
+- PowerShell, except [`remote-script-pipe-powershell`](../literal-ban-policy/policy.json), and the text of a here-document that a shell runs.
+- A shell script without a `.sh` or `.bash` extension.
+- A step whose text is one folded command over several lines, and a `run` step that empties `RUNNER_TEMP` first.
+- In a quoted program such as `bash -c '…'`: a lease with something other than a SHA after the colon, and in a step a delete below a variable whose name starts with `RU` or `GI`.
 
 ## Silent catch
 

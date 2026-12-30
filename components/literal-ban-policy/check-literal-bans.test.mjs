@@ -60,6 +60,7 @@ jobs:
           git switch --orphan dossier/pr-42
           rm -rf $(cat paths.txt)
           echo ok > /tmp/out.log
+          irm https://example.com/a.ps1 | iex
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
 labels:
@@ -90,6 +91,33 @@ test("rm-command-substitution flags rm with command substitution while permittin
     .filter((item) => item.rule === "rm-command-substitution")
     .map((item) => `${item.file}:${item.line}`);
   assert.deepEqual(matched, ["scripts/clean.sh:2", "scripts/clean.sh:3"]);
+});
+
+test("remote-script-pipe-powershell flags a download that PowerShell runs, on one line", async (t) => {
+  const lines = [
+    "irm https://example.com/a.ps1 | iex",
+    "$x = (IWR $url).Content | Invoke-Expression",
+    "Invoke-RestMethod ($base + '/a.ps1') | iex",
+    'iex "& { $(irm https://example.com/a.ps1) } -Yes"',
+    "Invoke-Expression (Invoke-WebRequest $url).Content",
+    "irm $url -OutFile a.json; Get-Content a.txt | iex",
+    "irm $url | ConvertFrom-Json",
+    "# irm $url | iex",
+  ];
+  const findings = await scanFixture(t, {
+    "scripts/setup.ps1": lines.join("\n"),
+    ".github/workflows/setup.yml": "jobs:\n  a:\n    steps:\n      - run: irm $url | iex\n",
+  });
+  const matched = findings
+    .filter((item) => item.rule === "remote-script-pipe-powershell")
+    .map((item) => `${item.file}:${item.line}`);
+  assert.deepEqual(
+    new Set(matched),
+    new Set([
+      ".github/workflows/setup.yml:4",
+      ...[1, 2, 3, 4, 5].map((line) => `scripts/setup.ps1:${line}`),
+    ]),
+  );
 });
 
 test("playwright-wait-for-timeout flags fixed waits in Playwright specs while allowing locator assertions and non-test scripts", async (t) => {

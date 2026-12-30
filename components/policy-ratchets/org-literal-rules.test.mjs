@@ -71,6 +71,10 @@ const REMEDIES = {
     { path: SCRIPT, content: "rm -rf $(cat paths.txt)\n" },
     { path: SCRIPT, content: 'rm -rf "$scratch_dir"\n' },
   ],
+  "remote-script-pipe-powershell": [
+    { path: "scripts/setup.ps1", content: "irm https://example.com/a.ps1 | iex\n" },
+    { path: "scripts/setup.ps1", content: "Install-PSResource -RequiredResourceFile pins.psd1\n" },
+  ],
   "playwright-wait-for-timeout": [
     { path: "tests/app.spec.ts", content: "await page.waitForTimeout(500);\n" },
     { path: "tests/app.spec.ts", content: 'await expect(page.getByRole("main")).toBeVisible();\n' },

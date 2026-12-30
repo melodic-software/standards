@@ -239,6 +239,33 @@
       "sourceStandard": "standards/process/agent-safety.md"
     },
     {
+      "id": "remote-script-pipe-powershell",
+      "target": "content",
+      "pattern": "\\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b[^;]*\\|\\s*(?:iex|Invoke-Expression)\\b|\\b(?:iex|Invoke-Expression)\\b[^;|]*\\(\\s*(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\\b",
+      "flags": "i",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "excludeGlobs": [
+        "**/*.test.*",
+        "**/*.Tests.ps1",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*test-helpers*"
+      ],
+      "message": "PowerShell runs a downloaded script without a check.",
+      "fixGuidance": "Install the tool as a pinned dependency, or download a pinned version to a file and verify its checksum before running it, per standards/process/agent-safety.md in melodic-software/standards.",
+      "notAFix": "saving the script to a file and running it unverified, or an exception.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
       "id": "playwright-wait-for-timeout",
       "target": "content",
       "pattern": "\\.waitForTimeout\\s*\\(",

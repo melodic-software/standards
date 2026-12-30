@@ -475,7 +475,7 @@ test("ast-grep-staged entrypoint executes when invoked through a symlinked direc
   const symlinkDir = path.join(tempDir, "lib-link");
   fs.symlinkSync(path.dirname(COMMAND), symlinkDir);
   const symlinkCommand = path.join(symlinkDir, path.basename(COMMAND));
-  commitFiles(rootDir, { [FILE]: "export const on = true;\n" });
+  commitFiles(rootDir, { "notes.txt": "one\n" });
   stage(rootDir, { [FILE]: comparisons("a") });
   const run = spawnSync(process.execPath, [symlinkCommand, FILE], {
     cwd: rootDir,

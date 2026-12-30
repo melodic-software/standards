@@ -110,6 +110,22 @@ const REMEDIES = [
     fixed: workflow("      - run: echo hi"),
   },
   {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments above a command",
+    violation: workflow(
+      "      - run: |",
+      "          # false-positive: a sample ast-grep-ignore: raw-git-push-force",
+      "          echo hi",
+    ),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments behind a command",
+    violation: workflow("      - run: |", "          echo hi # ast-grep-ignore"),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
     rule: "max-workflow-lines",
     violation: workflow(...Array.from({ length: 500 }, () => "      - run: echo hi")),
     fixed: workflow("      - uses: ./.github/actions/greet"),
