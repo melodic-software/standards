@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -25,6 +25,18 @@ test("the committed contract is valid", () => {
 
 test("the committed templates match the contract", async () => {
   assert.deepEqual(await diffTemplates(contract), []);
+});
+
+test("the sync delivers the template of every type", async () => {
+  const manifest = parse(
+    await readFile(path.join(import.meta.dirname, "../../distribution/sync-manifest.yml"), "utf8"),
+  );
+  assert.deepEqual(
+    Object.values(manifest.components["issue-templates"].files).sort(byText),
+    Object.keys(renderAll(contract))
+      .map((name) => `.github/ISSUE_TEMPLATE/${name}`)
+      .sort(byText),
+  );
 });
 
 test("front matter opens with the do-not-edit line and stays valid YAML", () => {
