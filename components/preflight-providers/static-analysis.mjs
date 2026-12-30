@@ -8,7 +8,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { findBase } from "./git-base.mjs";
+import { findBase, resolveBase } from "./git-base.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -120,7 +120,7 @@ function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, work
     writeFileSync(file, "");
     return file;
   };
-  const { base: defaultBranch } = findBase({ checkId, repoRoot });
+  const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),

@@ -161,7 +161,7 @@ async function runVarsRegistry({ repoRoot, files }) {
   );
 }
 
-async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
+async function runPolicyRatchetsCheck({ repoRoot, files, baseRef, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
@@ -177,7 +177,7 @@ async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
     ];
   }
   const { runPolicyRatchets } = await import("../policy-ratchets/check-policy-ratchets.mjs");
-  const { base, problems } = findBase({ checkId: "policy-ratchets", repoRoot, baseRef });
+  const { base, problems } = findBase({ checkId: "policy-ratchets", repoRoot, baseRef, env });
   if (problems.length > 0) {
     return problems;
   }

@@ -306,6 +306,20 @@ for (const { checkId, given = "", file, committed, uncommitted, rule, ...options
   });
 }
 
+for (const checkId of [...CHECKS, "policy-ratchets", "max-file-lines"]) {
+  test(`${checkId} without a default branch uses the base of gh preflight, but not HEAD`, async (t) => {
+    const repo = makeTrunk(t);
+    const base = git(repo, "rev-parse", "HEAD");
+    commitFile(repo, "app.js", "export const value = 1;\n");
+    const run = (GH_PREFLIGHT_BASE_REF) => {
+      const env = { ...process.env, GH_PREFLIGHT_BASE_REF };
+      return runCheck({ checkId, repoRoot: repo, files: ["app.js"], env });
+    };
+    assert.deepEqual(await run(base), []);
+    assert.equal(notRun(await run("HEAD"))[0]?.rule, "no-merge-base");
+  });
+}
+
 test("pre-commit-content fails when Git cannot list the changed lines", async (t) => {
   const repo = makeRepository(t);
   writeFileSync(path.join(repo, "app.js"), "export const value = 1;\n");

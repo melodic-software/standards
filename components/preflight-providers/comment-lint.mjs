@@ -186,7 +186,7 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   }
 
   const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
-  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef });
+  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
   const { base: effectiveBase, headSha, mergeBase } = found;
   hygieneDiagnostics.push(...found.problems);
   const hasCommittedDiff = Boolean(mergeBase && mergeBase !== headSha);

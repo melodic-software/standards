@@ -11,7 +11,7 @@ import {
 } from "../../distribution/dest-paths-index.mjs";
 import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
-import { findBase, resolveMergeBase } from "./git-base.mjs";
+import { findBase, resolveBase, resolveMergeBase } from "./git-base.mjs";
 
 const CHECK_ID = "managed-files-guard";
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -212,8 +212,8 @@ function resolveGitChangedFiles(repoRoot, effectiveBase, destPaths) {
   }
 }
 
-function findChanges({ repoRoot, files, baseRef, destPaths }) {
-  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef });
+function findChanges({ repoRoot, files, baseRef, destPaths, env }) {
+  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
   if (Array.isArray(files)) {
     const needsBase = files.some((file) => destPaths.includes(file));
     return { base, problems: needsBase ? problems : [], changedFiles: files };
@@ -228,7 +228,7 @@ function excludeInheritedFiles(repoRoot, candidates) {
     return candidates;
   }
   try {
-    const { base: defaultBase } = findBase({ checkId: CHECK_ID, repoRoot });
+    const defaultBase = resolveBase({ repoRoot });
     if (!defaultBase.startsWith("origin/")) {
       return candidates;
     }
@@ -662,7 +662,13 @@ export async function runManagedFilesGuard({
   if (destPaths.length === 0) {
     return [];
   }
-  const { base, problems, changedFiles } = findChanges({ repoRoot, files, baseRef, destPaths });
+  const { base, problems, changedFiles } = findChanges({
+    repoRoot,
+    files,
+    baseRef,
+    destPaths,
+    env,
+  });
   if (changedFiles.length === 0) {
     return problems;
   }

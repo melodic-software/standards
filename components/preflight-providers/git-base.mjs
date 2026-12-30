@@ -4,6 +4,7 @@ import process from "node:process";
 import { makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master"];
+const CALLER_BASE_KEY = "GH_PREFLIGHT_BASE_REF";
 const REMOTE_TIMEOUT_MS = 5000;
 
 function gitCommitExists(repoRoot, ref) {
@@ -90,14 +91,20 @@ const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
     remediation: `${adviseOnMissingBase(repoRoot, baseRef)}Without a base to compare with, leave this check out: gh preflight check --skip ${checkId}`,
   });
 
-export function findBase({ checkId, repoRoot, baseRef }) {
+export function resolveBase({ repoRoot, baseRef, env = {} }) {
   const base = String(baseRef ?? "").trim() || resolveDefaultBranch(repoRoot);
+  const callerBase = String(env[CALLER_BASE_KEY] ?? "").trim();
+  return base || (callerBase === "HEAD" ? "" : callerBase);
+}
+
+export function findBase({ checkId, repoRoot, baseRef, env }) {
+  const base = resolveBase({ repoRoot, baseRef, env });
   const isMissing = !base && gitCommitExists(repoRoot, "HEAD");
   return { base, problems: isMissing ? [makeNoMergeBaseDiagnostic(checkId, repoRoot, base)] : [] };
 }
 
-export function findMergeBase({ checkId, repoRoot, baseRef }) {
-  const { base } = findBase({ checkId, repoRoot, baseRef });
+export function findMergeBase({ checkId, repoRoot, baseRef, env }) {
+  const base = resolveBase({ repoRoot, baseRef, env });
   const headSha = resolveGitSha(repoRoot, "HEAD");
   const mergeBase = resolveMergeBase(repoRoot, headSha, base);
   const isMissing = headSha && !mergeBase;

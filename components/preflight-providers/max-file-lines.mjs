@@ -63,7 +63,7 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
   const policy = loadDefaultPolicy();
   const { config, configText } = loadRepoConfig(repoRoot, policy);
   const repository = String(env?.PREFLIGHT_REPOSITORY ?? "").trim() || originRepository(repoRoot);
-  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef });
+  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
   if (problems.length > 0) {
     return problems;
   }

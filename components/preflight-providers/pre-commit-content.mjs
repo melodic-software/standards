@@ -119,7 +119,7 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   });
   all.push(...worktreeRun.diagnostics);
 
-  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef });
+  const found = findMergeBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
   const { headSha, mergeBase } = found;
   all.push(...found.problems);
   if (mergeBase && mergeBase !== headSha) {
