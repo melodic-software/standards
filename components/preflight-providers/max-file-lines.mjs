@@ -38,10 +38,7 @@ function loadRepoConfig(repoRoot, policy) {
     return { config: undefined, configText: "" };
   }
   const configText = readFileSync(fullPath, "utf8");
-  const config = validateConfig(JSON.parse(configText), {
-    location: DEFAULT_CONFIG_REL,
-    policy,
-  });
+  const config = validateConfig(JSON.parse(configText), { location: DEFAULT_CONFIG_REL, policy });
   return { config, configText };
 }
 

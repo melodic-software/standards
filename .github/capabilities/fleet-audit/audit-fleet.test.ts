@@ -50,9 +50,7 @@ interface SyncTarget {
 }
 
 test("audit-fleet.ts rejects unknown subcommands with a diagnostic error", () => {
-  const result = spawnSync(process.execPath, [SCRIPT, "nonexistent"], {
-    encoding: "utf8",
-  });
+  const result = spawnSync(process.execPath, [SCRIPT, "nonexistent"], { encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Unknown audit-fleet subcommand 'nonexistent'/u);
 });
@@ -755,11 +753,7 @@ test("audit-fleet.ts run-batch flags a review-only policy entry whose directory 
 });
 
 test("audit-fleet.ts run-batch flags a repository whose Dependabot settings are unreadable", (t) => {
-  const run = runBatchWithStubs(t, {
-    audit: CLEAN_STUB,
-    pins: CLEAN_STUB,
-    dependabot: "value: [",
-  });
+  const run = runBatchWithStubs(t, { audit: CLEAN_STUB, pins: CLEAN_STUB, dependabot: "value: [" });
   assert.equal(run.exitCode, 1);
   assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
   assert.deepEqual(run.flagged, ["sample"]);

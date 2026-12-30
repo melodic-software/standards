@@ -356,10 +356,7 @@ for (const mode of ["enforcing", "auto"]) {
     test(`${mode} mode refuses a scope that ${description}, and names the patterns in one line`, (t) => {
       const rootDir = useConsumer(t, {
         ...settings(mode),
-        "biome.json": JSON.stringify({
-          extends: ["./shared.json"],
-          files: { includes: own },
-        }),
+        "biome.json": JSON.stringify({ extends: ["./shared.json"], files: { includes: own } }),
         "shared.json": JSON.stringify({ root: false, files: { includes: inherited } }),
       });
       const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });

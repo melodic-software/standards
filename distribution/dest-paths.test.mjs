@@ -75,11 +75,7 @@ test("a copy that leaves the manifest is retired with every version it had, unle
 
   rmSync(path.join(root, "rules.txt"));
   commitFiles(root, {
-    [manifest]: sharedManifest({
-      alpha: "managed: [base]",
-      beta: "managed: [base]",
-      rules: false,
-    }),
+    [manifest]: sharedManifest({ alpha: "managed: [base]", beta: "managed: [base]", rules: false }),
   });
   const allLeft = await buildDestPathsIndex(root, oneLeft);
   assert.deepEqual(Object.keys(allLeft.retired), ["owner/alpha", "owner/beta"]);

@@ -54,12 +54,7 @@ function check(change: Readonly<Record<string, string>>, tests: Readonly<Record<
   return spawnSync(process.execPath, [script], {
     cwd: standards,
     encoding: "utf8",
-    env: {
-      ...env,
-      BASE_REF: "refs/heads/main",
-      CI_WORKFLOWS_DIR: ciWorkflows,
-      RUNNER_TEMP: root,
-    },
+    env: { ...env, BASE_REF: "refs/heads/main", CI_WORKFLOWS_DIR: ciWorkflows, RUNNER_TEMP: root },
   });
 }
 

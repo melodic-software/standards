@@ -144,11 +144,7 @@ export function getLanguageProfile(language) {
 function trackPythonConditional({ raw, startRe, currentDepth, startIndent }) {
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.startsWith("#")) {
-    return {
-      insideConditional: currentDepth > 0,
-      depth: currentDepth,
-      startIndent,
-    };
+    return { insideConditional: currentDepth > 0, depth: currentDepth, startIndent };
   }
   const indent = raw.length - raw.trimStart().length;
   if (currentDepth > 0 && indent <= startIndent && !/^(?:elif|else)\b/u.test(trimmed)) {
@@ -157,11 +153,7 @@ function trackPythonConditional({ raw, startRe, currentDepth, startIndent }) {
   if (startRe.test(raw)) {
     return { insideConditional: true, depth: 1, startIndent: indent };
   }
-  return {
-    insideConditional: currentDepth > 0,
-    depth: currentDepth,
-    startIndent,
-  };
+  return { insideConditional: currentDepth > 0, depth: currentDepth, startIndent };
 }
 
 function countBraceDelta(masked) {

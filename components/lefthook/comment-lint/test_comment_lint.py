@@ -831,13 +831,9 @@ class MoreDirectives(unittest.TestCase):
 
         too_long = "# Why: line one\n# line two\n# line three\nx = 1\n"
         self.assertEqual(flagged("a.py", too_long), [1, 2, 3])
+        self.assertEqual(flagged("a.py", "# Why: TODO fix later\nx = 1\n"), [1])
         self.assertEqual(
-            flagged("a.py", "# Why: TODO fix later\nx = 1\n"),
-            [1],
-        )
-        self.assertEqual(
-            flagged("a.py", "# Why: local invariant\nx = 1\n", posture="none"),
-            [1],
+            flagged("a.py", "# Why: local invariant\nx = 1\n", posture="none"), [1]
         )
 
 

@@ -69,10 +69,7 @@ const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
 const holdsWord = (text, word) =>
   new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
-const roots = {
-  standards: ROOT,
-  "ci-workflows": ciWorkflows,
-};
+const roots = { standards: ROOT, "ci-workflows": ciWorkflows };
 const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
 const subsetReader = SUBSET_READERS.map((rel) => path.join(plugins, rel)).find((candidate) =>

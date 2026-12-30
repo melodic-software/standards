@@ -46,11 +46,7 @@ test("automation-config layers check-defaults.json with repo automation.json ove
       JSON.stringify({
         checks: {
           runChecks: { execBit: false },
-          staticAnalysis: {
-            tools: {
-              ty: { exclude: [{ glob: "generated/**" }] },
-            },
-          },
+          staticAnalysis: { tools: { ty: { exclude: [{ glob: "generated/**" }] } } },
         },
       }),
       "utf8",
@@ -121,9 +117,7 @@ test("exec-bit respects automation.json checks.runChecks.execBit = false", async
 });
 
 test("pre-commit-content detects hardcoded machine-specific paths in worktree edits via standards SSOT", async () => {
-  const repo = initGitRepo({
-    "README.md": "# demo\n",
-  });
+  const repo = initGitRepo({ "README.md": "# demo\n" });
   try {
     const badPath = ["/", "Users", "/jdoe/repos/demo"].join("");
     writeFileSync(path.join(repo, "notes.txt"), `see ${badPath}\n`, "utf8");
@@ -265,11 +259,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
     "bad.py": 'x: int = "not-an-int"\n',
   });
   try {
-    const findings = await runTyCheck({
-      repoRoot: repo,
-      files: ["bad.py"],
-      env: process.env,
-    });
+    const findings = await runTyCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "ty");
     assert.ok(
@@ -277,11 +267,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
       `unexpected rule: ${findings[0].rule}`,
     );
 
-    const viaProvider = await runCheck({
-      checkId: "exec-bit",
-      repoRoot: repo,
-      files: ["bad.py"],
-    });
+    const viaProvider = await runCheck({ checkId: "exec-bit", repoRoot: repo, files: ["bad.py"] });
     assert.deepEqual(viaProvider, []);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -290,9 +276,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
 
 test("max-file-lines flags oversized changed files via standards SSOT engine", async () => {
   const oversized = `${Array.from({ length: 1050 }, (_, i) => `const x${i} = ${i};`).join("\n")}\n`;
-  const repo = initGitRepo({
-    "src/small.js": "export const ok = 1;\n",
-  });
+  const repo = initGitRepo({ "src/small.js": "export const ok = 1;\n" });
   try {
     writeFileSync(path.join(repo, "src/big.js"), oversized, "utf8");
     const findings = await runMaxFileLines({

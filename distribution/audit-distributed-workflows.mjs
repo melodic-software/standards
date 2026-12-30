@@ -54,10 +54,7 @@ function addDeliveredWorkflow(delivered, source, destination) {
 }
 
 function componentFiles(manifest, target, component) {
-  return {
-    ...manifest.components?.[component]?.files,
-    ...target["dest-overrides"]?.[component],
-  };
+  return { ...manifest.components?.[component]?.files, ...target["dest-overrides"]?.[component] };
 }
 
 function collectTargetWorkflows(manifest, delivered) {

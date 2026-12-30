@@ -65,11 +65,7 @@ let validateVocabularyStructure;
 let validateRepositoryConfigStructure;
 let schemaError;
 try {
-  const ajv = new Ajv2020({
-    allErrors: false,
-    strict: true,
-    validateFormats: false,
-  });
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
   const vocabularySchema = parseJson(
     await readFile(VOCABULARY_SCHEMA_PATH, "utf8"),
     VOCABULARY_SCHEMA_PATH,

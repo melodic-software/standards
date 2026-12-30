@@ -147,9 +147,7 @@ def _scan_proc_fds(
 
 
 def _scan_proc_cmdline(
-    entry: Path,
-    paths: set[str],
-    add_path: Callable[[set[str], str], None],
+    entry: Path, paths: set[str], add_path: Callable[[set[str], str], None]
 ) -> None:
     cmdline_file = entry / "cmdline"
     if not cmdline_file.is_file():

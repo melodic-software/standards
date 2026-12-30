@@ -40,9 +40,7 @@ function makeMultiRoleContract() {
 
 async function auditMultiRoleCaller(caller) {
   const root = await repository({
-    contracts: {
-      [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract(),
-    },
+    contracts: { [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract() },
     workflows: {
       "caller.yml": capabilityWorkflow({
         name: MULTI_ROLE_STAGE_NAME,
@@ -140,10 +138,7 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
       "id-token": "write",
       "pull-requests": "read",
     },
-    inputs: {
-      "pr-number": "99",
-      "options-json": JSON.stringify({ "pipeline-outcome": "fail" }),
-    },
+    inputs: { "pr-number": "99", "options-json": JSON.stringify({ "pipeline-outcome": "fail" }) },
     tightenedFromWrite: true,
   },
   {
@@ -240,16 +235,11 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     for (const badCase of [
       { secrets: oauthSecrets(prefixOf(wrongRole)), label: "wrong-role secret" },
       {
-        secrets: {
-          CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${prefix}_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        },
+        secrets: { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${prefix}_CLAUDE_CODE_OAUTH_TOKEN }}` },
         label: "missing fallback",
       },
       {
-        secrets: {
-          ...oauthSecrets(prefix),
-          OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
-        },
+        secrets: { ...oauthSecrets(prefix), OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}` },
         label: "key of another provider",
       },
       {
@@ -372,10 +362,7 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     },
   ]) {
     const findings = await auditMultiRoleCaller({
-      inputs: {
-        stage: "review",
-        ...badStageCase.inputs,
-      },
+      inputs: { stage: "review", ...badStageCase.inputs },
       secrets: badStageCase.secrets,
     });
     assert.ok(
@@ -387,10 +374,7 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
   const retiredStageFindings = await auditLiveCaller({
     name: "run-agent-stage.yml",
     permissions: MULTI_ROLE_STAGE_PERMS,
-    inputs: {
-      stage: "implement",
-      role: "automations",
-    },
+    inputs: { stage: "implement", role: "automations" },
     secrets: oauthSecrets("AUTOMATIONS"),
   });
   assert.ok(
@@ -474,13 +458,7 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   }, /\/_[^/]+ must match pattern/u);
 
   const policyRoot = await repository();
-  assert.deepEqual(
-    await auditRepository({
-      root: policyRoot,
-      today: "2027-01-01",
-    }),
-    [],
-  );
+  assert.deepEqual(await auditRepository({ root: policyRoot, today: "2027-01-01" }), []);
 
   const { allowedCallerPermissions: _, ...withoutCallerPermissions } = mixedSecretsContract;
   assertPolicyRejected((contracts) => {
@@ -510,10 +488,7 @@ test("review-pull-request.yml callers can no longer pass the removed block-outsi
     permissions: review.permissions,
     secrets: oauthSecrets(prefixOf(review.role)),
   };
-  const inputs = {
-    ...review.inputs,
-    role: review.role,
-  };
+  const inputs = { ...review.inputs, role: review.role };
   assert.deepEqual(await auditLiveCaller({ ...caller, inputs }), []);
   const findings = await auditLiveCaller({
     ...caller,

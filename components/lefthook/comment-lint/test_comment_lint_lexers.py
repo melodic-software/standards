@@ -7,13 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_comment_lint import (
-    HERE,
-    flagged,
-    lint,
-    run_main,
-    write_files,
-)
+from test_comment_lint import HERE, flagged, lint, run_main, write_files
 
 
 class RunsAndLexers(unittest.TestCase):
@@ -604,12 +598,10 @@ class ScannerFailure(unittest.TestCase):
                 rc, out, err = run_main(argv, b"bad.sh\0ok.sh\0")
         self.assertEqual(rc, 5)
         self.assertEqual(
-            out.split(": ")[:2],
-            ["ok.sh:2", "comment outside the necessary posture"],
+            out.split(": ")[:2], ["ok.sh:2", "comment outside the necessary posture"]
         )
         self.assertIn(
-            "comment-lint: bad.sh: not judged, the comment reader failed: boom",
-            err,
+            "comment-lint: bad.sh: not judged, the comment reader failed: boom", err
         )
 
 

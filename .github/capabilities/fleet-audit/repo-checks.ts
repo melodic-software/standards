@@ -55,13 +55,10 @@ export function cloneRepository(repo: string, token: string): { dir: string; pat
     { stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
   );
   const hasHead =
-    spawnSync("git", ["-C", dest, "rev-parse", "-q", "--verify", "HEAD"], {
-      stdio: "ignore",
-    }).status === 0;
+    spawnSync("git", ["-C", dest, "rev-parse", "-q", "--verify", "HEAD"], { stdio: "ignore" })
+      .status === 0;
   if (hasHead) {
-    execFileSync("git", ["-C", dest, "sparse-checkout", "add", ".github"], {
-      stdio: "inherit",
-    });
+    execFileSync("git", ["-C", dest, "sparse-checkout", "add", ".github"], { stdio: "inherit" });
   }
   const paths: string[] = [];
   for (const candidate of [path.join(dest, "action.yml"), path.join(dest, "action.yaml")]) {
@@ -142,11 +139,7 @@ export function runZizmorOnTarget(
       ...["--persona", "regular"],
       ...paths,
     ],
-    {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, GH_TOKEN: token },
-    },
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GH_TOKEN: token } },
   );
   if (res.stderr) process.stderr.write(res.stderr);
   const exit = String(res.status);
@@ -188,10 +181,7 @@ export function runPinSweepForDir(
   const res = spawnSync(
     "bash",
     ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
-    {
-      encoding: "utf8",
-      env: { ...process.env, ZIZMOR: zizmorBin },
-    },
+    { encoding: "utf8", env: { ...process.env, ZIZMOR: zizmorBin } },
   );
   if (res.stderr) process.stderr.write(res.stderr);
   const output = res.stdout ?? "";

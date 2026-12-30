@@ -27,11 +27,7 @@ const CONFIG_SCHEMA = parseUniqueJson(
   await readFile(CONFIG_SCHEMA_PATH, "utf8"),
   `concurrency policy schema at ${CONFIG_SCHEMA_PATH}`,
 );
-const SCHEMA_VALIDATOR = new Ajv2020({
-  allErrors: false,
-  strict: true,
-  validateFormats: false,
-});
+const SCHEMA_VALIDATOR = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
 const validateConfigStructure = SCHEMA_VALIDATOR.compile(CONFIG_SCHEMA);
 
 const CANONICAL_GROUP =
@@ -446,11 +442,7 @@ export function parseArguments(argv) {
       },
       strict: true,
     });
-    return {
-      root: values.root,
-      configPath: values.config,
-      json: values.json,
-    };
+    return { root: values.root, configPath: values.config, json: values.json };
   } catch (error) {
     throw new ConfigurationError(error instanceof Error ? error.message : String(error));
   }

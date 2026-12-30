@@ -99,10 +99,7 @@ test("countLines handles empty, LF, CRLF, and trailing newline consistently", ()
 
 test("without a base, the scan reports each file over 1000 lines", async (t) => {
   const root = await useDirectory(t);
-  await writeFiles(root, {
-    "src/ok.mjs": makeLines(1000),
-    "src/too-big.mjs": makeLines(1001),
-  });
+  await writeFiles(root, { "src/ok.mjs": makeLines(1000), "src/too-big.mjs": makeLines(1001) });
 
   const result = await scanRepository({ root, policy: POLICY, useGit: false });
   assert.equal(result.filesChecked, 2);
@@ -220,10 +217,7 @@ test("config validation fails closed on loosening org cap, missing reasons, or i
   assert.throws(
     () =>
       validateConfig(
-        {
-          schemaVersion: 1,
-          ratchets: { "src/a.mjs": { maxLines: 1200, reason: "   " } },
-        },
+        { schemaVersion: 1, ratchets: { "src/a.mjs": { maxLines: 1200, reason: "   " } } },
         { policy: POLICY },
       ),
     /non-empty string/,

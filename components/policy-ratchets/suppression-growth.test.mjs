@@ -327,10 +327,7 @@ test("a deleted base file that git cannot read fails the check", (t) => {
 const growthOf = (file, base, head) =>
   evaluatePolicyRatchets({
     files: [{ path: file, content: head }],
-    changes: {
-      baseFiles: [{ path: file, content: base }],
-      files: [{ path: file, content: head }],
-    },
+    changes: { baseFiles: [{ path: file, content: base }], files: [{ path: file, content: head }] },
   }).blockingFindings;
 
 const golangciRule = (...lines) =>
@@ -413,10 +410,7 @@ test("a move that the message rules out stays blocked", () => {
   const files = (content) => [{ path: "ruff.toml", content }];
   const { blockingFindings } = evaluatePolicyRatchets({
     files: files("[lint]"),
-    changes: {
-      baseFiles: files("[lint]\n"),
-      files: files('[lint]\nignore = ["S603"]\n'),
-    },
+    changes: { baseFiles: files("[lint]\n"), files: files('[lint]\nignore = ["S603"]\n') },
   });
   assert.deepEqual(places(blockingFindings), ["ruff.toml:2"]);
 });

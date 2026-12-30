@@ -261,13 +261,5 @@ export function parseGlossary({ filePath, content, config }) {
     issues.push(...findTableDefinitionIssues(filePath, maskedLines, config));
   }
 
-  return {
-    filePath,
-    byteLength,
-    headings,
-    entries,
-    metadataLines,
-    links,
-    issues,
-  };
+  return { filePath, byteLength, headings, entries, metadataLines, links, issues };
 }

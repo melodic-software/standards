@@ -33,11 +33,7 @@ const CONFIG_SCHEMA = parseUniqueJson(
   await readFile(CONFIG_SCHEMA_PATH, "utf8"),
   `repository dependabot policy schema at ${CONFIG_SCHEMA_PATH}`,
 );
-const SCHEMA_VALIDATOR = new Ajv2020({
-  allErrors: false,
-  strict: true,
-  validateFormats: false,
-});
+const SCHEMA_VALIDATOR = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
 const validateConfigStructure = SCHEMA_VALIDATOR.compile(CONFIG_SCHEMA);
 

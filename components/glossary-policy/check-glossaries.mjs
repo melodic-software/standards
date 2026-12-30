@@ -87,12 +87,7 @@ async function checkWithPorts({
   const seedPaths = [...targets.activeGlossaries];
   if (targets.hasMap) seedPaths.push(targets.mapPath);
   if (config.requireReadmePointer && tracked.has(README_PATH)) seedPaths.push(README_PATH);
-  const files = await loadReferencedFiles({
-    repoRoot,
-    trackedPaths,
-    seedPaths,
-    readFilePort,
-  });
+  const files = await loadReferencedFiles({ repoRoot, trackedPaths, seedPaths, readFilePort });
   const { findings, stats, terms } = validateGlossaries({ files, trackedPaths, config, targets });
   const inScope = (items) =>
     filterFindingsForChangedFiles(items, changedFiles, [

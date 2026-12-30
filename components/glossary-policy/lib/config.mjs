@@ -95,10 +95,7 @@ function mergePolicyConfigs(base, ...layers) {
       ...merged,
       ...layer,
       ...(resetMapPath ? { glossaryMapPath: null } : {}),
-      mapSections: {
-        ...merged.mapSections,
-        ...(layer.mapSections ?? {}),
-      },
+      mapSections: { ...merged.mapSections, ...(layer.mapSections ?? {}) },
       additionalGlossaryPaths: nextAdditional,
     };
   }

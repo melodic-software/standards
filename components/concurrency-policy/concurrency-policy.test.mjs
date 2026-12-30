@@ -88,9 +88,7 @@ const auditCi = (concurrencyYaml, onYaml = "on: pull_request") =>
 
 const delegatedException = (file, justification) => ({
   schemaVersion: 1,
-  exceptions: {
-    [`.github/workflows/${file}`]: { reason: "delegated-job-level", justification },
-  },
+  exceptions: { [`.github/workflows/${file}`]: { reason: "delegated-job-level", justification } },
 });
 
 function rules(findings) {
@@ -647,9 +645,7 @@ test("an unknown exception reason fails closed at schema time", async () => {
 });
 
 test("an unknown config key and a missing justification fail closed", async () => {
-  const extraKey = await repository({
-    config: { schemaVersion: 1, exceptions: {}, extra: true },
-  });
+  const extraKey = await repository({ config: { schemaVersion: 1, exceptions: {}, extra: true } });
   await assert.rejects(
     auditRepository({ root: extraKey }),
     (error) => error instanceof ConfigurationError,
