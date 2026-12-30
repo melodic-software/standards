@@ -78,6 +78,19 @@ printf '%s\n' \
 lint biome.json disposable-globals.ts >/dev/null
 assert_exit 'AsyncDisposableStack, DisposableStack, and SuppressedError pass noUndeclaredVariables' 0 "$?"
 assert_reported 'a constant binary expression' noConstantBinaryExpressions 'export const check = (value: string): string => "a" ?? value;'
+assert_reported 'an untyped empty array with an evolving type' noEvolvingTypes 'export const collect = (): number[] => {
+  const items = [];
+  items.push(1);
+  return items;
+};'
+printf 'export const collect = (): number[] => {\n  const items: number[] = [];\n  items.push(1);\n  return items;\n};\n' >"$consumer/typed-array.ts"
+lint biome.json typed-array.ts >/dev/null
+assert_exit 'an explicitly typed empty array passes noEvolvingTypes' 0 "$?"
+printf '/** @private */\nexport const secret = 1;\n' >"$consumer/private-export.ts"
+printf 'import { secret } from "./private-export.ts";\nexport const exposed = secret;\n' >"$consumer/private-consumer.ts"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/private-consumer.ts" 2>&1)"
+assert_exit 'importing a @private export fails' 1 "$?"
+assert_contains 'importing a @private export is reported by noPrivateImports' "$out" 'noPrivateImports'
 assert_reported 'legacy __dirname global in TypeScript' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
 printf 'export const here = () => __dirname;\n' >"$consumer/legacy.mjs"
 out="$(biome lint --config-path="$consumer/biome.json" "$consumer/legacy.mjs" 2>&1)"
