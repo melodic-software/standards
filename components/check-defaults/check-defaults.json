@@ -41,7 +41,7 @@
   "commandTiming": {
     "pairs": 20,
     "maxSlowdownSeconds": 0.2,
-    "maxSlowdownPercent": 5,
+    "maxSlowdownPercent": 2,
     "gitHooks": ["pre-commit", "pre-push"]
   }
 }

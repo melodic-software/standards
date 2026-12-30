@@ -16,6 +16,8 @@ make_tree() {
   git -C "$tree" config commit.gpgsign false
   git -C "$tree" checkout -q -B main "$commit"
   git -C "$tree" update-ref refs/remotes/origin/main HEAD
+  # Why: without a default branch the push hooks take the whole history as new.
+  git -C "$tree" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   git -C "$tree" checkout -q -b timed
   cp -R "$here/fixture/." "$tree/"
   printf '\nA short line.\n' >>"$tree/README.md"

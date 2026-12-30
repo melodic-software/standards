@@ -20,6 +20,10 @@ So a repository states only what differs. In a pull request the stricter of the 
 
 A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
+## Command timing
+
+`commandTiming` holds the numbers of [command timing](../command-timing/README.md#verdict): how often a command is timed before and after a change, and which slowdown fails.
+
 ## What is not here
 
 - **Ratchets:** the defaults of `checks.ratchets` are in [`policy.json`](../policy-ratchets/policy.json).
