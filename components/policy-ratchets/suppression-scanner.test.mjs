@@ -65,6 +65,27 @@ const DIRECTIVES = [
   ["a.lua", "--[=[ stylua: ignore ]=]", "stylua -"],
   ["a.lua", "--[==[ stylua: ignore start ]==]", "stylua - in the whole file"],
   ["a.lua", "--[=[ selene: allow(unused_variable) ]=]", "selene unused_variable"],
+  ["a.gd", "# gdlint: ignore=max-line-length", "gdlint max-line-length"],
+  ["a.gd", "# gdlint: disable=unused-argument", "gdlint unused-argument in the whole file"],
+  ["a.gd", "# gdlint-ignore: function-name", "gdlint function-name"],
+  ["a.gd", "# gdformat: off", "gdformat - in the whole file"],
+  ["a.gd", "# fmt: off", "gdformat - in the whole file"],
+  ["a.gd", '@warning_ignore("unused_variable")', "gdscript unused_variable"],
+  [
+    "a.gd",
+    '@warning_ignore_start("shadowed_variable")',
+    "gdscript shadowed_variable in the whole file",
+  ],
+  ["a.sql", "SELECT 1 -- noqa: CP01", "sqruff CP01"],
+  ["a.sql", "SELECT 1 /* noqa: LT01 */", "sqruff LT01"],
+  ["a.sql", "-- noqa: disable=CP01", "sqruff CP01 in the whole file"],
+  ["a.sql", "-- noqa", "sqruff -"],
+  [
+    "a.wgsl",
+    "diagnostic(off, derivative_uniformity);",
+    "wgsl derivative_uniformity in the whole file",
+  ],
+  ["a.wgsl", "@diagnostic(off, derivative_uniformity) fn main() {}", "wgsl derivative_uniformity"],
   ["a.md", "<!-- markdownlint-disable-next-line MD013 -->", "markdownlint MD013"],
   ["a.md", "<!-- MARKDOWNLINT-DISABLE MD034 -->", "markdownlint MD034 in the whole file"],
   ["a.yml", "a: b # yamllint disable-line rule:line-length", "yamllint line-length"],
@@ -105,6 +126,17 @@ for (const [file, line, expected] of DIRECTIVES) {
 test("a literal-ban marker that the literal-ban check does not read is no suppression", () => {
   assert.deepEqual(inline("a.sh", `# ${ALLOW_MODEL}`), []);
   assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
+});
+
+test("GDScript, SQL, and WGSL ignore suppression text inside strings and ordinary comments", () => {
+  assert.deepEqual(inline("a.gd", 'var s = "# gdlint: ignore=max-line-length"'), []);
+  assert.deepEqual(inline("a.gd", 'var w = "@warning_ignore(\\"unused_variable\\")"'), []);
+  assert.deepEqual(inline("a.gd", "# regular comment about gdlint"), []);
+  assert.deepEqual(inline("a.sql", "SELECT '-- noqa: CP01' AS note;"), []);
+  assert.deepEqual(inline("a.sql", "-- ordinary SQL comment"), []);
+  assert.deepEqual(inline("a.wgsl", "// diagnostic(off, derivative_uniformity)"), []);
+  assert.deepEqual(inline("a.wgsl", "diagnostic(warning, derivative_uniformity);"), []);
+  assert.deepEqual(inline("a.sql", "-- noqa: disable=all"), ["1 sqruff - in the whole file"]);
 });
 
 test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {

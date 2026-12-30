@@ -1,5 +1,6 @@
 import { evaluateKnownAccountIds, evaluateModelVersions } from "./added-names.mjs";
 import {
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
@@ -339,6 +340,7 @@ function evaluateRules(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
+  classifyBySeverity(evaluateBannedGdtoolkitConfigs(input.files), mode, buckets);
   classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
   classifyBySeverity(evaluateKnownAccountIds(input.files, baseFiles, ratchets), mode, buckets);
 

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   CODEPOINT_RULES,
   DEFAULT_RATCHETS,
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
@@ -672,5 +673,24 @@ test("text with other control characters keeps a finding for each blocked one", 
       ["bidi-override", 1],
       ["zero-width-mark", 2],
     ],
+  );
+});
+
+test("ban-gdtoolkit-config blocks root and nested gdlintrc/gdformatrc files even when empty", () => {
+  const banned = [
+    ".gdlintrc",
+    "gdlintrc",
+    ".gdformatrc",
+    "gdformatrc",
+    "addons/demo/.gdlintrc",
+    "sub/gdformatrc",
+  ];
+  const allowed = ["scripts/player.gd", "docs/gdlintrc.md", "tools/my-gdlintrc.yaml"];
+  const findings = evaluateBannedGdtoolkitConfigs(
+    [...banned, ...allowed].map((path) => ({ path, content: "" })),
+  );
+  assert.deepEqual(
+    findings.map(({ rule, file, line }) => [rule, file, line]),
+    banned.map((file) => ["ban-gdtoolkit-config", file, 1]),
   );
 });

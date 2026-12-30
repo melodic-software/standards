@@ -50,6 +50,51 @@ test("a new suppression without a category and a reason blocks at its own line",
   assert.deepEqual(blockedPlaces(t, { base, head }), ["a.sh:2"]);
 });
 
+test("GDScript, SQL, and WGSL suppressions block without a reason and pass with one", (t) => {
+  const cases = [
+    [
+      "a.gd",
+      "func f():\n  var x = 1\n",
+      'func f():\n  @warning_ignore("unused_variable")\n  var x = 1\n',
+      'func f():\n  # outside-limit: Godot signal callback signature\n  @warning_ignore("unused_variable")\n  var x = 1\n',
+      "a.gd:2",
+    ],
+    [
+      "a.gd",
+      "var x = 1\n",
+      "# gdlint: ignore=max-line-length\nvar x = 1\n",
+      "# outside-limit: generated table row\n# gdlint: ignore=max-line-length\nvar x = 1\n",
+      "a.gd:1",
+    ],
+    [
+      "query.sql",
+      "SELECT 1;\n",
+      "SELECT 1 -- noqa: CP01\n",
+      "SELECT 1 -- noqa: CP01 false-positive: vendor keyword casing\n",
+      "query.sql:1",
+    ],
+    [
+      "shader.wgsl",
+      "fn main() {}\n",
+      "@diagnostic(off, derivative_uniformity) fn main() {}\n",
+      "// outside-limit: screen-space quad guarantees uniform control flow\n@diagnostic(off, derivative_uniformity) fn main() {}\n",
+      "shader.wgsl:1",
+    ],
+  ];
+  for (const [file, baseContent, unexplained, explained, expectedPlace] of cases) {
+    assert.deepEqual(
+      blockedPlaces(t, { base: { [file]: baseContent }, head: { [file]: unexplained } }),
+      [expectedPlace],
+      file,
+    );
+    assert.deepEqual(
+      blockedPlaces(t, { base: { [file]: baseContent }, head: { [file]: explained } }),
+      [],
+      file,
+    );
+  }
+});
+
 test("a new suppression with a category and a reason passes", (t) => {
   assert.deepEqual(
     blockedPlaces(t, {

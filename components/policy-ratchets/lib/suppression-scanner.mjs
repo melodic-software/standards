@@ -24,6 +24,9 @@ const KIND_BY_EXTENSION = new Map(
     ruby: "rb rake gemspec",
     java: "java",
     lua: "lua",
+    gdscript: "gd",
+    sql: "sql",
+    wgsl: "wgsl",
     yaml: "yml yaml",
     toml: "toml",
     hcl: "tf tfvars hcl",
@@ -92,9 +95,29 @@ const ATTRIBUTES = {
     isInBrackets: false,
     readRules: (strings) => strings,
   },
+  gdscript: {
+    tool: "gdscript",
+    pattern: /@warning_ignore(?:_start)?\s*\(/gu,
+    isInBrackets: false,
+    scopeOf: (opening) => (opening.startsWith("@warning_ignore_start") ? WHOLE_FILE : ""),
+    readRules: (strings) => strings,
+  },
+  wgsl: {
+    tool: "wgsl",
+    pattern: /@?\bdiagnostic\s*\(\s*off\s*,/gu,
+    isInBrackets: false,
+    scopeOf: (opening) => (opening.startsWith("@") ? "" : WHOLE_FILE),
+    readFromText: (text) => {
+      const rule = text
+        .replace(/^@?\bdiagnostic\s*\(\s*off\s*,\s*/u, "")
+        .replace(/\s*,?\s*$/u, "")
+        .trim();
+      return rule ? [rule] : [];
+    },
+  },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file/iu;
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file|gdformat|fmt\s*:\s*off|diagnostic\s*\(\s*off/iu;
 
 export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
@@ -244,14 +267,13 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
   const matches = attribute ? [...line.code.matchAll(attribute.pattern)] : [];
   if (matches.length === 0) return [];
   const window = readAttributeWindow({ rawLines, lines, index });
-  const scope = ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "";
+  const assemblyScope = ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "";
   const reasonInComments = readReason(line.comments.join("\n"));
   let readUntil = 0;
   return matches.flatMap(({ 0: opening, index: from }) => {
     if (from < readUntil) return [];
-    const { depth, closedAt = window.text.length } = window.parentheses.get(
-      from + opening.length - 1,
-    );
+    const openParen = opening.indexOf("(");
+    const { depth, closedAt = window.text.length } = window.parentheses.get(from + openParen);
     readUntil = closedAt;
     const text = window.text.slice(from, closedAt);
     const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
@@ -259,13 +281,17 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
       ([, double, single]) => double ?? single,
     );
     const lastRow = findLastLine(window, attribute, { from, depth });
+    const scope = attribute.scopeOf ? attribute.scopeOf(opening) : assemblyScope;
+    const rules = attribute.readFromText
+      ? attribute.readFromText(text)
+      : attribute.readRules(strings);
     return [
       {
         tool: attribute.tool,
         canNameRule: true,
         scope,
         lastLine: lastRow === undefined ? undefined : index + lastRow,
-        rules: attribute.readRules(strings),
+        rules,
         reasonHome: "anywhere",
         reasons: [readReason(justification), reasonInComments],
       },
