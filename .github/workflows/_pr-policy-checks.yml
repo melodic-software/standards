@@ -83,6 +83,17 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: "true"
+      - name: Set up uv for tombi schema tests
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install pinned tombi for schema tests
+        if: ${{ !cancelled() }}
+        run: |
+          version=$(sed -nE 's/^const PINNED_TOMBI_VERSION = "([0-9][0-9.]*)";$/\1/p' .work/ci-workflows/.github/actions/check-static-analysis/tools/tombi.mjs)
+          uv tool install "tombi==${version:?missing PINNED_TOMBI_VERSION}"
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -224,7 +235,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/shared/issue-body.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers

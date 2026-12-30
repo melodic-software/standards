@@ -1,23 +1,34 @@
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
 from pathlib import Path
 
 Span = tuple[int, int, int, int]
 Hunk = tuple[int, list[str], int, int]
 
 
-def _read_hunk_row(
-    row: str, removed: list[str] | None, left: int, right: int
-) -> tuple[int, int]:
-    if row.startswith(" "):
-        return left - 1, right - 1
-    if row.startswith("-"):
-        if removed is not None:
+HUNK_HEAD = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _new_path(row: str) -> str | None:
+    name = row.removeprefix("+++ ").removesuffix("\t")
+    return name[2:] if name.startswith("b/") else None
+
+
+def _read_hunk(head: re.Match[str], rows: Iterator[str]) -> Hunk:
+    old_start, left, new_start, right = (int(n) for n in head.groups(default="1"))
+    added = right
+    removed: list[str] = []
+    while left > 0 or right > 0:
+        row = next(rows, None)
+        if row is None:
+            break
+        left -= row.startswith((" ", "-"))
+        right -= row.startswith((" ", "+"))
+        if row.startswith("-"):
             removed.append(row[1:])
-        return left - 1, right
-    if row.startswith("+"):
-        return left, right - 1
-    return left, right
+    return old_start, removed, new_start, added
 
 
 def hunks(diff: Path | None) -> dict[str, list[Hunk] | None]:
@@ -25,29 +36,18 @@ def hunks(diff: Path | None) -> dict[str, list[Hunk] | None]:
     out: dict[str, list[Hunk] | None] = {}
     if diff is None:
         return out
-    path: str | None = None
-    hunk: Hunk | None = None
-    left = right = 0
-    for row in diff.read_text(encoding="utf-8", errors="replace").split("\n"):
-        if left > 0 or right > 0:
-            left, right = _read_hunk_row(row, hunk[1] if hunk else None, left, right)
-            continue
+    entries: list[Hunk] | None = None
+    rows = iter(diff.read_text(encoding="utf-8", errors="replace").split("\n"))
+    for row in rows:
         if row.startswith("+++ "):
-            name = row[4:].removesuffix("\t")
-            path, hunk = (name[2:] if name.startswith("b/") else None), None
+            path = _new_path(row)
+            entries = None if path is None or path in out else []
             if path is not None:
-                out[path] = None if path in out else []
-        elif row.startswith("@@ "):
-            old, new = row.split(" ")[1:3]
-            a, _, b = old[1:].partition(",")
-            c, _, d = new[1:].partition(",")
-            left, right = (int(b) if b else 1), (int(d) if d else 1)
-            hunk = None
-            if path is not None:
-                entries = out[path]
-                if entries is not None:
-                    hunk = (int(a), [], int(c), right)
-                    entries.append(hunk)
+                out[path] = entries
+        elif head := HUNK_HEAD.match(row):
+            hunk = _read_hunk(head, rows)
+            if entries is not None:
+                entries.append(hunk)
     return out
 
 

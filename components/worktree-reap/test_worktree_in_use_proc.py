@@ -1,5 +1,6 @@
 import errno
 import importlib.util
+import json
 import os
 import shutil
 import tempfile
@@ -7,12 +8,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-LIB = Path(__file__).resolve().parent / "lib" / "worktree_in_use_proc.py"
-spec = importlib.util.spec_from_file_location("worktree_in_use_proc", LIB)
+LIB = Path(__file__).resolve().parent / "lib" / "worktree_in_use.py"
+spec = importlib.util.spec_from_file_location("worktree_in_use", LIB)
 if spec is None or spec.loader is None:
     raise ImportError(f"cannot load {LIB}")
-scan = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(scan)
+in_use = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(in_use)
+scan = in_use._PROC_MOD
 
 UNREADABLE = PermissionError(errno.EACCES, "Permission denied")
 GONE = OSError(errno.ESRCH, "No such process")
@@ -130,6 +132,46 @@ class ExitDuringScan(unittest.TestCase):
 
         with mock.patch.object(Path, "is_dir", vanish_after_is_dir):
             self.assertIsNone(self.scan_fds(entry, "/proc"))
+
+    def test_a_path_in_every_form_of_argument_is_found(self) -> None:
+        entry = self.process("42426", "S")
+        arguments = (b"/plain", b"--root='/a b'", b"cd /inner; ls", b"x", b"")
+        (entry / "cmdline").write_bytes(b"\0".join(arguments))
+        scan._scan_proc_cmdline(entry, self.paths, self.context("/proc")[3])
+        self.assertLessEqual({"/plain", "/a b", "/inner"}, self.paths)
+        self.assertFalse(self.paths & {"", "x"})
+
+
+class ClaudeSessions(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+
+    def test_only_a_session_with_a_live_process_and_a_folder_counts(self) -> None:
+        entries = {
+            "live": {"pid": os.getpid(), "cwd": "/live"},
+            "no-folder": {"pid": os.getpid(), "cwd": ""},
+            "true-is-no-process": {"pid": True, "cwd": "/true"},
+            "no-process": {"pid": 0, "cwd": "/zero"},
+            "list": ["cwd"],
+        }
+        for name, entry in entries.items():
+            (self.root / f"{name}.json").write_text(json.dumps(entry), encoding="utf-8")
+        (self.root / "broken.json").write_text("{", encoding="utf-8")
+        found: set[str] = set()
+        self.assertIsNone(in_use._scan_claude_sessions(self.root, "/proc", found))
+        self.assertEqual(found, {"/live"})
+
+    def test_the_transcripts_of_the_caller_and_old_ones_do_not_count(self) -> None:
+        for name in ("me", "me/subagents/agent", "other", "old"):
+            transcript = self.root / f"{name}.jsonl"
+            transcript.parent.mkdir(parents=True, exist_ok=True)
+            transcript.write_text(json.dumps({"cwd": f"/{name}"}), encoding="utf-8")
+        os.utime(self.root / "old.jsonl", (1, 1))
+        found: set[str] = set()
+        self.assertIsNone(in_use._scan_claude_projects(self.root, "me", 2, found))
+        self.assertEqual(found, {"/other"})
 
 
 if __name__ == "__main__":

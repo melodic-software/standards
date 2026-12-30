@@ -170,8 +170,6 @@ jobs:
               .github/workflows/_ci.yml
               .github/workflows/_pr-policy-checks.yml
               .github/capabilities/ci-tools/**
-              .github/capabilities/fleet-audit/public-issue-body.ts
-              .github/capabilities/shared/**
               harness/shell/**
               .shellcheckrc
               components/shellcheck/**

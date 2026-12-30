@@ -227,6 +227,7 @@ const REPORT_STATUS_JOB = `
     uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
@@ -282,7 +283,7 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json",${reportsStatus ? '"approval-environment":"merge-approval",' : ""}"broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -400,6 +401,10 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
+  const automationEvent = renderAutomationEvent(ciUses, {
+    gateName: GATE_NAME,
+    reviewName: REVIEW_NAME,
+  });
   const gardeningSchedule = renderGardeningSchedule(ciUses);
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
@@ -412,10 +417,8 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/automation-event/on-automation-event.yml": renderAutomationEvent(ciUses, {
-      gateName: GATE_NAME,
-      reviewName: REVIEW_NAME,
-    }),
+    "components/automation-event/on-automation-event.yml": automationEvent,
+    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,

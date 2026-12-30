@@ -117,6 +117,7 @@ targets:
   melodic-software/.github:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - dependabot-github-actions
@@ -136,6 +137,7 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - editorconfig
@@ -150,9 +152,35 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
+  melodic-software/asset-library:
+    managed:
+      - editorconfig
+      - lefthook-config
+      - pr-check-contract-caller
+      - security-scan-caller
+    locally-owned:
+      pr-review-caller:
+        reason: >-
+          It holds media and their records, no code. Its checks cover only facts about files, so no
+          agent runs there.
+      pr-unblock-caller:
+        reason: >-
+          No agent runs there, and it is no client of the token broker, so auto-fix cannot push. A
+          session fixes a failed check.
+      red-main-recovery-caller:
+        reason: >-
+          No agent runs there. A session fixes a failed check on main.
+      repository-text:
+        reason: >-
+          Its .gitattributes stores media in Git LFS and keeps stored versions byte for byte. The
+          canonical copy would drop those rules.
+      telemetry-schedule-caller:
+        reason: >-
+          No agent runs there, so there is no telemetry to analyze.
   melodic-software/automation-console:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - editorconfig
@@ -227,6 +255,7 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - dotnet-analysis
@@ -368,7 +397,7 @@ targets:
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
-          the organization's admin App. A session fixes a failed check. Central merge stays on.
+          the organization's admin App. A session fixes a failed check.
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
@@ -393,6 +422,7 @@ targets:
   melodic-software/pr-pipeline-sandbox:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - codeql-scan
       - command-label-caller
       - dependabot-github-actions
@@ -450,6 +480,7 @@ targets:
   melodic-software/tools:
     managed:
       - ad-hoc-agent-caller
+      - automation-event-caller
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller

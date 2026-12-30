@@ -6,8 +6,11 @@ import { pathToFileURL } from "node:url";
 
 import { stringify } from "yaml";
 
+import { CONTRACT_PATH, formatContractSection, validateContract } from "./issue-body.mts";
+
 const HERE = import.meta.dirname;
-export const CONTRACT_PATH = path.join(HERE, "contract.json");
+
+export { CONTRACT_PATH, validateContract };
 export const TEMPLATES_DIR = path.join(HERE, "templates");
 export const REQUIREMENTS = {
   filing: "Required when filing.",
@@ -17,58 +20,9 @@ export const REQUIREMENTS = {
 const HEADER =
   "# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.";
 
-const isFilledText = (value) => typeof value === "string" && value !== "";
-
-function validateSection(section, at, fail) {
-  for (const name of ["heading", "description"]) {
-    if (!isFilledText(section[name])) fail(`${at}.${name} is required`);
-  }
-  if (section.description?.includes("-->")) {
-    fail(`${at}.description must not close an HTML comment`);
-  }
-  if (!Object.hasOwn(REQUIREMENTS, section.requiredFrom)) {
-    fail(`${at}.requiredFrom must be one of ${Object.keys(REQUIREMENTS).join(", ")}`);
-  }
-}
-
-function validateType(type, sections, at, fail) {
-  for (const name of ["name", "about", "nativeType"]) {
-    if (!isFilledText(type[name])) fail(`${at}.${name} is required`);
-  }
-  if (!/^[a-z0-9-]+\.md$/u.test(type.template ?? "")) {
-    fail(`${at}.template must be a kebab-case .md name`);
-  }
-  const keys = type.sections ?? [];
-  if (keys.length === 0) fail(`${at} needs at least one section`);
-  if (new Set(keys).size !== keys.length) fail(`${at}.sections repeats a section`);
-  const headings = keys.map((key) => sections[key]?.heading?.trim().toLowerCase()).filter(Boolean);
-  if (new Set(headings).size !== headings.length) fail(`${at}.sections repeats a heading`);
-  for (const key of keys.filter((key) => !Object.hasOwn(sections, key))) {
-    fail(`${at}.sections names unknown section ${key}`);
-  }
-}
-
-export function validateContract(contract) {
-  const errors = [];
-  const fail = (message) => errors.push(message);
-  if (contract.schemaVersion !== 2) fail(`schemaVersion must be 2, got ${contract.schemaVersion}`);
-  const sections = contract.sections ?? {};
-  for (const [key, section] of Object.entries(sections)) {
-    validateSection(section, `sections.${key}`, fail);
-  }
-  const types = Object.entries(contract.types ?? {});
-  if (types.length === 0) fail("types must declare at least one type");
-  for (const [key, type] of types) validateType(type, sections, `types.${key}`, fail);
-  const templates = types.map(([, type]) => type.template);
-  if (new Set(templates).size !== templates.length) fail("two types share one template");
-  return errors;
-}
-
 function renderSection(section, level) {
   const comment = `<!-- ${REQUIREMENTS[section.requiredFrom]} ${section.description} -->`;
-  const text = `${"#".repeat(level)} ${section.heading}\n\n${comment}`;
-  if (!section.folded) return text;
-  return `<details>\n<summary>${section.heading}</summary>\n\n${text}\n\n</details>`;
+  return formatContractSection(section, level, comment);
 }
 
 export function renderTemplate(contract, type) {

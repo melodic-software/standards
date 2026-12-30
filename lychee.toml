@@ -12,10 +12,10 @@ remap = [
 ]
 
 exclude_path = [
-  'node_modules',
+  "node_modules",
   '\.venv',
-  '(^|/)bin/',
-  '(^|/)obj/',
+  "(^|/)bin/",
+  "(^|/)obj/",
   '(^|[/\\])\.work[/\\]',
   '(^|[/\\])\.claude[/\\]worktrees[/\\]',
 ]
@@ -35,8 +35,8 @@ exclude = [
   '^https?://(www\.)?npmjs\.com/package/(firecrawl-cli|@mirohq/miro-api)/?([?#].*)?$',
   '^https?://help\.miro\.com/hc/en-us/articles/31624028247058/?([?#].*)?$',
   '^https://api\.github\.com/',
-  '^https?://localhost',
+  "^https?://localhost",
   '^https?://127\.0\.0\.1',
-  '^https?://github\.com/melodic-software/(azure-iac|control-hub|dotfiles|game-studio|github-iac|itinerary-planner|knowledge-corpus|medley|medley-archive|melodic-main-archive|provisioning|songwriting)(\.git)?([/#?]|$)',
-  '^https?://raw\.githubusercontent\.com/melodic-software/(azure-iac|control-hub|dotfiles|game-studio|github-iac|itinerary-planner|knowledge-corpus|medley|medley-archive|melodic-main-archive|provisioning|songwriting)/',
+  '^https?://github\.com/melodic-software/(asset-library|azure-iac|control-hub|dotfiles|game-studio|github-iac|itinerary-planner|knowledge-corpus|medley|medley-archive|melodic-main-archive|provisioning|songwriting)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/melodic-software/(asset-library|azure-iac|control-hub|dotfiles|game-studio|github-iac|itinerary-planner|knowledge-corpus|medley|medley-archive|melodic-main-archive|provisioning|songwriting)/',
 ]

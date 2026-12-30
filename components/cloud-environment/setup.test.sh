@@ -518,8 +518,6 @@ declare -A other_source=(
   [node]='setup.sh installs it with nvm'
   [pwsh]='command of the powershell package that setup.sh installs'
   [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
-  [selene]='only lua.yaml calls it; a repository that opts in installs it'
-  [stylua]='only lua.yaml calls it; a repository that opts in installs it'
 )
 tools_of_hooks() {
   grep -rhoE --include='*.sh' --exclude='*.test.sh' 'checks_(require|missing)_tool [A-Za-z][A-Za-z0-9-]*' "$@" |

@@ -4,7 +4,7 @@ root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
 
-script="$root/components/zizmor/file-issues.sh"
+script="$root/components/zizmor/file-issues.mjs"
 marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
 scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
@@ -102,6 +102,14 @@ esac
 STUB
 chmod +x "$bin_dir/gh"
 
+section_lines() {
+  awk -v h="$1" '
+    $0 == h { in_sec = 1; next }
+    in_sec && /^## / { exit }
+    in_sec && /[^[:space:]]/ { print }
+  ' "$2"
+}
+
 assert_bug_body() {
   local label="$1" body_file="$2"
   assert_file_exists "$label body file created" "$body_file"
@@ -112,6 +120,30 @@ assert_bug_body() {
   assert_eq "$label line 1 is exact dedup marker" "$marker" "$first_line"
   assert_not_contains "$label omits _No response_ sentinel" "$body" "_No response_"
 
+  local heading section_content
+  for heading in \
+    "## Goal" \
+    "## Acceptance criteria" \
+    "## Constraints" \
+    "## Expected behavior" \
+    "## Actual behavior" \
+    "## Steps to reproduce"; do
+    assert_contains "$label includes $heading" "$body" "$heading"
+    section_content="$(section_lines "$heading" "$body_file")"
+    if [[ -n "$section_content" ]]; then
+      pass "$label $heading has non-empty content"
+    else
+      fail "$label $heading has non-empty content" "section is empty"
+    fi
+  done
+
+  for heading in \
+    "## Fix" \
+    "## Severity" \
+    "## Severity justification"; do
+    assert_not_contains "$label omits legacy $heading" "$body" "$heading"
+  done
+
   local check
   for check in "Audit with zizmor" "Check action pins" "Check Dependabot policy"; do
     assert_contains "$label names the check $check" "$body" "**$check**"
@@ -121,9 +153,11 @@ assert_bug_body() {
   assert_contains "$label says what is not a fix" "$body" "Not a fix:"
   assert_not_contains "$label does not call the audit a zizmor sweep" "$body" "zizmor sweep"
 
-  assert_contains "$label names the failed checks" "$body" \
-    "failed on the default branch at: Audit with zizmor and Check Dependabot policy."
-  assert_contains "$label includes the job URL" "$body" "Latest failing job: $sample_url"
+  local actual_section
+  actual_section="$(section_lines "## Actual behavior" "$body_file")"
+  assert_contains "$label Actual behavior names failed checks" "$actual_section" \
+    "Audit with zizmor and Check Dependabot policy"
+  assert_contains "$label Actual behavior includes job URL" "$actual_section" "$sample_url"
 }
 
 title='Daily fleet audit fails on the default branch'
@@ -135,7 +169,7 @@ run_flow() {
   log="$scratch/$name.log"
   body_path="$scratch/$name.body"
   out="$(PATH="$bin_dir:$PATH" MOCK_GH_MODE="$mode" MOCK_GH_LOG="$log" MOCK_GH_BODY="$body_path" \
-    FLAGGED="$flagged" bash "$script" 2>&1)"
+    FLAGGED="$flagged" node "$script" 2>&1)"
   rc=$?
 }
 
@@ -161,18 +195,15 @@ assert_bug_body "open-issue edit flow" "$body_path"
 MOCK_GH_FAIL_CREATE=1 run_flow fail create
 assert_nonzero "gh issue create failure propagates non-zero exit" "$rc"
 assert_contains "gh failure emits error annotation" "$out" "::error::could not file the issue in melodic-software/sample-repo"
+assert_not_contains "gh failure does not leak issue body into log" "$out" "## Goal"
 
 run_flow empty create '[{"repository":"sample-repo","failed":[],"url":""}]'
 assert_nonzero "empty failed/url entry fails closed" "$rc"
 assert_contains "empty failed/url entry prints validation error" "$out" "incomplete flagged entry"
 assert_file_absent "empty failed/url entry does not invoke gh issue create" "$body_path"
 
-failing_node="$scratch/failing-node"
-mkdir -p "$failing_node"
-printf '#!/bin/sh\nexit 1\n' >"$failing_node/node"
-chmod +x "$failing_node/node"
 for mode in create open; do
-  PATH="$failing_node:$PATH" run_flow "unrendered-$mode" "$mode"
+  ISSUE_BODY_CONTRACT_PATH="$scratch/missing-contract.json" run_flow "unrendered-$mode" "$mode"
   assert_nonzero "$mode flow fails when the issue body cannot be rendered" "$rc"
   assert_contains "$mode flow with an unrendered body emits an error annotation" "$out" \
     "::error::could not file the issue in melodic-software/sample-repo"
