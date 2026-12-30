@@ -3,8 +3,12 @@ using namespace System.Management.Automation.Language
 
 Set-StrictMode -Version 3.0
 
-$script:SkippedFolder = '(^|/)(tests?|__tests__|testdata|test-support|[^/]+-tests|fixtures?|__fixtures__|' +
-'integration|e2e|playwright|cypress|generated|__generated__|vendor(ed)?|third[-_]party|node_modules|dist)/'
+$script:SkippedFolders = @(
+    'test', 'tests', '__tests__', 'testdata', 'test-support', '*-tests', 'integration', 'fixture', 'fixtures',
+    '__fixtures__', 'e2e', 'playwright', 'cypress', 'vendor', 'vendored', 'third_party', 'third-party',
+    'node_modules', 'generated', '__generated__', 'dist'
+)
+$script:SkippedFolder = '(^|/)(' + ($script:SkippedFolders -join '|').Replace('*', '[^/]+') + ')/'
 $script:SkippedFile = '(^|/)(test[-_.]|fixture[-_.]|browser-|playwright)|' +
 '[-_.](tests?|spec|e2e|fixture|test-helpers|generated|gen|g|browser(-[^/]*)?)\.ps(m|d)?1$'
 

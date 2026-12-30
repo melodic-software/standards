@@ -120,6 +120,18 @@
       "lefthook.yml",
       "nuget.config"
     ],
+    "melodic-software/claude-code-plugins": [
+      ".editorconfig",
+      ".github/workflows/maintenance-check-links-online.yml",
+      ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-command-label.yml",
+      ".github/workflows/on-red-main-recovery.yml",
+      ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/pr-check-contract.yml",
+      ".npmrc",
+      ".ruff-standards.toml"
+    ],
     "melodic-software/control-hub": [
       ".editorconfig",
       ".gitattributes",
@@ -406,6 +418,18 @@
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
+    "melodic-software/claude-code-plugins": {
+      ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
+      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".editorconfig": ".editorconfig",
+      ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/claude-code-plugins.yml",
+      ".npmrc": ".npmrc",
+      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
+      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".ruff-standards.toml": "ruff.toml",
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+    },
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
@@ -515,7 +539,7 @@
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
-      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review-status.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
@@ -597,6 +621,7 @@
     "components/issue-triage/on-issue-triage.yml": "100644",
     "components/lefthook/lefthook.yaml": "100644",
     "components/lefthook/lefthook-extras.yaml": "100644",
+    "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",
     ".npmrc": "100644",
@@ -604,6 +629,7 @@
     "components/pr-check-contract/pr-check-contract.yml": "100644",
     "components/pr-check-contract/pr-check-contract-hosted.yml": "100644",
     "components/pr-review/on-pull-request-review.yml": "100644",
+    "components/pr-review/on-pull-request-review-status.yml": "100644",
     "components/pr-review/on-pull-request-review-version-bump.yml": "100644",
     "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md": "100644",
     "components/pr-unblock/on-pull-request-unblock.yml": "100644",
@@ -637,10 +663,14 @@
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".node-version": ".node-version"
     },
+    "melodic-software/claude-code-plugins": {
+      ".node-version": ".node-version"
+    },
     "melodic-software/game-studio": {
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
+      ".github/workflows/on-merge-group-review-status.yml": "components/pr-review/on-merge-group-review-status.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/tools": {
@@ -678,6 +708,12 @@
       "785d18097c2ce29fd84084a8fea7d622d97d3608",
       "c17a601bfdade3e16ba3db5d709a95a9cdca3fb1",
       "8264281ca1b4d897d4431e67f9a000012553fb71"
+    ],
+    "components/pr-review/on-merge-group-review-status.yml": [
+      "7f55e17b18a2a5eeb363aa95f01b04716c09759b",
+      "f322857cd60f8b590a62c8241fe2e12911d7c7f4",
+      "4abc768cb987d9b75a0db7e60c220ebc6d612ff2",
+      "d25413ef0e3043cf93e02c37ec90fa097a6d368c"
     ],
     "components/preview-deploy/on-preview-deploy.yml": [
       "74bbddf68d582d07cc33850f1c6ba5b0e2abfa13",

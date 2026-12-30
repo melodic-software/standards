@@ -47,7 +47,8 @@ jobs:
         id: select
         env:
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
-          LOCAL_MERGE_AUTHORITIES: "{}"
+          LOCAL_MERGE_AUTHORITIES: >-
+            {"melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
         run: bash distribution/select-dependabot-fleet.sh
 

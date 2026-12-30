@@ -126,7 +126,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:pr-convention-policy",
     "test:pr-preflight",
     "lint:pr-preflight",
-    "test:actions-lock",
     "test:vendor-module-purity",
     "test:shared-files",
     "test:global-agent-instructions",

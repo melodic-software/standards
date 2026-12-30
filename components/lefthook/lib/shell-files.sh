@@ -5,8 +5,9 @@ env_option_with_value='(-u|--unset|-C|--chdir)[[:blank:]]+[^[:space:]]+'
 env_argument="($env_option_with_value|-[^[:space:]]+|[^[:space:]=]+=[^[:space:]]*)[[:blank:]]+"
 env_joined_split='(-[[:alpha:]]*S|--split-string=)'
 env_prefix="env[[:blank:]]+($env_argument|$env_joined_split)*$directory_prefix"
-shell_shebang="^#![[:blank:]]*/$directory_prefix($env_prefix)?(sh|bash|dash)([[:space:]]|\$)"
-shell_directive="^#[[:blank:]]*shellcheck[[:blank:]]([^#]*[[:blank:]])?shell=(sh|bash|dash)([[:space:]]|\$)"
+shell_names='sh|bash|dash'
+shell_shebang="^#![[:blank:]]*/$directory_prefix($env_prefix)?($shell_names)([[:space:]]|\$)"
+shell_directive="^#[[:blank:]]*shellcheck[[:blank:]]([^#]*[[:blank:]])?shell=($shell_names)([[:space:]]|\$)"
 
 # Why: Linux reads 256 bytes of a file for its shebang, and a binary can have a first line of many megabytes.
 read_first_line() {

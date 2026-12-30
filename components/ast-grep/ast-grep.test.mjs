@@ -148,16 +148,29 @@ for (const [extension, language] of Object.entries(LIMIT_LANGUAGES)) {
   });
 }
 
+const listIgnoredFiles = async (language) => {
+  const rule = path.join(HERE, "rules", `${LIMIT_TOPIC}-${language}.yaml`);
+  return parseAllDocuments(await readFile(rule, "utf8"))[0].toJSON().ignores;
+};
+
 test("the unnamed-limit rules leave out the same files in every language", async () => {
-  const listIgnoredFiles = async (language) => {
-    const rule = path.join(HERE, "rules", `${LIMIT_TOPIC}-${language}.yaml`);
-    return parseAllDocuments(await readFile(rule, "utf8"))[0].toJSON().ignores;
-  };
   const [first, ...others] = await Promise.all(
     Object.values(LIMIT_LANGUAGES).map(listIgnoredFiles),
   );
   assert.ok(first.length > 0);
   for (const ignores of others) assert.deepEqual(ignores, first);
+});
+
+test("the PowerShell rule for unnamed timeouts leaves out the same folders", async () => {
+  const module = path.join(ROOT, "components/psscriptanalyzer/rules/report/UnnamedTimeout.psm1");
+  const [, list] = /\$script:SkippedFolders = @\(([^)]*)\)/u.exec(await readFile(module, "utf8"));
+  const inPowerShell = [...list.matchAll(/'([^']+)'/gu)].map(([, folder]) => folder);
+  const ignores = await listIgnoredFiles("go");
+  const inAstGrep = ignores
+    .filter((glob) => glob.endsWith("/**"))
+    .flatMap((glob) => glob.toLowerCase().slice("**/{".length, -"}/**".length).split(","));
+  assert.ok(inAstGrep.length > 0);
+  assert.deepEqual(new Set(inPowerShell), new Set(inAstGrep));
 });
 
 test("unnamed limits skip test drivers, fixtures, generated and vendored sources", async (t) => {

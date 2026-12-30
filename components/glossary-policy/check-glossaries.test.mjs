@@ -11,14 +11,9 @@ import {
   parseDddConventionOverrides,
   validatePolicyOverride,
 } from "./lib/config.mjs";
-import {
-  extractHeadings,
-  extractRelativeLinks,
-  githubHeadingSlug,
-  maskIgnoredMarkdown,
-} from "./lib/markdown.mjs";
+import { extractHeadings, extractRelativeLinks, maskIgnoredMarkdown } from "./lib/markdown.mjs";
 import { validateGlossaries as validateFiles } from "./lib/validate.mjs";
-import { makeBrokenLinkFixture, makeTempWorkspace } from "./test-workspace.mjs";
+import { makeTempWorkspace, useRenamedFixture } from "./test-workspace.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
 const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
@@ -71,10 +66,7 @@ test("valid fixtures and live standards automation-glossary pass with zero findi
   assert.ok(live.stats.termCount >= 16);
 });
 
-test("fenced code blocks and GitHub heading slugs are handled accurately", () => {
-  assert.equal(githubHeadingSlug("Hello, World!"), "hello-world");
-  assert.equal(githubHeadingSlug("Foo - Bar & `Baz`"), "foo---bar--baz");
-
+test("fenced code blocks are not read", () => {
   const result = validateGlossaries({
     config: BASE_CONFIG,
     files: {
@@ -83,7 +75,7 @@ test("fenced code blocks and GitHub heading slugs are handled accurately", () =>
         "",
         "## Valid Term",
         "",
-        "Real definition linking to [itself](#valid-term).",
+        "Real definition.",
         "",
         "```markdown",
         "**Not A Term**: ignored inside code fence.",
@@ -91,7 +83,6 @@ test("fenced code blocks and GitHub heading slugs are handled accurately", () =>
         "| Say | Means here |",
         "| --- | --- |",
         "| Foo | Bar |",
-        "[broken](does/not/exist.md#nope)",
         "```",
         "",
         "## Named readers",
@@ -104,71 +95,15 @@ test("fenced code blocks and GitHub heading slugs are handled accurately", () =>
   assert.equal(result.stats.termCount, 1);
 });
 
-test("literal underscores in headings are preserved while emphasis delimiters are stripped", () => {
-  assert.equal(githubHeadingSlug("foo_bar"), "foo_bar");
-  assert.equal(githubHeadingSlug("_italic_ and __bold__"), "italic-and-bold");
-  assert.equal(githubHeadingSlug("`_private_field`"), "_private_field");
-
-  const validUnderscore = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## foo_bar",
-        "",
-        "Snake-case identifier distinct from [foobar](#foobar) and [self](#foo_bar).",
-        "",
-        "## foobar",
-        "",
-        "Separate term with no underscore.",
-      ].join("\n"),
-    },
-  });
-  assert.deepEqual(validUnderscore.findings, []);
-  assert.equal(validUnderscore.stats.termCount, 2);
-
-  const badAnchor = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## foo_bar",
-        "",
-        "Links to wrong slug [term](#foobar).",
-      ].join("\n"),
-    },
-  });
+test("a heading keeps literal underscores and loses its emphasis delimiters", () => {
+  const texts = extractHeadings("## foo_bar\n## _italic_ and __bold__\n## `_private_field`\n");
   assert.deepEqual(
-    badAnchor.findings.map((f) => f.rule),
-    ["broken-link-anchor"],
+    texts.map((heading) => heading.text),
+    ["foo_bar", "italic and bold", "_private_field"],
   );
 });
 
-test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP.md", () => {
-  const brokenRef = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## Consignment",
-        "",
-        "See [definition][target], [collapsed][], and [shortcut].",
-        "",
-        "[target]: missing.md#term",
-        "[collapsed]: docs/spec.md#missing-heading",
-        "[shortcut]: docs/spec.md#real-heading",
-      ].join("\n"),
-      "docs/spec.md": "# Spec\n\n## Real Heading\n\nDetails.\n",
-    },
-  });
-  assert.deepEqual(
-    brokenRef.findings.map((f) => f.rule),
-    ["broken-link-anchor", "broken-relative-link"],
-  );
-
+test("reference-style Markdown links are read in GLOSSARY-MAP.md", () => {
   const refMap = validateGlossaries({
     config: BASE_CONFIG,
     files: {
@@ -195,25 +130,10 @@ test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP
   assert.equal(refMap.stats.hasMap, true);
   assert.equal(refMap.stats.sharedTermCount, 1);
 
-  const balancedParens = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#definition).\n",
-      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
-    },
-  });
-  assert.deepEqual(balancedParens.findings, []);
-
-  const balancedParensBadAnchor = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#missing).\n",
-      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
-    },
-  });
+  const balancedParens = extractRelativeLinks("See [spec](docs/spec(v2).md#definition).\n");
   assert.deepEqual(
-    balancedParensBadAnchor.findings.map((f) => f.rule),
-    ["broken-link-anchor"],
+    balancedParens.map((link) => link.target),
+    ["docs/spec(v2).md#definition"],
   );
 });
 
@@ -225,16 +145,10 @@ test("bad fixtures detect empty, format, lowercase, missing-map, and map violati
   );
 
   const format = await checkRepository({
-    repoRoot: makeBrokenLinkFixture(
-      t,
-      path.join(FIXTURES_DIR, "bad/format-violations"),
-      "GLOSSARY.md",
-    ),
+    repoRoot: useRenamedFixture(t, path.join(FIXTURES_DIR, "bad/format-violations"), "GLOSSARY.md"),
   });
   const formatRules = new Set(format.findings.map((f) => f.rule));
   for (const expected of [
-    "broken-relative-link",
-    "broken-link-anchor",
     "emphasis-avoid-marker",
     "duplicate-term-in-file",
     "bold-term-definition",
@@ -256,23 +170,19 @@ test("bad fixtures detect empty, format, lowercase, missing-map, and map violati
   );
 
   const mapBad = await checkRepository({
-    repoRoot: makeBrokenLinkFixture(
+    repoRoot: useRenamedFixture(
       t,
       path.join(FIXTURES_DIR, "bad/map-violations"),
       "GLOSSARY-MAP.md",
     ),
   });
   const mapRules = new Set(mapBad.findings.map((f) => f.rule));
-  for (const expected of [
-    "broken-relative-link",
-    "undocumented-shared-term",
-    "unmapped-glossary",
-  ]) {
+  for (const expected of ["undocumented-shared-term", "unmapped-glossary"]) {
     assert.ok(mapRules.has(expected), `expected ${expected} in ${[...mapRules].join(", ")}`);
   }
 });
 
-test("pure validator catches byte budget, emphasized Avoid variants, bullet bold defs, map edge cases, and anchors", () => {
+test("pure validator catches byte budget, emphasized Avoid variants, bullet bold defs, and map edge cases", () => {
   const oversized = validateGlossaries({
     config: { ...BASE_CONFIG, maxBytes: 40 },
     files: {
@@ -302,7 +212,7 @@ test("pure validator catches byte budget, emphasized Avoid variants, bullet bold
         "## Contexts",
         "",
         "- [Notes](docs/notes.md)",
-        "- [Billing](billing/GLOSSARY.md#missing-anchor)",
+        "- [Billing](billing/GLOSSARY.md)",
         "- [Auth](auth/GLOSSARY.md#account)",
       ].join("\n"),
       "docs/notes.md": "# Notes\n",
@@ -313,7 +223,6 @@ test("pure validator catches byte budget, emphasized Avoid variants, bullet bold
   });
   const mapEdgeRules = new Set(mapEdges.findings.map((f) => f.rule));
   assert.ok(mapEdgeRules.has("map-non-glossary-link"));
-  assert.ok(mapEdgeRules.has("broken-link-anchor"));
   assert.ok(mapEdgeRules.has("missing-relationships-section"));
   assert.ok(mapEdgeRules.has("undocumented-shared-term"));
   assert.ok(mapEdgeRules.has("misnamed-glossary-file"));
@@ -404,17 +313,15 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
 test("CLI supports --json, --format preflight, --files-stdin scoping, remediation verification, and fails closed", async () => {
   const dir = makeTempWorkspace({
     "README.md": "[Glossary](GLOSSARY.md)\n",
-    "GLOSSARY.md":
-      "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#old-heading).\n\n_Avoid_: cart.\n",
-    "docs/spec.md": "# Spec\n\n## Current Heading\n\nOrder details.\n",
-    "src/app.mjs": "export const value = 1;\n",
+    "GLOSSARY.md": "# Glossary\n\n## Order\n\nA purchase.\n\n_Avoid_: cart.\n",
+    "src/app.mjs": "export const order = 1;\n",
   });
   try {
     const jsonIo = captureIo();
     assert.equal(await main(["--repo", dir, "--json"], jsonIo.io), 1);
     const jsonPayload = JSON.parse(jsonIo.read().stdout);
     assert.equal(jsonPayload.ok, false);
-    assert.equal(jsonPayload.findings.length, 2);
+    assert.equal(jsonPayload.findings.length, 1);
 
     const preflightIo = captureIo("GLOSSARY.md\n");
     assert.equal(
@@ -433,17 +340,6 @@ test("CLI supports --json, --format preflight, --files-stdin scoping, remediatio
       ),
     );
 
-    const linkedDocIo = captureIo("docs/spec.md\n");
-    assert.equal(
-      await main(["--repo", dir, "--format", "preflight", "--files-stdin"], linkedDocIo.io),
-      1,
-    );
-    const linkedPayload = JSON.parse(linkedDocIo.read().stdout);
-    assert.deepEqual(
-      linkedPayload.diagnostics.map((d) => d.rule),
-      ["broken-link-anchor"],
-    );
-
     const unrelatedIo = captureIo("src/app.mjs\n");
     assert.equal(
       await main(["--repo", dir, "--format", "preflight", "--files-stdin"], unrelatedIo.io),
@@ -453,7 +349,7 @@ test("CLI supports --json, --format preflight, --files-stdin scoping, remediatio
 
     writeFileSync(
       path.join(dir, "GLOSSARY.md"),
-      "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#current-heading).\n\nAvoid: cart.\n",
+      "# Glossary\n\n## Order\n\nA purchase.\n\nAvoid: cart.\n",
       "utf8",
     );
     const fixedIo = captureIo();
@@ -478,7 +374,6 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "# Glossary",
         "",
         "<!-- ## Commented Term -->",
-        "<!-- [broken](missing.md) -->",
         "<!--",
         "## Valid Term",
         "**Not A Term**: ignored inside multiline comment.",
@@ -486,20 +381,15 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "| Term | Meaning |",
         "| --- | --- |",
         "| Foo | Bar |",
-        "[broken](missing.md#anchor)",
         "```markdown",
         "## Unclosed fence inside comment",
         "-->",
         "",
         "## Valid Term",
         "",
-        "See [spec](docs/spec.md#definition) <!-- [hidden](missing.md) --> and [end](docs/spec.md#overview).",
-        "",
         "Inline multiline <!--",
-        "continued inline comment [ignored](missing.md)",
+        "continued inline comment",
         "--> ## Not a heading after inline comment",
-        "",
-        "Empty HTML5 comments <!--> and <!---> keep [spec](docs/spec.md#definition) active.",
         "",
         "```html",
         "<!-- unclosed comment inside fenced code block",
@@ -509,60 +399,47 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "",
         "Still parsed after fenced code block containing unclosed HTML comment.",
       ].join("\n"),
-      "docs/spec.md": "# Spec\n\n## Definition\n\nDetails.\n\n## Overview\n\nSummary.\n",
     },
   });
   assert.deepEqual(cleanGlossary.findings, []);
   assert.equal(cleanGlossary.stats.termCount, 2);
 
-  const lineNumberCheck = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "<!--",
-        "## Ignored One",
-        "## Ignored Two",
-        "-->",
-        "",
-        "## Real Term",
-        "",
-        "See [broken](missing.md).",
-      ].join("\n"),
-    },
-  });
-  assert.equal(lineNumberCheck.findings.length, 1);
-  assert.equal(lineNumberCheck.findings[0].rule, "broken-relative-link");
-  assert.equal(lineNumberCheck.findings[0].line, 10);
-
-  const inlineCodeProtection = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## Comment Syntax",
-        "",
-        "Wrap comments in `<!--` and `-->`, or `` `<!--` ``, or ```<!--```, not [broken](missing.md).",
-        "",
-        "Backticks inside comments <!-- `unclosed --> do not hide [also-broken](missing-two.md).",
-      ].join("\n"),
-    },
-  });
+  const linesOf = (...lines) =>
+    extractRelativeLinks(lines.join("\n")).map(({ target, line }) => [target, line]);
+  assert.deepEqual(linesOf("<!--", "[a](a.md)", "", "-->", "", "See [b](b.md)."), [["b.md", 6]]);
   assert.deepEqual(
-    inlineCodeProtection.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    linesOf(
+      "See [a](a.md) <!-- [hidden](b.md) --> and [c](c.md).",
+      "",
+      "Empty comments <!--> and <!---> keep [d](d.md) active.",
+      "",
+      "Wrap comments in `<!--` and `-->`, or `` `<!--` ``, or ```<!--```, not [e](e.md).",
+      "",
+      "Backticks inside comments <!-- `unclosed --> do not hide [f](f.md).",
+    ),
     [
-      { rule: "broken-relative-link", line: 5 },
-      { rule: "broken-relative-link", line: 7 },
+      ["a.md", 1],
+      ["c.md", 1],
+      ["d.md", 3],
+      ["e.md", 5],
+      ["f.md", 7],
     ],
+  );
+  assert.deepEqual(
+    linesOf(
+      "    <!-- unmatched in indented code",
+      "",
+      "Code `starts",
+      "continued <!--",
+      "ends` then [g](g.md).",
+    ),
+    [["g.md", 5]],
   );
 
   const masked = maskIgnoredMarkdown("line1\n<!--\nline3\n-->\nline5");
   assert.equal(masked.length, 5);
   assert.equal(masked[0], "line1");
   assert.equal(masked[4], "line5");
-  assert.equal(githubHeadingSlug("Term <!-- note -->"), "term");
 
   const unclosedInlineOpener = validateGlossaries({
     config: BASE_CONFIG,
@@ -576,23 +453,13 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "",
         "## Beta",
         "",
-        "See [broken](missing.md).",
-        "",
         "Inline <!-- before heading",
         "## Gamma",
-        "",
-        "See [also-broken](missing-two.md).",
       ].join("\n"),
     },
   });
   assert.equal(unclosedInlineOpener.stats.termCount, 3);
-  assert.deepEqual(
-    unclosedInlineOpener.findings.map((f) => ({ rule: f.rule, line: f.line })),
-    [
-      { rule: "broken-relative-link", line: 9 },
-      { rule: "broken-relative-link", line: 14 },
-    ],
-  );
+  assert.deepEqual(unclosedInlineOpener.findings, []);
 
   const indentedCodeAndMultilineSpan = validateGlossaries({
     config: BASE_CONFIG,
@@ -608,7 +475,7 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "",
         "Code `starts",
         "continued <!--",
-        "ends` then [broken](missing.md).",
+        "ends`.",
         "",
         "## Gamma",
         "",
@@ -617,10 +484,7 @@ test("HTML comments are masked without corrupting line numbers or masking inside
     },
   });
   assert.equal(indentedCodeAndMultilineSpan.stats.termCount, 3);
-  assert.deepEqual(
-    indentedCodeAndMultilineSpan.findings.map((f) => ({ rule: f.rule, line: f.line })),
-    [{ rule: "broken-relative-link", line: 11 }],
-  );
+  assert.deepEqual(indentedCodeAndMultilineSpan.findings, []);
 
   const nestedListContinuations = validateGlossaries({
     config: BASE_CONFIG,
@@ -659,139 +523,31 @@ test("HTML comments are masked without corrupting line numbers or masking inside
   assert.equal(nestedListContinuations.stats.glossaryCount, 3);
 });
 
-test("Setext headings resolve as linked anchors while respecting CommonMark rules and ATX-only glossaries", () => {
-  const validLinks = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## Specification",
-        "",
-        "See [def](docs/spec.md#definition), [dup](docs/spec.md#definition-1),",
-        "[sub](docs/spec.md#sub-section), [multi](docs/spec.md#multi-line-heading),",
-        "[code](docs/spec.md#the-order-entity), and [single](docs/spec.md#short-underline).",
-      ].join("\n"),
-      "docs/spec.md": [
-        "---",
-        "title: Spec Document",
-        "author: Team",
-        "---",
-        "",
-        "Definition",
-        "==========",
-        "",
-        "## Definition",
-        "",
-        "Sub Section",
-        "-----------",
-        "",
-        "Multi-line",
-        "Heading",
-        "-------",
-        "",
-        "The `Order` **Entity**",
-        "======================",
-        "",
-        "Short Underline",
-        "-",
-      ].join("\n"),
-    },
-  });
-  assert.deepEqual(validLinks.findings, []);
-
-  const nonSetextDoc = [
+test("only ATX headings are read, outside of front matter, code and comments", () => {
+  const document = [
     "---",
-    "title: Frontmatter Title",
-    "author: Should Not Be Heading",
+    "# Front matter comment",
+    "title: Front matter",
     "---",
     "",
-    "---",
-    "",
-    "***",
-    "---",
-    "",
-    "- Unordered item",
-    "---",
-    "",
-    "- Multiline list item",
-    "  continued line",
-    "---",
-    "",
-    "1. Ordered item",
-    "---",
-    "",
-    "> Block quote",
-    "---",
-    "",
-    "    Indented code line",
-    "---",
-    "",
-    "[ref]: https://example.com",
-    "---",
-    "",
-    "<div>",
-    "---",
-    "",
-    "| Col A | Col B |",
-    "| --- | --- |",
-    "| Cell | Value |",
-    "---",
-    "",
-    "Paragraph",
-    "- - -",
-    "",
-    "Not a heading",
-    "    ===",
+    "    ## Indented code",
     "",
     "```markdown",
-    "Fenced Setext",
-    "=============",
+    "## Fenced",
     "```",
     "",
     "<!--",
-    "Commented Setext",
-    "================",
+    "## Commented",
     "-->",
     "",
-    "## ATX Heading",
-    "---",
+    "##<!-- note --> Not ATX",
     "",
-    "Real Setext",
-    "===========",
+    "## ATX Heading ##",
+    "",
+    "Setext",
+    "======",
   ].join("\n");
-
-  const discovered = extractHeadings(nonSetextDoc);
-  assert.deepEqual(
-    discovered.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
-    [
-      { level: 2, slug: "atx-heading", style: "atx" },
-      { level: 1, slug: "real-setext", style: "setext" },
-    ],
-  );
-
-  const thematicBreakNotFrontmatter = extractHeadings("---\n\nDefinition\n---\n");
-  assert.deepEqual(
-    thematicBreakNotFrontmatter.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
-    [{ level: 2, slug: "definition", style: "setext" }],
-  );
-
-  const inlineCommentBlockSyntax = extractHeadings(
-    [
-      "##<!-- note --> Not ATX",
-      "",
-      "Not Setext",
-      "--- <!-- note -->",
-      "",
-      "Title <!-- note",
-      "continued -->",
-      "---",
-    ].join("\n"),
-  );
-  assert.deepEqual(
-    inlineCommentBlockSyntax.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
-    [{ level: 2, slug: "title", style: "setext" }],
-  );
+  assert.deepEqual(extractHeadings(document), [{ level: 2, text: "ATX Heading", line: 18 }]);
 
   const boldDefBeforeDashSeparator = validateGlossaries({
     config: BASE_CONFIG,
@@ -814,25 +570,6 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
   );
   assert.equal(boldDefBeforeDashSeparator.stats.termCount, 1);
 
-  const falseAnchorLinks = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "## Probe",
-        "",
-        "Bad links: [fm](docs/spec.md#author-should-not-be-heading),",
-        "[list](docs/spec.md#unordered-item), [quote](docs/spec.md#block-quote).",
-      ].join("\n"),
-      "docs/spec.md": nonSetextDoc,
-    },
-  });
-  assert.deepEqual(
-    falseAnchorLinks.findings.map((f) => f.rule),
-    ["broken-link-anchor", "broken-link-anchor", "broken-link-anchor"],
-  );
-
   const setextOnlyGlossary = validateGlossaries({
     config: BASE_CONFIG,
     files: {
@@ -846,83 +583,9 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
     ["empty-glossary"],
   );
   assert.equal(setextOnlyGlossary.stats.termCount, 0);
-
-  const mixedGlossary = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md": [
-        "# Glossary",
-        "",
-        "Order",
-        "-----",
-        "",
-        "Intro section.",
-        "",
-        "## Order",
-        "",
-        "See [intro](#order), [self](#order-1), and [note](#setext-note).",
-        "",
-        "Setext Note",
-        "-----------",
-        "",
-        "Not counted as an ATX glossary entry.",
-      ].join("\n"),
-    },
-  });
-  assert.deepEqual(mixedGlossary.findings, []);
-  assert.equal(mixedGlossary.stats.termCount, 1);
-
-  const bidirectionalGlossaries = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY-MAP.md": [
-        "# Glossary map",
-        "",
-        "## Contexts",
-        "",
-        "- Group",
-        "    - [Alpha](alpha/GLOSSARY.md)",
-        "    - [Beta](beta/GLOSSARY.md)",
-      ].join("\n"),
-      "alpha/GLOSSARY.md": [
-        "# Alpha",
-        "",
-        "Alpha Note",
-        "----------",
-        "",
-        "## Account",
-        "",
-        "Links forward to [Beta note](../beta/GLOSSARY.md#beta-note) and [self](#alpha-note).",
-      ].join("\n"),
-      "beta/GLOSSARY.md": [
-        "# Beta",
-        "",
-        "Beta Note",
-        "---------",
-        "",
-        "## Invoice",
-        "",
-        "Links backward to [Alpha note](../alpha/GLOSSARY.md#alpha-note) and [self](#beta-note).",
-      ].join("\n"),
-    },
-  });
-  assert.deepEqual(bidirectionalGlossaries.findings, []);
-  assert.equal(bidirectionalGlossaries.stats.termCount, 2);
 });
 
-test("inline HTML comments preserve link token boundaries without altering heading slugs", () => {
-  const result = validateGlossaries({
-    config: BASE_CONFIG,
-    files: {
-      "GLOSSARY.md":
-        "# Glossary\n\n## Real <!-- note --> Term\n\n" +
-        "Not a link: [label]<!-- note -->(missing.md).\n" +
-        "Still a real link to [self](#real--term) and [labeled <!-- note --> link](#real--term).\n",
-    },
-  });
-  assert.deepEqual(result.findings, []);
-  assert.equal(result.stats.termCount, 1);
-  assert.equal(githubHeadingSlug("Real <!-- note --> Term"), "real--term");
+test("inline HTML comments keep the boundaries of links", () => {
   assert.deepEqual(extractRelativeLinks("[label]<!-- note -->(missing.md)"), []);
   assert.deepEqual(
     extractRelativeLinks("[ref]<!-- note -->[target]\n\n[target]: docs/spec.md").map(
@@ -934,47 +597,16 @@ test("inline HTML comments preserve link token boundaries without altering headi
 
 test("Type 1 HTML blocks (<pre>, <script>, <style>) span blank lines and end immediately on closing tags", () => {
   const type1Doc =
-    "<pre>\n\nPhantom\n===\n</pre>\nTitle\n===\n\n" +
-    "<script>\n\nGhost Script\n---\n</script>\nAfter Script\n---\n\n" +
-    "<style>\n\n## Not An ATX Heading\n\nGhost Style\n===\n</style>\nAfter Style\n===\n\n" +
-    "<pre>single-line</pre>\nAfter Single Line\n---\n";
+    "<pre>\n\n## Phantom\n</pre>\n## Title\n\n" +
+    "<script>\n\n## Ghost Script\n</script>\n## After Script\n\n" +
+    "<style>\n\n## Ghost Style\n\n</style>\n## After Style\n\n" +
+    "<pre>single-line</pre>\n## After Single Line\n";
   assert.deepEqual(
-    extractHeadings(type1Doc).map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
-    [
-      { level: 1, slug: "title", style: "setext" },
-      { level: 2, slug: "after-script", style: "setext" },
-      { level: 1, slug: "after-style", style: "setext" },
-      { level: 2, slug: "after-single-line", style: "setext" },
-    ],
-  );
-
-  const specDoc = "<pre>\n\nPhantom\n===\n</pre>\nTitle\n===\n";
-  assert.deepEqual(
-    validateGlossaries({
-      config: BASE_CONFIG,
-      files: {
-        "GLOSSARY.md": "# Glossary\n\n## Term\n\nSee [title](docs/spec.md#title).\n",
-        "docs/spec.md": specDoc,
-      },
-    }).findings,
-    [],
+    extractHeadings(type1Doc).map((heading) => heading.text),
+    ["Title", "After Script", "After Style", "After Single Line"],
   );
   assert.deepEqual(
-    validateGlossaries({
-      config: BASE_CONFIG,
-      files: {
-        "GLOSSARY.md": "# Glossary\n\n## Term\n\nSee [phantom](docs/spec.md#phantom).\n",
-        "docs/spec.md": specDoc,
-      },
-    }).findings.map((f) => f.rule),
-    ["broken-link-anchor"],
-  );
-  assert.deepEqual(
-    extractHeadings("<div>\n<pre>\n\n## Term\n\n</pre>\n</div>\n").map((h) => ({
-      level: h.level,
-      slug: h.slug,
-      style: h.style,
-    })),
-    [{ level: 2, slug: "term", style: "atx" }],
+    extractHeadings("<div>\n<pre>\n\n## Term\n\n</pre>\n</div>\n").map((heading) => heading.text),
+    ["Term"],
   );
 });

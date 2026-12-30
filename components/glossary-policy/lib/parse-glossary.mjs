@@ -1,8 +1,6 @@
 import {
   escapeRegExp,
   extractHeadings,
-  extractRelativeLinks,
-  HEADING_STYLE,
   maskIgnoredMarkdown,
   normalizeTermKey,
 } from "./markdown.mjs";
@@ -199,16 +197,14 @@ export function parseGlossary({ filePath, content, config }) {
   const byteLength = Buffer.byteLength(content, "utf8");
   const maskedLines = maskIgnoredMarkdown(content);
   const headings = extractHeadings(content);
-  const atxHeadings = headings.filter((heading) => heading.style === HEADING_STYLE.ATX);
   const entryLevelSet = new Set(config.entryHeadingLevels);
   const nonTermSet = new Set(config.nonTermHeadings.map(normalizeTermKey));
 
-  const entries = atxHeadings.filter(
+  const entries = headings.filter(
     (heading) =>
       entryLevelSet.has(heading.level) && !nonTermSet.has(normalizeTermKey(heading.text)),
   );
-  const metadataLines = extractMetadataLines(maskedLines, atxHeadings, config);
-  const links = extractRelativeLinks(content);
+  const metadataLines = extractMetadataLines(maskedLines, headings, config);
   const issues = [];
 
   if (byteLength > config.maxBytes) {
@@ -249,7 +245,7 @@ export function parseGlossary({ filePath, content, config }) {
       ...findBoldDefinitionIssues({
         filePath,
         maskedLines,
-        headings: atxHeadings,
+        headings,
         entries,
         nonTermSet,
         config,
@@ -261,5 +257,5 @@ export function parseGlossary({ filePath, content, config }) {
     issues.push(...findTableDefinitionIssues(filePath, maskedLines, config));
   }
 
-  return { filePath, byteLength, headings, entries, metadataLines, links, issues };
+  return { filePath, byteLength, entries, metadataLines, issues };
 }

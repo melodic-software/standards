@@ -10,17 +10,11 @@ Owns standards files that must physically exist in downstream repositories rathe
 
 ## Ownership model
 
-Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths (e.g., chezmoi `dot_` names or action-local paths) and `automerge: false` (default `true`) to opt out of sync PR auto-merge.
+Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths and `automerge: false` (default `true`) to opt out of sync PR auto-merge. See [`GLOSSARY.md`](../GLOSSARY.md) and [`sync-manifest.schema.json`](sync-manifest.schema.json) for `managed` and `locally-owned` semantics and schema types.
 
-- `managed`: byte-exact and mode-exact copy from this repo. No templates, transforms, or apply-time merges; per-target differences require separate source files (e.g., `components/lychee-online/targets/<repo>.yml`).
-- `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync. Its `reason` says why.
-- Omitted: irrelevant or unclassified.
-
-Read from the manifest which repository receives or owns a component.
-
-Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
-
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
+- Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
+- Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
+- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [codeql-scan](../components/codeql-scan/README.md), [security-scan](../components/security-scan/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [gardening-schedule](../components/gardening-schedule/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -68,14 +62,7 @@ A repository that leaves the manifest as a whole gets no sync pull request. Remo
 
 ## Commands
 
-All commands validate the full manifest before running:
-
-```sh
-distribution/sync-manifest.sh validate --source-root . --manifest distribution/sync-manifest.yml
-distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-manifest.yml --targets melodic-software/ci-workflows
-```
-
-`matrix` emits JSON for the reusable sync workflow; single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`, `update-shared-files`) take `--target OWNER/REPO` (the last two also take `--target-root DIR`; `apply` reconciles bytes + mode, never commits/pushes/merges).
+Every command validates the full manifest first (`apply` reconciles bytes and mode and deletes unchanged retired copies; it never commits, pushes, or merges). Run `distribution/sync-manifest.sh --help` for subcommands and flags.
 
 ## Adopting a new repository
 
@@ -86,24 +73,9 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. The contracts of the shared workflows live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
-- **Go analysis:** A repository without its own `.golangci.yml` uses the one of this repository, in CI from [`download-standards`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/download-standards/action.yml) and locally as in [`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml). `go-analysis` still delivers a copy to `dotfiles`.
-
-## managed-files-guard
-
-Runs inline in `run-checks.yml@v1` and gates `CI Status`. Details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
-
-## Online link-check caller components
-
-Per-target `lychee-online-<repo>` components under `components/lychee-online/targets/` materialize `.github/workflows/maintenance-check-links-online.yml` calling `ci-workflows`' `check-links-online.yml` reusable with layered `lychee.toml` ([layering](../components/lychee/README.md#defaults-extensions-and-overrides); unique per-target cron slots per [ownership model](#ownership-model)). Scheduled runs require org property `link-check-online: true`. Opt-in steps and cron slots live in [`components/lychee-online/README.md`](../components/lychee-online/README.md).
-
-## codeql-scan caller component
-
-`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@v1`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
-
-## security-scan caller component
-
-`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@v1` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
+- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` ([`components/runner-policy/README.md`](../components/runner-policy/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Go analysis:** Repositories without `.golangci.yml` read this repo's root `.golangci.yml` at run time ([`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml)); `go-analysis` still syncs a copy to `dotfiles`.
+- **Managed-files guard:** Runs inline in `run-checks.yml@v1` and gates `CI Status` ([`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md)).
 
 ## Dependabot merges
 
@@ -113,24 +85,11 @@ The fleet merges in this repository and in every repository that receives shared
 
 To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is already queued, remove it from the queue too. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
 
-## pr-check-contract caller component
-
-`pr-check-contract-caller` materializes `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. `pr-check-contract-hosted-caller` is the same file on the `HOSTED_LIGHT` runner role for the trust roots, mapped to the same path via `dest-overrides`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
-
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller`, `pr-review-status-caller` and `pr-review-version-bump-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
-The version-bump variant maps to the same destination via `dest-overrides` and adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`.
-
-## pr-unblock caller component
-
-[Caller and prerequisites](../components/pr-unblock/README.md)
-
-## ad-hoc-agent and gardening-schedule opt-in caller components
-
-- [`ad-hoc-agent-caller`](../components/ad-hoc-agent/README.md) materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1` (`actions.lock: []`) for operator/console dispatch. Details live in [`components/ad-hoc-agent/README.md`](../components/ad-hoc-agent/README.md).
-- [`gardening-schedule-caller`](../components/gardening-schedule/README.md) installs `.github/workflows/on-gardening-schedule.yml` for weekday and manual runs on public repositories only. Private repositories use `ad-hoc-agent-caller` for manual runs.
+The other two variants map to the same destination via `dest-overrides`. The version-bump variant adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`. The status variant reports the review as a commit status, for a repository whose ruleset requires it.
 
 ## Wave 1 private repository cloud automation rollout contract
 

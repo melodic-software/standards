@@ -19,6 +19,7 @@ const READ_WITHOUT_A_FETCH = [
   ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
   ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
   ".github/standards/tsconfig/tsconfig.json",
+  ".ruff-standards.toml",
   "PSScriptAnalyzerSettings.psd1",
   "data/WinGetExitCodes.json",
   "eng/dotnet-analysis/BannedSymbols.production.txt",

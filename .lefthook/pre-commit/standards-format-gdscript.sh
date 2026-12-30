@@ -1,5 +1,9 @@
 #!/bin/sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
+src=$0
+case "$src" in
+  *\\*) src=$(printf '%s\n' "$src" | tr '\134' '/') ;;
+  *) ;;
+esac
 case "$src" in
   */info/lefthook-remotes/*) ;;
   *) exit 0 ;;

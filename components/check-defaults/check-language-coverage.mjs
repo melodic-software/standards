@@ -13,6 +13,7 @@ import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
+import { createBinaryJudge } from "./committed-binaries.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
@@ -256,6 +257,11 @@ function judgeFile({ file, root, registry }) {
   return reason === undefined ? uncoveredExtension(file, ext) : { reason };
 }
 
+function hasKnownType(file, { coveredExtensions, exclude }) {
+  const { base, ext } = extractNormalizedExtension(file);
+  return coveredExtensions.has(ext) || reasonToExclude(base, exclude) !== undefined;
+}
+
 export function evaluateLanguageCoverage({
   files,
   root = process.cwd(),
@@ -272,11 +278,17 @@ export function evaluateLanguageCoverage({
   const unexplained = repositoryExclude.filter(
     ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
   );
+  const judgeBinary = createBinaryJudge({
+    files: tracked,
+    root,
+    binaries: registry.raw.binaries,
+    isKnownType: (file) => hasKnownType(file, registry),
+  });
   const findings = new Set(unexplained.map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeFile({ file, root, registry });
+    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)

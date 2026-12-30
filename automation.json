@@ -23,7 +23,6 @@
       "editorconfigExclude": "components/[^/]+/fixtures/bad/",
       "markdownExtraGlobs": "!components/**/fixtures/bad/**",
       "lycheeOfflineExclude": "components/[^/]+/fixtures/bad",
-      "commentHygieneExclude": ":(exclude)components/*/fixtures/bad/**",
       "commentLintMaxFindings": 0
     },
     "ratchets": {
