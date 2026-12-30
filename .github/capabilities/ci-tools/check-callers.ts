@@ -173,7 +173,6 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/github-actions-conventions/first-party-refs.mjs",
       "components/literal-ban-policy",
       "components/max-file-lines",
-      "components/no-magic-ids",
       "components/trusted-actors",
     ],
     findBlocking: findRatchetBreaches,

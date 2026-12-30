@@ -7,7 +7,6 @@ import {
 } from "../../literal-ban-policy/check-literal-bans.mjs";
 import { DEFAULT_POLICY_PATH } from "../../literal-ban-policy/lib/exceptions.mjs";
 import { normalizePath } from "../../literal-ban-policy/lib/repository-paths.mjs";
-import { scanText, shouldScanPath } from "../../no-magic-ids/check-no-magic-ids.mjs";
 import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const BANNED_LITERALS = compileRules(JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8")));
@@ -40,24 +39,11 @@ function findBannedLiterals(files, { bannedLiterals, bannedLiteralExceptions }) 
   return byRule;
 }
 
-function findMagicIds(files, { magicIds }) {
-  if (magicIds === "off") return [];
-  return files.flatMap(({ path, content }) => {
-    const file = normalizePath(path);
-    return shouldScanPath(file) ? toRatchetFindings(scanText(content, file), magicIds) : [];
-  });
-}
-
 export function collectOrgLiteralPairs(
   { files, baseFiles, fixtureFiles, baseFixtureFiles },
   ratchets,
 ) {
-  const pairWithBase = (find) => [find(files), baseFiles ? find(baseFiles) : null];
   const head = findBannedLiterals([...files, ...fixtureFiles], ratchets);
   const base = baseFiles && findBannedLiterals([...baseFiles, ...baseFixtureFiles], ratchets);
-  const findIds = (scanned) => findMagicIds(scanned, ratchets);
-  return [
-    ...BANNED_LITERALS.map(({ id }) => [head.get(id), base?.get(id) ?? null]),
-    ratchets.magicIds === "error" ? pairWithBase(findIds) : [findIds(files), null],
-  ];
+  return BANNED_LITERALS.map(({ id }) => [head.get(id), base?.get(id) ?? null]);
 }

@@ -16,7 +16,7 @@ import {
   scanRepository,
   validatePolicy,
 } from "./check-literal-bans.mjs";
-import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
+import { DEFAULT_POLICY_PATH, KNOWN_ACCOUNT_ID_POLICY_PATH } from "./lib/exceptions.mjs";
 import { STATEMENT_ANALYZERS } from "./lib/statement-analyzers.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
@@ -891,16 +891,17 @@ test("an exception in automation.json clears its rule in its file, with --base o
   assert.deepEqual(await rulesOf([]), both);
 });
 
-test("committed policy.json and model-version.json conform to policy.schema.json and reject invalid fixtures", async () => {
+test("each committed policy conforms to policy.schema.json, and the schema rejects invalid fixtures", async () => {
   const here = import.meta.dirname;
   const domainEnumsPath = path.resolve(here, "../../schemas/v1/domain-enums.schema.json");
   const schemaPath = path.join(here, "policy.schema.json");
   const modelVersionPath = path.join(here, "model-version.json");
-  const [domainEnumsRaw, schemaRaw, policyRaw, modelVersionRaw] = await Promise.all([
+  const [domainEnumsRaw, schemaRaw, policyRaw, modelVersionRaw, accountIdRaw] = await Promise.all([
     readFile(domainEnumsPath, "utf8"),
     readFile(schemaPath, "utf8"),
     readFile(DEFAULT_POLICY_PATH, "utf8"),
     readFile(modelVersionPath, "utf8"),
+    readFile(KNOWN_ACCOUNT_ID_POLICY_PATH, "utf8"),
   ]);
   const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
   ajv.addSchema(JSON.parse(domainEnumsRaw));
@@ -912,6 +913,7 @@ test("committed policy.json and model-version.json conform to policy.schema.json
   assert.equal(modelVersion.$schema, "./policy.schema.json");
   assert.equal(validate(policy), true, ajv.errorsText(validate.errors));
   assert.equal(validate(modelVersion), true, ajv.errorsText(validate.errors));
+  assert.equal(validate(JSON.parse(accountIdRaw)), true, ajv.errorsText(validate.errors));
 
   const badFixtures = [
     { ...structuredClone(modelVersion), schemaVersion: 2 },
