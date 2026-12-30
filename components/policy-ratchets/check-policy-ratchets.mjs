@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import { existsSync, globSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -24,6 +23,18 @@ import {
   strictestMode,
   strictestResult,
 } from "./lib/evaluator.mjs";
+import {
+  findBaseEntry,
+  gitReadError,
+  holdsFolder,
+  listIndex,
+  openBlobs,
+  readGit,
+  readParents,
+  readStagedDiff,
+  resolveCommit,
+  runGit,
+} from "./lib/git-reads.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
 import { collectReachableHelpers } from "./lib/test-commit-helpers.mjs";
 import { needsHermeticHelperResolution } from "./lib/test-commits.mjs";
@@ -38,15 +49,11 @@ export {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const WORKFLOW_FOLDER = ".github/workflows";
 const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
 const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
-const COMPARE_INDEX = "--cached";
-const ABSENT_MODE = "000000";
-const SUBMODULE_MODE = "160000";
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
 const PULL_REQUEST_MERGE_REF_PATTERN = /^refs\/pull\/\d+\/merge$/u;
 const VALID_MODES = new Set(["auto", "enforcing", "advisory"]);
@@ -74,31 +81,6 @@ function normalizeConfigPath(explicitPath) {
     );
   }
   return normalized;
-}
-
-function runGit(rootDir, args, input) {
-  return spawnSync("git", args, { cwd: rootDir, input, maxBuffer: Number.POSITIVE_INFINITY });
-}
-
-function gitReadError(rootDir, args, result) {
-  const reason = (result.error?.message ?? result.stderr.toString("utf8")).trim();
-  return new Error(
-    `git ${args.join(" ")} failed in ${rootDir}: ${reason}. Fix: run that command there and correct what it reports; git fetch --refetch origin restores a missing object. Not a fix: running without --base-ref.`,
-  );
-}
-
-function readGit(rootDir, args, input) {
-  const result = runGit(rootDir, args, input);
-  if (result.status !== 0) throw gitReadError(rootDir, args, result);
-  return result.stdout.toString("utf8");
-}
-
-function resolveCommit(rootDir, revision) {
-  const args = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`];
-  const result = runGit(rootDir, args);
-  if (result.status === 0) return result.stdout.toString("utf8").trim();
-  if (result.status === ABSENT_REVISION_STATUS && result.stderr.length === 0) return "";
-  throw gitReadError(rootDir, args, result);
 }
 
 function isBranchName(rootDir, revision) {
@@ -155,29 +137,6 @@ function listChangedTrackedFiles(rootDir, ...revision) {
   );
 }
 
-function findStagedConfig(rootDir, filePath) {
-  const record = readGit(rootDir, ["ls-files", "--stage", "-z", "--", filePath]);
-  const [mode, oid] = record.split(" ");
-  return REGULAR_FILE_MODES.has(mode) ? oid : "";
-}
-
-function readStagedDiff(rootDir, revision) {
-  const args = ["diff", COMPARE_INDEX, "--raw", "--no-abbrev", "--no-renames", "--relative", "-z"];
-  const fields = readGit(rootDir, [...args, ...[revision].filter(Boolean), "--"]).split("\0");
-  const index = new Map();
-  const baseTree = new Map();
-  for (let at = 0; fields[at]; at += 2) {
-    const [baseMode, mode, baseOid, oid] = fields[at].slice(1).split(" ");
-    const filePath = fields[at + 1];
-    if (mode !== ABSENT_MODE) index.set(filePath, { mode, oid });
-    if (baseMode !== ABSENT_MODE) {
-      const type = baseMode === SUBMODULE_MODE ? "commit" : "blob";
-      baseTree.set(filePath, { mode: baseMode, type, oid: baseOid });
-    }
-  }
-  return { index, baseTree };
-}
-
 function listTree(rootDir, args) {
   const entries = new Map();
   for (const record of readGit(rootDir, ["ls-tree", "-z", ...args]).split("\0")) {
@@ -205,10 +164,6 @@ function resolveExplicitFiles(rootDir, explicitFiles) {
   return [...new Set(resolved)];
 }
 
-function resolveAttrSource(rootDir, baseRef) {
-  return [baseRef, "origin/HEAD"].find((ref) => ref && resolveCommit(rootDir, ref)) ?? "";
-}
-
 function parseGitAttrBinaryPaths(stdout) {
   const binarySet = new Set();
   const tokens = stdout.split("\0");
@@ -222,10 +177,11 @@ function parseGitAttrBinaryPaths(stdout) {
   return binarySet;
 }
 
+/** baseRef has to resolve, or be empty. */
 export function collectGitBinaryPaths(rootDir, candidates, baseRef = "") {
   const unknownPaths = candidates.filter((p) => !isBinaryPath(p) && !isKnownTextPath(p));
   if (unknownPaths.length === 0) return new Set();
-  const attrSource = resolveAttrSource(rootDir, baseRef);
+  const attrSource = baseRef || (resolveCommit(rootDir, "origin/HEAD") && "origin/HEAD");
   const args = attrSource
     ? ["check-attr", `--source=${attrSource}`, "--stdin", "-z", "binary", "text"]
     : ["check-attr", "--stdin", "-z", "binary", "text"];
@@ -248,20 +204,28 @@ function toScanEntry(filePath, raw) {
 function openWorkingTree(rootDir, comparisonCommit) {
   return {
     comparisonCommit,
-    diffFlags: [],
+    readBlobs: openBlobs(rootDir),
+    listChangedPaths: () => readChangedPaths(rootDir, comparisonCommit),
+    listChangedFiles: () => listChangedTrackedFiles(rootDir, comparisonCommit),
     readEntry: (filePath) => readScanEntry(rootDir, filePath),
     baseTree: comparisonCommit ? listTree(rootDir, ["-r", comparisonCommit]) : new Map(),
   };
 }
 
-function openIndex(rootDir, comparisonCommit) {
-  const { index, baseTree } = readStagedDiff(rootDir, comparisonCommit);
+const isScannedPath = (filePath) =>
+  !isBinaryPath(filePath) && !LITERAL_SKIPPED_PATH_RE.test(filePath);
+
+function openIndex(rootDir, comparisonCommit, readBlobs, nextOids = []) {
+  const { index, baseTree, changedPaths } = readStagedDiff(rootDir, comparisonCommit);
   const regularFiles = [...index].filter(
     ([filePath, { mode }]) => REGULAR_FILE_MODES.has(mode) && !isBinaryPath(filePath),
   );
+  const baseOids = [...baseTree]
+    .filter(([filePath, { type }]) => type === "blob" && isScannedPath(filePath))
+    .map(([, { oid }]) => oid);
   const contents = readBlobs(
-    rootDir,
     regularFiles.map(([, { oid }]) => oid),
+    [...baseOids, ...nextOids],
   );
   const entries = regularFiles
     .map(([filePath], at) => ({ filePath, raw: contents[at] }))
@@ -270,7 +234,9 @@ function openIndex(rootDir, comparisonCommit) {
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
   return {
     comparisonCommit,
-    diffFlags: [COMPARE_INDEX],
+    readBlobs,
+    listChangedPaths: () => changedPaths,
+    listChangedFiles: () => changedPaths.map(({ headPath }) => headPath),
     readEntry: (filePath) => entryByPath.get(filePath) ?? null,
     baseTree,
     entryByPath,
@@ -377,20 +343,24 @@ function loadWorkingTreeConfig(rootDir, configPath) {
   };
 }
 
-function loadStagedConfig(rootDir, configPath) {
+function loadStagedConfig(stagedConfigs, configPath, readBlobs) {
   for (const candidate of configCandidates(configPath)) {
-    const oid = findStagedConfig(rootDir, candidate);
-    if (!oid) continue;
+    if (holdsFolder([...stagedConfigs.keys()], candidate)) {
+      throw new ConfigurationError(
+        `index:${candidate} is a folder, but the config must be a regular file. Fix: move the folder and stage the settings at that path. Not a fix: running without the settings.`,
+      );
+    }
+    const { mode, oid } = stagedConfigs.get(candidate) ?? {};
+    if (!REGULAR_FILE_MODES.has(mode)) continue;
     const source = `index:${candidate}`;
-    const ratchets = readRatchets(readGit(rootDir, ["cat-file", "blob", oid]), source);
+    const [content] = readBlobs([oid]);
+    const ratchets = readRatchets(content.toString("utf8"), source);
     return { ratchets, source, isSubstituted: isSubstitute(configPath, candidate) };
   }
   return { ratchets: {}, source: "index (no config file; shipped defaults)" };
 }
 
-function findConfigBlob(rootDir, baseRef, filePath) {
-  const entry = listTree(rootDir, [baseRef, "--", filePath]).get(filePath);
-  if (!entry) return "";
+function requireConfigBlob(entry, baseRef, filePath) {
   if (!REGULAR_FILE_MODES.has(entry.mode)) {
     throw new ConfigurationError(
       `${baseRef}:${filePath} has mode ${entry.mode}, but the config must be a regular file. Fix: commit the settings themselves at that path on the base branch. Not a fix: running without --base-ref.`,
@@ -399,15 +369,16 @@ function findConfigBlob(rootDir, baseRef, filePath) {
   return entry.oid;
 }
 
-function loadBaseConfig(rootDir, baseRef, configPath) {
+function loadBaseConfig(baseRef, configPath, findEntry, readBlobs) {
   for (const candidate of configCandidates(configPath)) {
-    const oid = findConfigBlob(rootDir, baseRef, candidate);
-    if (!oid) continue;
+    const entry = findEntry(candidate);
+    if (!entry) continue;
+    const oid = requireConfigBlob(entry, baseRef, candidate);
     const source = `${baseRef}:${candidate}`;
     const isSubstituted = isSubstitute(configPath, candidate);
-    const jsonText = readGit(rootDir, ["cat-file", "blob", oid]);
+    const [content] = readBlobs([oid]);
     try {
-      return { ratchets: readRatchets(jsonText, source), source, isSubstituted };
+      return { ratchets: readRatchets(content.toString("utf8"), source), source, isSubstituted };
     } catch (error) {
       if (!(error instanceof ConfigurationError)) throw error;
       return {
@@ -451,8 +422,8 @@ function listSharedWorkflowBaseline(rootDir, headFiles) {
   );
 }
 
-function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, baseTree }) {
-  const changedFiles = listChangedTrackedFiles(rootDir, ...diffFlags, comparisonCommit);
+function collectBaseSnapshot(rootDir, headFiles, { listChangedFiles, readBlobs, baseTree }) {
+  const changedFiles = listChangedFiles();
   const changedSet = new Set(changedFiles);
   const knownFiles = headFiles.filter(
     ({ path: filePath }) => baseTree.get(filePath)?.type === "blob",
@@ -460,10 +431,7 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, 
   const changedPaths = knownFiles
     .map(({ path: filePath }) => filePath)
     .filter((filePath) => changedSet.has(filePath));
-  const contents = readBlobs(
-    rootDir,
-    changedPaths.map((filePath) => baseTree.get(filePath).oid),
-  );
+  const contents = readBlobs(changedPaths.map((filePath) => baseTree.get(filePath).oid));
   const baseContents = new Map(
     changedPaths.map((filePath, at) => [filePath, decodeBidiCandidateBytes(contents[at])]),
   );
@@ -479,9 +447,9 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, 
   return { baseFiles: files, baseFixtureFiles: fixtureFiles, changedFiles };
 }
 
-function readChangedPaths(rootDir, ...revision) {
+function readChangedPaths(rootDir, revision) {
   const args = ["diff", "--relative", "--find-renames", "--name-status", "-z"];
-  const fields = readGit(rootDir, [...args, ...revision, "--"]).split("\0");
+  const fields = readGit(rootDir, [...args, revision, "--"]).split("\0");
   const changedPaths = [];
   for (let at = 0; fields[at]; at += 2) {
     const basePath = fields[at + 1];
@@ -491,42 +459,22 @@ function readChangedPaths(rootDir, ...revision) {
   return changedPaths;
 }
 
-function readBlobs(rootDir, oids) {
-  const args = ["cat-file", "--batch"];
-  const result = runGit(rootDir, args, `${oids.join("\n")}\n`);
-  if (result.status !== 0) throw gitReadError(rootDir, args, result);
-  let start = 0;
-  return oids.map((oid) => {
-    const headerEnd = result.stdout.indexOf("\n", start);
-    const size = Number(result.stdout.toString("utf8", start, headerEnd).split(" ")[2]);
-    if (Number.isNaN(size)) return Buffer.from(readGit(rootDir, ["cat-file", "blob", oid]));
-    const contentStart = headerEnd + 1;
-    start = contentStart + size + 1;
-    return result.stdout.subarray(contentStart, contentStart + size);
-  });
-}
-
 export function collectChanges(
   rootDir,
   comparisonCommit,
   scannedPaths = [],
-  { diffFlags, readEntry, baseTree } = openWorkingTree(rootDir, comparisonCommit),
+  { listChangedPaths, readBlobs, readEntry, baseTree } = openWorkingTree(rootDir, comparisonCommit),
 ) {
-  const changedPaths = readChangedPaths(rootDir, ...diffFlags, comparisonCommit);
-  const isScanned = (filePath) =>
-    !isBinaryPath(filePath) && !LITERAL_SKIPPED_PATH_RE.test(filePath);
+  const changedPaths = listChangedPaths();
   const headPaths = new Set([
     ...changedPaths.map(({ headPath }) => headPath),
     ...scannedPaths.filter((scannedPath) => !baseTree.has(scannedPath)),
   ]);
-  const entries = [...headPaths].filter(isScanned).map((headPath) => readEntry(headPath));
+  const entries = [...headPaths].filter(isScannedPath).map((headPath) => readEntry(headPath));
   const baseEntries = changedPaths.filter(
-    ({ basePath }) => isScanned(basePath) && baseTree.get(basePath)?.type === "blob",
+    ({ basePath }) => isScannedPath(basePath) && baseTree.get(basePath)?.type === "blob",
   );
-  const contents = readBlobs(
-    rootDir,
-    baseEntries.map(({ basePath }) => baseTree.get(basePath).oid),
-  );
+  const contents = readBlobs(baseEntries.map(({ basePath }) => baseTree.get(basePath).oid));
   const head = separateFixtures(entries.filter(Boolean));
   const base = separateFixtures(
     baseEntries.map(({ basePath, headPath }, index) => ({
@@ -548,7 +496,7 @@ function loadMutationReport(rootDir, reportPath) {
 function collectWholeTree(rootDir, comparisonCommit, source) {
   const { files } = collectPolicyScanFiles(listTrackedFiles(rootDir), source);
   if (!comparisonCommit) return { repositoryFiles: files };
-  const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files, source);
+  const { baseFiles } = collectBaseSnapshot(rootDir, files, source);
   return { repositoryFiles: files, baseRepositoryFiles: baseFiles };
 }
 
@@ -574,7 +522,7 @@ function findDefaultBranchMergeBase(rootDir) {
   return status === 0 ? stdout.toString("utf8").trim() : "";
 }
 
-function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
+function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation, readBlobs) {
   const { [SUPPRESSION_GROWTH_RULE]: suppressions, others = [] } = Object.groupBy(
     evaluation.blockingFindings,
     ({ rule }) => (rule === SUPPRESSION_GROWTH_RULE ? rule : "others"),
@@ -582,7 +530,7 @@ function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
   if (!suppressions) return evaluation;
   const mergeBase = findDefaultBranchMergeBase(rootDir);
   if (!mergeBase) return evaluation;
-  const changes = collectChanges(rootDir, mergeBase, [], openIndex(rootDir, mergeBase));
+  const changes = collectChanges(rootDir, mergeBase, [], openIndex(rootDir, mergeBase, readBlobs));
   const changedPaths = new Set(
     [...changes.files, ...changes.fixtureFiles].map((file) => file.path),
   );
@@ -602,18 +550,7 @@ function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
   return { ...evaluation, ok: blockingFindings.length === 0, blockingFindings };
 }
 
-function listIndex(rootDir) {
-  const entries = new Map();
-  for (const record of readGit(rootDir, ["ls-files", "--stage", "-z"]).split("\0")) {
-    const tab = record.indexOf("\t");
-    if (tab < 0) continue;
-    const [mode, oid] = record.slice(0, tab).split(" ");
-    entries.set(record.slice(tab + 1), { mode, oid });
-  }
-  return entries;
-}
-
-function readHelpers(rootDir, tests, entriesByPath) {
+function readHelpers(readBlobs, tests, entriesByPath) {
   const oidByPath = new Map(
     [...entriesByPath]
       .filter(
@@ -625,10 +562,7 @@ function readHelpers(rootDir, tests, entriesByPath) {
       .map(([filePath, { oid }]) => [filePath.replaceAll("\\", "/"), oid]),
   );
   return collectReachableHelpers(tests, oidByPath, (paths) => {
-    const contents = readBlobs(
-      rootDir,
-      paths.map((filePath) => oidByPath.get(filePath)),
-    );
+    const contents = readBlobs(paths.map((filePath) => oidByPath.get(filePath)));
     return paths
       .map((filePath, at) => ({ filePath, raw: contents[at] }))
       .filter(({ raw }) => raw.byteLength <= MAX_FILE_BYTES)
@@ -640,24 +574,21 @@ function collectStagedHelpers(rootDir, files, sources, baseSnapshots) {
   const tests = files.filter(needsHermeticHelperResolution);
   if (tests.length === 0) return { baseSnapshots };
   return {
-    helperFiles: readHelpers(rootDir, tests, listIndex(rootDir)),
+    helperFiles: readHelpers(sources[0].readBlobs, tests, listIndex(rootDir)),
     baseSnapshots: baseSnapshots.map(
-      (snapshot, at) => snapshot && addBaseHelpers(rootDir, snapshot, sources[at].comparisonCommit),
+      (snapshot, at) => snapshot && addBaseHelpers(rootDir, snapshot, sources[at]),
     ),
   };
 }
 
-function addBaseHelpers(rootDir, snapshot, comparisonCommit) {
+function addBaseHelpers(rootDir, snapshot, { comparisonCommit, readBlobs }) {
   const tests = snapshot.baseFiles.filter(needsHermeticHelperResolution);
   const tree = listTree(rootDir, ["-r", comparisonCommit]);
-  return { ...snapshot, baseHelperFiles: readHelpers(rootDir, tests, tree) };
+  return { ...snapshot, baseHelperFiles: readHelpers(readBlobs, tests, tree) };
 }
 
-function selectStagedFiles(rootDir, comparisonCommit) {
-  const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
-  const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
-    openIndex(rootDir, commit),
-  );
+function selectStagedFiles(rootDir, first, mergeHead) {
+  const sources = [first, ...(mergeHead ? [openIndex(rootDir, mergeHead, first.readBlobs)] : [])];
   const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
     sources.every(({ entryByPath }) => entryByPath.has(filePath)),
   );
@@ -708,24 +639,65 @@ function listEnforcedRatchets(headSettings, baseSettings) {
   ];
 }
 
+const findTreeEntry = (rootDir, revision) => (filePath) =>
+  listTree(rootDir, [revision, "--", filePath]).get(filePath);
+
+function openWorkingTreeChange(rootDir, options) {
+  const baseRef = resolveBaseRef(rootDir, options.baseRef);
+  const configPath = normalizeConfigPath(options.configPath);
+  const findEntry = findTreeEntry(rootDir, baseRef);
+  return {
+    baseRef,
+    comparisonCommit:
+      baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit),
+    headSettings: loadWorkingTreeConfig(rootDir, configPath),
+    baseSettings: baseRef
+      ? loadBaseConfig(baseRef, configPath, findEntry, openBlobs(rootDir))
+      : null,
+  };
+}
+
+function resolveStagedBase(rootDir, { baseRef: rawBaseRef, pullRequestMergeCommit }, head) {
+  if (!rawBaseRef) return { baseRef: head && "HEAD", comparisonCommit: head };
+  const baseRef = resolveBaseRef(rootDir, rawBaseRef);
+  const comparisonCommit =
+    baseRef && resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit);
+  return { baseRef, comparisonCommit };
+}
+
+// Why: a Git process takes 30 to 60 ms on Windows, so one read brings the settings and all contents.
+function openStagedChange(rootDir, options) {
+  const { head, mergeHead } = readParents(rootDir);
+  const { baseRef, comparisonCommit } = resolveStagedBase(rootDir, options, head);
+  const configPath = normalizeConfigPath(options.configPath);
+  const stagedConfigs = listIndex(rootDir, configCandidates(configPath));
+  const configOids = [...stagedConfigs.values()].map(({ oid }) => oid);
+  const source = openIndex(rootDir, comparisonCommit, openBlobs(rootDir), configOids);
+  const findEntry = options.baseRef
+    ? findTreeEntry(rootDir, baseRef)
+    : (filePath) => findBaseEntry(filePath, stagedConfigs, source);
+  return {
+    baseRef,
+    comparisonCommit,
+    mergeHead,
+    source,
+    headSettings: loadStagedConfig(stagedConfigs, configPath, source.readBlobs),
+    baseSettings: baseRef ? loadBaseConfig(baseRef, configPath, findEntry, source.readBlobs) : null,
+  };
+}
+
 export function runPolicyRatchets(options = {}) {
   const rootDir = path.resolve(options.rootDir ?? process.cwd());
-  const stagedBaseRef = options.staged && resolveCommit(rootDir, "HEAD") ? "HEAD" : "";
-  const baseRef = resolveBaseRef(rootDir, options.baseRef || stagedBaseRef);
-  const configPath = normalizeConfigPath(options.configPath);
-  const headSettings = options.staged
-    ? loadStagedConfig(rootDir, configPath)
-    : loadWorkingTreeConfig(rootDir, configPath);
-  const baseSettings = baseRef ? loadBaseConfig(rootDir, baseRef, configPath) : null;
-
+  const compared = options.staged
+    ? openStagedChange(rootDir, options)
+    : openWorkingTreeChange(rootDir, options);
+  const { baseRef, comparisonCommit, headSettings, baseSettings } = compared;
   const enforcedRatchets = listEnforcedRatchets(headSettings, baseSettings);
   const needsTestCommitHelpers = enforcedRatchets.some(
     (ratchets) => resolvePolicyRatchetSettings(ratchets).hermeticTestCommits !== "off",
   );
-  const comparisonCommit =
-    baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
   const { trackedFiles, allPaths, sources, wholeTree } = options.staged
-    ? selectStagedFiles(rootDir, comparisonCommit)
+    ? selectStagedFiles(rootDir, compared.source, compared.mergeHead)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
@@ -733,7 +705,7 @@ export function runPolicyRatchets(options = {}) {
   const comparedSnapshots = sources.map((source) =>
     comparisonCommit
       ? {
-          ...collectBaseSnapshot(rootDir, source.comparisonCommit, comparedFiles, source),
+          ...collectBaseSnapshot(rootDir, comparedFiles, source),
           changes: collectChanges(rootDir, source.comparisonCommit, trackedFiles, source),
         }
       : undefined,
@@ -768,7 +740,12 @@ export function runPolicyRatchets(options = {}) {
   const strictest = evaluateStrictest(enforcedRatchets, evaluateWith);
   const evaluation =
     options.staged && !options.baseRef
-      ? keepSuppressionsNewToDefaultBranch(rootDir, { files, fixtureFiles }, strictest)
+      ? keepSuppressionsNewToDefaultBranch(
+          rootDir,
+          { files, fixtureFiles },
+          strictest,
+          compared.source.readBlobs,
+        )
       : strictest;
   return {
     ...evaluation,
