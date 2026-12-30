@@ -29,7 +29,7 @@ proc_root="$PROC_OK"
 find_printf=true
 state_dir="$TEST_TMPDIR/state"
 in_use_report="$TEST_TMPDIR/in-use.json"
-printf '{"on_win":false,"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"antigravity_conv_roots":[],"inotify_inodes":[],"win_lines":[]}\n' >"$in_use_report"
+printf '{"on_win":false,"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"antigravity_conv_roots":[],"win_lines":[]}\n' >"$in_use_report"
 # shellcheck disable=SC2034 # outside-limit: sourced worktree-reap libs read these globals
 declare -A FACT=() DETAIL=() HELD_LIST=() INC_OUT=() REL_FOR=() cand_locked=() cand_reason=()
 set_fact() { FACT["$1|$3"]="$4"; }

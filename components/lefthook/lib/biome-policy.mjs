@@ -1,8 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import process from "node:process";
 
-import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
+import {
+  hasSettings,
+  isSwitchedOn,
+  readChecks,
+  readMode,
+  readWorktreeChecks,
+} from "./check-settings.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const DEFAULTS_FILE = "components/check-defaults/check-defaults.json";
@@ -28,21 +33,14 @@ function policyOf(checks) {
   return POLICY_BY_MODE[readMode(checks, "biome") ?? readSharedMode()] ?? "off";
 }
 
-function readWorktreePolicy() {
+export function readWorktreePolicy() {
   const checks = readWorktreeChecks();
   return checks === null ? "unmanaged" : policyOf(checks);
 }
 
-function readCommitPolicy() {
+export function readCommitPolicy() {
+  if (!hasSettings()) return "unmanaged";
   const { committed, staged } = readChecks();
   const policies = [policyOf(committed ?? {}), policyOf(staged)];
   return STRICTEST_FIRST.find((policy) => policies.includes(policy));
-}
-
-const [caller, settingsSource] = process.argv.slice(2);
-try {
-  process.stdout.write(settingsSource === "worktree" ? readWorktreePolicy() : readCommitPolicy());
-} catch (error) {
-  process.stderr.write(`${caller}: ${error.message}\n`);
-  process.exitCode = 1;
 }

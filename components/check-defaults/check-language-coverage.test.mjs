@@ -21,18 +21,150 @@ import {
 
 const SCHEMA_PATH = path.join(import.meta.dirname, "language-coverage.schema.json");
 
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const validate = new Ajv2020({ allErrors: true, strict: true }).compile(readJson(SCHEMA_PATH));
+
 test("language-coverage.json conforms to language-coverage.schema.json with zero overlaps", () => {
-  const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-  const data = JSON.parse(readFileSync(DEFAULT_REGISTRY_PATH, "utf8"));
-  const ajv = new Ajv2020({ allErrors: true, strict: true });
-  const validate = ajv.compile(schema);
-  assert.equal(validate(data), true, JSON.stringify(validate.errors));
+  assert.equal(validate(readJson(DEFAULT_REGISTRY_PATH)), true, JSON.stringify(validate.errors));
   const registry = loadLanguageCoverageRegistry();
   assert.ok(registry.coveredExtensions.has(".ts"));
   assert.ok(registry.coveredExtensions.has(".py"));
   assert.ok(registry.coveredExtensions.has(".go"));
   assert.ok(registry.coveredExtensions.has(".cs"));
   assert.ok(registry.coveredFilenames.has("dockerfile"));
+});
+
+test("the schema refuses a missing check and an exclusion without a reason", () => {
+  for (const spoil of [
+    ({ coveredLanguages }) => {
+      coveredLanguages.yaml.capabilities.formatter = "none";
+    },
+    ({ coveredLanguages }) => {
+      coveredLanguages.yaml.capabilities.formatter = { reason: " " };
+    },
+    ({ exclude }) => {
+      exclude.push({ globs: ["**/*.rs"] });
+    },
+    ({ exclude }) => {
+      exclude.push({ globs: ["**/*.rs"], reason: "" });
+    },
+    (registry) => {
+      registry.nonCodeExtensions = [".rs"];
+    },
+  ]) {
+    const registry = readJson(DEFAULT_REGISTRY_PATH);
+    spoil(registry);
+    assert.equal(validate(registry), false, String(spoil));
+  }
+});
+
+test("a registry with an exclusion without a reason, or of a checked type, does not load", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-registry-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const load = (entry) => {
+    const registry = readJson(DEFAULT_REGISTRY_PATH);
+    registry.exclude.push(entry);
+    const file = path.join(root, "registry.json");
+    writeFileSync(file, JSON.stringify(registry));
+    return loadLanguageCoverageRegistry(file);
+  };
+  assert.ok(load({ globs: ["**/*.rs"], reason: "Planted." }));
+  assert.throws(() => load({ globs: ["**/*.rs"] }), /has no reason/u);
+  assert.throws(
+    () => load({ globs: ["**/*.PY"], reason: "Planted." }),
+    /both checked and excluded/u,
+  );
+});
+
+test("every file counts as checked, or as excluded under its reason", () => {
+  const { exclude } = loadLanguageCoverageRegistry();
+  const reasonOf = (glob) =>
+    exclude.find(({ matchers }) => matchers.some((m) => m.test(glob))).reason;
+  const { findings, stats } = evaluateLanguageCoverage({
+    files: ["src/app.ts", "logo.PNG", "icon.jpg", "tests/fixtures/app.ts", "bin/setup.sh.tmpl"],
+  });
+  assert.deepEqual(findings, []);
+  assert.deepEqual(stats, {
+    checked: 1,
+    excluded: { [reasonOf("a.png")]: 2, [reasonOf("fixtures/a")]: 1, [reasonOf("a.tmpl")]: 1 },
+  });
+});
+
+test("a file that automation.json leaves out counts as excluded, with the reason given there", async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-repository-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = async (exclude) => {
+    const settings = { checks: { staticAnalysis: { tools: { ruff: { exclude } } } } };
+    writeFileSync(path.join(root, "automation.json"), JSON.stringify(settings));
+    let out = "";
+    const code = await main(["--root", root, "--files-stdin", "--json"], {
+      stdin: Readable.from(["src/app.py\nold/app.py\nOld/app.py\nold/app.rs\n"]),
+      stdout: { write: (chunk) => (out += chunk) },
+    });
+    return { code, ...JSON.parse(out) };
+  };
+  const { code, findings, stats } = await run([
+    { glob: "old/**", reason: "Frozen." },
+    { glob: "src/**", rule: "F401", reason: "One rule only." },
+  ]);
+  assert.deepEqual(stats, { checked: 2, excluded: { "Frozen.": 1 } });
+  assert.deepEqual([code, findings.map(({ file }) => file)], [1, ["old/app.rs"]]);
+  await assert.rejects(run([{ glob: "old/**" }]), /exclude\[0\] must be/u);
+});
+
+const LEFT_OUT_BY_BIOME = [
+  ["!dist", ["dist/a.js", "dist/b/c.js"], ["src/dist/a.js", "dist.js"]],
+  ["!**/dist", ["dist/a.js", "src/dist/a.js"], ["src/dist.js"]],
+  ["!!**/.cache", [".cache/a.js", "src/.cache/b/.c.js"], ["src/cache/a.js"]],
+  ["!**/*.min.js", ["a.min.js", ".hidden/.b.min.js"], ["a.js", "a-min.js"]],
+  ["!web/{a,sub/b}.{js,d.ts}", ["web/a.js", "web/sub/b.d.ts"], ["web/b.js", "Web/a.js"]],
+];
+
+async function runWithBiomeConfig(t, { files, config, name = "biome.jsonc" }) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-biome-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, name), config);
+  let out = "";
+  const code = await main(["--root", root, "--files-stdin", "--json"], {
+    stdin: Readable.from([files.join("\n")]),
+    stdout: { write: (chunk) => (out += chunk) },
+  });
+  return { code, ...JSON.parse(out) };
+}
+
+test("a file that the repository's Biome file leaves out counts as excluded, with the reason above the entry", async (t) => {
+  const reason = "outside-limit: the build writes it: https://example.com/build";
+  for (const [pattern, left, read] of LEFT_OUT_BY_BIOME) {
+    const config = `{ "files": { "includes": [\n"**",\n// ${reason}\n"${pattern}"\n] } }`;
+    const { code, stats } = await runWithBiomeConfig(t, { files: [...left, ...read], config });
+    assert.deepEqual(
+      [code, stats],
+      [0, { checked: read.length, excluded: { [reason]: left.length } }],
+      pattern,
+    );
+  }
+});
+
+test("a Biome entry without a reason fails once it leaves out a file, and lets no unknown type pass", async (t) => {
+  const config = '{ "files": { "includes": ["**", "!!.git", "!old"] } }';
+  const run = (files, name) => runWithBiomeConfig(t, { files, config, name });
+  assert.equal((await run(["src/a.js"])).code, 0);
+  assert.equal(
+    (await run(["old/a.png"])).code,
+    1,
+    "another exclusion gives no reason for this one",
+  );
+  const { code, findings } = await run(["old/a.js", "old/b.js", "old/c.rs"]);
+  assert.equal(code, 1);
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    [
+      ["unexplained-exclusion", "biome.jsonc"],
+      ["uncovered-language-extension", "old/c.rs"],
+    ],
+  );
+  const plain = await run(["old/a.js"], "biome.json");
+  assert.match(plain.findings[0].message, /'!old' .*first rename biome\.json to biome\.jsonc/u);
 });
 
 test("extractNormalizedExtension handles dotfiles, nested paths, and extensionless files", () => {
@@ -52,7 +184,7 @@ test("extractNormalizedExtension handles dotfiles, nested paths, and extensionle
 });
 
 test("evaluateLanguageCoverage fails closed with A2 Fix message on unmapped source extensions", () => {
-  const findings = evaluateLanguageCoverage({
+  const { findings } = evaluateLanguageCoverage({
     files: [
       "src/app.ts",
       "scripts/run.sh",
@@ -74,8 +206,8 @@ test("evaluateLanguageCoverage fails closed with A2 Fix message on unmapped sour
   }
 });
 
-test("evaluateLanguageCoverage passes cleanly on all covered, advisory, and non-code files", () => {
-  const findings = evaluateLanguageCoverage({
+test("evaluateLanguageCoverage passes cleanly on covered and excluded files", () => {
+  const { findings } = evaluateLanguageCoverage({
     files: [
       "src/index.mjs",
       "pkg/main.go",
@@ -117,7 +249,7 @@ test("a template is judged by the type that it renders", () => {
     "dot_gitconfig.tmpl",
     "src/engine.unknowntype.tmpl",
   ];
-  const findings = evaluateLanguageCoverage({ files });
+  const { findings } = evaluateLanguageCoverage({ files });
   assert.deepEqual(
     findings.map(({ rule, file, extension }) => [rule, file, extension]),
     [["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"]],
@@ -134,6 +266,7 @@ test("a file without an extension passes only with a covered interpreter or a kn
     LICENSE: "MIT\n",
     ".gitignore": "dist\n",
     ".profile": "# shellcheck shell=sh\n",
+    "docs/LICENSE": "#!/usr/bin/env node\n",
     "bin/tool": "#!/usr/bin/env node\nconsole.log(1)\n",
     "bin/report": "#!/usr/bin/python3\nprint(1)\n",
     Makefile: "all:\n\techo ok\n",
@@ -146,11 +279,12 @@ test("a file without an extension passes only with a covered interpreter or a kn
   }
   symlinkSync("tool", path.join(root, "bin/link"));
   const files = [...Object.keys(contents), "bin/link", "bin/deleted"];
-  const findings = evaluateLanguageCoverage({ files, root });
+  const { findings } = evaluateLanguageCoverage({ files, root });
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
     [
       ["uncovered-script-interpreter", ".profile"],
+      ["uncovered-script-interpreter", "docs/LICENSE"],
       ["uncovered-script-interpreter", "bin/tool"],
       ["uncovered-script-interpreter", "bin/report"],
       ["uncovered-filename", "Makefile"],
@@ -197,7 +331,11 @@ const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
       raw: {
         hookJobs: hookJobs ?? { "lint-x": { linter: ["xlint"] } },
         coveredLanguages: {
-          x: { extensions, noCommitHook, capabilities: { formatter: "none", linter: "xlint" } },
+          x: {
+            extensions,
+            noCommitHook,
+            capabilities: { formatter: { reason: "None." }, linter: "xlint" },
+          },
         },
       },
     },

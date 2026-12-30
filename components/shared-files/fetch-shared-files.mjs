@@ -6,7 +6,7 @@ import process from "node:process";
 
 export const MANIFEST = "shared-files.json";
 export const STARTER = "shared-files.mjs";
-const START_COMMAND = `node ${STARTER}`;
+const START_COMMAND = import.meta.main ? `node ${process.argv[1]}` : `node ${STARTER}`;
 const RECORD = ".fetched.json";
 const TOOL_FOLDER = ".shared-files/.tool";
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
@@ -15,11 +15,11 @@ const UPDATE_PREFIX = ".shared-files-";
 const FOLDERS_THAT_TOOLS_ADD = ["node_modules", "__pycache__"];
 const GIT_FOLDER = /^(?:\.git|git~1)$/iu;
 
-const MANIFEST_KEYS = ["tool", "homes"];
+const MANIFEST_KEYS = ["homes"];
+const OPTIONAL_MANIFEST_KEYS = ["tool"];
 const TOOL_KEYS = ["repository", "commit", "path"];
 const HOME_KEYS = ["repository", "commit", "to", "paths"];
 const OPTIONAL_HOME_KEYS = ["digest"];
-const WHOLE_REPOSITORY = ".";
 const COMMIT = /^[0-9a-f]{40}$/u;
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const HOME_PROTOCOLS = ["https:", "file:"];
@@ -50,10 +50,9 @@ const STRING_FIELD = new RegExp(
   "gu",
 );
 
-const USAGE = `Usage: ${START_COMMAND} [fetch | check-files | check-commits | changes <ref> | update]
+const USAGE = `Usage: ${START_COMMAND} [fetch | check-commits | changes <ref> | update]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
-  check-files    fetches none of those files; fails when one is missing, old or edited
   check-commits  for CI; fails when a recorded commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
@@ -129,7 +128,7 @@ function staysInside(relativePath) {
 }
 
 function covers(folder, file) {
-  return folder === WHOLE_REPOSITORY || file === folder || file.startsWith(`${folder}/`);
+  return file === folder || file.startsWith(`${folder}/`);
 }
 
 function requireKeys(name, value, required, optional = []) {
@@ -159,14 +158,15 @@ const isCleanPath = (value) =>
   isText(value) &&
   !INVISIBLE.test(value) &&
   staysInside(value) &&
-  path.posix.join(value, WHOLE_REPOSITORY) === value;
+  value !== "." &&
+  path.posix.join(value, ".") === value;
 
 function requireHome(name, home) {
   const wrong = (problem) => new Error(`${MANIFEST}: ${name} ${problem}`);
   requireKeys(name, home, HOME_KEYS, OPTIONAL_HOME_KEYS);
   requireSource(name, home);
   const { to, paths, digest } = home;
-  if (!isCleanPath(to) || to === WHOLE_REPOSITORY) {
+  if (!isCleanPath(to)) {
     throw wrong(`needs a folder beside ${MANIFEST} as its to, such as .shared-files/parts`);
   }
   if (!Array.isArray(paths) || paths.length === 0 || !paths.every(isCleanPath)) {
@@ -177,6 +177,14 @@ function requireHome(name, home) {
   }
 }
 
+function requireTool(tool) {
+  requireKeys("tool", tool, TOOL_KEYS);
+  requireSource("tool", tool);
+  if (!isCleanPath(tool.path)) {
+    throw new Error(`${MANIFEST}: tool needs a file as its path`);
+  }
+}
+
 function readManifest(contents) {
   let manifest;
   try {
@@ -184,13 +192,9 @@ function readManifest(contents) {
   } catch {
     throw new Error(`${MANIFEST}: invalid JSON`);
   }
-  requireKeys("the file", manifest, MANIFEST_KEYS);
+  requireKeys("the file", manifest, MANIFEST_KEYS, OPTIONAL_MANIFEST_KEYS);
   const { tool, homes } = manifest;
-  requireKeys("tool", tool, TOOL_KEYS);
-  requireSource("tool", tool);
-  if (!isCleanPath(tool.path) || tool.path === WHOLE_REPOSITORY) {
-    throw new Error(`${MANIFEST}: tool needs a file as its path`);
-  }
+  if ("tool" in manifest) requireTool(tool);
   if (!Array.isArray(homes)) throw new Error(`${MANIFEST}: homes must be a list`);
   for (const [index, home] of homes.entries()) requireHome(`homes[${index}]`, home);
   const folders = [TOOL_FOLDER, ...homes.map(({ to }) => to)].sort(byName);
@@ -424,21 +428,6 @@ function fetchHome(root, home) {
   });
 }
 
-function checkHome(root, home) {
-  refuseTrackedFolder(root, home.to);
-  const folder = path.join(root, home.to);
-  const record = readRecord(folder);
-  if (!record) throw new Error(`${home.to} is not there. Run ${START_COMMAND}.`);
-  refuseEdits(folder, home, record.files);
-  if (!holdsWhatIsWanted(record, home)) {
-    throw new Error(
-      `${home.to} is from ${record.commit}, but ${MANIFEST} names other files or commit ${home.commit}. Run ${START_COMMAND}.`,
-    );
-  }
-  refuseWrongDigest(home, record.files);
-  return describe(home, record.files);
-}
-
 const historyOf = (store, commit) =>
   new Set(git(store, ["rev-list", commit], { encoding: "utf8" }).split("\n"));
 
@@ -470,6 +459,11 @@ Merge the change there, then record the commit that the merge made.`);
 const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STARTER);
 
 function checkStarter(root, tool) {
+  if (!tool) {
+    if (!fs.existsSync(path.join(root, STARTER))) return `${STARTER}: not used here`;
+    throw new Error(`${STARTER} is here, but ${MANIFEST} names no tool for it. Delete the file, or
+record the tool that it starts.`);
+  }
   const original = `${tool.commit}:${starterPath(tool)}`;
   const expected = inUnfinishedFolder(root, (store) => {
     fetchFromHome(store, tool.repository, [tool.commit]);
@@ -506,8 +500,10 @@ function manifestAt(root, ref) {
 }
 
 function sourcesByFolder({ tool, homes }) {
+  const sources = homes.map((home) => [home.to, home]);
+  if (!tool) return new Map(sources);
   const source = { ...tool, to: "tool", paths: [tool.path, starterPath(tool)] };
-  return new Map([[TOOL_FOLDER, source], ...homes.map((home) => [home.to, home])]);
+  return new Map([[TOOL_FOLDER, source], ...sources]);
 }
 
 function sourceHeading(before, after) {
@@ -530,10 +526,9 @@ function writeTreeOf(store, source) {
   if (source) {
     const { commit, paths } = source;
     refuseAbsentPaths(listFilesAt(store, commit), source);
-    const wanted = paths.includes(WHOLE_REPOSITORY) ? [] : paths;
     const entries = git(store, [
       "--literal-pathspecs",
-      ...["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...wanted],
+      ...["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...paths],
     ]);
     git(store, ["update-index", "-z", "--index-info"], { ...inOwnIndex, input: entries });
   }
@@ -557,9 +552,9 @@ const hostOf = ({ repository }) => {
   return `${protocol}//${host}`;
 };
 
-function requireKnownHosts(ref, { tool, homes }, proposed) {
-  const known = new Set([tool, ...homes].map(hostOf));
-  for (const source of [proposed.tool, ...proposed.homes]) {
+function requireKnownHosts(ref, sources, proposed) {
+  const known = new Set([...sources.values()].map(hostOf));
+  for (const source of proposed.values()) {
     if (known.has(hostOf(source))) continue;
     throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your list does not
 name, so nothing was fetched. Look at that repository yourself. To compare it here, first add it to
@@ -568,10 +563,9 @@ your own ${MANIFEST}.`);
 }
 
 function changes(root, manifest, ref) {
-  const proposed = manifestAt(root, ref);
-  requireKnownHosts(ref, manifest, proposed);
   const oldSources = sourcesByFolder(manifest);
-  const newSources = sourcesByFolder(proposed);
+  const newSources = sourcesByFolder(manifestAt(root, ref));
+  requireKnownHosts(ref, oldSources, newSources);
   const steps = [];
   for (const folder of new Set([...oldSources.keys(), ...newSources.keys()])) {
     const before = oldSources.get(folder);
@@ -692,11 +686,11 @@ export function update(
   } = {},
 ) {
   const { contents, ...manifest } = list;
-  const everySource = [...sourcesByFolder(manifest)];
-  const entries = new Map(
-    everySource.map(([folder], index) => [folder, index === 0 ? "tool" : `homes[${index - 1}]`]),
-  );
-  const sources = everySource.filter(([folder, { repository }]) =>
+  const entries = new Map([
+    [TOOL_FOLDER, "tool"],
+    ...manifest.homes.map(({ to }, index) => [to, `homes[${index}]`]),
+  ]);
+  const sources = [...sourcesByFolder(manifest)].filter(([folder, { repository }]) =>
     mayFetch(repository, entries.get(folder)),
   );
   return inTemporaryFolder(path.join(root, UPDATE_PREFIX), (folder) => {
@@ -743,7 +737,6 @@ const COMMANDS = {
   changes,
   update: (root, list) => [() => reportUpdate(root, list)],
   fetch: (root, { homes }) => homes.map((home) => () => fetchHome(root, home)),
-  "check-files": (root, { homes }) => homes.map((home) => () => checkHome(root, home)),
   "check-commits": (root, manifest, earlier) => {
     const byRepository = Map.groupBy(sourcesByFolder(manifest), ([, { repository }]) => repository);
     return [
@@ -785,3 +778,5 @@ export function run(root, [command = "fetch", ...rest], { earlierList } = {}) {
   }
   return exitCode;
 }
+
+if (import.meta.main) process.exitCode = run(process.cwd(), process.argv.slice(2));

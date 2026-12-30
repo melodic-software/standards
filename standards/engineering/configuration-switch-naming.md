@@ -12,8 +12,8 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
-  Actions (`WORKFLOWS_DISABLED`) and per-provider circuit
-  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
+  Actions (`WORKFLOWS_DISABLED`) and per-provider kill
+  switches (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
   this rule. The one exception is
   `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
@@ -33,8 +33,8 @@ owns names in general; this file owns only on/off switches.
 - **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
   declares `activationValue: "true"`. Any other value (`"1"`, `"yes"`, empty, or
   unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
-  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
-  breakers). Readers of the
+  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and kill
+  switches). Readers of the
   canonical switches differ on case. Shell and script code compares exactly, so
   `"True"` doesn't activate one there. Workflow expressions such as
   `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
@@ -46,12 +46,12 @@ owns names in general; this file owns only on/off switches.
   use it in place of the organization's value. Repository enrollment
   (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
-- **A repository's own value wins for stage opt-outs, provider circuit breakers,
+- **A repository's own value wins for stage opt-outs, provider kill switches,
   and capability opt-ins that declare `overrideScopes`.**
   `overrideScopes` names the other scope that may also define the switch. Where
   both define it, GitHub uses the repository's value, so a switch set at the
   organization doesn't reach a repository that has its own. Repositories may set
-  `*_PROVIDER_DISABLED` circuit breakers locally for a provider they don't need,
+  `*_PROVIDER_DISABLED` kill switches locally for a provider they don't need,
   or opt a single repository into or out of an organization-scoped capability
   opt-in such as `QUEUE_REUSE_ENABLED`.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
@@ -68,15 +68,17 @@ The single source of truth for canonical switch names, scopes (`organization` vs
 the table below is generated and drift-checked by
 `components/configuration-switches/switch-docs.mjs`).
 Automation lanes keep vendor-neutral safety brakes and stage opt-outs separate
-from per-provider circuit breakers. While a breaker is on, a lane that runs on
-that provider starts no agent. With `ANTHROPIC_PROVIDER_DISABLED` on and
-`OPENAI_PROVIDER_DISABLED` off, the review lane asks Codex for the code and
-security reviews that run on Anthropic and does not run a spec check that runs
-on Anthropic; every other lane that runs on Anthropic stops, and starts again
-with its next scheduled run or triggering event after the breaker is turned off
-(triage, explore, research and label-started simplify runs, and unblock runs for
-a pull request on which no review run completes, no checks run fails and no
-trusted reviewer leaves open feedback, need to be started again by a person).
+from per-provider kill switches. A person flips a kill switch; a circuit breaker
+trips by itself after failures. While a provider's kill switch is on, a lane
+that runs on that provider starts no agent. With `ANTHROPIC_PROVIDER_DISABLED`
+on and `OPENAI_PROVIDER_DISABLED` off, the review lane asks Codex for the code
+and security reviews that run on Anthropic and does not run a spec check that
+runs on Anthropic; every other lane that runs on Anthropic stops, and starts
+again with its next scheduled run or triggering event after the kill switch is
+turned off (triage, explore, research and label-started simplify runs, and
+unblock runs for a pull request on which no review run completes, no checks run
+fails and no trusted reviewer leaves open feedback, need to be started again by a
+person).
 
 <!-- configuration-switches-table:start -->
 <!-- Generated from components/configuration-switches/switches.json by components/configuration-switches/switch-docs.mjs. Run `node components/configuration-switches/switch-docs.mjs write` after editing switches.json. -->
@@ -88,12 +90,12 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (`disabled`) | Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review. |
 | `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group. |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`disabled`) | Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution. |
-| `WORKFLOWS_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on. |
+| `WORKFLOWS_DISABLED` | Organization | Kill switch | On (`enabled`) | Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on. |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated pull request code review; unset leaves code review enabled. |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated security review; unset leaves security review enabled. |
-| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
-| `OPENAI_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
-| `GOOGLE_PROVIDER_DISABLED` | Organization | Circuit breaker | On (`enabled`) | Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled. |
+| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Kill switch disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
+| `OPENAI_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
+| `GOOGLE_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Kill switch disabling the Google provider across automation runs; unset keeps Google enabled. |
 
 <!-- configuration-switches-table:end -->
 

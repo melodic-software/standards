@@ -258,12 +258,14 @@ for sample in "${escaped_paths[@]}"; do
   check_sent_private "a $label"
 done
 
-hpp_paths=(
+bare_paths=(
   "Linux home path|home is /home/$u"
   "Windows user path|C:/Users/$u"
   "Windows checkout path|D:\\repos\\$u"
+  "Windows checkout path|D:\\\\Projects\\\\$u"
+  "macOS home path|home is /Users/$u"
 )
-for sample in "${hpp_paths[@]}"; do
+for sample in "${bare_paths[@]}"; do
   label="${sample%%|*}"
   STUB_SEQ="$priv_ok" run "$(page path "${sample#*|}")" --visibility public
   assert_contains "a $label without the Worker shape is sent private" "$err" "the page holds a $label"
@@ -276,11 +278,6 @@ assert_contains 'an escaped <user> placeholder stays public' "$out" '"visibility
 STUB_SEQ="$pub_ok" run "$(page path "a &amp;&lt;b&gt; &#0; &#99999999; &bogus; \\q \\\\ trailing \\")" --visibility public
 assert_exit 'stray entities and escapes upload' 0 "$rc"
 assert_contains 'stray entities and escapes stay public' "$out" '"visibility":"public"'
-
-lib_bodies="$(grep -E '^HPP_[A-Z_]+=' "$root/components/path-detection/machine-path-patterns.sh")"
-own_bodies="$(grep -E '^HPP_[A-Z_]+=' "$script")"
-assert_eq 'pages-publish carries every path-detection body' 5 "$(grep -c . <<<"$lib_bodies")"
-assert_eq 'the path-detection bodies in pages-publish match the library' "$lib_bodies" "$own_bodies"
 
 TIMEFORMAT='%0U %0S'
 for unit in '<a' '&#' '\u' '&#x2F;'; do

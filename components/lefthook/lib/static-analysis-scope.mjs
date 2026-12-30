@@ -4,8 +4,9 @@ import fs from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { DEFAULT_CONFIG_PATH } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
-import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
@@ -17,6 +18,7 @@ const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
+  "biome",
   "gdscript",
   "hadolint",
   "jq",
@@ -59,7 +61,7 @@ function readScope(tool, checks) {
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)
-          .map(({ glob, rule }) => ({ glob: glob.trim(), rule: rule?.trim() }))
+          .map(({ glob, rule, reason }) => ({ glob: glob.trim(), rule: rule?.trim(), reason }))
       : [],
   };
 }
@@ -88,10 +90,27 @@ function resolveScope(tool) {
   };
 }
 
+const withoutDotSlash = (glob) => glob.replace(/^\.\//u, "");
+
 const matcherOf = ({ glob, rule }) => {
-  const pattern = globToRegExp(glob.replace(/^\.\//u, ""));
+  const pattern = globToRegExp(withoutDotSlash(glob));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
 };
+
+export function listWholeFileExclusions(tool, checks) {
+  requireExclusions(tool, { staged: checks, stagedFile: DEFAULT_CONFIG_PATH });
+  return readScope(tool, checks)
+    .exclusions.filter(isWholeFile)
+    .map((entry) => ({ ...entry, matches: matcherOf(entry) }));
+}
+
+const listGlobs = (exclusions) => exclusions.map(({ glob }) => withoutDotSlash(glob));
+
+export const listCommitExclusions = (tool) =>
+  listGlobs(resolveScope(tool).exclusions.filter(isWholeFile));
+
+export const listWorktreeExclusions = (tool) =>
+  listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);

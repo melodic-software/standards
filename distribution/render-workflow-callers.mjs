@@ -18,11 +18,7 @@ import {
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
-import {
-  renderAdHocAgent,
-  renderGardeningSchedule,
-  renderStatefulVerify,
-} from "./render-opt-in-callers.mjs";
+import { renderAdHocAgent, renderGardeningSchedule } from "./render-opt-in-callers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -227,7 +223,16 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-const REPORT_STATUS_CALL = `    cache-mode: none
+const REPORT_STATUS_JOB = `
+  report-review-status:
+    name: Report Review Status
+    needs: [resolve-review-trigger, review-pull-request]
+    if: >-
+      \${{ !cancelled()
+      && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.workflow_run.event == 'merge_group'
+      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+    cache-mode: none
     permissions:
       actions: read
       checks: read
@@ -235,46 +240,20 @@ const REPORT_STATUS_CALL = `    cache-mode: none
       id-token: write
       pull-requests: read
       statuses: read
-    uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}`;
-
-const REPORT_STATUS_JOB = `
-  report-review-status:
-    name: Report Review Status
-    needs: [resolve-review-trigger, review-pull-request]
-    if: \${{ !cancelled() && (needs.review-pull-request.outputs.pipeline-outcome != '' || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
-${REPORT_STATUS_CALL}
+    uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
-function renderMergeGroupReviewStatus() {
-  return `name: On Merge Group Review Status
-
-on:
-  workflow_run:
-    workflows: [${GATE_NAME}]
-    branches: ["gh-readonly-queue/**"]
-    types: [requested]
-
-permissions: {}
-
-jobs:
-  report-review-status:
-    name: Report Review Status
-${REPORT_STATUS_CALL}
-`;
-}
-
-function renderPrReview({ versionBumpApp, reportsStatus = true } = {}) {
+function renderPrReview({ versionBumpApp, reportsStatus = false } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
     workflows: [${GATE_NAME}]
-    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
-    types: [completed]
+${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
   pull_request:
     types: [unlabeled, ready_for_review]
   workflow_dispatch:
@@ -460,20 +439,20 @@ export function renderAllCallers() {
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-review/on-merge-group-review-status.yml": renderMergeGroupReviewStatus(),
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
+    "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
+      reportsStatus: true,
+    }),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
-      reportsStatus: false,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
-    "components/stateful-verify/pr-verify-stateful.yml": renderStatefulVerify(ciUses),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
     ".github/workflows/on-work-admission.yml": workAdmission,

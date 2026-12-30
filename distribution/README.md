@@ -56,10 +56,11 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
 | Retire | Point every reader in the target at the original and merge that first. Then remove the component from the target, or from the manifest, and run `node distribution/dest-paths.mjs write`. The next sync pull request deletes the copy. |
+| Hand over the original | The target keeps the file as its own. Make the component `locally-owned` there and run `node distribution/dest-paths.mjs write`, then remove the component and run it again. Without the first run the sync deletes the file. |
 | Relocate | Change the destination and run `node distribution/dest-paths.mjs write`. The next sync pull request writes the new path and deletes the old one. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
-`dest-paths.mjs write` records under `retired` in [`dest-paths.json`](dest-paths.json) every path that a target no longer gets, with each version of the file that was ever here. `apply` deletes a retired path only while its content is one of those versions, so a file that the repository changed or never got from here stays. A `locally-owned` component is never retired. The entries can stay for good: once the copy is gone they do nothing.
+`dest-paths.mjs write` records under `retired` in [`dest-paths.json`](dest-paths.json) every path that a target no longer gets, with each version of the file that was ever here. `apply` deletes a retired path only while its content is one of those versions, so a file that the repository changed or never got from here stays. The sync pull request and the summary of the sync run list each such file until its repository deletes it or its component is `locally-owned`. A `locally-owned` component is never retired. The entries can stay for good: once the copy is gone they do nothing.
 
 If a reader was missed, the target's required checks fail on the sync pull request and the copy stays on its default branch. Point the reader at the original, or put the component back. A reader that no check runs, such as an editor, is not caught, so look for it before you retire the file.
 
@@ -118,19 +119,18 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` both install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller`, `pr-review-status-caller` and `pr-review-version-bump-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
-The version-bump variant maps to the same destination via `dest-overrides` and adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`.
+The other two variants map to the same destination via `dest-overrides`. The version-bump variant adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`. The status variant reports the review as a commit status, for a repository whose ruleset requires it.
 
 ## pr-unblock caller component
 
 [Caller and prerequisites](../components/pr-unblock/README.md)
 
-## ad-hoc-agent and stateful-verify opt-in caller components
+## ad-hoc-agent and gardening-schedule opt-in caller components
 
 - [`ad-hoc-agent-caller`](../components/ad-hoc-agent/README.md) materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1` (`actions.lock: []`) for operator/console dispatch. Details live in [`components/ad-hoc-agent/README.md`](../components/ad-hoc-agent/README.md).
 - [`gardening-schedule-caller`](../components/gardening-schedule/README.md) installs `.github/workflows/on-gardening-schedule.yml` for weekday and manual runs on public repositories only. Private repositories use `ad-hoc-agent-caller` for manual runs.
-- `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@v1` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
 
 ## Wave 1 private repository cloud automation rollout contract
 
@@ -144,5 +144,5 @@ Before enrolling private repositories into autonomous cloud automation callers (
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
 | `game-studio` | `0` (no work admission or implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review, auto-fix and central merge are on; keep `work-admission` and `work-implement` off until a first run passes |

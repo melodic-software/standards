@@ -26,7 +26,6 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/claude-code-account-rotation", "public"],
   ["melodic-software/claude-code-plugins", "public"],
   ["melodic-software/gh-preflight", "public"],
-  ["melodic-software/mcp-servers", "public"],
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
   ["melodic-software/tools", "public"],
@@ -379,7 +378,7 @@ test("standards' own copies of the synced callers match their sources", async ()
 
 test("every target carries the shared automation callers for its visibility", () => {
   const everyTarget = [
-    ["pr-review-caller", "pr-review-version-bump-caller"],
+    ["pr-review-caller", "pr-review-status-caller", "pr-review-version-bump-caller"],
     ["red-main-recovery-caller"],
   ];
   const privateTarget = [["telemetry-schedule-caller"]];

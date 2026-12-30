@@ -6,7 +6,7 @@ The language of one context: organization automation. A word is here only when t
 
 ### Automation
 
-The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern and identifiers such as `factory-handoff:v1` keep their names.
+The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
 
 Avoid: factory, software factory.
 
@@ -16,7 +16,7 @@ One kind of work that automation can do for a repository, such as reviewing a pu
 
 ### Checkpoint
 
-A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from the `factory-handoff:v1` envelope that transfers work between a local session and a remote **Lane**.
+A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over.
 
 ### Effect
 
@@ -38,7 +38,7 @@ Avoid: credential attempt.
 
 ### Provider
 
-The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, breakers and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
+The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
 
 ### Stage
 

@@ -38,8 +38,10 @@ const evaluateWorkflowValue = (value, contexts) =>
     toJSON: JSON.stringify,
     ...contexts,
   });
+const STATUS_CALLER = "components/pr-review/on-pull-request-review-status.yml";
 const SYNCED_REVIEW_CALLERS = [
   "components/pr-review/on-pull-request-review.yml",
+  STATUS_CALLER,
   "components/pr-review/on-pull-request-review-version-bump.yml",
 ];
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
@@ -238,6 +240,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["maintenance-scan-codeql", ["security-events"]],
     ["pr-automerge-version-bump", ["contents", "pull-requests"]],
     ["pr-check-contract", ["pull-requests"]],
+    ["report-review-status", ["id-token"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
@@ -245,7 +248,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["run-gardening-schedule", ["id-token"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
-    ["verify-stateful", ["pull-requests"]],
   ]);
   for (const { source, id, job } of callerJobs) {
     const writes = Object.keys(job.permissions).filter(
@@ -260,7 +262,6 @@ test("each lane checks both switches locally or through a shared workflow", () =
     "maintenance-scan-codeql",
     "maintenance-scan-secrets-and-code",
     "pr-check-contract",
-    "verify-stateful",
   ]);
   const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
   assert.ok(laneStarts.length > 0);
@@ -329,9 +330,30 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
+test("only the status variant reports the review, also for a merge group", () => {
+  const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
+  assert.deepEqual(
+    reporting.map(({ source }) => source),
+    [STATUS_CALLER],
+  );
+  const starts = (workflowRun, outcome = "") =>
+    evaluateWorkflowValue(reporting[0].job.if, {
+      cancelled: () => false,
+      endsWith: (text, end) => String(text ?? "").endsWith(end),
+      github: { event: { workflow_run: workflowRun } },
+      needs: { "review-pull-request": { outputs: { "pipeline-outcome": outcome } } },
+    });
+  const person = { login: "maintainer" };
+  assert.equal(starts({ event: "pull_request", actor: person }), false);
+  assert.equal(starts({ event: "pull_request", actor: person }, "pass"), true);
+  assert.equal(starts({ event: "pull_request", actor: { login: "sync[bot]" } }), true);
+  assert.equal(starts({ event: "merge_group", actor: person }), true);
+});
+
 test("only the version-bump variants merge, and only their own app's version bumps", () => {
   for (const [source, app] of [
     ["components/pr-review/on-pull-request-review.yml", undefined],
+    ["components/pr-review/on-pull-request-review-status.yml", undefined],
     ["components/pr-review/on-pull-request-review-version-bump.yml", "melodic-ai"],
     [".github/workflows/on-pull-request-review.yml", "melodic-standards-sync"],
   ]) {
@@ -359,10 +381,9 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
       ],
-      "branches-ignore": ["gh-readonly-queue/**"],
+      ...(source !== STATUS_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
       types: ["completed"],
     });
-    assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
   });
 }
 

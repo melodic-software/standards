@@ -10,6 +10,7 @@ import { parse as parseJsonc } from "jsonc-parser";
 interface Finding {
   readonly file: string;
   readonly line?: number | undefined;
+  readonly level?: string;
   readonly rule?: string;
   readonly code?: string;
   readonly message: string;
@@ -22,25 +23,32 @@ interface SharedCheck {
 }
 
 const MAX_BUFFER = 256 * 1024 * 1024;
+const CHECK_DEFAULTS = "components/check-defaults/check-defaults.json";
 const RATCHET_ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
+const RUN_CHECKS_OPTIONS = ".github/actions/resolve-run-checks-options/resolve.ts";
 const BIOME_CONFIG_NAMES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 
-const { GH_TOKEN: _token, ...tokenlessEnv } = process.env;
+const { GH_TOKEN: _token, GITHUB_REPOSITORY: _repository, ...callerEnv } = process.env;
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER });
 }
 
-async function findRatchetBreaches(standards: string, caller: string): Promise<Finding[]> {
-  const engine = path.join(standards, RATCHET_ENGINE);
+function runEngine(engine: string, caller: string, options: readonly string[]): unknown {
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
-    [engine, "--root", caller, "--base-ref", "HEAD", "--json"],
-    { env: tokenlessEnv, encoding: "utf8", maxBuffer: MAX_BUFFER },
+    [engine, "--root", caller, ...options],
+    { env: callerEnv, encoding: "utf8", maxBuffer: MAX_BUFFER },
   );
   if (stdout === "") throw new Error(stderr.trim() || `exit code ${String(status)}`);
-  return (JSON.parse(stdout) as { blockingFindings: Finding[] }).blockingFindings;
+  return JSON.parse(stdout);
+}
+
+async function findRatchetBreaches(standards: string, caller: string): Promise<Finding[]> {
+  const engine = path.join(standards, RATCHET_ENGINE);
+  const report = runEngine(engine, caller, ["--base-ref", "HEAD", "--json"]);
+  return (report as { blockingFindings: Finding[] }).blockingFindings;
 }
 
 function readLocalExtends(settings: unknown, file: string, tracked: ReadonlySet<string>): string[] {
@@ -75,35 +83,43 @@ export function removeBiomePlugins(caller: string): void {
   }
 }
 
+async function importFromCiWorkflows(file: string): Promise<unknown> {
+  const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", file);
+  return await import(pathToFileURL(module).href);
+}
+
 async function findStaticAnalysisBreaches(
   tool: string,
   standards: string,
   caller: string,
   extraOptions: Readonly<Record<string, unknown>> = {},
 ): Promise<Finding[]> {
-  const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", STATIC_ANALYSIS);
-  const mod = (await import(pathToFileURL(module).href)) as {
-    readonly resolveActiveStaticAnalysisTools?: (
-      tools: readonly string[],
+  const { resolveRunChecksOptions } = (await importFromCiWorkflows(RUN_CHECKS_OPTIONS)) as {
+    readonly resolveRunChecksOptions: (
       opts: Readonly<Record<string, unknown>>,
-    ) => readonly string[];
+    ) => Readonly<Record<string, string>>;
+  };
+  const checkDefaults: unknown = JSON.parse(
+    fs.readFileSync(path.join(standards, CHECK_DEFAULTS), "utf8"),
+  );
+  const options = resolveRunChecksOptions({ rootDir: caller, checkDefaults });
+  if (options[tool] === "false") return [];
+  const mode = options[`${tool}-mode`];
+  if (options[tool] !== "true" || !mode) {
+    throw new Error(`resolve-run-checks-options returned no switch and mode for ${tool}`);
+  }
+
+  const { runStaticAnalysisCheck } = (await importFromCiWorkflows(STATIC_ANALYSIS)) as {
     readonly runStaticAnalysisCheck: (
       opts: Readonly<Record<string, unknown>>,
     ) => { readonly blockingFindings?: Finding[] } | undefined;
   };
-  if (
-    typeof mod.resolveActiveStaticAnalysisTools === "function" &&
-    !mod
-      .resolveActiveStaticAnalysisTools([tool], { rootDir: caller, env: tokenlessEnv })
-      .includes(tool)
-  ) {
-    return [];
-  }
-  const result = mod.runStaticAnalysisCheck({
+  const result = runStaticAnalysisCheck({
     tool,
     rootDir: caller,
     standardsDir: standards,
-    env: tokenlessEnv,
+    env: callerEnv,
+    modesByTool: { [tool]: mode },
     ...extraOptions,
   });
   if (!Array.isArray(result?.blockingFindings)) {
@@ -119,8 +135,23 @@ async function findBiomeBreaches(standards: string, caller: string): Promise<Fin
 
 const staticAnalysisCheck = (name: string, sources: readonly string[]): SharedCheck => ({
   name,
-  sources,
+  sources: [CHECK_DEFAULTS, ...sources],
   findBlocking: (standards, caller) => findStaticAnalysisBreaches(name, standards, caller),
+});
+
+const workflowPolicyCheck = (
+  name: string,
+  component: string,
+  options: readonly string[],
+  sharedSources: readonly string[],
+): SharedCheck => ({
+  name,
+  sources: [component, ...sharedSources],
+  findBlocking: async (standards, caller) => {
+    const engine = path.join(standards, component, `${name}.mjs`);
+    const { findings } = runEngine(engine, caller, options) as { findings: Finding[] };
+    return findings.filter(({ level = "error" }) => level === "error");
+  },
 });
 
 export const SHARED_CHECKS: readonly SharedCheck[] = [
@@ -143,6 +174,7 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   {
     name: "biome",
     sources: [
+      CHECK_DEFAULTS,
       "components/biome/biome.json",
       "components/biome/biome-complexity.json",
       "components/lefthook/lib/biome-includes.mjs",
@@ -159,6 +191,28 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   staticAnalysisCheck("ty", ["components/ty/ty.toml"]),
   staticAnalysisCheck("hadolint", [".hadolint.yaml"]),
   staticAnalysisCheck("yamllint", [".yamllint.yaml"]),
+  workflowPolicyCheck(
+    "naming-lint",
+    "components/github-actions-conventions",
+    ["--mode", "enforcing", "--format", "json"],
+    ["schemas/v1/domain-enums.schema.json"],
+  ),
+  workflowPolicyCheck(
+    "runner-policy",
+    "components/runner-policy",
+    ["--json"],
+    ["components/github-actions-conventions/first-party-refs.mjs"],
+  ),
+  workflowPolicyCheck(
+    "concurrency-policy",
+    "components/concurrency-policy",
+    ["--json"],
+    [
+      "components/github-actions-conventions/first-party-refs.mjs",
+      "components/runner-policy/policy-input.mjs",
+      "components/runner-policy/slices/constants.mjs",
+    ],
+  ),
 ];
 
 function listChangedChecks(base: string): SharedCheck[] {
@@ -202,6 +256,7 @@ function cloneCallers(directory: string): Caller[] {
 function checkOutStandards(commit: string, directory: string): string {
   git(".", "clone", "--quiet", "--shared", "--no-checkout", "--", ".", directory);
   git(directory, "checkout", "--quiet", "--detach", commit);
+  fs.symlinkSync(path.resolve("node_modules"), path.join(directory, "node_modules"));
   return directory;
 }
 
@@ -323,7 +378,7 @@ async function main(): Promise<void> {
       if (worsened.length === 0) continue;
       process.exitCode = 1;
       process.stdout.write(
-        `::error title=Callers::The ${check.name} rules of this change give more blocking findings than those of ${branch} in ${worsened.join(", ")}, listed above. Fix: correct the rule, make it judge only what a change adds, or first merge the corrections in those repositories. Not a fix: removing this check.\n`,
+        `::error title=Callers::The ${check.name} rules of this change give more blocking findings than those of ${branch} in ${worsened.join(", ")}, listed above. Fix: correct the rule, or first merge the corrections in those repositories. Not a fix: removing this check.\n`,
       );
     }
   } finally {

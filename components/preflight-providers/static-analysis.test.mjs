@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+
+import {
+  commitFiles,
+  git,
+  useRepository,
+  writeFiles,
+} from "../policy-ratchets/test-repository.mjs";
+import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
+
+const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
+const ENGINE = ".github/actions/check-static-analysis/run.mjs";
+const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
+const RESOLVES = `import { appendFileSync } from "node:fs";
+appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
+`;
+
+function temporaryFolder(t, files) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFiles(dir, files);
+  return dir;
+}
+
+const engineThat = ({
+  prints = [],
+  outcomes = [],
+  exits = 0,
+  runsWith = "",
+  shows = [],
+  base = "main",
+}) => `import { appendFileSync } from "node:fs";
+if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
+if (process.env.BASE_REF !== ${JSON.stringify(base)}) throw new Error("not the base branch");
+if (process.argv.slice(2).join(" ") !== ${JSON.stringify(runsWith)}) throw new Error("not the tools");
+for (const line of ${JSON.stringify(prints)}) console.log(line);
+for (const name of ${JSON.stringify(shows)}) console.log("[warning] " + process.env[name]);
+appendFileSync(process.env.GITHUB_OUTPUT, ${JSON.stringify(outcomes.map((line) => `${line}\n`).join(""))});
+process.exit(${exits});
+`;
+
+function check(
+  t,
+  {
+    run = runStaticAnalysis,
+    resolver = RESOLVES,
+    repoRoot = temporaryFolder(t, { "src/a b.ts": "" }),
+    baseRef = "origin/main",
+    ...engine
+  },
+) {
+  const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
+  const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
+  return run({ repoRoot, files: ["src/a b.ts"], baseRef, env });
+}
+
+test("a change that the engine accepts has no diagnostics", async (t) => {
+  assert.deepEqual(await check(t, { outcomes: ["knip-outcome=success"] }), []);
+});
+
+test("the engine's findings keep their level, file, line and text", async (t) => {
+  const diagnostics = await check(t, {
+    prints: [
+      "knip: using 6 from PATH",
+      "[error] src/a b.ts:3: [exports] a",
+      "[warning] src/a b.ts: [files] b",
+    ],
+    outcomes: ["knip-outcome=failure"],
+    exits: 1,
+  });
+  assert.deepEqual(diagnostics, [
+    {
+      checkId: "static-analysis",
+      severity: "error",
+      file: "src/a b.ts",
+      line: 3,
+      message: "[exports] a",
+    },
+    { checkId: "static-analysis", severity: "warning", file: "src/a b.ts", message: "[files] b" },
+  ]);
+});
+
+function repository(t, files) {
+  const repoRoot = temporaryFolder(t, { "src/a b.ts": "", ...files });
+  git(repoRoot, "init", "--quiet");
+  return repoRoot;
+}
+
+test("knip runs alone and reports under its own name", async (t) => {
+  const diagnostics = await check(t, {
+    repoRoot: repository(t, { "app/package.json": "{}" }),
+    run: runKnip,
+    runsWith: "--tools knip",
+    prints: ["[error] src/a b.ts:3: [exports] a"],
+    outcomes: ["knip-outcome=failure"],
+    exits: 1,
+  });
+  assert.deepEqual(
+    diagnostics.map(({ checkId, message }) => [checkId, message]),
+    [["knip", "[exports] a"]],
+  );
+});
+
+test("knip does not run where no package exists or where it is switched off", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { knip: false } } });
+  for (const [files, findings] of [
+    [{}, 0],
+    [{ "package.json": "{}", "automation.json": off }, 0],
+    [{ "package.json": "{}" }, 1],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runKnip,
+      runsWith: "--tools knip",
+      prints: ["[error] unused"],
+      outcomes: ["knip-outcome=failure"],
+      exits: 1,
+    });
+    assert.equal(found.length, findings, Object.keys(files).join());
+  }
+});
+
+test("gltf runs alone, unless it is switched off", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { gltf: false } } });
+  for (const [files, checkIds] of [
+    [{}, ["gltf"]],
+    [{ "automation.json": off }, []],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runGltf,
+      runsWith: "--tools gltf",
+      prints: ["[error] lamp.glb: [INVALID_JSON] broken"],
+      outcomes: ["gltf-outcome=failure"],
+      exits: 1,
+    });
+    assert.deepEqual(
+      found.map(({ checkId }) => checkId),
+      checkIds,
+    );
+  }
+});
+
+test("biome runs alone, unless it is switched off or nothing says that the repository uses it", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { biome: false } } });
+  for (const [files, checkIds] of [
+    [{}, []],
+    [{ "biome.json": "{}", "automation.json": off }, []],
+    [{ "automation.json": "{}" }, ["biome"]],
+    [{ "biome.jsonc": "{}" }, ["biome"]],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runBiome,
+      runsWith: "--tools biome",
+      prints: ["[error] src/a b.ts:3: [lint/style/noNonNullAssertion] a"],
+      outcomes: ["biome-outcome=failure"],
+      exits: 1,
+    });
+    assert.deepEqual(
+      found.map(({ checkId }) => checkId),
+      checkIds,
+      Object.keys(files).join(),
+    );
+  }
+});
+
+test("another base branch does not become the default branch", async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  commitFiles(repoRoot, { "src/a b.ts": "" });
+  const found = await check(t, {
+    repoRoot,
+    baseRef: "origin/feat/parent",
+    base: "feat/parent",
+    shows: ["BASE_REF", "STATIC_ANALYSIS_DEFAULT_BRANCH"],
+    outcomes: ["knip-outcome=success"],
+  });
+  assert.deepEqual(
+    found.map(({ message }) => message),
+    ["feat/parent", "main"],
+  );
+});
+
+test("the engine keeps its results in the Git folder of the worktree that it checks", async (t) => {
+  const { parent, rootDir } = useRepository(t);
+  commitFiles(rootDir, { "a.ts": "" });
+  git(rootDir, "worktree", "add", "--quiet", "../other");
+  const shown = async (folder) => {
+    const [{ message }] = await check(t, {
+      repoRoot: path.join(parent, folder),
+      shows: ["AUTOMATION_SA_RESULTS_CACHE_DIR"],
+      outcomes: ["knip-outcome=success"],
+    });
+    return path.relative(realpathSync(parent), message);
+  };
+  assert.equal(await shown("upstream"), "upstream/.git/static-analysis-cache");
+  assert.equal(await shown("other"), "upstream/.git/worktrees/other/static-analysis-cache");
+});
+
+test("the name of a tool is not taken for a file", async (t) => {
+  const [finding] = await check(t, {
+    prints: ["[error] golangci: golangci exited unexpectedly"],
+    outcomes: ["golangci-outcome=failure"],
+    exits: 1,
+  });
+  assert.equal(finding.file, undefined);
+  assert.equal(finding.message, "golangci: golangci exited unexpectedly");
+});
+
+test("a tool that did not judge the change blocks, also when the engine exits with 0", async (t) => {
+  const [finding, ...others] = await check(t, {
+    prints: ["golangci: parallel golangci-lint is running"],
+    outcomes: ["golangci-outcome=not-judged"],
+  });
+  assert.deepEqual(others, []);
+  assert.equal(finding.severity, "error");
+  assert.match(finding.message, /golangci did not judge this change \(not-judged\).*parallel/u);
+});
+
+test("the reason for an unjudged tool comes from its own lines, else from the end of the output", async (t) => {
+  const reasonFor = async (prints) => {
+    const [finding] = await check(t, { prints, outcomes: ["ty-outcome=not-judged"] });
+    return finding.message;
+  };
+  const own = await reasonFor(["ty: uv is missing", "typos: using 1 from PATH"]);
+  assert.match(own, /uv is missing$/u);
+  assert.match(await reasonFor(["uv is missing"]), /uv is missing$/u);
+});
+
+test("an engine that passes without naming a tool blocks", async (t) => {
+  const [finding, ...others] = await check(t, {});
+  assert.deepEqual(others, []);
+  assert.equal(finding.severity, "error");
+  assert.match(finding.message, /named no tool/u);
+});
+
+test("an engine that fails without a finding blocks and shows its output", async (t) => {
+  const [finding, ...others] = await check(t, { prints: ["it broke"], exits: 2 });
+  assert.deepEqual(others, []);
+  assert.equal(finding.rule, "engine-error");
+  assert.match(finding.message, /exited 2: it broke/u);
+});
+
+test("settings that cannot be resolved stop the check", async (t) => {
+  await assert.rejects(
+    check(t, { resolver: 'console.error("bad automation.json"); process.exit(1);' }),
+    /resolve-run-checks-options failed: bad automation\.json/u,
+  );
+});

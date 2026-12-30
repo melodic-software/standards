@@ -70,7 +70,3 @@ See the [schema](policy.schema.json) for each budget's scope and the [boundary t
 - **Upstream health and legal/security fit:** First-party Node standard-library implementation (`node:child_process`, `node:fs`, `node:fs/promises`, `node:path`, `node:process`, `node:url`, `node:util`) under the repository license with zero third-party runtime dependencies and no network boundary.
 - **Update path:** Maintained in-repo alongside `standards/engineering/glossaries.md`; no independent dependency root or lockfile.
 - **Verification:** `check-glossaries.test.mjs` verifies valid fixtures (`fixtures/good/`), live `standards/process/automation-glossary.md`, every failure rule (`fixtures/bad/` and synthetic in-memory cases), config overrides and path-traversal rejection, `docs/conventions/domain-driven-design.yaml` cascade, `--files-stdin` scoping, and `preflight.provider.v1` JSON output.
-
-## Enforcement rollout
-
-**Blocking** in `melodic-software/standards` immediately upon admission: live observation against `melodic-software/standards` (`.github/glossary-policy.json` covering `standards/process/automation-glossary.md`) passes with 0 findings, so no separate advisory baseline period is required. Consumer repositories adopt via `gh-preflight` (`glossary-policy` provider) or CI invocation after confirming their existing glossaries pass.

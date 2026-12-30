@@ -139,13 +139,16 @@ jobs:
               components/bidi-unicode/**
               components/biome/**
               components/check-defaults/**
+              .github/capabilities/ci-tools/install-tool.ts
+              components/cloud-environment/install-git-hook-tools.sh
+              components/cloud-environment/setup.sh
+              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/lefthook/**
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
-              components/path-detection/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**
             shell:
@@ -211,12 +214,15 @@ jobs:
               components/bidi-unicode/**
               components/biome/**
               components/check-defaults/**
+              .github/capabilities/ci-tools/install-tool.ts
+              components/cloud-environment/install-git-hook-tools.sh
+              components/cloud-environment/setup.sh
+              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
-              components/path-detection/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**
             powershell:
@@ -271,6 +277,8 @@ jobs:
               .github/workflows/_pr-policy-checks.yml
               .node-version
               components/shared-files/**
+              components/worktree-reap/**
+              harness/shell/run-tests.sh
               harness/shell/with-test-git-settings.sh
             policy:
               .github/**

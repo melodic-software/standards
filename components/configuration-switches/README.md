@@ -5,7 +5,7 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 ## Contract invariants
 
 - `_ENABLED` switches are fail-closed (`unsetState: "disabled"`, `failClosed: true`, activated only by `"true"`). Set `AUTOMATION_LANES_REPO_ENABLED` explicitly; see [the naming page](../../standards/engineering/configuration-switch-naming.md).
-- `_DISABLED` switches are default-on opt-outs or circuit breakers (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
+- `_DISABLED` switches are default-on opt-outs or kill switches (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
 - Every switch declares an explicit GitHub Actions variable scope (`organization` or `repository`) and unset behavior default.
 
 ## Validation
@@ -18,9 +18,9 @@ node components/configuration-switches/switch-docs.mjs check --root .
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names, plus the code of each repository that lists the `configuration-switches` component under `managed` in [`sync-manifest.yml`](../../distribution/sync-manifest.yml).
-- **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback first removes the component and its target entries from [`sync-manifest.yml`](../../distribution/sync-manifest.yml), then removes `components/configuration-switches/` and reverts the script references.
-- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`. The sync writes `switches.json` to the path that the code of each managed target reads. Workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
+- **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names, plus the code of each repository that names `switches.json` in its `shared-files.json`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback first moves those repositories off the file, then removes `components/configuration-switches/` and reverts the script references.
+- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`. Other repositories fetch `switches.json` at a recorded commit with [`shared-files`](../shared-files/README.md). Workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
 - **Alternatives and overlap:** [`configuration-switch-naming.md`](../../standards/engineering/configuration-switch-naming.md) defines naming conventions; this component provides the machine-validated registry of active switches.
 - **Operational fit:** Zero-dependency Node ESM script (~20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.

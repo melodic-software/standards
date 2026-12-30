@@ -35,6 +35,13 @@ flag fallbacks that the code needs: on index access, which
 `noUncheckedIndexedAccess` requires, on data cast from an outside source, and on
 variables that a callback changes. A repository may turn it on in its own file.
 
+Calls of functions and options that a library marks `@deprecated` are left to review on
+purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
+[`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
+in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
+(`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
+[TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
+
 `noConsole` allows `console.error` and `console.warn`, which write to standard
 error in Node.js, and blocks the methods that write to standard output, such as
 `console.log` and `console.info`. A program writes its result with
@@ -59,6 +66,14 @@ is required, because a plain `"error"` keeps the shared list:
 }
 ```
 
+`noRestrictedGlobals` refuses a name such as `print`, `name` or `event` that the file
+neither declares nor imports. Such a name is also a browser global, so TypeScript and
+`noUndeclaredVariables` take it for the browser's own. The list is
+[`confusing-browser-globals`](https://www.npmjs.com/package/confusing-browser-globals)
+1.0.11 without the names that browser code here uses correctly on their own, such as
+`location`, `innerWidth` and `addEventListener`: the whole list gave 585 findings, and
+none was a mistake (Biome 2.6.12). `window.print` stays allowed.
+
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
@@ -75,6 +90,10 @@ as staged and as committed in `HEAD`, and the stricter one applies:
 | Biome mode `enforcing` or `auto` | the three layers |
 | `checks.runChecks.biome` is `false` or has `enabled: false`, or there is no `automation.json` | only the repository's own file; skipped without one |
 | Biome mode `advisory`, or `checks.staticAnalysis.tools.biome.enabled` is `false` while `checks.runChecks.biome` is not set | skipped |
+
+The hooks, `biome.sh`, `gh preflight check` and CI also leave out the files under
+`checks.staticAnalysis.tools.biome.exclude`. An editor or a direct `biome` run does not
+read that list, so a file that no tool may rewrite belongs in `files.includes`.
 
 The Biome mode is `checks.runChecks.biomeMode`, otherwise
 `checks.staticAnalysis.tools.biome.mode`, otherwise

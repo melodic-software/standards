@@ -30,10 +30,8 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
-  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/mcp-servers","melodic-software/tools"]' \
+  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/tools"]' \
   "$(managing_targets tsconfig)"
-assert_eq 'the trusted accounts go only to the repository that reads a synced copy' \
-  '["melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
@@ -57,27 +55,17 @@ assert_eq 'dotfiles enrolls the managed Python component exactly once: ruff' '1'
     '[.targets."melodic-software/dotfiles".managed[] | select(. == "ruff")] | length' \
     "$actual_manifest")"
 
-assert_eq 'Go analysis materializes at the root discovery path' \
-  '.golangci.yml' \
-  "$(yq -r '.components.go-analysis.files.".golangci.yml"' "$actual_manifest")"
-assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
-  "$(yq -r \
-    '[.targets."melodic-software/dotfiles".managed[] | select(. == "go-analysis")] | length' \
-    "$actual_manifest")"
-assert_eq 'Go analysis covers exactly the dotfiles target' \
-  '["melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
-
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
 assert_eq 'gardening-schedule-caller goes only to the approved targets' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
+  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
   "$(managing_targets gardening-schedule-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
-assert_eq 'lefthook-config covers the nine standard stub repositories' \
-  '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/mcp-servers","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \
+assert_eq 'lefthook-config covers the standard stub repositories' \
+  '["melodic-software/.github","melodic-software/azure-iac","melodic-software/claude-code-account-rotation","melodic-software/dotfiles","melodic-software/gh-preflight","melodic-software/github-iac","melodic-software/pr-pipeline-sandbox","melodic-software/songwriting"]' \
   "$(managing_targets lefthook-config)"
 assert_eq 'lefthook-config-extras covers automation-console and ci-workflows' \
   '["melodic-software/automation-console","melodic-software/ci-workflows"]' \
@@ -95,7 +83,7 @@ for deferred in work-admission-caller work-implement-caller; do
       "$actual_manifest")"
 done
 for enrolled in ad-hoc-agent-caller command-label-caller gardening-schedule-caller \
-  stateful-verify-caller work-implement-caller; do
+  work-implement-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \
       '[.targets."melodic-software/tools".managed[] | select(. == strenv(COMPONENT))] | length' \

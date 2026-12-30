@@ -9,19 +9,21 @@ import { parseArgs } from "node:util";
 
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
-import { runBiomeCheck } from "./biome-check.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
-import { resolvePackagesFromConfiguredCheckout } from "./configured-checkout.mjs";
+import {
+  adviseOnMissingDependency,
+  resolvePackagesFromConfiguredCheckout,
+} from "./configured-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
-import { runKnipCheck } from "./knip-check.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMaxFileLines } from "./max-file-lines.mjs";
 import { runPreCommitContent } from "./pre-commit-content.mjs";
 import { runRuffCheck } from "./ruff-check.mjs";
+import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 import { runTyCheck } from "./ty-check.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
@@ -75,7 +77,7 @@ async function importEngine(specifier) {
   } catch (error) {
     if (error && typeof error === "object" && error.code === "ERR_MODULE_NOT_FOUND") {
       throw new Error(
-        `Missing standards dependency while loading '${specifier}'. Run 'npm ci' inside melodic-software/standards.`,
+        `Missing standards dependency while loading '${specifier}'. ${adviseOnMissingDependency()}`,
       );
     }
     throw error;
@@ -330,9 +332,11 @@ const CHECK_HANDLERS = new Map([
   ["ty", runTyCheck],
   ["max-file-lines", runMaxFileLines],
   ["automation-schema", runAutomationSchema],
-  ["biome", runBiomeCheck],
+  ["biome", runBiome],
   ["ruff", runRuffCheck],
-  ["knip", runKnipCheck],
+  ["knip", runKnip],
+  ["gltf", runGltf],
+  ["static-analysis", runStaticAnalysis],
   ["language-coverage", runLanguageCoverage],
   [
     "filter-coverage",

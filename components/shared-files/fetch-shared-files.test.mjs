@@ -39,7 +39,6 @@ describe("fetch", () => {
     const it = setUp(t);
     assertSucceeds(it.run());
     assertSucceeds(it.run([], it.offline));
-    assertSucceeds(it.run(["check-files"], it.offline));
   });
 
   test("says what to check when the files are not there and the network is not either", (t) => {
@@ -75,15 +74,13 @@ describe("fetch", () => {
     write(it.consumer, { [BUTTON]: "mine", [`${PARTS_FOLDER}/new.js`]: "mine" });
     fs.rmSync(path.join(it.consumer, PARTS_FOLDER, "ui/icon.bin"));
     it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
-    for (const command of ["fetch", "check-files"]) {
-      const result = it.run([command]);
-      assertFails(result, /edited by hand/u);
-      assert.match(
-        result.stderr,
-        /deleted: ui\/icon\.bin\n {2}added: new\.js\n {2}changed: ui\/button\.js/u,
-      );
-      assert.match(result.stderr, /delete the folder \.shared-files\/parts and run/u);
-    }
+    const result = it.run();
+    assertFails(result, /edited by hand/u);
+    assert.match(
+      result.stderr,
+      /deleted: ui\/icon\.bin\n {2}added: new\.js\n {2}changed: ui\/button\.js/u,
+    );
+    assert.match(result.stderr, /delete the folder \.shared-files\/parts and run/u);
     assert.equal(it.read(BUTTON), "mine");
     fs.rmSync(path.join(it.consumer, PARTS_FOLDER), { recursive: true });
     assertSucceeds(it.run());
@@ -201,7 +198,6 @@ describe("fetch", () => {
     assertSucceeds(it.run());
     write(it.consumer, { ".gitignore": "/.shared-files/.tool/\n" });
     assertFails(it.run(), /Git does not ignore/u);
-    assertFails(it.run(["check-files"]), /Git does not ignore/u);
     write(it.consumer, { ".gitignore": "" });
     assertFails(it.run(), /Git must ignore \.shared-files\/\.tool/u);
   });
@@ -337,6 +333,7 @@ describe("the manifest", () => {
     "a path with an invisible letter": [{ paths: ["ui/\u3164"] }, /without a slash/u],
     "a path that shows in another order": [{ paths: ["ui/\u202Esj.txt"] }, /without a slash/u],
     "the folder of the tool": [{ to: ".shared-files" }, /inside the folder of another home/u],
+    "the whole home as a path": [{ paths: ["."] }, /files or folders of the home/u],
     "a path outside the home": [{ paths: ["../x"] }, /files or folders of the home/u],
     "an unknown key": [{ digests: "sha256:0" }, /unknown keys: digests/u],
     "a short digest": [{ digest: "sha256:0" }, /64 characters as its digest/u],
@@ -350,18 +347,6 @@ describe("the manifest", () => {
       assert.doesNotMatch(result.stderr, /hidden/u);
     });
   }
-});
-
-describe("check-files", () => {
-  test("changes nothing, and fails for missing and old files", (t) => {
-    const it = setUp(t);
-    assertFails(it.run(["check-files"]), /is not there\. Run node shared-files\.mjs/u);
-    assert.equal(it.has(PARTS_FOLDER), false);
-    assertSucceeds(it.run());
-    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
-    assertFails(it.run(["check-files"]), /names other files or commit/u);
-    assert.equal(it.read(BUTTON), "first\r\n");
-  });
 });
 
 describe("check-commits", () => {
@@ -452,6 +437,62 @@ describe("check-commits", () => {
     assertSucceeds(it.run(["check-commits"]));
     write(it.consumer, { "shared-files.mjs": `${starter}// mine\n` });
     assertFails(it.run(["check-commits"]), /differs from the original/u);
+  });
+});
+
+describe("without a copied starter", () => {
+  const TOOL = path.join(import.meta.dirname, "fetch-shared-files.mjs");
+  const setUpWithoutStarter = (t) => {
+    const it = setUp(t);
+    const { homes } = JSON.parse(it.read("shared-files.json"));
+    write(it.consumer, { "shared-files.json": JSON.stringify({ homes }) });
+    fs.rmSync(path.join(it.consumer, "shared-files.mjs"));
+    const run = (...args) => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [TOOL, ...args], {
+        cwd: it.consumer,
+        encoding: "utf8",
+        env: it.environmentWith(it.online),
+      });
+      return { status, stdout, stderr };
+    };
+    return { ...it, run };
+  };
+
+  test("fetches, checks and updates the list of the current folder", (t) => {
+    const it = setUpWithoutStarter(t);
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "first\r\n");
+    assertSucceeds(it.run("check-commits"));
+
+    const latest = commit(it.parts, { "ui/button.js": "second" });
+    assertSucceeds(it.run("update"));
+    assert.equal(JSON.parse(it.read("shared-files.json")).homes[0].commit, latest);
+    assertSucceeds(it.run());
+    assert.equal(it.read(BUTTON), "second");
+    write(it.consumer, { [BUTTON]: "mine" });
+    assertFails(it.run(), /run node .*fetch-shared-files\.mjs/u);
+  });
+
+  test("shows changes from and to a list with a starter", (t) => {
+    const it = setUpWithoutStarter(t);
+    const withStarter = it.run("changes", "HEAD");
+    assertSucceeds(withStarter);
+    assert.match(withStarter.stdout, /tool: .* \(added\) -> /u);
+    commit(it.consumer, {});
+    assert.match(it.run("changes", "HEAD").stdout, /No recorded commit changes/u);
+  });
+
+  test("refuses a starter that the list names no tool for", (t) => {
+    const it = setUpWithoutStarter(t);
+    write(it.consumer, { "shared-files.mjs": "" });
+    assertFails(it.run("check-commits"), /names no tool for it/u);
+  });
+
+  test("names the home that an update could not read", (t) => {
+    const it = setUpWithoutStarter(t);
+    git(it.parts, "rm", "--quiet", "-r", "ui");
+    commit(it.parts, { "other.txt": "" });
+    assertFails(it.run("update"), new RegExp(`${PARTS_FOLDER}: .*does not have: ui`, "su"));
   });
 });
 
@@ -576,9 +617,9 @@ describe("changes", () => {
     assert.ok(!result.stderr.includes("\u001B"));
   });
 
-  test("preserves trailing spaces and line endings in a whole-repository diff", (t) => {
+  test("preserves trailing spaces and line endings in a diff", (t) => {
     const it = setUp(t);
-    it.record({ paths: ["."] });
+    it.record({ paths: ["secret"] });
     const after = commit(it.parts, { "secret/plan.txt": "with spaces  \r\n" });
     const ref = it.propose(({ homes }) => {
       homes[0].commit = after;
@@ -710,7 +751,6 @@ test("wrong arguments print the usage", (t) => {
   for (const args of [
     ["check"],
     ["fetch", "extra"],
-    ["check-files", "extra"],
     ["check-commits", "extra"],
     ["--help", "extra"],
     ["changes"],

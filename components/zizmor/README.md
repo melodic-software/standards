@@ -41,7 +41,7 @@ No ignored caller lets code from outside the repository run:
 
 | Workflow | What stops outside code |
 | --- | --- |
-| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) accepts `workflow_run` completions only for a passing `pull_request` check run in this repository (non-Dependabot trusted authors/org members) or for a Dependabot run in this repository. Its [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) action checks that again and stops unless the run is for the current head of an open same-repository pull request from a trusted author (or Dependabot with GitHub-verified commits). The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but only on trusted same-repository pull requests ([the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs)). |
+| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) accepts `workflow_run` completions only for a passing `pull_request` check run in this repository (non-Dependabot trusted authors/org members) or for a Dependabot run in this repository. Its [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) action checks that again and stops unless the run is for the current head of an open same-repository pull request from a trusted author (or Dependabot with GitHub-verified commits). The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The status variant also starts for a merge group, where its only running job writes a commit status and checks out nothing of the pull request. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but only on trusted same-repository pull requests ([the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs)). |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts no job for a run that carries no pull request, as a fork's does. It starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
 | [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller starts only for a run on a branch named `main`. The first job of the called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml), which has no permissions and no checkout, accepts only a verified manual run or a `push` or `schedule` run, none of which a pull request can start, and every other job depends on it. The workflow checks out only the default branch. |
 | [`on-work-admission.yml`](../work-admission/README.md#contract) | The caller restricts `workflow_run` to `On Issue Triage` and `PR Require Checks` on `branches: [main]` and gates `admit-work-items-reactive` before booting any runner on `conclusion == 'success'`, same-repository origin (`head_repository.full_name == github.repository`), an explicit event allowlist (`issues`, `push`, `schedule`, `workflow_dispatch`, excluding `pull_request` and `merge_group`), and fail-closed private budget gating (`private != true` or `CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec'`). The calling job holds least-privilege permissions (`contents: read`, `id-token: write`, `issues: write`) with zero model secrets; although `On Issue Triage` runs on `issues: opened`, [`admit-work-items.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/admit-work-items.yml) treats all issue content strictly as untrusted data without executing untrusted code or checking out PR refs. |
@@ -135,9 +135,16 @@ dispatch, a Sunday (UTC) run, and the first run after a file in
 `AUDIT_CONFIG_FILES` in
 [`audit-fleet.ts`](../../.github/capabilities/fleet-audit/audit-fleet.ts) or the
 `ci-workflows` `merge-config.mjs` changes audit all of them.
-The selected repositories run in at most two public and two private `Audit`
-batches; a private batch clones with an App token scoped to its own
-repositories. Each clone has depth 1 with only the root files and `.github`.
+The selected repositories run in at most two `Audit` batches. Each clone has
+depth 1 with only the root files and `.github`.
+
+Private repositories run every day in a job of their own, `Audit Private
+Repositories`, because the log, the outputs and the artifacts of this
+repository are public. It captures everything the checks print, puts the
+findings of a repository in one issue there and shows only counts in the log.
+It closes the issue once the repository passes. Its list is every sync target
+that GitHub does not show as public; `File Issues` fails when the App
+installation has a private repository that is no sync target.
 
 The `ci-workflows`
 [`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
@@ -152,10 +159,9 @@ for a local run of `audit-fleet.ts` or its tests, set `CI_WORKFLOWS_DIR` to a
 [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over the same
 checkout with ignore comments disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line
 per ref. Composite actions outside `.github` and the repository root are not
-read. Private repositories outside the standards-sync App installation are
-visible to neither token. `sweep.test.sh` covers the script.
+read. `sweep.test.sh` covers the script.
 
-When any check reports a finding for a repository, the `File Issues` job runs
+When any check reports a finding for a public repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App

@@ -20,6 +20,10 @@ So a repository states only what differs. In a pull request the stricter of the 
 
 A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
+## Command timing
+
+`commandTiming` holds the numbers of [command timing](../command-timing/README.md#verdict): how often a command is timed before and after a change, and which slowdown fails.
+
 ## What is not here
 
 - **Ratchets:** the defaults of `checks.ratchets` are in [`policy.json`](../policy-ratchets/policy.json).
@@ -32,8 +36,16 @@ The sync copies the file into `melodic-software/ci-workflows`, next to the `reso
 
 ## Language coverage registry
 
-[`language-coverage.json`](language-coverage.json) (validated by [`language-coverage.schema.json`](language-coverage.schema.json) and enforced by [`check-language-coverage.mjs`](check-language-coverage.mjs)) maps every supported source extension to its deterministic formatter, linter, type/compiler check, dead-code scanner, and suppression ratchet, plus explicit `advisoryLanguages` and `nonCodeExtensions`. Any unmapped tracked extension fails closed with an onboarding fix message.
+[`language-coverage.json`](language-coverage.json) decides for every tracked file: a check reads it, or it is excluded with a reason. [`language-coverage.schema.json`](language-coverage.schema.json) defines the format, and [`check-language-coverage.mjs`](check-language-coverage.mjs) enforces it: a file that is in neither group fails. The check prints how many files are checked, and how many are excluded for each reason.
 
-A `.tmpl` file is judged by the extension before `.tmpl`, so a template of an unknown type fails too.
+- **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`.
+- **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded.
 
-A file without an extension passes in two cases only: its first line names a program in the `interpreters` of a language, or its name is listed in `filenames` or `nonCodeFilenames`. Only shell has `interpreters`, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
+A file that a repository leaves out of a tool under `checks.staticAnalysis.tools.<tool>.exclude` in its `automation.json` counts as excluded, with the reason given there, also when another tool still reads it. An entry with a `rule` leaves out one rule only, so the file counts as checked. Such an entry never lets an unknown type pass.
+
+The same holds for a file that `files.includes` in the repository's Biome file leaves out with `!`. An exclusion that the editor must know too belongs there. Its reason is the comment directly above the entry, in the form that [`no-suppression-growth`](../policy-ratchets/README.md) asks for. An entry without a reason fails once it leaves out a tracked file. An override that switches off only the formatter or the linter leaves the file checked.
+
+Two cases need more than a name:
+
+- A `.tmpl` file fails when the extension before `.tmpl` is unknown.
+- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.

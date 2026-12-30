@@ -1,0 +1,65 @@
+{
+  "answerLength": "concise",
+  "memoryAcrossSessions": false,
+  "unreadableFiles": [
+    ".aws/**",
+    ".azure/msal_token_cache.*",
+    ".claude/.credentials.json",
+    ".codex/auth.json",
+    ".config/gh/hosts.yml",
+    ".env",
+    ".env.*.local",
+    ".env.dev",
+    ".env.development",
+    ".env.local",
+    ".env.prod",
+    ".env.production",
+    ".env.staging",
+    ".env.test",
+    ".envrc",
+    ".pulumi/credentials.json",
+    ".ssh/**",
+    "*.key",
+    "*.p12",
+    "*.pem",
+    "*.pfx",
+    "*.ppk",
+    "GitHub CLI/hosts.yml"
+  ],
+  "refusedCommands": [
+    {
+      "command": ["gh", "pr", "merge"],
+      "flag": "--admin"
+    },
+    {
+      "command": ["git", "credential", "fill"]
+    }
+  ],
+  "native": {
+    "claude-code": {
+      "autoCompactEnabled": true,
+      "availableModels": ["opus", "sonnet", "fable"],
+      "disableClaudeAiConnectors": true,
+      "enableArtifact": false,
+      "modelSettings": {
+        "opus": {
+          "effortLevel": "high"
+        },
+        "sonnet": {
+          "effortLevel": "high"
+        }
+      },
+      "permissions": {
+        "deny": ["Agent(web-fetch)", "RemoteTrigger", "mcp__claude-code-remote"]
+      },
+      "skillOverrides": {
+        "auto-mode-setup": "off",
+        "dataviz": "off",
+        "schedule": "off"
+      },
+      "switchModelsOnFlag": false,
+      "syncClaudeAiPlugins": false,
+      "syncClaudeAiSkills": false
+    }
+  }
+}

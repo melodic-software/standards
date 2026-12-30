@@ -4,16 +4,17 @@ These sync-managed callers delegate trigger resolution and pull-request review t
 
 ## Ownership and delivery
 
-Four files rendered from `renderPrReview` and `renderMergeGroupReviewStatus` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
+Four files rendered from `renderPrReview` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
 
 | Manifest component | Source | Merges version bumps of |
 | --- | --- | --- |
 | `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` | none |
 | `pr-review-version-bump-caller` | `components/pr-review/on-pull-request-review-version-bump.yml` | `melodic-ai` |
 | *(repo-local)* | `.github/workflows/on-pull-request-review.yml` | `melodic-standards-sync` |
-| `pr-review-queue-status-caller` | `components/pr-review/on-merge-group-review-status.yml` | none |
+| `pr-review-status-caller` | `components/pr-review/on-pull-request-review-status.yml` | none |
 
-- Every file lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the version-bump variant map it there via `dest-overrides`.
+- Every review caller lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the version-bump and the status variant map it there via `dest-overrides`.
+- The status variant is for a repository whose ruleset requires the review. It is separate because its extra job uses Actions minutes and proves nothing where no ruleset asks for it.
 - The version-bump variant is separate because it grants `contents: write`. Give it only to a repository that receives version-bump pull requests.
 
 ## Contract
@@ -29,7 +30,7 @@ Four files rendered from `renderPrReview` and `renderMergeGroupReviewStatus` in 
 - Both `workflow_run` jobs and the `ready_for_review` gate read workflow runs to require passing `PR Require Checks` and skip already-reviewed head SHAs.
 - `review-pull-request` depends only on `resolve-review-trigger` and calls `review-pull-request.yml` when the resolver returns `proceed: "true"`. Job-level concurrency starts after trigger filtering so unrelated events never cancel active reviews.
 - The review job passes the resolver's `traceparent` in `options-json` and uses `toJSON(... || '')` so missing values serialize as `""`. It forwards `CLAUDE_CODE_OAUTH_TOKEN` and `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`.
-- `report-review-status` calls [`pr-review-report-status.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-report-status.yml), which writes the `Pull Request Review` commit status as the lanes App. A repository whose ruleset requires that status merges only after it. `on-merge-group-review-status.yml` writes the same status on the commit of each merge group, so give it to every repository that requires the status and uses a merge queue.
+- In the status variant, `report-review-status` calls [`pr-review-report-status.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-report-status.yml), which writes the `Pull Request Review` commit status as the lanes App. A repository whose ruleset requires that status merges only after it. Its trigger has no `branches-ignore`, because GitHub asks for a required status on the commit of a merge group again: there the job repeats the status of the queued head commit, and no review starts.
 - The version-bump variant appends a downstream `pr-automerge-version-bump` job gated on `needs.review-pull-request.outputs.pipeline-outcome == 'pass'`, `needs.resolve-review-trigger.outputs.pr-author == '<app>[bot]'`, and `startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/')`, reading the author and head branch resolved by `pr-review-resolve-trigger.yml` so version-bump automerge works after `workflow_run` reviews as well as `pull_request` and `workflow_dispatch` runs.
 
 ## Dependabot updates

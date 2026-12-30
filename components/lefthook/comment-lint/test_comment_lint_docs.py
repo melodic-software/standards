@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -286,6 +287,19 @@ class JavaScriptDocs(DocCase):
                 text = "// @ts-check\n" + doc + "let a;\n"
                 with self.subTest(text=text):
                     self.assertEqual(flagged("a.js", text), [])
+
+    def test_a_long_comment_that_almost_is_a_type_tag_is_read_in_linear_time(self):
+        for start, repeated, count in (
+            ("", " ", 20_000),
+            (" * @readonly", " ", 20_000),
+            (" * @import", " ", 2_000),
+            (" * ", "@import \t from'a' ", 9),
+        ):
+            text = f"// @ts-check\n/**\n{start}{repeated * count}x\n */\nlet a;\n"
+            with self.subTest(start=start, repeated=repeated):
+                began = time.process_time()
+                self.assertEqual(flagged("a.js", text), [2])
+                self.assertLess(time.process_time() - began, 0.5)
 
     def test_ts_check_counts_only_before_the_first_code(self):
         types = "/** @type {number} */\nlet a;\n"
