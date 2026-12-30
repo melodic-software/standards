@@ -30,7 +30,7 @@ commit_all() {
 }
 
 assert_contains "$job says to extract a step" "$(stated_text standards-complexipy)" \
-  'Move one cohesive step of each function that FAILS above into its own function'
+  'Move one cohesive step of each function listed above into its own function'
 write_function app.py choose 16
 expect_job_fails 'a function with a score of 16 before the first commit' 'app.py:1 choose 16' "$job" app.py
 commit_all 'an old function over the limit'
@@ -64,5 +64,36 @@ git -C "$consumer" add automation.json
 git -C "$consumer" commit -qm 'exclude a captured file' -- automation.json
 expect_stated_fix_passes 'an excluded file' "$job" new.py
 assert_file_absent 'the hook leaves no cache in the repository' "$consumer/.complexipy_cache"
+
+git -C "$consumer" checkout -q -- .
+git -C "$consumer" clean -qfd
+main_branch="$(git -C "$consumer" branch --show-current)"
+printf 'SIDE = 0\n' >"$consumer/shared.py"
+commit_all 'a file that both sides change'
+git -C "$consumer" checkout -qb side
+write_function shared.py from_side 16
+write_function theirs.py theirs 16
+commit_all 'the other side goes over the limit'
+git -C "$consumer" checkout -q "$main_branch"
+write_function shared.py from_main 17
+commit_all 'this side goes over the limit'
+git -C "$consumer" merge side >/dev/null 2>&1
+resolve_with() {
+  write_function shared.py from_side 16
+  mv "$consumer/shared.py" "$consumer/from-side"
+  write_function shared.py from_main "$1"
+  cat "$consumer/from-side" >>"$consumer/shared.py"
+  rm "$consumer/from-side"
+  git -C "$consumer" add -A
+}
+resolve_with 17
+git -C "$consumer" rev-parse -q --verify MERGE_HEAD >/dev/null
+assert_exit 'the merge is not committed yet' 0 "$?"
+expect_stated_fix_passes 'a merge of functions that each side already had' "$job" shared.py theirs.py
+resolve_with 18
+expect_job_fails 'a function that the merge makes worse than on both sides' 'shared.py:1 from_main 18' "$job" shared.py theirs.py
+resolve_with 17
+printf 'def (:\n' >"$consumer/broken.py"
+expect_job_fails 'a file in a merge that cannot be read' 'broken.py' "$job" shared.py broken.py
 
 [[ $FAILED -eq 0 ]] || exit 1
