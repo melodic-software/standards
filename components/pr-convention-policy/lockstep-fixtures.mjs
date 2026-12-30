@@ -4,12 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkCopies } from "./lockstep-drift.mjs";
-import { parseUniqueJson } from "./pr-convention-policy.mjs";
 
 export const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
-export const POLICY = parseUniqueJson(
+export const POLICY = JSON.parse(
   await readFile(path.join(MODULE_DIRECTORY, "policy.json"), "utf8"),
-  "policy.json",
 );
 
 const readFixture = (name) =>

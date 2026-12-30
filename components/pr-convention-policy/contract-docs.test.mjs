@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+
+import Ajv2020 from "ajv/dist/2020.js";
 
 import {
   diffOutputs,
@@ -22,6 +24,16 @@ function withBody(overrides) {
 
 test("the committed records validate", () => {
   assert.deepEqual(validateInputs(policy), []);
+});
+
+test("policy.json follows its schema, which rejects a body without its markers", async () => {
+  const schema = JSON.parse(
+    await readFile(path.join(import.meta.dirname, "policy.schema.json"), "utf8"),
+  );
+  const isValid = new Ajv2020({ strict: true, validateFormats: false }).compile(schema);
+  assert.ok(isValid(policy), JSON.stringify(isValid.errors));
+  assert.equal(isValid(withBody({ nonClosingMarkers: undefined })), false);
+  assert.equal(isValid(withBody({ briefingMaxLines: 0 })), false);
 });
 
 test("sectionAliases targeting missing or declared sections are rejected", () => {
