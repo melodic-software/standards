@@ -1,6 +1,4 @@
 #!/bin/sh
-case "$0" in
-  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
-  *) exit 0 ;;
-esac
-exec sh "${0%[\\/]*}/../../components/lefthook/comment-lint/comment-lint.sh" "$@"
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
+exec sh "$standards_root/components/lefthook/comment-lint/comment-lint.sh" "$@"

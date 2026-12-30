@@ -116,9 +116,9 @@ test("only named files are copied, and every named file still is", () => {
   assert.match(added, /^owner\/all would get a copy of scripts\/lib\/helper\.sh\./u);
   assert.deepEqual(others, []);
 
-  const withoutLint = { targets: { "owner/all": files.filter((file) => file !== "ruff.toml") } };
+  const withoutLint = { targets: { "owner/all": files.filter((file) => file !== ".npmrc") } };
   assert.deepEqual(copiedFilesProblems(withoutLint), [
-    "ruff.toml is no longer copied. Remove it from distribution/copied-files.mjs.",
+    ".npmrc is no longer copied. Remove it from distribution/copied-files.mjs.",
   ]);
 });
 

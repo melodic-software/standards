@@ -1,18 +1,10 @@
 #!/bin/sh
-src=$0
-case "$src" in
-  *\\*) src=$(printf '%s\n' "$src" | tr '\134' '/') ;;
-  *) ;;
-esac
-case "$src" in
-  */info/lefthook-remotes/*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 command -v gitleaks >/dev/null 2>&1 || {
   echo 'standards-gitleaks: gitleaks is not on PATH. Install it: https://github.com/gitleaks/gitleaks#installing, then commit again. Not a fix: skipping the secret scan.' >&2
   exit 1
 }
-standards_root=${src%/.lefthook/pre-commit/*}
 config="$standards_root/.gitleaks.toml"
 if [ -f .gitleaks.toml ]; then config=.gitleaks.toml; fi
 LEAKS_FOUND=3

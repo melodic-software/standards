@@ -174,15 +174,6 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
-      "allowedInputs": ["package-auto-merge", "review-only-dependencies", "publisher-allowlist"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "read",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
       "allowedInputs": ["repositories", "dry-run", "environment", "session-pull-requests"],
       "allowedSecrets": {

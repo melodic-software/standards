@@ -55,15 +55,13 @@ test("each generated form carries the contract's name, type, labels and fields",
 });
 
 test("a type that applies a status label is rejected: Work status holds the status", () => {
-  for (const key of ["task", "decomposed-item"]) {
-    for (const label of ["needs-triage", "agent-ready", "needs-human"]) {
-      const bad = clone();
-      bad.types[key].labels = ["bug", label];
-      assert.match(
-        validateContract(bad).join("\n"),
-        new RegExp(`types\\.${key}\\.labels must not apply status label ${label}`),
-      );
-    }
+  for (const label of ["needs-triage", "agent-ready", "needs-human"]) {
+    const bad = clone();
+    bad.types.task.labels = ["bug", label];
+    assert.match(
+      validateContract(bad).join("\n"),
+      new RegExp(`types\\.task\\.labels must not apply status label ${label}`),
+    );
   }
 });
 
@@ -74,22 +72,23 @@ test("a contract where every form sets a native type is rejected", () => {
 });
 
 test("a type whose labels are not an array is rejected", () => {
-  for (const key of ["task", "decomposed-item"]) {
-    const bad = clone();
-    bad.types[key].labels = "needs-triage";
-    assert.match(
-      validateContract(bad).join("\n"),
-      new RegExp(`types\\.${key}\\.labels must be an array`),
-    );
-  }
+  const bad = clone();
+  bad.types.task.labels = "needs-triage";
+  assert.match(validateContract(bad).join("\n"), /types\.task\.labels must be an array/);
 });
 
 test("a type with no form generates no form file", () => {
-  assert.equal(contract.types["decomposed-item"].form, null);
-  const forms = Object.keys(renderAll(contract));
+  const withFormless = clone();
+  withFormless.types["internal-item"] = {
+    ...structuredClone(withFormless.types.task),
+    form: null,
+    nativeType: null,
+  };
+  assert.deepEqual(validateContract(withFormless), []);
+  const forms = Object.keys(renderAll(withFormless));
   assert.deepEqual(
     forms.sort(byText),
-    Object.values(contract.types)
+    Object.values(withFormless.types)
       .flatMap((type) => (type.form === null ? [] : [type.form]))
       .sort(byText),
   );
@@ -114,7 +113,7 @@ test("an invalid field, type or form name is rejected with its place", () => {
   Object.assign(bad.types.bug.fields[0], { id: "Not Kebab", required: "yes", heading: "" });
   bad.types.bug.fields[2].id = bad.types.bug.fields[1].id;
   bad.types.task.form = bad.types.bug.form;
-  bad.types["decomposed-item"].form = "Form.yaml";
+  bad.types.feature.form = "Form.yaml";
   for (const field of bad.types.task.fields) field.required = false;
   const errors = validateContract(bad);
   for (const error of [
@@ -127,7 +126,7 @@ test("an invalid field, type or form name is rejected with its place", () => {
     `types.bug.fields[2].id ${bad.types.bug.fields[1].id} repeats`,
     `types.task.form ${bad.types.bug.form} is used twice`,
     "types.task needs at least one required field",
-    "types.decomposed-item.form must be a kebab-case .yml name or null",
+    "types.feature.form must be a kebab-case .yml name or null",
   ]) {
     assert.ok(errors.includes(error), `${error}\n${errors.join("\n")}`);
   }

@@ -35,7 +35,7 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 `targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
 
-The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. It opens one issue here for each skipped target, with the way to fix it, and closes the issue once the pull request passes. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. It opens one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`), with the way to fix it, and closes the issue once the pull request passes and can merge, or is gone. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
 The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
 
@@ -45,7 +45,7 @@ A sync that changes a file also moves the target's `actions.lock` to the current
 
 | Change | Required order |
 | --- | --- |
-| Adopt | Only a file that [ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) lets us copy: add it to `managed`, merge upstream, review generated sync PR. |
+| Adopt | Only a file that [ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) lets us copy: add it to `managed`, merge upstream, review generated sync PR. |
 | Update | Edit canonical source; sync proposes the delta. |
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
@@ -66,7 +66,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 ## Adopting a new repository
 
-1. Separate shared policy from repo-specific policy; add to `sync-manifest.yml` only [files that may be copied](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) (`locally-owned` only for deliberate exceptions).
+1. Separate shared policy from repo-specific policy; add to `sync-manifest.yml` only [files that may be copied](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) (`locally-owned` only for deliberate exceptions).
 2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo. Set `"conventions": { "standardsRepository": "melodic-software/standards" }` in its `automation.json` as the canonical config home, and keep legacy `standards_repository: melodic-software/standards` in `docs/conventions/source-control.yaml` during migration until [`managed-files-guard`](../components/managed-files-guard/README.md) retires the YAML link check.
 3. Check that the organization sync GitHub App can reach the target. It has access to all repositories of the organization. Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—a target that the App cannot reach fails its own job, and an active repository that is no target gives a warning. An archived one gives none. A trust root (`azure-iac`) that is no target, or a repository set that changes during the check, fails the whole run. Never hand-copy managed bytes around a failed access check.
 4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.
@@ -87,9 +87,9 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller`, `pr-review-status-caller` and `pr-review-version-bump-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller` and `pr-review-status-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
-The other two variants map to the same destination via `dest-overrides`. The version-bump variant adds a downstream call to `pr-automerge-version-bump.yml@v1` for `melodic-ai`. The status variant reports the review as a commit status, for a repository whose ruleset requires it.
+The status variant maps to the same destination via `dest-overrides`. It reports the review as a commit status, for a repository whose ruleset requires it.
 
 ## Wave 1 private repository cloud automation rollout contract
 

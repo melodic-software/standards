@@ -18,9 +18,7 @@ const READ_WITHOUT_A_FETCH = [
   ".github/actions/resolve-run-checks-options/check-defaults.json",
   ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
   ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
-  ".github/standards/tsconfig/tsconfig.json",
   ".ruff-standards.toml",
-  "PSScriptAnalyzerSettings.psd1",
   "data/WinGetExitCodes.json",
   "eng/dotnet-analysis/BannedSymbols.production.txt",
   "eng/dotnet-analysis/BannedSymbols.txt",
@@ -30,7 +28,6 @@ const READ_WITHOUT_A_FETCH = [
   "eng/dotnet-analysis/SonarLint.xml",
   "eng/dotnet-analysis/dotnet.globalconfig",
   "eng/dotnet-analysis/dotnet.tests.globalconfig",
-  "ruff.toml",
   "schemas/v1/ratchet-overrides.schema.json",
   "tools/user-packages/WinGetExitCodes.json",
 ];

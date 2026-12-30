@@ -35,7 +35,9 @@ weaken the preset that judges it. That check puts this preset before a repositor
 `.golangci.yml`, so the preset may differ from `.golangci.yml` only by added
 linters and their settings; `go-analysis.test.sh` compares the two. Fix `gocyclo` findings by extracting cohesive
 helper functions rather than adding `//nolint`; extend `depguard.rules` with
-package-layer deny entries naming the owning boundary API.
+package-layer deny entries naming the owning boundary API. A package that only code
+below one folder may import belongs in the `internal/` folder there: the compiler refuses
+every import from outside.
 
 Every `//nolint` directive names one or more specific linters and includes a
 non-empty reason, for example:
