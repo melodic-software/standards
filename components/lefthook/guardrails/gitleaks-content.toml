@@ -87,7 +87,7 @@ keywords = ["sk-ant-oat", "sk-ant-ort"]
 [[rules]]
 id = "path-home-folder"
 description = "home folder of one person"
-regex = '''(?m)(?:(?:^|[^\w.~}$/@\r\n-]|file://)(?:/(?:home|Users|(?:mnt/)?[a-z]/Users)/|\\{2,4}wsl(?:\.localhost|\$)\\{1,2}[\w.-]+\\{1,2}home\\{1,2})|\b[A-Za-z]:(?:\\{1,4}|/)[Uu]sers(?:\\{1,4}|/))[\p{L}\p{N}_][\p{L}\p{N}_.-]*'''
+regex = '''(?m)(?:(?:^|[^\w.~}$/@\r\n-]|file://)/(?:home|Users)/|\\{2,4}wsl(?:\.localhost|\$)\\{1,2}[\w.-]+\\{1,2}home\\{1,2})[\p{L}\p{N}_][\p{L}\p{N}_.@+~-]*|(?:(?:^|[^\w.~}$/@\r\n-]|file://)/(?:mnt/)?[a-z]/Users/|\b[A-Za-z]:(?:\\{1,4}|/)[Uu]sers(?:\\{1,4}|/))[\p{L}\p{N}_][\p{L}\p{N}_.@+~-]*(?:(?: [\p{L}\p{N}_.@+~'()&-]+){1,3}[\\/])?'''
 keywords = ["/home/", "users", "wsl"]
 
 [[rules.allowlists]]
