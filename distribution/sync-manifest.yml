@@ -167,7 +167,6 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -187,7 +186,6 @@ targets:
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config-extras
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -206,24 +204,27 @@ targets:
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - pr-check-contract-hosted-caller
       - pr-review-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - vendor-module-purity
     dest-overrides:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
-      vendor-module-purity:
-        components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
     locally-owned:
+      node-runtime:
+        reason: >-
+          CI there still reads the file. The pull request there reads package.json and deletes the copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and this repository deploys that broker.
           A session fixes a failed check here.
+      vendor-module-purity:
+        reason: >-
+          Moves to the file in standards at a recorded commit. The pull request there deletes the
+          copy.
   melodic-software/ci-workflows:
     managed:
       - check-defaults
@@ -400,7 +401,6 @@ targets:
       - command-label-caller
       - editorconfig
       - lychee-online-game-studio
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -412,6 +412,10 @@ targets:
     dest-overrides:
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
+    locally-owned:
+      node-runtime:
+        reason: >-
+          CI there still reads the file. The pull request there reads package.json and deletes the copy.
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
@@ -434,7 +438,6 @@ targets:
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -452,6 +455,9 @@ targets:
         reason: >-
           Moves to the file in standards at a recorded commit. The pull request there deletes the
           copy.
+      node-runtime:
+        reason: >-
+          CI there still reads the file. The pull request there reads package.json and deletes the copy.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
@@ -525,7 +531,6 @@ targets:
       - command-label-caller
       - editorconfig
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -543,6 +548,10 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: data/WinGetExitCodes.json
+    locally-owned:
+      node-runtime:
+        reason: >-
+          CI there still reads the file. The pull request there reads package.json and deletes the copy.
   melodic-software/songwriting:
     managed:
       - ad-hoc-agent-caller
@@ -566,7 +575,6 @@ targets:
       - command-label-caller
       - gardening-schedule-caller
       - lychee-online-tools
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
