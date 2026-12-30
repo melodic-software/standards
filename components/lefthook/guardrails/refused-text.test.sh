@@ -57,7 +57,17 @@ expect 'reads an added line that looks like a diff header' 1 "${out%%|*}"
 out="$(staged data.bin $'a\x01'" $REFUSED")"
 expect 'reads a file with control characters' 1 "${out%%|*}"
 out="$(staged "$REFUSED.md" text)"
-expect 'refuses the address in a file name' '1|yes' "${out%%|*}|$(says "$out" 'file name')"
+expect 'refuses the address in a file name without printing it' '1|yes|no' \
+  "${out%%|*}|$(says "$out" 'a file whose name holds it')|$(says "$out" "$REFUSED")"
+new_repo
+: >"$REPO/$REFUSED.md"
+git -C "$REPO" add -A
+out="$(run_check pre-commit)"
+expect 'refuses the address in the name of an empty file' 1 "${out%%|*}"
+out="$(staged 'two words é.md' "$REFUSED")"
+expect 'reads a file whose name has spaces and other letters' '1|yes' "${out%%|*}|$(says "$out" 'two words')"
+out="$(staged "$REFUSED.md" "$REFUSED")"
+expect 'withholds the name also when the content holds the address' no "$(says "$out" "$REFUSED")"
 
 expect 'passes the Git address, also when the list holds it' '0|' "$(staged notes.md "mail $OWN")"
 expect 'passes a longer address that ends or starts with the refused one' '0|' \

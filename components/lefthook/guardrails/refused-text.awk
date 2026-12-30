@@ -10,8 +10,12 @@ function holds(text, value,    from, at, before, after) {
   }
   return 0
 }
-function check(text, place,    i) {
-  for (i = 1; i <= count; i++) if (holds(text, values[i])) { print place; return }
+function refused(text,    i) {
+  for (i = 1; i <= count; i++) if (holds(text, values[i])) return 1
+  return 0
+}
+function check(text, place) {
+  if (refused(text)) print place
 }
 BEGIN {
   total = split(ENVIRON["REFUSED_TEXT"], given, "\n")
@@ -29,7 +33,17 @@ event == "commit-msg" {
 }
 removed > 0 && /^-/ { removed--; next }
 added > 0 && /^\+/ { check(substr($0, 2), path ", line " line); line++; added--; next }
-/^\+\+\+ / { path = substr($0, 5); sub(/^"?b\//, "", path); sub(/["\t]*$/, "", path); check(path, "file name " path); next }
+/^diff --git / {
+  # Invariant: without renames both names are equal, so the second one is the second half. Only this line names an empty file.
+  names = substr($0, 12)
+  path = substr(names, (length(names) + 1) / 2 + 1)
+  gsub(/^"?b\/|"$/, "", path)
+  if (refused(path)) {
+    path = "a file whose name holds it (see git status)"
+    print path
+  }
+  next
+}
 /^@@ / {
   split($2, old, ","); split($3, new, ",")
   removed = old[2] == "" ? 1 : old[2]
