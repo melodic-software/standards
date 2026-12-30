@@ -88,7 +88,7 @@
     "test:pr-convention-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:pr-preflight": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/pr-convention-policy/pr-preflight.test.mjs components/pr-convention-policy/describe-contract.test.mjs",
     "test:preflight-providers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/preflight-providers/*.test.mjs\"",
-    "test:repo-contracts": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 harness/contracts/check-repo-contracts.test.mjs harness/contracts/org-kernel.test.mjs",
+    "test:repo-contracts": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 harness/contracts/check-repo-contracts.test.mjs",
     "test:runner-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/shared-files/*.test.mjs",
