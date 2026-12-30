@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-29.1'
+SCRIPT_VERSION='2026-12-30.1'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -16,6 +16,7 @@ VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
 AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md'
+AGENT_SETTINGS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json'
 CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
@@ -60,6 +61,21 @@ install_agent_instructions() {
   [[ -s "$dest" ]] ||
     printf '%s\n' "The user's global instructions could not be downloaded from $AGENT_INSTRUCTIONS_URL. Read them there before you start. If that fails too, say so first in your reply." >"$dest"
   return 1
+}
+
+install_agent_settings() {
+  local dest="$1" fetched="$1.fetched.$$" merged="$1.merged.$$" current="$1" rc=1
+  mkdir -p "${dest%/*}" || return 1
+  [[ -s "$dest" ]] || current='/dev/null'
+  if fetch_to "$AGENT_SETTINGS_URL" "$fetched" &&
+    jq -n --slurpfile current "$current" --slurpfile shared "$fetched" '
+      ($current[0] // {}) as $current | $shared[0] as $shared | ($current.permissions.deny // []) as $deny
+      | $current * $shared | .permissions.deny = $deny + ($shared.permissions.deny - $deny)
+    ' >"$merged" 2>>"$LOG" && mv -f "$merged" "$dest"; then
+    rc=0
+  fi
+  rm -f "$fetched" "$merged"
+  return "$rc"
 }
 
 log_retired_inputs() {
@@ -627,6 +643,7 @@ if [[ -z "${HOME:-}" ]]; then
   record_degraded_tool vault-exec 'HOME is not set'
   record_degraded_tool pages-publish 'HOME is not set'
   record_degraded_tool agent-instructions 'HOME is not set'
+  record_degraded_tool agent-settings 'HOME is not set'
 else
   agent_instructions_dest="$HOME/.claude/CLAUDE.md"
   if install_agent_instructions "$agent_instructions_dest"; then
@@ -634,6 +651,14 @@ else
   else
     log "WARN agent instructions: not installed to $agent_instructions_dest"
     record_degraded_tool agent-instructions 'download or install failed'
+  fi
+
+  agent_settings_dest="$HOME/.claude/settings.json"
+  if install_agent_settings "$agent_settings_dest"; then
+    log "agent settings merged into $agent_settings_dest"
+  else
+    log "WARN agent settings: $agent_settings_dest left as it was"
+    record_degraded_tool agent-settings 'download or merge failed'
   fi
 
   vault_exec_dest="$HOME/.local/bin/vault-exec"

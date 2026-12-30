@@ -195,6 +195,43 @@ rc=$?
 assert_nonzero 'a page that is not the agent instructions is refused' "$rc"
 assert_same_bytes 'a refused download keeps the last agent instructions' "$ai_src" "$ai_dest"
 
+as_src="$root/components/global-agent-settings/rendered/claude-code.json"
+assert_eq 'setup.sh fetches the agent settings from their published path' \
+  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json' \
+  "$(setup_value AGENT_SETTINGS_URL)"
+as_tmp="$(mktemp -d "$TEST_TMPDIR/as_tmp.XXXXXX")" || exit 2
+as_dest="$as_tmp/home/.claude/settings.json"
+as_install() (
+  as_answer="$1"
+  LOG="$as_tmp/setup.log"
+  # shellcheck disable=SC2329 # false-positive: install_agent_settings in the sourced setup.sh calls it
+  fetch_to() { [[ -n "$as_answer" ]] && cp "$as_answer" "$2"; }
+  install_agent_settings "$as_dest"
+)
+as_install ''
+rc=$?
+assert_nonzero 'a failed download of the agent settings is reported' "$rc"
+assert_file_absent 'a failed download writes no settings' "$as_dest"
+as_install "$as_src"
+rc=$?
+assert_exit 'the agent settings install' 0 "$rc"
+assert_eq 'without earlier settings, the file holds the shared ones' "$(jq -S . "$as_src")" "$(jq -S . "$as_dest")"
+printf '%s\n' '{"hooks":{"Stop":[]},"outputStyle":"default","permissions":{"allow":["Bash(ls)"],"deny":["Read(/x)","RemoteTrigger"]}}' >"$as_dest"
+as_install "$as_src"
+as_install "$as_src"
+assert_eq 'the settings of the platform stay, and shared values win' '[{"Stop":[]},"Concise",["Bash(ls)"]]' \
+  "$(jq -c '[.hooks, .outputStyle, .permissions.allow]' "$as_dest")"
+assert_eq 'deny rules are combined, each once, also after a second build' \
+  "$(jq -c '["Read(/x)", "RemoteTrigger"] + (.permissions.deny - ["RemoteTrigger"])' "$as_src")" \
+  "$(jq -c '.permissions.deny' "$as_dest")"
+cp "$as_dest" "$as_tmp/before"
+printf '%s\n' '<html>not found</html>' >"$as_tmp/page"
+as_install "$as_tmp/page"
+rc=$?
+assert_nonzero 'a page that is not the agent settings is refused' "$rc"
+assert_same_bytes 'a refused download keeps the settings' "$as_tmp/before" "$as_dest"
+assert_eq 'no temporary file is left' 'settings.json' "$(ls "${as_dest%/*}")"
+
 ri_tmp="$(mktemp -d "$TEST_TMPDIR/ri_tmp.XXXXXX")" || exit 2
 LOG="$ri_tmp/setup.log"
 : >"$LOG"
