@@ -71,8 +71,24 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   value = 2;
 }'
 assert_reported 'an undeclared variable' noUndeclaredVariables 'export const broken = (): number => missingValue + 1;'
+printf '%s\n' \
+  'export const stack = new AsyncDisposableStack();' \
+  'export const syncStack = new DisposableStack();' \
+  'export const err = new SuppressedError(new Error("a"), new Error("b"), "suppressed");' >"$consumer/disposable-globals.ts"
+lint biome.json disposable-globals.ts >/dev/null
+assert_exit 'AsyncDisposableStack, DisposableStack, and SuppressedError pass noUndeclaredVariables' 0 "$?"
 assert_reported 'a constant binary expression' noConstantBinaryExpressions 'export const check = (value: string): string => "a" ?? value;'
-assert_reported 'legacy __dirname global' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
+assert_reported 'legacy __dirname global in TypeScript' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
+printf 'export const here = () => __dirname;\n' >"$consumer/legacy.mjs"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/legacy.mjs" 2>&1)"
+assert_exit 'legacy __dirname global in .mjs fails' 1 "$?"
+assert_contains 'legacy __dirname global in .mjs is reported by noGlobalDirnameFilename' "$out" 'noGlobalDirnameFilename'
+printf 'module.exports = { here: () => __dirname };\n' >"$consumer/legacy.cjs"
+lint biome.json legacy.cjs >/dev/null
+assert_exit 'CommonJS __dirname global in .cjs passes' 0 "$?"
+printf 'module.exports = { here: () => __dirname };\n' >"$consumer/legacy.js"
+lint biome.json legacy.js >/dev/null
+assert_exit 'CommonJS __dirname global in .js passes' 0 "$?"
 
 printf 'export function fit(width: number): number {\n  return width;\n}\nexport const sized = fit(10);\n' >"$consumer/layout.ts"
 lint biome.json layout.ts >/dev/null

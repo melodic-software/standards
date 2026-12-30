@@ -7,7 +7,6 @@
       "preset": "recommended",
       "complexity": { "useArrayFind": "error" },
       "correctness": {
-        "noGlobalDirnameFilename": "error",
         "noPrivateImports": "error",
         "noUndeclaredVariables": { "level": "error", "options": { "checkTypes": false } },
         "noUnusedImports": "error",
@@ -132,6 +131,7 @@
     }
   },
   "javascript": {
+    "globals": ["AsyncDisposableStack", "DisposableStack", "SuppressedError"],
     "formatter": {
       "quoteStyle": "double",
       "semicolons": "always",
@@ -144,6 +144,16 @@
     {
       "includes": ["**/packages.lock.json"],
       "formatter": { "enabled": false }
+    },
+    {
+      "includes": ["**/*.mjs", "**/*.mts", "**/*.ts", "**/*.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noGlobalDirnameFilename": "error"
+          }
+        }
+      }
     },
     {
       "includes": ["**/*.test.*", "**/*.spec.*"],
