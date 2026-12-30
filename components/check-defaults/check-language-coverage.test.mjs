@@ -149,6 +149,11 @@ test("a Biome entry without a reason fails once it leaves out a file, and lets n
   const config = '{ "files": { "includes": ["**", "!!.git", "!old"] } }';
   const run = (files, name) => runWithBiomeConfig(t, { files, config, name });
   assert.equal((await run(["src/a.js"])).code, 0);
+  assert.equal(
+    (await run(["old/a.png"])).code,
+    1,
+    "another exclusion gives no reason for this one",
+  );
   const { code, findings } = await run(["old/a.js", "old/b.js", "old/c.rs"]);
   assert.equal(code, 1);
   assert.deepEqual(

@@ -262,16 +262,20 @@ export function evaluateLanguageCoverage({
   registry = loadLanguageCoverageRegistry(),
   repositoryExclude = [],
 }) {
-  const findings = new Set();
+  const tracked = files
+    .map((file) =>
+      String(file ?? "")
+        .replaceAll("\\", "/")
+        .replace(/^\.\//u, ""),
+    )
+    .filter(Boolean);
+  const unexplained = repositoryExclude.filter(
+    ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
+  );
+  const findings = new Set(unexplained.map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
-  for (const rawFile of files) {
-    const file = String(rawFile ?? "")
-      .replaceAll("\\", "/")
-      .replace(/^\.\//u, "");
-    if (file === "") {
-      continue;
-    }
+  for (const file of tracked) {
     const verdict = judgeFile({ file, root, registry });
     const { finding, reason } =
       verdict === CHECKED
