@@ -242,18 +242,6 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "pull-requests": "read" }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
-      "allowedInputs": [
-        "working-directory",
-        "solution",
-        "project",
-        "dotnet-version",
-        "since-target",
-        "fail-on-threshold"
-      ],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
       "allowedInputs": ["config", "working-directory", "go-version-file"],
       "allowedSecrets": {},

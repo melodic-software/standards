@@ -94,7 +94,7 @@
     },
     {
       "id": "managed-files-guard",
-      "summary": "Blocks hand-edits to sync-managed files, foreign issue forms, and broken standards links",
+      "summary": "Blocks hand-edits to sync-managed files, foreign issue templates, and broken standards links",
       "surfaces": ["all"],
       "profile": "fast",
       "matchGlobs": ["**/*"],
