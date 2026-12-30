@@ -275,7 +275,6 @@
     "melodic-software/tools": [
       ".editorconfig",
       ".github/workflows/maintenance-check-links-online.yml",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-gardening-schedule.yml",
@@ -562,7 +561,6 @@
     },
     "melodic-software/tools": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
@@ -666,6 +664,7 @@
     },
     "melodic-software/tools": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".node-version": ".node-version"
@@ -690,6 +689,11 @@
       "71237705fc6b7ab81cfc855591498ae401a0a551",
       "8b5027f2361aa01db22fc6df51562faa9dc10fbb",
       "10942486e93f1c45d3e55779946a62e8ed6d218d"
+    ],
+    "components/codeql-scan/maintenance-scan-codeql.yml": [
+      "cea527499038b814896c35e9438f34d07c9b1ca0",
+      "a43d3ddba582c910308ecaaf447f03b85d9d674d",
+      "bc4145629a44698f5722feafccc3130d2a56c1a2"
     ],
     "components/comment-hygiene/comment-hygiene-patterns.sh": [
       "fa20b52802255ebe96dd8381cbc79690b683280c",
