@@ -298,6 +298,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-run.test.sh",
     "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/lib/worktree-reap-remove.test.sh",
     "components/worktree-reap/worktree-claim.test.sh",

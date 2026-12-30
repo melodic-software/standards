@@ -1,23 +1,15 @@
 #!/usr/bin/env bash
 set -uo pipefail
-USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
-export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
-export GIT_CONFIG_COUNT=12 \
-  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
-  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
-  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
-  GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
-  GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
-  GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
-  GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
-  GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
-  GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
-  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack \
-  GIT_CONFIG_KEY_10=core.packedGitLimit GIT_CONFIG_VALUE_10=128m \
-  GIT_CONFIG_KEY_11=core.packedGitWindowSize GIT_CONFIG_VALUE_11=32m
-
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+lib_missing() {
+  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
+  exit 2
+}
+# shellcheck source=lib/worktree-run.sh
+. "$SCRIPT_DIR/lib/worktree-run.sh" 2>/dev/null || lib_missing worktree-run.sh
+worktree_harden_git core.packedGitLimit=128m core.packedGitWindowSize=32m
 
 usage() {
   cat <<EOF
@@ -158,10 +150,6 @@ Environment seams:
 EOF
 }
 
-lib_missing() {
-  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
-  exit 2
-}
 load_report() {
   local program
   for program in worktree-reap-report.jq worktree_reap_report.py; do
@@ -305,10 +293,7 @@ if $report_only; then
 fi
 
 on_windows=false
-case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
-  *) ;;
-esac
+! worktree_on_windows || on_windows=true
 
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
@@ -317,15 +302,9 @@ fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
 validate_timeout_seconds "$fetch_timeout" WORKTREE_REAP_FETCH_TIMEOUT "$PROG" || exit 2
 
 fallbacks=()
-if ! $on_windows && realpath -e / >/dev/null 2>&1; then
-  canon_dir() { realpath -e -- "$1" 2>/dev/null; }
-else
-  $on_windows || fallbacks+=("realpath -e: cd -P")
-  canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
-fi
-if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
-  find_printf=true
-else
+$on_windows || worktree_has_realpath || fallbacks+=("realpath -e: cd -P")
+find_printf=true
+if ! worktree_has_find_printf; then
   find_printf=false
   fallbacks+=("find -printf: readlink")
 fi
@@ -353,11 +332,7 @@ load_report
 . "$SCRIPT_DIR/lib/worktree-reap-remove.sh" 2>/dev/null || lib_missing worktree-reap-remove.sh
 win_processes=""
 if $on_windows; then
-  if ! win_processes="$(holders_win_listing with_timeout 120)" || [[ -z "$win_processes" ]]; then
-    printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
-      "$PROG" "$(uname -s)" >&2
-    exit 3
-  fi
+  win_processes="$(holders_win_required "$PROG")" || exit 3
 fi
 
 if $use_log; then
@@ -412,18 +387,7 @@ else
 fi
 
 roots=()
-declare -A seen_roots=()
-for r in "${raw_roots[@]}"; do
-  resolved=""
-  if resolved="$(canon_dir "$r")" && [[ -d "$resolved" ]]; then
-    if [[ -z "${seen_roots[$resolved]+x}" ]]; then
-      seen_roots["$resolved"]=1
-      roots+=("$resolved")
-    fi
-  else
-    printf '%s: worktree root %s does not resolve; skipping root\n' "$PROG" "$r"
-  fi
-done
+worktree_canon_roots roots "${raw_roots[@]}"
 
 tree_kib() {
   local kib
@@ -465,7 +429,7 @@ TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 : >"$run_file"
 
-cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
+cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-run.sh" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
   "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-in-use.sh" \
   "$scripts/landed-work.sh" "$scripts/lib/landed-work-parallel.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/lib/gh.sh"
 
@@ -483,13 +447,7 @@ printf '%s start (%s): roots %s, reap age %s h, gone age %s h, idle %s m, script
 )"
 avail_before=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
 
-path_under_any_root() {
-  local p="$1" r
-  for r in "${roots[@]}"; do
-    [[ "$p" == "$r"/* ]] && return 0
-  done
-  return 1
-}
+path_under_any_root() { path_under_any "$1" "${roots[@]}"; }
 
 declare -A held=()
 proc_complete=true
@@ -678,18 +636,10 @@ for repo in "${repo_list[@]}"; do
   cand=()
   declare -A cand_branch=() cand_locked=() cand_reason=() cand_head=() repo_in_use=()
   in_use_batch_ok=true
-  if ((${#repo_wt_paths[@]} > 0)); then
-    iu_match_out=""
-    iu_match_rc=0
-    iu_match_out="$(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null)" || iu_match_rc=$?
-    if ((iu_match_rc != 0)); then
-      in_use_batch_ok=false
-    else
-      while IFS=$'\t' read -r iu_p iu_src; do
-        [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
-      done <<<"$iu_match_out"
-    fi
-  fi
+  iu_rows="$(in_use_match_paths "$in_use_report" "${repo_wt_paths[@]}")" || in_use_batch_ok=false
+  while IFS=$'\t' read -r iu_p iu_src; do
+    [[ -z "$iu_p" ]] || repo_in_use["$iu_p"]="$iu_src"
+  done <<<"$iu_rows"
 
   while IFS=$'\t' read -r path head branch _bare linked locked reason _prunable; do
     [[ "$path" == path || "$linked" != yes ]] && continue

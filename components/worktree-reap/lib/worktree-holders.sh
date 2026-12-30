@@ -63,6 +63,17 @@ holders_win_listing() {
   done
 }
 
+holders_win_required() {
+  local listing
+  if listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]]; then
+    printf '%s\n' "$listing"
+    return
+  fi
+  printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
+    "$1" "$(uname -s)" >&2
+  return 3
+}
+
 holders_win_names() {
   local w
   w="$(cygpath -m -l -- "$2" 2>/dev/null)" || return 0
