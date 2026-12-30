@@ -7,6 +7,8 @@
       "preset": "recommended",
       "complexity": { "useArrayFind": "error" },
       "correctness": {
+        "noPrivateImports": "error",
+        "noUndeclaredVariables": { "level": "error", "options": { "checkTypes": false } },
         "noUnusedImports": "error",
         "noUnusedPrivateClassMembers": "error",
         "noUnusedVariables": "error"
@@ -80,6 +82,8 @@
       },
       "suspicious": {
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
+        "noConstantBinaryExpressions": "error",
+        "noDuplicateDependencies": "error",
         "noExplicitAny": "error",
         "noImportCycles": "error",
         "noSkippedTests": "error",
@@ -127,6 +131,7 @@
     }
   },
   "javascript": {
+    "globals": ["AsyncDisposableStack", "DisposableStack", "SuppressedError"],
     "formatter": {
       "quoteStyle": "double",
       "semicolons": "always",
@@ -139,6 +144,26 @@
     {
       "includes": ["**/packages.lock.json"],
       "formatter": { "enabled": false }
+    },
+    {
+      "includes": ["**/*.mjs", "**/*.mts", "**/*.ts", "**/*.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noGlobalDirnameFilename": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.test.*", "**/*.spec.*"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noFocusedTests": "error"
+          }
+        }
+      }
     }
   ],
   "assist": {
