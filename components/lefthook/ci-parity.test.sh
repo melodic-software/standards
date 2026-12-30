@@ -123,6 +123,20 @@ check_toml
 check_gdscript() {
   expect_shared_scope standards-format-gdscript gdscript player.gd 'func run( ):\n\tpass\n'
   expect_shared_scope standards-lint-gdscript gdscript player.gd 'class_name player\n'
+  printf 'class_name Player\n' >"$consumer/player.gd"
+  printf 'max-line-length: 120\n' >"$consumer/.gdlintrc"
+  expect_job_fails 'a banned .gdlintrc before gdlint runs' 'refused banned config .gdlintrc' \
+    standards-lint-gdscript player.gd
+  expect_job_fails 'a banned .gdlintrc before gdformat runs' 'refused banned config .gdlintrc' \
+    standards-format-gdscript player.gd
+  rm -f "$consumer/.gdlintrc"
+  expect_stated_fix_passes 'deleting .gdlintrc lets gdlint pass' standards-lint-gdscript player.gd
+  mkdir -p "$consumer/addons/demo/sub"
+  printf 'class_name SubPlayer\n' >"$consumer/addons/demo/sub/player.gd"
+  printf 'max-line-length: 120\n' >"$consumer/addons/demo/.gdlintrc"
+  expect_job_fails 'a nested .gdlintrc in an ancestor folder' 'refused banned config addons/demo/.gdlintrc' \
+    standards-lint-gdscript addons/demo/sub/player.gd
+  rm -rf "$consumer/addons"
 }
 check_gdscript
 

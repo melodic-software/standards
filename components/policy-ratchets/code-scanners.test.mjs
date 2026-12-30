@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -729,5 +729,30 @@ test("ban-gdtoolkit-config catches symlinked and fixture gdlintrc/gdformatrc pat
       .map(({ file }) => file)
       .sort(),
     ["addons/demo/.gdlintrc", "fixtures/.gdformatrc"],
+  );
+
+  git(rootDir, "rm", "-q", "addons/demo/.gdlintrc", "fixtures/.gdformatrc");
+  const stagedRemoval = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(
+    stagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const changedRemoval = runPolicyRatchets({ rootDir, changedOnly: true });
+  assert.equal(
+    changedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const fullAfterRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    fullAfterRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+
+  git(rootDir, "checkout", "HEAD", "--", "fixtures/.gdformatrc");
+  rmSync(path.join(rootDir, "fixtures/.gdformatrc"));
+  const unstagedRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    unstagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
   );
 });
