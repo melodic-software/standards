@@ -70,6 +70,23 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   #left = 1;
   value = 2;
 }'
+assert_reported 'an undeclared variable' noUndeclaredVariables 'export const broken = (): number => missingValue + 1;'
+assert_reported 'a constant binary expression' noConstantBinaryExpressions 'export const check = (value: string): string => "a" ?? value;'
+assert_reported 'legacy __dirname global' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
+
+printf 'export function fit(width: number): number {\n  return width;\n}\nexport const sized = fit(10);\n' >"$consumer/layout.ts"
+lint biome.json layout.ts >/dev/null
+assert_exit 'fit() helper in non-test code is not flagged by noFocusedTests' 0 "$?"
+printf 'declare function fit(name: string, fn: () => void): void;\nfit("only this", () => {});\n' >"$consumer/layout.test.ts"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/layout.test.ts" 2>&1)"
+assert_exit 'focused test in *.test.ts fails' 1 "$?"
+assert_contains 'focused test in *.test.ts is reported by noFocusedTests' "$out" 'noFocusedTests'
+
+printf '{\n  "dependencies": { "demo": "1.0.0" },\n  "devDependencies": { "demo": "1.0.0" }\n}\n' >"$consumer/package.json"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/package.json" 2>&1)"
+assert_exit 'duplicate dependency across dependencies and devDependencies fails' 1 "$?"
+assert_contains 'duplicate dependency is reported by noDuplicateDependencies' "$out" 'noDuplicateDependencies'
+rm -f "$consumer/package.json"
 
 assert_reported 'an export that every importer sees change' noMutableExports 'let count = 0;
 export const add = (): number => {

@@ -7,6 +7,9 @@
       "preset": "recommended",
       "complexity": { "useArrayFind": "error" },
       "correctness": {
+        "noGlobalDirnameFilename": "error",
+        "noPrivateImports": "error",
+        "noUndeclaredVariables": { "level": "error", "options": { "checkTypes": false } },
         "noUnusedImports": "error",
         "noUnusedPrivateClassMembers": "error",
         "noUnusedVariables": "error"
@@ -80,6 +83,8 @@
       },
       "suspicious": {
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
+        "noConstantBinaryExpressions": "error",
+        "noDuplicateDependencies": "error",
         "noExplicitAny": "error",
         "noImportCycles": "error",
         "noSkippedTests": "error",
@@ -139,6 +144,16 @@
     {
       "includes": ["**/packages.lock.json"],
       "formatter": { "enabled": false }
+    },
+    {
+      "includes": ["**/*.test.*", "**/*.spec.*"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noFocusedTests": "error"
+          }
+        }
+      }
     }
   ],
   "assist": {
