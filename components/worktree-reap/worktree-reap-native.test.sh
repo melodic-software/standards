@@ -6,6 +6,15 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 is_windows || skip_suite "the cases hold worktrees with native Windows processes"
 
+listing_of() {
+  yes 'C:/Windows/System32/svchost.exe -k DcomLaunch' | head -c "$1"
+}
+export -f listing_of
+for size in 1000 65535 65536 65537 200000; do
+  assert_eq "native Windows: a process listing of $size bytes is read to its end" "$((size + 1))" \
+    "$(timeout -k 5 30 bash -c '. "$1" && holders_win_listing listing_of "$2" | wc -c' _ "$SCRIPT_DIR/lib/worktree-holders.sh" "$size")"
+done
+
 start_holder() {
   local ps="$TEST_TMPDIR/holder-$1.ps1" ready="$TEST_TMPDIR/holder-$1.ready" i
   printf '%s\n' "\$ErrorActionPreference = 'Stop'" "$2" \
