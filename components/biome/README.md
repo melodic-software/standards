@@ -142,3 +142,49 @@ early returns; fix `useMaxParams` by grouping co-traveling arguments into a
 named parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
 rather than adding inline suppressions.
+
+## Import boundaries
+
+A repository that has layers states them in its own `biome.json` with
+[`noRestrictedImports`](https://biomejs.dev/linter/rules/no-restricted-imports/). The
+hooks, `gh preflight check` and CI read them from there, so no repository needs an own
+test that parses imports:
+
+```json
+{
+  "overrides": [
+    {
+      "includes": ["src/core/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**", "**/adapters/**", "!**/adapters/index.ts"],
+                    "message": "Core reads and writes nothing. Take the value as a parameter."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+- **Patterns match the text of the import,** not the file that it leads to. Name the folder,
+  as in `**/adapters/**`, so that the depth of the importing file does not matter. `*` stops at
+  a slash, so `node:*` alone misses `node:fs/promises`. `!` lets a public file through.
+- **Overrides do not add up.** When two of them fit a file, the rule of the last one counts
+  alone, so it must repeat what still applies.
+- **It checks only the import itself,** not what that file imports in turn. A rule about
+  everything that a file reaches needs
+  [dependency-cruiser](https://github.com/sverweij/dependency-cruiser).
+- **Other languages:** in C# a project reference is the strongest boundary, and
+  [ArchUnitNET](https://github.com/TNG/ArchUnitNET) checks namespaces within a project. In Go
+  it is an `internal/` folder, then `depguard`.
