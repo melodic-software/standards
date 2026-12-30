@@ -96,6 +96,17 @@ pre-commit:
               - "*.jq"
               - "**/*.jq"
             fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+          - name: standards-lint-awk
+            tags:
+              - lint
+              - awk
+            script: standards-lint-awk.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.awk"
+              - "**/*.awk"
+            fail_text: "Correct the Awk syntax at each file:line above, or install the missing tool. Not a fix: renaming the .awk file."
           - name: standards-lint-systemd
             tags:
               - lint

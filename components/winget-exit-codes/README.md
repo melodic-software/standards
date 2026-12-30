@@ -10,3 +10,5 @@ The [sync](../../distribution/README.md) delivers `WinGetExitCodes.json` via the
 - `melodic-software/provisioning`: `data/WinGetExitCodes.json`
 
 Edit the table here and let standards sync propagate changes.
+
+The copy must be a file of the repository, and not fetched with [`shared-files.json`](../shared-files/README.md): on a new computer the package run that reads the table comes before Node is installed, and the fetch needs Node.

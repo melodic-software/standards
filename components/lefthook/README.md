@@ -24,7 +24,7 @@ pre-commit:
 | --- | --- | --- |
 | `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `tombi format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
-| `pipeline.yaml`, group `standards-lint-unformatted` | `exec-bit`, [`markdown-existence`](../markdown-existence/README.md) (where `.github/markdown-existence.json` exists), the [custom PSScriptAnalyzer rule](../psscriptanalyzer/README.md#custom-rule), `gdformat --check`, `gdlint`, `sqruff lint`, [`hadolint`](../hadolint/README.md), `jq` syntax, `systemd-analyze verify` (only on Linux) | No |
+| `pipeline.yaml`, group `standards-lint-unformatted` | `exec-bit`, [`markdown-existence`](../markdown-existence/README.md) (where `.github/markdown-existence.json` exists), the [custom PSScriptAnalyzer rule](../psscriptanalyzer/README.md#custom-rule), `gdformat --check`, `gdlint`, `sqruff lint`, [`hadolint`](../hadolint/README.md), `jq` syntax, Awk syntax (`gawk`), `systemd-analyze verify` (only on Linux) | No |
 | `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, [`max-file-lines`](../max-file-lines/README.md), `yamllint`, `actionlint`, `shellcheck`, `biome check` without the formatter, [`ast-grep`](../ast-grep/README.md), [`policy-ratchets`](../policy-ratchets/README.md), `ruff check`, [`ty`](../ty/README.md), [`golangci-lint`](../go-analysis/README.md#hooks), `tombi lint`, [literal bans](../literal-ban-policy/README.md), comment policy on changed lines from [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml`, secret and machine-path content scan | No |
 | `guardrails-hooks.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scan, author-identity/commit-signature guard, and `standards-pre-push-preflight` (`gh preflight check --changed --profile=fast` skipping pre-commit-covered checks — leaving `comment-hygiene` and repo-wide `unwired-test` to CI and manual `gh preflight check --changed` — with the [hook budget](../check-defaults/README.md#git-hook-budget) as its advisory `GH_PREFLIGHT_BUDGET_MS`, failing when `gh-preflight` or a tool that a pushed file needs is missing) (`pre-push`) | No |
 
@@ -43,6 +43,8 @@ The content scan and `standards-gitleaks` both look for secrets. Keep both: only
 `standards-zizmor` adds the `ignore` entries of the repository to the [shared configuration](../zizmor/README.md#defaults-extensions-and-overrides). It applies each entry to the whole workflow file; CI applies it to the exact line or step, and refuses an entry for a rule other than `dangerous-triggers` and `github-app`.
 
 `standards-hadolint` checks the Dockerfile names that CI checks, but in any letter case, because Lefthook globs ignore case.
+
+`standards-lint-awk` checks `.awk` files with the same command as the `awk` check of `check-estate-extras` in ci-workflows.
 
 `standards-lint-systemd` checks `.service`, `.socket` and `.timer` files with the same command as the `systemd` check of `check-estate-extras` in ci-workflows. Like that check, it ignores a program or service that this machine does not have. Elsewhere than on Linux it prints that it is skipped.
 

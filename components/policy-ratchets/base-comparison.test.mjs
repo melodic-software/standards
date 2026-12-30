@@ -273,7 +273,7 @@ test("the comparison holds both sides of every changed file, at the path of toda
 
 test("a new or updated workflow is judged unless it is identical to a shared one", (t) => {
   const shared = readFileSync(
-    path.join(import.meta.dirname, "../pr-review/on-pull-request-review-version-bump.yml"),
+    path.join(import.meta.dirname, "../pr-review/on-pull-request-review.yml"),
     "utf8",
   );
   const file = ".github/workflows/on-pull-request-review.yml";

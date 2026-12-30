@@ -2,11 +2,8 @@
 
 Strict, runtime-neutral TypeScript compiler defaults.
 
-A repository with a [`shared-files.json`](../shared-files/README.md) fetches
-`components/tsconfig/tsconfig.json` with it and keeps no copy. The sync delivers a
-copy to the targets that list the `tsconfig` component in
-[`sync-manifest.yml`](../../distribution/sync-manifest.yml), at
-`.github/standards/tsconfig/tsconfig.json`.
+A repository fetches `components/tsconfig/tsconfig.json` with a
+[`shared-files.json`](../shared-files/README.md) and keeps no copy.
 
 Extend it by relative path from a project config, here from the fetched file:
 

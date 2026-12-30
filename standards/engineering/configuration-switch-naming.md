@@ -16,7 +16,7 @@ owns names in general; this file owns only on/off switches.
   switches (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
   this rule. The one exception is
-  `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
+  `CLAUDE_EVALS_DISABLED` in `ci-workflows`: its review eval workflow runs only
   while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
   Unset, empty, or any value other than `"true"` means off, so the name and

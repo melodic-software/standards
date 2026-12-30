@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-30.1'
+SCRIPT_VERSION='2026-12-30.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -420,6 +420,36 @@ install_registry_hook_tools() {
   rm -rf "$work"
 }
 
+run_apt() { timeout "$(hook_tool_seconds_left)" apt-get "$@"; }
+install_missing_packages() {
+  local entry
+  local -a packages=()
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1 || packages+=("${entry#*:}")
+  done
+  if ((${#packages[@]} > 0)); then
+    { run_apt update -y && run_apt install -y --no-install-recommends "${packages[@]}"; } >>"$LOG" 2>&1
+  fi
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1
+    report_hook_tool "${entry%%:*}" "$?"
+  done
+}
+install_apt_hook_tools() { install_missing_packages gawk systemd-analyze:systemd; }
+install_psscriptanalyzer() {
+  local action version status=1
+  action="$(scratch_file psscriptanalyzer-action)"
+  if fetch_to "$CI_WORKFLOWS_RAW/.github/actions/psscriptanalyzer/action.yml" "$action"; then
+    version="$(action_default "$action" analyzer-version)"
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] &&
+      timeout "$(hook_tool_seconds_left)" pwsh -NoProfile -NonInteractive -Command \
+        "Install-PSResource PSScriptAnalyzer -Version $version -Scope AllUsers -TrustRepository" >>"$LOG" 2>&1
+    status=$?
+  fi
+  rm -f "$action"
+  report_hook_tool PSScriptAnalyzer "$status"
+}
+
 has_every_hook_remote() {
   local checkout="$1" declared fetched=("$1"/.git/info/lefthook-remotes/*/.git)
   declared="$(grep -cE '^[[:space:]-]*git_url:' "$checkout/lefthook.yml")"
@@ -451,7 +481,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
+  'melodic-software/gh-preflight|0.15.0|linux-amd64|b4d1f2a2d4171abd18f8efd085c19b8a66add2a06aa64fdf78687fbf348ae74b'
 )
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp
@@ -579,6 +609,7 @@ track_e_log="$(scratch_file env-track-e)"
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
     record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
   fi
+  install_apt_hook_tools
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
     -o /tmp/msprod.deb >>"$LOG" 2>&1 &&
@@ -586,9 +617,11 @@ track_e_log="$(scratch_file env-track-e)"
     apt-get update -y >>"$LOG" 2>&1 &&
     apt-get install -y powershell >>"$LOG" 2>&1; then
     log 'powershell installed'
+    install_psscriptanalyzer
   else
     log 'WARN powershell install failed'
     record_degraded_tool powershell 'powershell install failed'
+    report_hook_tool PSScriptAnalyzer 1
   fi
 ) &
 

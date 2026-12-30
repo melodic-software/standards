@@ -164,6 +164,24 @@ check_hadolint() {
 }
 check_hadolint
 
+check_lint_awk() {
+  local job=standards-lint-awk
+  assert_contains "$job says to correct the syntax" "$(stated_text standards-lint-awk)" 'Correct the Awk syntax at each file:line'
+  mkdir -p "$consumer/lib"
+  printf 'function double(n) {\n  return n * 2\n}\n' >"$consumer/lib/double.awk"
+  printf '{ total += $1 }\nEND { print total\n' >"$consumer/sum.awk"
+  expect_job_fails 'a missing brace behind a valid file' 'sum.awk:2: ' "$job" lib/double.awk sum.awk
+  printf '{ total += $1 }\nEND { print total }\n' >"$consumer/sum.awk"
+  expect_stated_fix_passes 'the missing brace' "$job" lib/double.awk sum.awk
+  printf 'BEGIN { while ((getline line < "names.txt") > 0) print line; system("exit 1") }\n' >"$consumer/sum.awk"
+  expect_stated_fix_passes 'a program that reads files and starts others, without running it' "$job" sum.awk
+}
+if command -v gawk >/dev/null 2>&1; then
+  check_lint_awk
+else
+  skip_case 'gawk not installed'
+fi
+
 write_unit() {
   printf '%s\n' '[Unit]' 'Description=Test' '[Service]' "${@:2}" >"$consumer/$1"
 }
