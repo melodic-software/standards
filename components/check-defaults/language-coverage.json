@@ -33,8 +33,12 @@
       "reason": "Binary: an image, font, sound, video, model, document or archive has no text to check."
     },
     {
-      "globs": ["**/*.excalidraw", "**/*.svg"],
-      "reason": "A drawing: a person judges it by looking at it."
+      "globs": ["**/*.svg"],
+      "reason": "Drawings: Biome found no mistake in 53 files, and formatting only rewrites what a drawing program exported."
+    },
+    {
+      "globs": ["**/*.excalidraw"],
+      "reason": "One drawing, which its editor writes."
     },
     {
       "globs": ["**/*.txt", "**/*.vtt"],
@@ -52,12 +56,20 @@
       "reason": "Stored test data or expected output: a test reads or compares it."
     },
     {
-      "globs": ["**/*.jsonl", "**/*.tsv"],
-      "reason": "Rows of data, one on each line, for one program."
+      "globs": ["**/*.jsonl"],
+      "reason": "JSON Lines: jq reads 82 of 83 files, and the other one starts with comment lines on purpose."
     },
     {
-      "globs": ["**/*.c4", "**/*.cfg", "**/*.dot", "**/*.mmd", "**/*.tla"],
-      "reason": "Models and diagrams, most of them test data that the tests of their plugin compare."
+      "globs": ["**/*.tsv"],
+      "reason": "Tables: no tool in use checks columns that are split by tabs."
+    },
+    {
+      "globs": ["**/*.c4", "**/*.dot", "**/*.mmd"],
+      "reason": "Diagrams: stored output that the tests of their plugins read or compare."
+    },
+    {
+      "globs": ["**/*.cfg", "**/*.tla"],
+      "reason": "TLA+ models and settings, nearly all test data of one plugin, whose own command checks a model. The other .cfg files are settings of one program."
     },
     {
       "globs": [
@@ -68,7 +80,7 @@
         "**/*.slnx",
         "**/*.targets"
       ],
-      "reason": "The .NET build reads the file and stops at an error."
+      "reason": "The .NET build reads the file and stops at an error. CSharpier found only differences in layout."
     },
     {
       "globs": [
@@ -78,7 +90,6 @@
         "**/*.ere",
         "**/*.fragments",
         "**/*.godot",
-        "**/*.hujson",
         "**/*.import",
         "**/*.in",
         "**/*.inc",
@@ -90,7 +101,6 @@
         "**/*.uproject",
         "**/*.user-data",
         "**/*.version",
-        "**/*.winget",
         "**/*.xml",
         "**/.chezmoiversion",
         "**/.coveragerc",
@@ -106,6 +116,14 @@
         "**/wslconfig"
       ],
       "reason": "Settings or input of one program, which reports an error in them itself."
+    },
+    {
+      "globs": ["**/*.winget"],
+      "reason": "Three files in YAML: yamllint finds nothing in them."
+    },
+    {
+      "globs": ["**/*.hujson"],
+      "reason": "One file, and Biome does not read this extension."
     },
     {
       "globs": [
@@ -382,7 +400,7 @@
       "filenames": ["Dockerfile"],
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen: only a few files."
+          "reason": "Three files: a further tool costs more than it finds."
         },
         "linter": "hadolint",
         "typecheck": {
@@ -398,7 +416,7 @@
       "extensions": [".jq"],
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen."
+          "reason": "Not evaluated: jqfmt could not be tried."
         },
         "linter": "jq",
         "typecheck": {
@@ -414,7 +432,7 @@
       "extensions": [".sql"],
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen."
+          "reason": "sqruff fix rewrote large parts of the files and still left findings."
         },
         "linter": "sqruff",
         "typecheck": {
@@ -424,7 +442,7 @@
           "reason": "Unused tables and columns show only in the code that queries them."
         },
         "suppressionRatchet": {
-          "reason": "The ratchet does not count the comments that switch off sqruff."
+          "reason": "No file switches off a sqruff rule, and the ratchet would not count it."
         }
       }
     },
@@ -437,7 +455,7 @@
       },
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen."
+          "reason": "gawk --pretty-print is not a formatter: it moves functions and changed 250 of 251 files."
         },
         "linter": "gawk",
         "typecheck": {
@@ -460,7 +478,7 @@
       },
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen."
+          "reason": "Not evaluated: 32 short files."
         },
         "linter": "systemd-analyze",
         "typecheck": {
@@ -486,7 +504,7 @@
           "reason": "No chosen tool finds unused functions."
         },
         "suppressionRatchet": {
-          "reason": "The ratchet does not count the comments that switch off gdlint."
+          "reason": "No file switches off a gdlint rule, and the ratchet would not count it."
         }
       }
     },
