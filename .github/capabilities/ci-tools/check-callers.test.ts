@@ -395,6 +395,21 @@ for (const [name, rule] of [
   });
 }
 
+test("a change of a file that the language-coverage engine imports starts the comparison", () => {
+  const folder = "components/check-defaults";
+  const engine = fs.readFileSync(path.join(ROOT, folder, "check-language-coverage.mjs"), "utf8");
+  const imported = [...engine.matchAll(/ from "(\.[^"]+)"/gu)].map(([, file = ""]) =>
+    path.posix.join(folder, file),
+  );
+  const { sources = [] } = SHARED_CHECKS.find(({ name }) => name === "language-coverage") ?? {};
+  assert.ok(imported.length > 0, "the engine imports files of this repository");
+  assert.deepEqual(
+    imported.filter((file) => !sources.includes(file) && !sources.includes(path.dirname(file))),
+    [],
+    "Fix: add these files to the sources of language-coverage in check-callers.ts",
+  );
+});
+
 test("language-coverage returns the packed file of a caller", async () => {
   const caller = commitFiles(path.join(work, "packed-caller"), { "notes.md": "# Notes\n" });
   fs.writeFileSync(path.join(caller, "data.zip"), gzipSync("packed"));

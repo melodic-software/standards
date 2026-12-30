@@ -185,7 +185,15 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   },
   {
     name: "language-coverage",
-    sources: ["components/check-defaults"],
+    sources: [
+      "components/check-defaults",
+      "components/lefthook/lib/biome-includes.mjs",
+      "components/lefthook/lib/biome-layers.mjs",
+      "components/lefthook/lib/check-settings.mjs",
+      "components/lefthook/lib/static-analysis-scope.mjs",
+      "components/max-file-lines/check-max-file-lines.mjs",
+      "components/policy-ratchets/lib/suppression-configs.mjs",
+    ],
     findBlocking: async (standards, caller) => {
       const engine = path.join(standards, LANGUAGE_COVERAGE_ENGINE);
       return (runEngine(engine, caller, ["--json"]) as { findings: Finding[] }).findings;
