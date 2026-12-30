@@ -6,7 +6,6 @@ import process from "node:process";
 
 import { callGhApi, failRun, OWNER, report } from "../shared/github.ts";
 import { trackPrivateRepositories } from "../shared/private-repositories.ts";
-import { readIssueAssignee } from "../shared/tracking-issue.ts";
 import type { BatchAuditReport } from "./fleet-plan.ts";
 
 const BATCH_ID = "private";
@@ -122,7 +121,6 @@ export function runPrivateAudit(script: string): void {
       repositories,
       tracker: {
         author: ISSUE_AUTHOR,
-        assignee: readIssueAssignee("maintenance-audit-fleet.yml"),
         marker: ISSUE_MARKER,
         title: ISSUE_TITLE,
         recovered: "The default branch passes the fleet audit",

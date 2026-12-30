@@ -11,7 +11,7 @@ import {
   readSyncTargets,
   trackPrivateRepositories,
 } from "../shared/private-repositories.ts";
-import { listAssigned, readIssueAssignee, syncIssue } from "../shared/tracking-issue.ts";
+import { syncIssue } from "../shared/tracking-issue.ts";
 import { HOUR_MS, MIN_WINDOW_MS, twoCyclesAgo } from "./cron-schedule.ts";
 import { listFailingUpdateJobs } from "./dependabot-jobs.ts";
 import {
@@ -58,7 +58,6 @@ interface GitObject extends Blob {
 
 interface AuditOptions {
   repository: string;
-  issueAssignee: string;
   runUrl: string;
   now: Date;
 }
@@ -66,7 +65,6 @@ interface AuditOptions {
 interface PrivateAuditOptions {
   repositories: readonly string[];
   issueAuthor: string;
-  issueAssignee: string;
   runUrl: string;
   now: Date;
 }
@@ -76,7 +74,6 @@ const CONCLUSIVE: readonly (string | null)[] = ["success", "cancelled", ...FAILE
 const MINT_STEP = "Mint an App token that reads workflow runs";
 const ISSUE_TITLE = "Fix scheduled and follow-up workflows that fail";
 const RECOVERED = "Every listed workflow has recovered";
-const WORKFLOW_FILE = "maintenance-audit-scheduled-workflows.yml";
 const MISSING_GRANT =
   "The App melodic-standards-sync has no actions: read permission for private repositories. Fix: an organization owner grants it in the App settings and accepts it on the installation; the next run then checks them. Leaving the private repositories out is not a fix.";
 const FOLLOW_UP_WINDOW_MS = 7 * 24 * HOUR_MS;
@@ -309,7 +306,6 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
     {
       repository: options.repository,
       author: "github-actions[bot]",
-      assignee: options.issueAssignee,
       marker: MARKER,
       title: ISSUE_TITLE,
       recovered: RECOVERED,
@@ -359,7 +355,7 @@ function listFailingRows(
 
 export function auditPrivateRepositories(
   gh: GhApi,
-  { repositories, issueAuthor, issueAssignee, runUrl, now }: PrivateAuditOptions,
+  { repositories, issueAuthor, runUrl, now }: PrivateAuditOptions,
 ): { summary: string; problems: string[]; errors: unknown[] } {
   const { inspections, problems, errors } = trackPrivateRepositories(
     gh,
@@ -367,7 +363,6 @@ export function auditPrivateRepositories(
       repositories,
       tracker: {
         author: issueAuthor,
-        assignee: issueAssignee,
         marker: PRIVATE_MARKER,
         title: ISSUE_TITLE,
         recovered: RECOVERED,
@@ -402,12 +397,11 @@ function previewPrivateRepositories(): void {
     (args, body) => {
       if (!body) return callGhApi(args);
       process.stdout.write(`would send ${args.join(" ")}\n${JSON.stringify(body, null, 2)}\n`);
-      return { assignees: listAssigned(body) };
+      return {};
     },
     {
       repositories: listPrivateRepositories(callGhApi, readSyncTargets()),
       issueAuthor: "melodic-standards-sync[bot]",
-      issueAssignee: process.env.ISSUE_ASSIGNEE ?? "ISSUE_ASSIGNEE",
       runUrl: "https://github.com/melodic-software/standards/actions",
       now: new Date(),
     },
@@ -418,10 +412,7 @@ function previewPrivateRepositories(): void {
 
 function runPublicAudit(runUrl: string): void {
   const { GITHUB_REPOSITORY: repository = "" } = process.env;
-  const issueAssignee = readIssueAssignee(WORKFLOW_FILE);
-  report(
-    auditScheduledWorkflows(callGhApi, { repository, issueAssignee, runUrl, now: new Date() }),
-  );
+  report(auditScheduledWorkflows(callGhApi, { repository, runUrl, now: new Date() }));
 }
 
 function runPrivateAudit(runUrl: string): void {
@@ -436,7 +427,6 @@ function runPrivateAudit(runUrl: string): void {
   const { summary, problems } = auditPrivateRepositories(callGhApi, {
     repositories,
     issueAuthor,
-    issueAssignee: readIssueAssignee(WORKFLOW_FILE),
     runUrl,
     now: new Date(),
   });

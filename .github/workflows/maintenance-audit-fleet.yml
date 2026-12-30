@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  ISSUE_ASSIGNEE: kyle-sexton
-
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
