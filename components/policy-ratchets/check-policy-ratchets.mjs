@@ -667,16 +667,24 @@ function selectStagedFiles(rootDir, comparisonCommit) {
   return { trackedFiles, allPaths, sources, wholeTree: { repositoryFiles: [] } };
 }
 
+function existsInWorktree(rootDir, filePath) {
+  try {
+    return lstatSync(path.join(rootDir, filePath), { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    if (error?.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
 function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {
   const source = openWorkingTree(rootDir, comparisonCommit);
   const explicitFiles = resolveExplicitFiles(rootDir, files);
-  const existsInWorktree = (filePath) =>
-    lstatSync(path.join(rootDir, filePath), { throwIfNoEntry: false }) !== undefined;
+  const present = (filePath) => existsInWorktree(rootDir, filePath);
   if (explicitFiles === null && !changedOnly) {
     const trackedFiles = listTrackedFiles(rootDir);
     return {
       trackedFiles,
-      allPaths: trackedFiles.filter(existsInWorktree),
+      allPaths: trackedFiles.filter(present),
       sources: [source],
       wholeTree: {},
     };
@@ -684,7 +692,7 @@ function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly 
   const trackedFiles = explicitFiles ?? listChangedTrackedFiles(rootDir, "HEAD");
   return {
     trackedFiles,
-    allPaths: trackedFiles.filter(existsInWorktree),
+    allPaths: trackedFiles.filter(present),
     sources: [source],
     wholeTree: collectWholeTree(rootDir, comparisonCommit, source),
   };

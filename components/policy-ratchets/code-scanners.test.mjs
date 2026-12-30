@@ -755,4 +755,15 @@ test("ban-gdtoolkit-config catches symlinked and fixture gdlintrc/gdformatrc pat
     unstagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
     0,
   );
+
+  git(rootDir, "checkout", "HEAD", "--", "addons/demo/.gdlintrc");
+  rmSync(path.join(rootDir, "addons"), { recursive: true, force: true });
+  writeFiles(rootDir, { addons: "replaced directory with regular file\n" });
+  for (const options of [{ rootDir }, { rootDir, changedOnly: true }]) {
+    const replacedDir = runPolicyRatchets(options);
+    assert.equal(
+      replacedDir.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+      0,
+    );
+  }
 });
