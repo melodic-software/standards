@@ -45,9 +45,9 @@ function Get-FormattingSetting {
     return $formatting
 }
 
-function Update-FileFormat {
+function Test-ScriptFormat {
     [CmdletBinding()]
-    [OutputType([bool])]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)]
         [string]$Path,
@@ -60,19 +60,40 @@ function Update-FileFormat {
     $reader = [System.IO.StreamReader]::new($Path, $utf8, $true)
     try {
         $text = $reader.ReadToEnd()
-        $encoding = $reader.CurrentEncoding
     } finally {
         $reader.Dispose()
     }
     if (-not $text.Trim()) {
-        return $false
+        return $null
     }
     $formatted = Invoke-Formatter -ScriptDefinition $text -Settings $Formatting -ErrorAction Stop
     if ($formatted -ceq $text) {
-        return $false
+        return $null
     }
-    [System.IO.File]::WriteAllText($Path, $formatted, $encoding)
-    return $true
+    $origLines = $text -split '\r?\n'
+    $fmtLines = $formatted -split '\r?\n'
+    $firstDiff = 1
+    $limit = [Math]::Max($origLines.Length, $fmtLines.Length)
+    for ($i = 0; $i -lt $limit; $i++) {
+        $a = $i -lt $origLines.Length ? $origLines[$i] : $null
+        $b = $i -lt $fmtLines.Length ? $fmtLines[$i] : $null
+        if ($a -cne $b) {
+            $firstDiff = $i + 1
+            break
+        }
+    }
+    $msg = @(
+        "File does not match PSScriptAnalyzerSettings.psd1 formatting (first difference on line $firstDiff)."
+        'Fix: run Invoke-Formatter (see docs/conventions/ecosystems/powershell.org.yaml fix-cmd)'
+        'and stage the file again. Not a fix: excluding the file or disabling formatting rules.'
+    ) -join ' '
+    return @{
+        file    = $Path
+        line    = $firstDiff
+        rule    = 'PSFormat'
+        message = $msg
+        gate    = 'new-only'
+    }
 }
 
 $formatting = $null
@@ -94,12 +115,13 @@ filter Get-Finding {
     $ast = [Parser]::ParseFile($_, [ref]$null, [ref]$parseErrors)
     $hasSyntaxError = @($parseErrors | Where-Object ErrorId -NotIn $dependsOnInstalledModules).Count -gt 0
     if ($formatting -and -not $hasSyntaxError) {
-        if (Update-FileFormat -Path $_ -Formatting $formatting) {
-            $ast = [Parser]::ParseFile($_, [ref]$null, [ref]$null)
+        $formatFinding = Test-ScriptFormat -Path $_ -Formatting $formatting
+        if ($formatFinding) {
+            $formatFinding
         }
     }
     $canHoldSuppression = $ast.Extent.Text -match 'SuppressMessage'
-    if ($canHoldSuppression) {
+    $records = if ($canHoldSuppression) {
         Invoke-ScriptAnalyzer -Path ([WildcardPattern]::Escape($_)) -Settings @{} -CustomRulePath $rules |
             Where-Object Severity -NE ParseError
     } else {
@@ -107,18 +129,18 @@ filter Get-Finding {
             foreach ($measure in $measures) { & $measure -ScriptBlockAst $_ }
         }
     }
+    $records | ForEach-Object {
+        @{
+            file    = $path
+            line    = $_.Line
+            rule    = $_.RuleName
+            message = $_.Message
+            gate    = $reports.BaseName -contains $_.RuleName ? 'report' : 'new-only'
+        }
+    }
 }
 
 $findings = foreach ($path in $File) {
-    $path | Get-Finding |
-        ForEach-Object {
-            @{
-                file    = $path
-                line    = $_.Line
-                rule    = $_.RuleName
-                message = $_.Message
-                gate    = $reports.BaseName -contains $_.RuleName ? 'report' : 'new-only'
-            }
-        }
+    $path | Get-Finding
 }
 ConvertTo-Json -InputObject @($findings) -Compress -EscapeHandling EscapeNonAscii

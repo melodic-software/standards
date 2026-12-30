@@ -220,6 +220,9 @@ action_default() {
     in_inputs && wanted && /^    default: / { gsub(/[\047"]/, "", $2); print $2; exit }
   ' "$1"
 }
+action_env() {
+  sed -n -E "s/^[[:space:]]+$2:[[:space:]]*['\"]?([^'\"#[:space:]]+)['\"]?.*\$/\1/p" "$1" | head -n 1
+}
 linux_install_env() {
   local action="$1" name="$2" version="$3"
   sed -n -E "s/^        $name: //p" "$action" | head -n 1 |
@@ -283,6 +286,28 @@ install_golangci_lint() {
   GITHUB_OUTPUT="$1/github-output" \
     install_release_binary golangci-lint "$folder/install-linux.sh" "$1"
 }
+install_lua_tools() {
+  local installer="$1" work="$2" action="$2/check-lua.yml" version sha
+  if ! fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-lua/action.yml" "$action"; then
+    report_hook_tool stylua 1
+    report_hook_tool selene 1
+    return 1
+  fi
+  version="$(action_env "$action" STYLUA_VERSION)"
+  sha="$(action_env "$action" STYLUA_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/JohnnyMorganz/StyLua/releases/download/v$version/stylua-linux-x86_64.zip" \
+    ARCHIVE_MEMBER=stylua \
+    install_release_binary stylua "$installer" "$work"
+  report_hook_tool stylua "$?"
+  version="$(action_env "$action" SELENE_VERSION)"
+  sha="$(action_env "$action" SELENE_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/Kampfkarren/selene/releases/download/$version/selene-light-$version-linux.zip" \
+    ARCHIVE_MEMBER=selene \
+    install_release_binary selene "$installer" "$work"
+  report_hook_tool selene "$?"
+}
 install_ci_release_tools() {
   local work tool shared script
   if ! work="$(mktemp -d)"; then
@@ -313,6 +338,9 @@ install_ci_release_tools() {
   (
     install_hadolint "$work"
     report_hook_tool hadolint "$?"
+  ) &
+  (
+    install_lua_tools "$shared/install-release.sh" "$work"
   ) &
   wait
   rm -rf "$work"

@@ -147,16 +147,20 @@ test("a check that is switched off reads nothing", (t) => {
   assertPasses(runHook(rootDir, "run.ps1"));
 });
 
-test("up to 8 staged files are formatted in place with the 4 formatting rules", (t) => {
+test("up to 8 staged files check the 4 formatting rules and pass once formatted", (t) => {
   const { rootDir } = useRepository(t);
   const unformatted = "if($ready){\nWrite-Output 'go'\n}\n";
-  const expected = "if ($ready) {\n    Write-Output 'go'\n}\n";
+  const formatted = "if ($ready) {\n    Write-Output 'go'\n}\n";
   stage(rootDir, { "src/format.ps1": unformatted });
+  const bad = runHook(rootDir, "src/format.ps1");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /^src\/format\.ps1:1: \[PSFormat\] .*Invoke-Formatter/u);
+  assert.equal(fs.readFileSync(path.join(rootDir, "src/format.ps1"), "utf8"), unformatted);
+  stage(rootDir, { "src/format.ps1": formatted });
   assertPasses(runHook(rootDir, "src/format.ps1"));
-  assert.equal(fs.readFileSync(path.join(rootDir, "src/format.ps1"), "utf8"), expected);
 });
 
-test("more than 8 staged files skip pre-commit formatting while still running custom rules", (t) => {
+test("more than 8 staged files skip pre-commit formatting check while still running custom rules", (t) => {
   const { rootDir } = useRepository(t);
   const unformatted = "if($ready){\nWrite-Output 'go'\n}\n";
   const names = Array.from({ length: 9 }, (_, i) => `src/f${String(i)}.ps1`);
@@ -167,5 +171,5 @@ test("more than 8 staged files skip pre-commit formatting while still running cu
   assert.equal(run.status, 1);
   assert.match(run.stdout, /skipping pre-commit formatting for 9 staged files \(limit 8\)/u);
   assert.match(run.stderr, /\[PositiveConditionFirst\]/u);
-  assert.equal(fs.readFileSync(path.join(rootDir, names[1]), "utf8"), unformatted);
+  assert.doesNotMatch(run.stderr, /\[PSFormat\]/u);
 });
