@@ -12,7 +12,6 @@
 | Policy authors in `melodic-software/standards` | Trusted to define org PR conventions. |
 | `pull_request_target` workflow on default branch | Trusted base-ref definition; head-branch PR content is untrusted input to validation only. |
 | PR author title/body | Untrusted content validated against policy; never executed. |
-| `ci-workflows` `run.sh`, run by `lockstep-analyzer.mjs` | Org-owned code executed on sample bodies only: the awk analyzer under `gawk --sandbox` with a minimal environment, no token, and a timeout (see README, Behavioral lockstep). |
 
 ## Guarantees
 
@@ -28,5 +27,4 @@
 
 ## Review triggers
 
-Re-review when adding new policy axes, or executing a fetched source from
-outside the org or with a weaker sandbox.
+Re-review when adding new policy axes, or executing a fetched source.

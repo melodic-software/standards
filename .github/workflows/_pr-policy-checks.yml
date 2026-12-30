@@ -145,17 +145,13 @@ jobs:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Install yq and gawk
+          - name: Install yq
             if: ${{ !cancelled() }}
-            run: |
-              node .github/capabilities/ci-tools/install-tool.ts yq
-              node .github/capabilities/ci-tools/install-tool.ts gawk
+            run: node .github/capabilities/ci-tools/install-tool.ts yq
       - parallel:
-          - name: Test PR convention lockstep and commit convention
+          - name: Test commit convention
             if: ${{ !cancelled() }}
-            env:
-              GITHUB_TOKEN: ${{ github.token }}
-            run: node .github/capabilities/ci-tools/run-policies.ts pr-convention
+            run: node .github/capabilities/ci-tools/run-policies.ts commit-convention
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution

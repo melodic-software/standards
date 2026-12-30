@@ -93,7 +93,6 @@
     ],
     "maintenance": [
       { "name": "audit-fleet" },
-      { "name": "audit-pr-convention-pins" },
       { "name": "audit-scheduled-workflows" },
       {
         "name": "audit-ssot",

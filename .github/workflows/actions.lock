@@ -25,10 +25,6 @@ workflows:
         - 'actions/setup-node@v7'
         - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
-    '.github/workflows/maintenance-audit-pr-convention-pins.yml':
-        - 'actions/checkout@v7'
-        - 'actions/create-github-app-token@v3'
-        - 'actions/setup-node@v7'
     '.github/workflows/maintenance-audit-scheduled-workflows.yml':
         - 'actions/checkout@v7'
         - 'actions/create-github-app-token@v3'
