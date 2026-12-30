@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+event="$1"
+case "$0" in
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
+esac
+list_command="$(git config --get guardrails.refusedTextCommand)" || exit 0
+[ -n "$list_command" ] || exit 0
+
+if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
+  {
+    echo 'guardrails: the command in guardrails.refusedTextCommand failed, so the refused text check did not run.'
+    printf 'Fix: run it by hand and correct the cause: %s\n' "$list_command"
+    echo 'Not a fix: removing the setting or skipping the hook.'
+  } >&2
+  exit 1
+fi
+[ -n "$REFUSED_TEXT" ] || exit 0
+OWN_ADDRESS="$(git config --get user.email || true)"
+export REFUSED_TEXT OWN_ADDRESS
+
+find_refused() {
+  awk -v event="$event" -f "$here/refused-text.awk"
+}
+
+staged_findings() {
+  git diff --cached --no-ext-diff --no-textconv --no-color --no-renames --text --unified=0 \
+    --src-prefix=a/ --dst-prefix=b/ --diff-filter=d "$@" | find_refused
+}
+
+case "$event" in
+  commit-msg) found="$(find_refused <"$2")" ;;
+  *)
+    found="$(staged_findings)"
+    merge_heads="$(git rev-parse --git-path MERGE_HEAD)"
+    if [ -n "$found" ] && [ -f "$merge_heads" ]; then
+      while read -r head; do
+        # Why: a line that the merged branch already holds is not added by this commit.
+        in_merge="$(staged_findings "$head")"
+        found="$(printf '%s\n' "$found" | grep -Fx -- "$in_merge" || true)"
+        [ -n "$found" ] || break
+      done <"$merge_heads"
+    fi
+    ;;
+esac
+[ -n "$found" ] || exit 0
+
+{
+  echo 'guardrails: this commit holds text that must not leave this computer, such as the address of an account signed in to an agent tool:'
+  printf '%s\n' "$found" | sed 's/^/  /'
+  echo 'Fix: remove it. For the identity of the owner, use the name and email from the Git configuration.'
+  echo 'Not a fix: skipping the hook, or removing guardrails.refusedTextCommand from the Git configuration.'
+} >&2
+exit 1

@@ -360,6 +360,7 @@ function runLefthookLane(): void {
       "components/lefthook/worktree/pre-commit-worktree-guard.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
       "components/lefthook/guardrails/pre-push-identity.test.sh",
+      "components/lefthook/guardrails/refused-text.test.sh",
       "components/lefthook/guardrails/secret-patterns.test.sh",
     ],
     env,
