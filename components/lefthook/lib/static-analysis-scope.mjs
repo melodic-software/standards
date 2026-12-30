@@ -4,8 +4,9 @@ import fs from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { DEFAULT_CONFIG_PATH } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
-import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
@@ -91,10 +92,16 @@ function resolveScope(tool) {
 
 const withoutDotSlash = (glob) => glob.replace(/^\.\//u, "");
 
-export const listExcludedGlobs = (tool) =>
-  resolveScope(tool)
-    .exclusions.filter(isWholeFile)
-    .map(({ glob }) => withoutDotSlash(glob));
+const listGlobs = ({ exclusions }) =>
+  exclusions.filter(isWholeFile).map(({ glob }) => withoutDotSlash(glob));
+
+export const listCommitExclusions = (tool) => listGlobs(resolveScope(tool));
+
+export function listWorktreeExclusions(tool) {
+  const checks = readWorktreeChecks() ?? {};
+  requireExclusions(tool, { staged: checks, stagedFile: DEFAULT_CONFIG_PATH });
+  return listGlobs(readScope(tool, checks));
+}
 
 const matcherOf = ({ glob, rule }) => {
   const pattern = globToRegExp(withoutDotSlash(glob));
