@@ -23,7 +23,7 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
-  shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
+  shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
   exit "$?"
 fi
-printf '%s\0' "$@" | shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE"
+printf '%s\0' "$@" | shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE"

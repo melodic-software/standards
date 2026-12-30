@@ -19,7 +19,8 @@ const GLOB_SYNTAX_RE = /[*?[{(!+@]/u;
 const TEST_GLOB_RE = /(?:^|\/)(?:tests?|specs?|__tests__)\/|(?:test|spec)[^/]*$/iu;
 const VARIABLE_RE = /[$@]/u;
 
-const WORKFLOW_FILE_RE = /(?:^lefthook|(?:^|\/)action|^\.github\/workflows\/[^/]+)\.ya?ml$/u;
+const LEFTHOOK_FILE_RE = /^(?:lefthook|\.lefthook\/repository)\.ya?ml$/u;
+const WORKFLOW_FILE_RE = /(?:(?:^|\/)action|^\.github\/workflows\/[^/]+)\.ya?ml$/u;
 const SCRIPT_FILE_RE = /\.(?:sh|bash|zsh|psm?1|[cm]?[jt]s|py)$/u;
 const PROJECT_FILE_RE = /\.(?:csproj|slnx?)$/u;
 const PACKAGE_MANAGER_RE = /\b(?:npm|pnpm|yarn)\b/u;
@@ -44,6 +45,14 @@ const TEST_COMMANDS = [
   { command: /\bInvoke-Pester\b|\bNew-PesterConfiguration\b/u, names: ["*.Tests.ps1"] },
   { command: /\bnode\b.* --test\b/u, names: ["*.test.{cjs,mjs,js,cts,mts,ts}"] },
 ];
+
+export function isLefthookFile(path) {
+  return LEFTHOOK_FILE_RE.test(path);
+}
+
+function hasSteps(path) {
+  return isLefthookFile(path) || WORKFLOW_FILE_RE.test(path);
+}
 
 function ancestorsOf(directory) {
   return directory === ROOT ? [ROOT] : [directory, ...ancestorsOf(posix.dirname(directory))];
@@ -195,7 +204,7 @@ class RunnerReach {
 
   #readRunner(path, { mayList, callerStarts = [] }) {
     if (this.#isFollowed(path, { mayList, callerStarts })) return;
-    if (!WORKFLOW_FILE_RE.test(path)) {
+    if (!hasSteps(path)) {
       this.#readWholeFile(path, { mayList, callerStarts });
       return;
     }
@@ -224,11 +233,7 @@ class RunnerReach {
   }
 
   #isRunner(path) {
-    return (
-      SCRIPT_FILE_RE.test(path) ||
-      WORKFLOW_FILE_RE.test(path) ||
-      this.#contents.get(path).startsWith("#!")
-    );
+    return SCRIPT_FILE_RE.test(path) || hasSteps(path) || this.#contents.get(path).startsWith("#!");
   }
 
   #readText({ content, context = "", ...text }) {

@@ -95,14 +95,14 @@ test("the version 1 index records each source's Git mode once", () => {
 
 test("the same destination resolves to the source selected for each target", () => {
   const index = readDestPathsIndex(ROOT);
-  const file = "lefthook.yml";
+  const file = ".github/workflows/pr-check-contract.yml";
   assert.equal(
     lookupSourcePath(index, "melodic-software/.github", file),
-    "components/lefthook/lefthook.yaml",
+    "components/pr-check-contract/pr-check-contract.yml",
   );
   assert.equal(
-    lookupSourcePath(index, "melodic-software/ci-workflows", file),
-    "components/lefthook/lefthook-extras.yaml",
+    lookupSourcePath(index, "melodic-software/provisioning", file),
+    "components/pr-check-contract/pr-check-contract-hosted.yml",
   );
 });
 

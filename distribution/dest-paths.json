@@ -37,7 +37,8 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".npmrc"
+      ".npmrc",
+      "lefthook.yml"
     ],
     "melodic-software/automation-console": [
       ".editorconfig",
@@ -136,7 +137,8 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
     ],
     "melodic-software/dotfiles": [
       ".editorconfig",
@@ -167,7 +169,8 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".npmrc"
+      ".npmrc",
+      "lefthook.yml"
     ],
     "melodic-software/gh-preflight": [
       ".editorconfig",
@@ -218,7 +221,8 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
     ],
     "melodic-software/pr-pipeline-sandbox": [
       ".editorconfig",
@@ -250,7 +254,8 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
-      "data/WinGetExitCodes.json"
+      "data/WinGetExitCodes.json",
+      "lefthook.yml"
     ],
     "melodic-software/songwriting": [
       ".editorconfig",
@@ -280,7 +285,8 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".npmrc"
+      ".npmrc",
+      "lefthook.yml"
     ]
   },
   "sources": {
@@ -296,7 +302,7 @@
       ".github/ISSUE_TEMPLATE/feature-request.yml": "components/issue-body-contract/forms/feature-request.yml",
       ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/PULL_REQUEST_TEMPLATE.md": "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
@@ -313,6 +319,7 @@
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -329,7 +336,7 @@
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook-extras.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -351,7 +358,7 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract-hosted.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
@@ -364,7 +371,7 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",
-      "lefthook.yml": "components/lefthook/lefthook-extras.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
@@ -385,7 +392,7 @@
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -413,6 +420,7 @@
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -426,7 +434,7 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -442,6 +450,7 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/game-studio.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -459,7 +468,7 @@
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -479,7 +488,7 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig": "components/dotnet-analysis/dotnet.tests.globalconfig",
       "nuget.config": "components/dotnet-analysis/nuget.config",
       ".editorconfig": ".editorconfig",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract-hosted.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -494,6 +503,7 @@
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -511,7 +521,7 @@
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review-status.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -525,6 +535,7 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
+      "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract-hosted.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
@@ -540,7 +551,7 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
-      "lefthook.yml": "components/lefthook/lefthook.yaml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -557,6 +568,7 @@
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
+      "lefthook.yml": "lefthook.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/tools.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
@@ -589,8 +601,7 @@
     "components/issue-body-contract/forms/feature-request.yml": "100644",
     "components/issue-body-contract/forms/task.yml": "100644",
     "components/issue-triage/on-issue-triage.yml": "100644",
-    "components/lefthook/lefthook.yaml": "100644",
-    "components/lefthook/lefthook-extras.yaml": "100644",
+    "lefthook.yml": "100644",
     "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",

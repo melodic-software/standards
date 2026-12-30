@@ -1,20 +1,18 @@
 # Lefthook v2 SRP Remotes
 
-Zero-copy Lefthook v2 [remotes](https://lefthook.dev/configuration/remotes/). List `default.yaml` to get every shared hook:
+Zero-copy Lefthook v2 [remotes](https://lefthook.dev/configuration/remotes/). The sync sends the root [`lefthook.yml`](../../lefthook.yml) to every repository. It lists `default.yaml`, which brings every shared hook.
+
+A repository puts its own jobs in `.lefthook/repository.yml`. The shared file names it under [`extends`](https://lefthook.dev/configuration/extends/), and Lefthook ignores the entry where the file does not exist:
 
 ```yaml
-min_version: "2.0.5"
-assert_lefthook_installed: true
-glob_matcher: doublestar
-remotes:
-  - git_url: https://github.com/melodic-software/standards
-    ref: main
-    refetch_frequency: 24h
-    configs:
-      - components/lefthook/default.yaml
 pre-commit:
-  parallel: true
+  jobs:
+    - name: look-at-files
+      glob: "*.ts"
+      run: node tools/look-at-files.ts {staged_files}
 ```
+
+Lefthook merges it by hook and job name, before the shared hooks, so it can add a job, or an `exclude` to a shared job. It cannot change a value that a shared job sets. It can change a top-level setting of `lefthook.yml`. A repository with [Git LFS](https://git-lfs.com/) files must set [`skip_lfs: false`](https://lefthook.dev/configuration/skip_lfs/) there: with the shared `true`, a push succeeds without uploading them. Lefthook reads `remotes` in `lefthook.yml` only, so a repository that wants an opt-in slice from below must [own that file](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component).
 
 `parallel: true` runs the secret scan beside the format and lint jobs. Without it they run one after another.
 
@@ -34,7 +32,7 @@ pre-commit:
 
 `native-extras.yaml` is also opt-in, so `default.yaml` leaves it out. A repository whose contributors and CI runners install `zizmor` and `lychee` lists `components/lefthook/native-extras.yaml` beside `default.yaml` to run `standards-zizmor` (`zizmor --offline`) and `standards-lychee-offline` (`lychee --offline` layering this repository's and the consumer's `lychee.toml` per [Lychee](../lychee/README.md#defaults-extensions-and-overrides), plus `checks.runChecks.lycheeOfflineExclude` from `automation.json`) in parallel inside `standards-lint`.
 
-`pre-push-extras.yaml` is opt-in too. A repository that wants extra change-scoped pre-push ShellCheck analysis lists `components/lefthook/pre-push-extras.yaml` beside `default.yaml` to run `standards-pre-push-shellcheck` (full `shellcheck -x` dataflow analysis on branch-changed shell files from each pushed tip commit, executing any checked-out `.lefthook/shellcheck-sources.sh` from the repository root). `standards-pre-push-preflight` runs by default via `guardrails-hooks.yaml` (`default.yaml`), isolating non-`HEAD` or dirty pushes in a detached worktree and skipping checks covered by `pre-commit` so the hook budget goes to unique pre-push checks (`comment-hygiene` and repo-wide `unwired-test` still run in CI and manual `gh preflight check --changed`). It honors `STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE`, `STANDARDS_PRE_PUSH_PREFLIGHT_ONLY`, and `STANDARDS_PRE_PUSH_PREFLIGHT_SKIP`.
+`standards-pre-push-preflight` runs by default via `guardrails-hooks.yaml` (`default.yaml`), isolating non-`HEAD` or dirty pushes in a detached worktree and skipping checks covered by `pre-commit` so the hook budget goes to unique pre-push checks (`comment-hygiene` and repo-wide `unwired-test` still run in CI and manual `gh preflight check --changed`). It keeps `shellcheck`, because the commit hook runs that [without the data-flow analysis](#shell-files). It honors `STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE`, `STANDARDS_PRE_PUSH_PREFLIGHT_ONLY`, and `STANDARDS_PRE_PUSH_PREFLIGHT_SKIP`.
 
 `comment-lint.yaml` and `guardrails.yaml` hold only those jobs, for a repository that takes nothing else. `lefthook-slices.test.sh` fails when a job differs between these files and `default.yaml`.
 
@@ -88,19 +86,19 @@ The secret scans are stricter:
 
 The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first line is an `sh`, `bash` or `dash` shebang or a `# shellcheck shell=` directive for one of the three. [`lib/shell-files.sh`](lib/shell-files.sh) holds that rule, and the ci-workflows `shellcheck` and `shfmt` actions read it from there. It looks at the first 256 bytes only, because Linux reads no more of a shebang. The `-extensionless` jobs need `glob_matcher: doublestar` to reach a folder with a dot in its name.
 
-To keep a normal commit within the hook budget, `standards-lint-shell` checks the staged scripts in parallel and turns off ShellCheck's [dataflow analysis](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md) (`--extended-analysis=false`), which about halves its CPU time. A script that fails this quick check is checked again with the full analysis, and only that result counts. CI runs the full analysis on every script, so a finding such as SC2317 (unreachable command) can show first there.
+To keep a normal commit within the hook budget, `standards-lint-shell` checks the staged scripts in parallel and turns off ShellCheck's [dataflow analysis](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md) (`--extended-analysis=false`), which about halves its CPU time. A script that fails this quick check is checked again with the full analysis, and only that result counts. The push hook runs the full analysis on the changed scripts and CI on every script, so a finding such as SC2317 (unreachable command) can show first there.
 
 A repository whose scripts source files that Git does not hold, for example files that its build copies into place, commits `.lefthook/shellcheck-sources.sh`. The job runs it with `sh` from the repository root, with a new empty folder and the staged scripts as arguments. It writes those files into the folder, at the paths they have beside the scripts, and ShellCheck then finds them with [`--source-path`](https://www.shellcheck.net/wiki/SC1091), also through a `source-path=SCRIPTDIR/<folder>` directive. A source that is in neither place still fails with SC1091.
 
 ## Extensibility and Overrides
 
-- Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
-  `lefthook.yml` settings remain authoritative.
+- Every slice declares **zero top-level keys** and **zero `skip:`** rules, so the settings of
+  `lefthook.yml` and `.lefthook/repository.yml` count.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
   `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`, `commit-identity`,
   `shell`, `go`, `js`, `python`, `toml`, `gdscript`, `sql`, `docker`, `jq`, `systemd`, `lua`, `powershell`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, `policy-ratchets`, and tool names).
-- `exclude_tags` under the hook (`pre-commit: { exclude_tags: [typos] }`; at the top level it does nothing), in the repository's `lefthook.yml` (where the sync does not manage it) or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups. A list in `lefthook-local.yml` replaces the one in `lefthook.yml`, so repeat the entries that must stay skipped.
+- `exclude_tags` under the hook (`pre-commit: { exclude_tags: [typos] }`; at the top level it does nothing), in the repository's `.lefthook/repository.yml` or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups. A list in `lefthook-local.yml` replaces the one in `.lefthook/repository.yml`, so repeat the entries that must stay skipped.
 - To change one job of `pipeline.yaml`, repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:
 
   ```yaml
