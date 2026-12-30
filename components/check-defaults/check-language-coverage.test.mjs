@@ -98,7 +98,7 @@ test("a file that automation.json leaves out counts as excluded, with the reason
     writeFileSync(path.join(root, "automation.json"), JSON.stringify(settings));
     let out = "";
     const code = await main(["--root", root, "--files-stdin", "--json"], {
-      stdin: Readable.from(["src/app.py\nold/app.py\nold/app.rs\n"]),
+      stdin: Readable.from(["src/app.py\nold/app.py\nOld/app.py\nold/app.rs\n"]),
       stdout: { write: (chunk) => (out += chunk) },
     });
     return { code, ...JSON.parse(out) };
@@ -107,9 +107,9 @@ test("a file that automation.json leaves out counts as excluded, with the reason
     { glob: "old/**", reason: "Frozen." },
     { glob: "src/**", rule: "F401", reason: "One rule only." },
   ]);
-  assert.deepEqual(stats, { checked: 1, excluded: { "Frozen.": 1 } });
+  assert.deepEqual(stats, { checked: 2, excluded: { "Frozen.": 1 } });
   assert.deepEqual([code, findings.map(({ file }) => file)], [1, ["old/app.rs"]]);
-  await assert.rejects(run([{ glob: "old/**" }]), /automation\.json has no reason/u);
+  await assert.rejects(run([{ glob: "old/**" }]), /exclude\[0\] must be/u);
 });
 
 test("extractNormalizedExtension handles dotfiles, nested paths, and extensionless files", () => {

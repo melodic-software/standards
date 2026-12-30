@@ -4,6 +4,7 @@ import fs from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { DEFAULT_CONFIG_PATH } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
 import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
 
@@ -59,7 +60,7 @@ function readScope(tool, checks) {
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)
-          .map(({ glob, rule }) => ({ glob: glob.trim(), rule: rule?.trim() }))
+          .map(({ glob, rule, reason }) => ({ glob: glob.trim(), rule: rule?.trim(), reason }))
       : [],
   };
 }
@@ -92,6 +93,13 @@ const matcherOf = ({ glob, rule }) => {
   const pattern = globToRegExp(glob.replace(/^\.\//u, ""));
   return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
 };
+
+export function listWholeFileExclusions(tool, checks) {
+  requireExclusions(tool, { staged: checks, stagedFile: DEFAULT_CONFIG_PATH });
+  return readScope(tool, checks)
+    .exclusions.filter(isWholeFile)
+    .map((entry) => ({ ...entry, matches: matcherOf(entry) }));
+}
 
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);

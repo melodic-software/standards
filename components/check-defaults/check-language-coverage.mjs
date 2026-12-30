@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
+import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
@@ -63,12 +64,10 @@ function indexExclude(exclude, registryPath) {
 }
 
 function readRepositoryExclude(root) {
-  const tools = Object.values(readWorktreeChecks(root)?.staticAnalysis?.tools ?? {});
-  const wholeFiles = tools
-    .flatMap(({ exclude }) => exclude ?? [])
-    .filter(({ rule }) => rule === undefined)
-    .map(({ glob, reason }) => ({ globs: [glob.replace(/^\.\//u, "")], reason }));
-  return indexExclude(wholeFiles, "automation.json");
+  const checks = readWorktreeChecks(root) ?? {};
+  return Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
+    listWholeFileExclusions(tool, checks),
+  );
 }
 
 function reasonToExclude(file, exclude) {
@@ -232,7 +231,9 @@ export function evaluateLanguageCoverage({
     }
     const verdict = judgeFile({ file, root, registry });
     const { finding, reason } =
-      verdict === CHECKED ? { reason: reasonToExclude(file, repositoryExclude) } : verdict;
+      verdict === CHECKED
+        ? { reason: repositoryExclude.find(({ matches }) => matches({ file }))?.reason }
+        : verdict;
     if (finding) {
       findings.push(finding);
     } else if (reason === undefined) {
