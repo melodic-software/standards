@@ -1,7 +1,3 @@
----
-standards-contract: 2.0.0
----
-
 # guidance
 
 Advisory engineering positions weighed during interviewing, designing, planning, building, reviewing, or operating. Nothing here is binding; reviews cite these as advisory findings only. Binding rules live in [`../standards/`](../standards/README.md).

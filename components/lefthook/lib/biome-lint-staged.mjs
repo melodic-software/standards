@@ -21,7 +21,7 @@ const REFUSED_STATUS = 1;
 export const NOT_CHECKED_STATUS = 2;
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
-const errorKey = ({ file, rule, line, column }) => [rule, file, line, column].join("\0");
+const findingKey = ({ file, rule, line, column }) => [rule, file, line, column].join("\0");
 const longest = (lists) =>
   lists.reduce((best, list) => (list.length > best.length ? list : best), []);
 
@@ -67,18 +67,18 @@ function readSettings(copies) {
 const COUNTED_SEVERITIES = new Set(["fatal", "error", "warning"]);
 const isCounted = ({ severity }) => COUNTED_SEVERITIES.has(severity);
 
-function groupErrors(errors, copies) {
+function groupFindings(findings, copies) {
   const linesByFile = new Map(copies.map(({ file, lines }) => [file, lines]));
-  const withCode = errors.map((error) => ({
-    ...error,
-    code: linesByFile.get(error.file)?.[error.line - 1],
+  const withCode = findings.map((finding) => ({
+    ...finding,
+    code: linesByFile.get(finding.file)?.[finding.line - 1],
   }));
   return Map.groupBy(withCode, groupKey);
 }
 
-function selectMatching(errors, oldLines) {
+function selectMatching(findings, oldLines) {
   const unmatched = [...oldLines];
-  return errors.filter(({ code }) => {
+  return findings.filter(({ code }) => {
     const match = unmatched.indexOf(code);
     if (match !== -1) unmatched.splice(match, 1);
     return match !== -1;
@@ -93,13 +93,13 @@ function listChangesByParent() {
     );
 }
 
-function compareGroups(errors, changedFiles, { changesByParent, lintCopies }) {
+function compareGroups(findings, changedFiles, { changesByParent, lintCopies }) {
   const parents = changesByParent.map((changes) => {
     const copies = readOldCopies(changedFiles.flatMap((file) => changes.get(file) ?? []));
-    return { copies, groups: groupErrors(lintCopies(copies), copies) };
+    return { copies, groups: groupFindings(lintCopies(copies), copies) };
   });
   const stagedCopies = readStagedCopies(changedFiles);
-  const risen = [...groupErrors(errors, stagedCopies)]
+  const risen = [...groupFindings(findings, stagedCopies)]
     .map(([key, group]) => ({
       group,
       old: longest(parents.map(({ groups }) => groups.get(key) ?? [])),
@@ -109,13 +109,13 @@ function compareGroups(errors, changedFiles, { changesByParent, lintCopies }) {
 
   const risenFiles = new Set(risen.map(({ group: [{ file }] }) => file));
   const copies = stagedCopies.filter(({ file }) => risenFiles.has(file));
-  const seenAlone = new Set(lintCopies(copies).map(errorKey));
+  const seenAlone = new Set(lintCopies(copies).map(findingKey));
   const filesWithOldCopy = new Set(
     parents.flatMap((parent) => parent.copies.map(({ file }) => file)),
   );
   return risen.map(({ group, old }) => {
-    const isComparable = (error) =>
-      !filesWithOldCopy.has(error.file) || seenAlone.has(errorKey(error));
+    const isComparable = (finding) =>
+      !filesWithOldCopy.has(finding.file) || seenAlone.has(findingKey(finding));
     const comparable = group.filter(isComparable);
     const kept = selectMatching(
       comparable,
@@ -125,27 +125,29 @@ function compareGroups(errors, changedFiles, { changesByParent, lintCopies }) {
       before: old.length,
       now: comparable.length,
       added:
-        comparable.length > old.length ? comparable.filter((error) => !kept.includes(error)) : [],
-      notCompared: group.filter((error) => !isComparable(error)),
+        comparable.length > old.length
+          ? comparable.filter((finding) => !kept.includes(finding))
+          : [],
+      notCompared: group.filter((finding) => !isComparable(finding)),
     };
   });
 }
 
-function findNewErrors({ files, layeredConfig, biomeCmd }) {
-  const errors = lintFiles({ rootDir: ".", configPath: layeredConfig, files, biomeCmd }).filter(
+function collectNewFindings({ files, layeredConfig, biomeCmd }) {
+  const findings = lintFiles({ rootDir: ".", configPath: layeredConfig, files, biomeCmd }).filter(
     isCounted,
   );
-  if (errors.length === 0) return { risen: [], notCompared: [], total: 0 };
+  if (findings.length === 0) return { risen: [], notCompared: [], total: 0 };
   const config = { ...JSON.parse(fs.readFileSync(layeredConfig, "utf8")), vcs: { enabled: false } };
   const changesByParent = listChangesByParent();
   const changedFiles = files.filter((file) =>
     changesByParent.every((changes) => changes.has(file)),
   );
   const unchangedFiles = new Set(files).difference(new Set(changedFiles));
-  const filesWithErrors = new Set(errors.map(({ file }) => file));
+  const filesWithFindings = new Set(findings.map(({ file }) => file));
   const groups = compareGroups(
-    errors.filter(({ file }) => !unchangedFiles.has(file)),
-    changedFiles.filter((file) => filesWithErrors.has(file)),
+    findings.filter(({ file }) => !unchangedFiles.has(file)),
+    changedFiles.filter((file) => filesWithFindings.has(file)),
     {
       changesByParent,
       lintCopies: (copies) =>
@@ -161,7 +163,7 @@ function findNewErrors({ files, layeredConfig, biomeCmd }) {
   return {
     risen: groups.filter(({ added }) => added.length > 0),
     notCompared: groups.flatMap(({ notCompared }) => notCompared),
-    total: errors.length,
+    total: findings.length,
   };
 }
 
@@ -193,9 +195,9 @@ function report({ risen, notCompared, total }) {
   process.stderr.write(lines.join(""));
 }
 
-export function refuseNewErrors({ files, layeredConfig, biomeCmd }) {
+export function refuseNewFindings({ files, layeredConfig, biomeCmd }) {
   try {
-    const result = findNewErrors({ files, layeredConfig, biomeCmd });
+    const result = collectNewFindings({ files, layeredConfig, biomeCmd });
     report(result);
     return result.risen.length > 0 ? REFUSED_STATUS : 0;
   } catch (error) {

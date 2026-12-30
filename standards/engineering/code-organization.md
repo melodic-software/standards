@@ -46,7 +46,7 @@ There is no versioning of internal surfaces: no parallel old-and-new entry point
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 
-The same logic never has two copies, documented or not. Code that looks alike but follows different rules, or belongs to different bounded contexts (T1 and T2 in `reference-dont-duplicate.md`), stays separate, and a decision record says why when a reader would take it for a copy. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md#files-that-may-be-copied) names may be copied.
+The same logic never has two copies, documented or not. Code that looks alike but follows different rules, or belongs to different bounded contexts (T1 and T2 in `reference-dont-duplicate.md`), stays separate, and a decision record says why when a reader would take it for a copy. Between repositories, only the files that [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) allows may be copied.
 
 ## Related
 
