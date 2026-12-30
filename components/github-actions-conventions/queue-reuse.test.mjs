@@ -34,9 +34,18 @@ test("a run that can skip its tests must not be offered to the merge queue", asy
   ]);
 });
 
+test("a condition that another one can outvote does not protect the queue", async (t) => {
+  const title = `${REUSE} && (${TESTS_ON} || github.event_name == 'pull_request')`;
+  assert.deepEqual(await linesReportedFor(t, { title, testsCondition: TESTS_ON }), [
+    ".github/workflows/pr-require-checks.yml:2",
+  ]);
+});
+
 test("a title that leaves out runs without tests is accepted", async (t) => {
-  const title = `${REUSE} && ${TESTS_ON}`;
-  assert.deepEqual(await linesReportedFor(t, { title, testsCondition: TESTS_ON }), []);
+  for (const guard of [TESTS_ON, TESTS_ON.replaceAll(" ", "")]) {
+    const title = `${REUSE} && ${guard}`;
+    assert.deepEqual(await linesReportedFor(t, { title, testsCondition: TESTS_ON }), []);
+  }
 });
 
 test("a repository that always runs its tests needs no extra condition", async (t) => {
