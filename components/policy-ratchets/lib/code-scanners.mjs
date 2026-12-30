@@ -190,9 +190,33 @@ function scanTextForBidiUnicode(text, filePath, severity = "error") {
   return Object.freeze(findings);
 }
 
-function isText(bytes, normalized) {
-  if (bytes.includes(0)) return false;
-  return isKnownTextPath(normalized) || hasUtf16Bom(bytes) || isValidUtf8(bytes);
+const MARK_BINARY = "; if it is binary, mark it binary in .gitattributes on the base branch first";
+const NOT_AN_EXCLUDE = "Not a fix: a bidiUnicodeExclude entry.";
+
+function describeNulByte(bytes, at, isKnownText) {
+  const linesBefore = decodeBidiCandidateBytes(bytes.subarray(0, at)).split("\n");
+  const line = linesBefore.length;
+  return {
+    line,
+    column: [...linesBefore.at(-1)].length + 1,
+    codePoint: "U+0000",
+    category: "nul-byte",
+    message: `file contains NUL bytes, the first at line ${String(line)}. Fix: delete them, or save UTF-16 text as UTF-8${isKnownText ? "" : MARK_BINARY}. ${NOT_AN_EXCLUDE}`,
+  };
+}
+
+function describeNotText(bytes, normalized) {
+  const isKnownText = isKnownTextPath(normalized);
+  const nulAt = bytes.indexOf(0);
+  if (nulAt >= 0) return describeNulByte(bytes, nulAt, isKnownText);
+  if (isKnownText || hasUtf16Bom(bytes) || isValidUtf8(bytes)) return null;
+  return {
+    line: 1,
+    column: 1,
+    codePoint: "non-UTF-8",
+    category: "unclassified-non-utf8",
+    message: `file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8${MARK_BINARY}. ${NOT_AN_EXCLUDE}`,
+  };
 }
 
 export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", gitBinaryPaths) {
@@ -200,19 +224,10 @@ export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", git
   if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
     return Object.freeze({ skipped: true, findings: Object.freeze([]) });
   }
-  if (!isText(bytes, normalized)) {
-    const notText = Object.freeze({
-      rule: "bidi-unicode",
-      severity,
-      file: normalized,
-      line: 1,
-      column: 1,
-      codePoint: "non-UTF-8",
-      category: "unclassified-non-utf8",
-      message:
-        "file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8; if it is binary, mark it binary in .gitattributes on the base branch first. Not a fix: a bidiUnicodeExclude entry.",
-    });
-    return Object.freeze({ skipped: false, findings: Object.freeze([notText]) });
+  const notText = describeNotText(bytes, normalized);
+  if (notText) {
+    const finding = Object.freeze({ rule: "bidi-unicode", severity, file: normalized, ...notText });
+    return Object.freeze({ skipped: false, findings: Object.freeze([finding]) });
   }
   const findings = scanTextForBidiUnicode(decodeBidiCandidateBytes(bytes), normalized, severity);
   return Object.freeze({ skipped: false, findings });

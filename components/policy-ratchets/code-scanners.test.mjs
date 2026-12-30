@@ -630,25 +630,31 @@ test("a Pester test after a line with very many comments is scanned", () => {
 
 const GLTF_HEADER = Buffer.from("glTF\x02\0\0\0\x64\0\0\0");
 
-for (const [name, path, bytes] of [
-  ["zero bytes", "data.npz", Buffer.alloc(100)],
-  ["a glTF header", "model.glb", GLTF_HEADER],
-  [
-    "text and then zero bytes",
-    "data.npz",
-    Buffer.concat([Buffer.alloc(9000, "a"), Buffer.alloc(9)]),
-  ],
-  ["a text file with zero bytes", "notes.md", Buffer.from(`a${ZERO_WIDTH_SPACE}\0\0`)],
-  ["UTF-16", "notes.md", Buffer.from("\u{feff}hi", "utf16le")],
+for (const [name, path, bytes, place] of [
+  ["zero bytes", "data.npz", Buffer.alloc(100), [1, 1]],
+  ["a glTF header", "model.glb", GLTF_HEADER, [1, 6]],
+  ["text and then zero bytes", "data.npz", Buffer.from(`${"a\n".repeat(9000)}b\0\0`), [9001, 2]],
+  ["a text file with zero bytes", "notes.md", Buffer.from(`a\n${ZERO_WIDTH_SPACE}é\0\0`), [2, 3]],
+  ["UTF-16", "notes.md", Buffer.from("\u{feff}hi", "utf16le"), [1, 2]],
 ]) {
   test(`a file with NUL bytes gets one finding: ${name}`, () => {
     const findings = evaluateBidiUnicode([{ path, bytes }]);
     assert.deepEqual(
-      findings.map(({ category }) => category),
-      ["unclassified-non-utf8"],
+      findings.map(({ category, line, column }) => [category, line, column]),
+      [["nul-byte", ...place]],
     );
   });
 }
+
+test("the NUL message names the line, and .gitattributes only where it has an effect", () => {
+  const messageFor = (path) =>
+    evaluateBidiUnicode([{ path, bytes: Buffer.from("a\nb\0") }])[0].message;
+  for (const path of ["notes.md", "model.glb"]) {
+    assert.match(messageFor(path), /NUL bytes, the first at line 2\. Fix: delete them/u);
+  }
+  assert.match(messageFor("model.glb"), /mark it binary in \.gitattributes/u);
+  assert.doesNotMatch(messageFor("notes.md"), /gitattributes/u);
+});
 
 test("a file with NUL bytes that is marked binary gets no finding", () => {
   const files = [{ path: "model.glb", bytes: GLTF_HEADER }];
