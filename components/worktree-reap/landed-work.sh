@@ -290,7 +290,7 @@ resolve_base() {
 patch_ids() {
   local p="$1" range="$2" out="$3" patches="$WORKDIR/patches.$$" pairs="$WORKDIR/pairs.$$" rc=0
   : >"$out"
-  git -C "$p" log -p --no-merges --no-color "$range" >"$patches" 2>/dev/null || rc=1
+  git -C "$p" log -p --no-merges --no-color --ignore-submodules=none --submodule=short "$range" >"$patches" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$patches" ]]; then
     git patch-id --verbatim <"$patches" >"$pairs" || rc=1
     cut -d' ' -f1 "$pairs" | sort >"$out"
@@ -308,7 +308,7 @@ extend_base_window() {
   : >"$new"
   comm -23 "$needed" "$seen" >"$missing" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$missing" ]]; then
-    git -C "$p" log -p --no-merges --no-color --no-walk --stdin <"$missing" >"$patches" 2>/dev/null || rc=1
+    git -C "$p" log -p --no-merges --no-color --ignore-submodules=none --submodule=short --no-walk --stdin <"$missing" >"$patches" 2>/dev/null || rc=1
     if ((rc == 0)) && [[ -s "$patches" ]]; then
       git patch-id --verbatim <"$patches" >"$new" || rc=1
     fi
@@ -341,7 +341,7 @@ L_BASE=""
 L_REASON=""
 
 classify_landed() {
-  local p="$1" range_id branch_expected branch_count
+  local p="$1" range_id branch_expected branch_count branch_merges
   local base_ids branch_ids touched
   local base_sha="" mb="" base_col="" base_reason="worker-result-missing"
   L_STATE="?"
@@ -381,7 +381,8 @@ classify_landed() {
 
   branch_ids="$WORKDIR/branch.ids"
   branch_expected=$(git -C "$p" rev-list --count --no-merges "$mb..HEAD" 2>/dev/null) || branch_expected=""
-  if [[ -z "$branch_expected" ]]; then
+  branch_merges=$(git -C "$p" rev-list --count --merges "$mb..HEAD" 2>/dev/null) || branch_merges=""
+  if [[ -z "$branch_expected" || -z "$branch_merges" ]]; then
     L_REASON="branch-range-unreadable"
     return 0
   fi
@@ -395,7 +396,7 @@ classify_landed() {
     return 0
   fi
 
-  if git -C "$p" diff "$mb..HEAD" >"$WORKDIR/rangediff" 2>/dev/null && [[ -s "$WORKDIR/rangediff" ]]; then
+  if git -C "$p" diff --ignore-submodules=none --submodule=short "$mb..HEAD" >"$WORKDIR/rangediff" 2>/dev/null && [[ -s "$WORKDIR/rangediff" ]]; then
     range_id=$(git patch-id --verbatim <"$WORKDIR/rangediff" | cut -d' ' -f1)
     if [[ -n "$range_id" ]] && grep -Fxq "$range_id" "$base_ids"; then
       L_STATE="yes"
@@ -404,7 +405,8 @@ classify_landed() {
     fi
   fi
 
-  if [[ "$branch_expected" -gt 0 ]]; then
+  # Why: no patch ID covers what a merge commit adds, so the content comparison below judges a branch with one.
+  if [[ "$branch_expected" -gt 0 && "$branch_merges" -eq 0 ]]; then
     local unmatched="$WORKDIR/branch-not-on-base"
     if comm -23 "$branch_ids" "$base_ids" >"$unmatched" 2>/dev/null; then
       if [[ ! -s "$unmatched" ]]; then
@@ -419,7 +421,7 @@ classify_landed() {
   fi
 
   touched="$WORKDIR/touched"
-  if ! git -C "$p" diff --name-only --no-renames -z "$mb..HEAD" >"$touched" 2>/dev/null; then
+  if ! git -C "$p" diff --name-only --no-renames --ignore-submodules=none -z "$mb..HEAD" >"$touched" 2>/dev/null; then
     L_REASON="touched-paths-unreadable"
     return 0
   fi
@@ -440,7 +442,7 @@ classify_landed() {
   local -a chunk=()
   for ((i = 0; i < ${#specs[@]}; i += 200)); do
     chunk=("${specs[@]:i:200}")
-    git -C "$p" diff --quiet --no-renames "$base_sha..HEAD" -- "${chunk[@]}" 2>/dev/null
+    git -C "$p" diff --quiet --no-renames --ignore-submodules=none "$base_sha..HEAD" -- "${chunk[@]}" 2>/dev/null
     rc=$?
     if [[ "$rc" -eq 1 ]]; then
       differs=1

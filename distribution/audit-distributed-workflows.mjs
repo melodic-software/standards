@@ -392,8 +392,8 @@ function readListenerTemplates({ root, manifest, findings }) {
   return templates;
 }
 
-function describeListener(manifest, target, managed, templates) {
-  const component = managed || RECOVERY;
+function describeListener({ manifest, target, managed, templates, local }) {
+  const component = managed || (local ? SHARED_CALLER : RECOVERY);
   const { source, defaultPath, text } = templates[component];
   if (!managed) return { component, destination: defaultPath };
   return {
@@ -418,7 +418,7 @@ export function auditRecoveryContracts({ root, manifest, fleetRoot }) {
       repository,
       directory: local ? root : path.join(fleetRoot, repository),
       mode: queued && !queued.has(path.basename(repository)) ? PUSH : QUEUE,
-      ...describeListener(manifest, target, managed, templates),
+      ...describeListener({ manifest, target, managed, templates, local }),
     };
     rows.push(readRecoveryRow(input, findings));
   }
