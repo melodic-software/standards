@@ -765,7 +765,7 @@ test("audit-fleet.ts run-batch flags a repository whose Dependabot settings are 
   assert.deepEqual(run.flagged, ["sample"]);
   assert.match(run.stdout, /::error::\.github\/dependabot\.yml or .+: unreadable-settings: /u);
   assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
-  assert.match(run.stderr, /not valid YAML/u);
+  assert.match(run.stdout, /not valid YAML/u);
 });
 
 test("audit-fleet.ts run-batch fails without flagging a repository when the Dependabot analyzer is broken", (t) => {

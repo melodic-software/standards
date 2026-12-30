@@ -225,13 +225,13 @@ function analyzeDependabot(root: string, repository: string) {
 
 export function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome {
   const res = analyzeDependabot(dir, repo.repository);
-  if (res.stderr) process.stderr.write(res.stderr);
   if (!res.hasVerdict && analyzeDependabot(process.cwd(), "standards").hasVerdict) {
     process.stdout.write(
-      `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
+      `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n${res.stderr}`,
     );
     return "findings";
   }
+  if (res.stderr) process.stderr.write(res.stderr);
   if (!res.hasVerdict) {
     process.stdout.write(
       `::error::the Dependabot policy check exited ${String(res.status)} without a verdict, also on standards itself. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the analyzer or policy file that its error names. Leaving the repository out of the audit is not a fix.\n`,

@@ -104,6 +104,13 @@ test("a private repository that cannot be audited fails the run without its name
   }
 });
 
+test("the issue says why the Dependabot settings of a private repository cannot be read", (t) => {
+  const run = runAudit(t, "private", {}, { DEPENDABOT_TEXT: "planted: [" });
+  assert.equal(run.status, 1, run.publicText);
+  assert.doesNotMatch(run.publicText, PRIVATE_TEXT);
+  assert.match(run.issue, /unreadable-settings: .+not valid YAML/u);
+});
+
 test("a private repository without findings passes and gets no issue", (t) => {
   const run = runAudit(t, "private", {}, {});
   assert.equal(run.status, 0, run.publicText);
