@@ -53,11 +53,11 @@ JS_BRACED_TAG = re.compile(
     r"|augments|this|enum|template)\s*\{"
 )
 JS_BARE_TAG = re.compile(
-    r"(?m)^[ \t]*(?:/\*\*|\*(?!/))?[ \t]*(?:@(?:overload|readonly|private|protected|override|class"
+    r"(?m)^[ \t]*(?:(?:/\*\*|\*(?!/))[ \t]*)?(?:@(?:overload|readonly|private|protected|override|class"
     r"|constructor|(?:callback|typedef)[ \t]+[\w$.]+"
     r"|template[ \t]+(?:[\w$]+|\[[^\]\n]*\])(?:[ \t]*,[ \t]*[\w$]+)*"
-    r"|import\s+(?:[\w$]+|\*\s*as\s+[\w$]+)?[\s,]*(?:\{[\w$\s,*]*\}[\s*]*)?\s*from\s*(?:'[^'\n]*'|\"[^\"\n]*\"))"
-    r"[ \t]*)+(?:\*/)?[ \t]*$"
+    r"|import\s+(?:(?:[\w$]+|\*\s*as\s+[\w$]+)[\s,]+)?(?:\{[\w$\s,*]*\}[\s*]*)?from\s*(?:'[^'\n]*'|\"[^\"\n]*\"))"
+    r"[ \t]*)+(?:\*/[ \t]*)?$"
 )
 JS_CHECKABLE = re.compile(r"\.[cm]?jsx?(?:\.tmpl)?$")
 TS_CHECK = re.compile(r"^\s*//+\s*@ts-check\b")
