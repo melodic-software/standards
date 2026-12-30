@@ -97,16 +97,18 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
 }
 
 function speedUpLaterRuns(repoRoot, env) {
-  const { status, stdout } = spawnSync("git", ["rev-parse", "--absolute-git-dir"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env,
-  });
+  const { status, stdout } = spawnSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+    { cwd: repoRoot, encoding: "utf8", env },
+  );
   if (status !== 0) return {};
-  const inGitFolder = (name) => path.join(stdout.trim(), name);
+  const [gitFolder, sharedGitFolder] = stdout.trim().split(/\r?\n/u);
+  const inGitFolder = (name) => path.join(gitFolder, name);
   return {
     NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? inGitFolder("node-compile-cache"),
     AUTOMATION_SA_RESULTS_CACHE_DIR: inGitFolder("static-analysis-cache"),
+    AUTOMATION_SA_PACKAGES_CACHE_DIR: path.join(sharedGitFolder, "static-analysis-packages"),
     AUTOMATION_SA_TOOLS_CACHE_DIR:
       env.AUTOMATION_SA_TOOLS_CACHE_DIR ?? inGitFolder("static-analysis-tools"),
   };

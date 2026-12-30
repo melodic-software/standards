@@ -186,20 +186,24 @@ test("another base branch does not become the default branch", async (t) => {
   );
 });
 
-test("the engine keeps its results in the Git folder of the worktree that it checks", async (t) => {
+test("the engine keeps its results per worktree and shares the installed packages", async (t) => {
   const { parent, rootDir } = useRepository(t);
   commitFiles(rootDir, { "a.ts": "" });
   git(rootDir, "worktree", "add", "--quiet", "../other");
   const shown = async (folder) => {
-    const [{ message }] = await check(t, {
+    const found = await check(t, {
       repoRoot: path.join(parent, folder),
-      shows: ["AUTOMATION_SA_RESULTS_CACHE_DIR"],
+      shows: ["AUTOMATION_SA_RESULTS_CACHE_DIR", "AUTOMATION_SA_PACKAGES_CACHE_DIR"],
       outcomes: ["knip-outcome=success"],
     });
-    return path.relative(realpathSync(parent), message);
+    return found.map(({ message }) => path.relative(realpathSync(parent), message));
   };
-  assert.equal(await shown("upstream"), "upstream/.git/static-analysis-cache");
-  assert.equal(await shown("other"), "upstream/.git/worktrees/other/static-analysis-cache");
+  const packages = "upstream/.git/static-analysis-packages";
+  assert.deepEqual(await shown("upstream"), ["upstream/.git/static-analysis-cache", packages]);
+  assert.deepEqual(await shown("other"), [
+    "upstream/.git/worktrees/other/static-analysis-cache",
+    packages,
+  ]);
 });
 
 test("the name of a tool is not taken for a file", async (t) => {
