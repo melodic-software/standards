@@ -11,7 +11,11 @@ const COVERS_ALL = ["*", "**", "**/*"];
 const asList = (value) => [value ?? []].flat();
 const readYaml = (...segments) =>
   parse(readFileSync(path.join(...segments), "utf8"), { merge: true }) ?? {};
-const jobsOf = (jobs) => asList(jobs).flatMap((job) => [job, ...jobsOf(job?.group?.jobs)]);
+const jobsOf = (jobs, outerLabels = []) =>
+  asList(jobs).flatMap((job) => {
+    const labels = [...outerLabels, job?.name, ...asList(job?.tags)];
+    return [{ ...job, labels }, ...jobsOf(job?.group?.jobs, labels)];
+  });
 const isProtected = ({ tags }) => asList(tags).some((tag) => PROTECTED_TAGS.includes(tag));
 
 export function findProtectedJobSettings(repoRoot, file, standardsRoot) {
@@ -21,7 +25,7 @@ export function findProtectedJobSettings(repoRoot, file, standardsRoot) {
     const jobs = slices.flatMap((slice) => jobsOf(slice[hook]?.jobs)).filter(isProtected);
     if (jobs.length === 0) return [];
     const names = jobs.map(({ name }) => name);
-    const labels = [...names, ...jobs.flatMap(({ tags }) => tags)];
+    const labels = jobs.flatMap((job) => job.labels);
     return [
       ...HOOK_SWITCHES.filter((key) => (settings?.[key] ?? false) !== false),
       ...asList(settings?.exclude)
