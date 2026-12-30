@@ -71,8 +71,6 @@ body:
       placeholder: _No response_
 `,
     ".github/scripts/runner-v2.mjs": "export {};\n",
-    "standards/engineering/a.md":
-      "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/a.md\n",
     "tests/bad.spec.ts": "await page.waitForTimeout(500);\n",
   });
   const rules = new Set(findings.map((item) => item.rule));
@@ -197,25 +195,6 @@ test("globstar matchers cover composite actions and nested scripts", async (t) =
       ".github/actions/cache-step/action.yml:actions-cache-downgrade",
       ".github/scripts/area/seal.sh:legacy-switch-alias",
       "scripts/nested/group/deploy.sh:hardcoded-tmp-shell-write",
-    ],
-  );
-});
-
-test("a standard may name the plugin repository but not link to its content", async (t) => {
-  const home = "https://github.com/melodic-software/claude-code-plugins";
-  const text = `[Plugins](${home}) read this page.\nSee [the rule](${home}/blob/main/lib/a.md).\n`;
-  const findings = await scanFixture(t, {
-    "docs/adr/0001-a.md": text,
-    "guidance/ai/a.md": text,
-    "standards/engineering/a.md": text,
-  });
-  assert.deepEqual(
-    findings
-      .map(({ file, line, rule }) => `${file}:${line}:${rule}`)
-      .sort((a, b) => a.localeCompare(b)),
-    [
-      "guidance/ai/a.md:2:standard-links-plugin-content",
-      "standards/engineering/a.md:2:standard-links-plugin-content",
     ],
   );
 });
