@@ -90,7 +90,7 @@ export function trackPrivateRepositories<T extends { issueBody: string | undefin
       : []),
     ...(issueErrors.length > 0
       ? [
-          `issue not updated: ${String(issueErrors.length)} (${describeStatuses(issueErrors)}). Fix: re-run this job. If it repeats, check that every private sync target in distribution/dest-paths.json has issues enabled, is not archived and lets ISSUE_ASSIGNEE be assigned. Leaving the repository out is not a fix.`,
+          `issue not updated: ${String(issueErrors.length)} (${describeStatuses(issueErrors)}). Fix: re-run this job. If it repeats, check that every private sync target in distribution/dest-paths.json has issues enabled and is not archived. Leaving the repository out is not a fix.`,
         ]
       : []),
   ];

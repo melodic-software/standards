@@ -92,7 +92,8 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
 
 - **Blocking:** Native blocked-by edge (auto-clears on blocker close), never a label.
 - **Peer links:** Native symmetric `"Relates to"` edge (`addRelatesTo` / `removeRelatesTo`, REST `/relates_to`), distinct from directional blocked-by and parent/sub-issue edges.
-- **Claims:** Native assignee + a lease that expires, set by the tracker tool in use, never a label.
+- **Assignee:** An assigned person has a question to answer or a step that only they can do. Nothing else assigns a person: no report, no claim.
+- **Claims:** The issue's [linked branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-a-branch-for-an-issue). GitHub accepts a branch name once, so only one session can create it.
 
 ### Issue Artifacts
 
@@ -121,7 +122,7 @@ Automation capabilities follow a four-state PR lifecycle:
 
 - **🤖 suffix:** Marks bot-authored comments at a glance.
 - **Cite evidence on close:** Link or quote logs, runs, or upstream releases when closing on external evidence.
-- **Ignore stale 🔒 markers:** Assignee + lease is the sole claim signal.
+- **Ignore stale 🔒 markers:** The linked branch is the sole claim signal.
 
 ## Related
 
