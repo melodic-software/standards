@@ -73,10 +73,7 @@ const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
 const holdsWord = (text, word) =>
   new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
-const roots = {
-  standards: ROOT,
-  "ci-workflows": ciWorkflows,
-};
+const roots = { standards: ROOT, "ci-workflows": ciWorkflows };
 
 function readRecord(text) {
   const document = parseDocument(text);

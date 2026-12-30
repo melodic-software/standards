@@ -52,11 +52,7 @@ const PORCELAIN_PREFIX_LENGTH = "XY ".length;
 let cachedDefaultIndex = null;
 
 function makeGuardDiagnostic({ rule, file, message, remediation }) {
-  const diagnostic = {
-    checkId: "managed-files-guard",
-    severity: "error",
-    message,
-  };
+  const diagnostic = { checkId: "managed-files-guard", severity: "error", message };
   if (typeof rule === "string" && rule.length > 0) {
     diagnostic.rule = rule;
   }

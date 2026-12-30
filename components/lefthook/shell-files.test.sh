@@ -54,6 +54,7 @@ write_first_line directive-prefix '# shellcheck shell=bashful'
 write_first_line directive-other '# shellcheck disable=SC2034'
 write_first_line directive-comment '# shellcheck disable=SC2034 # shell=bash'
 write_first_line directive-prose '# see shellcheck shell=bash'
+write_first_line shebang-after-256-bytes "#!/$(printf '%0260d' 0)/bash"
 write_first_line late-directive '\n# shellcheck shell=bash'
 write_first_line late-shebang '\n#!/bin/sh'
 write_first_line empty ''

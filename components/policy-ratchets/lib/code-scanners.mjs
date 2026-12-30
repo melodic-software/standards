@@ -224,11 +224,7 @@ export function scanRepositoryEntriesForBidiUnicode(
   excludePaths = DEFAULT_RATCHETS.bidiUnicodeExclude,
 ) {
   if (mode === "off") {
-    return Object.freeze({
-      findings: Object.freeze([]),
-      scannedCount: 0,
-      skippedBinaryCount: 0,
-    });
+    return Object.freeze({ findings: Object.freeze([]), scannedCount: 0, skippedBinaryCount: 0 });
   }
   const severity = resolveSeverity(mode);
   const excludeMatchers = excludePaths.map(globToRegExp);
@@ -257,11 +253,7 @@ export function scanRepositoryEntriesForBidiUnicode(
     findings.push(...scanTextForBidiUnicode(entry.content ?? "", normalized, severity));
   }
 
-  return Object.freeze({
-    findings: Object.freeze(findings),
-    scannedCount,
-    skippedBinaryCount,
-  });
+  return Object.freeze({ findings: Object.freeze(findings), scannedCount, skippedBinaryCount });
 }
 
 export function evaluateBidiUnicode(

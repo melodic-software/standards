@@ -34,7 +34,7 @@ gh api users/<login> --jq '[.id, .login, .type]'
 URL-encode the brackets of an App bot login (`dependabot%5Bbot%5D`). `kind` is
 `bot` when `type` is `Bot` or when an agent signs in as the account (`cursoragent`
 is a `User` account listed as `bot`), and `human` for a person. A lane that grants
-extra power to listed humans, such as `pr-run-plugin-evals`, so excludes agent
+extra power to listed humans excludes agent
 identities.
 
 Keep `github-actions[bot]` off the list: every workflow can post as that account,

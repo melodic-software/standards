@@ -3,10 +3,7 @@ import path from "node:path";
 import { discoverGlossaryTargets } from "./discovery.mjs";
 import { extractMapSections } from "./parse-map.mjs";
 
-export const STAGE_MODES = Object.freeze({
-  FULL: "full",
-  COMPACT: "compact",
-});
+export const STAGE_MODES = Object.freeze({ FULL: "full", COMPACT: "compact" });
 
 /** Why one file was left out. */
 export const OMISSION_REASONS = Object.freeze({

@@ -227,15 +227,7 @@ function stepFlowLine({
   if (profile.language === "js-ts" || profile.language === "go") {
     state.fnScope = advanceFnScope(masked, idx === 0, state.fnScope, profile.language);
   }
-  scanSingleBodyLine({
-    text,
-    lineNo,
-    blockName: block.name,
-    file,
-    severity,
-    profile,
-    findings,
-  });
+  scanSingleBodyLine({ text, lineNo, blockName: block.name, file, severity, profile, findings });
   if (profile.language === "csharp") return;
   const flow = { idx, raw, text, masked, lineNo, block, profile, helperRe, state };
   if (returnsAfterVisibleSkip(idx, codeLines, profile, state)) {

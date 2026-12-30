@@ -92,11 +92,7 @@ export function parseArguments(argv) {
       },
       strict: true,
     });
-    return {
-      root: values.root,
-      policyPath: values.policy,
-      json: values.json,
-    };
+    return { root: values.root, policyPath: values.policy, json: values.json };
   } catch (error) {
     throw new ConfigurationError(error instanceof Error ? error.message : String(error));
   }

@@ -302,10 +302,7 @@ export async function loadRunnerRolesManifest(file = DEFAULT_RUNNER_ROLES_PATH) 
 export function resolveManifestPath(argv, rootRelativePath, defaultPath) {
   const { values } = parseArgs({
     args: argv,
-    options: {
-      root: { type: "string" },
-      manifest: { type: "string" },
-    },
+    options: { root: { type: "string" }, manifest: { type: "string" } },
     strict: true,
     allowPositionals: false,
   });

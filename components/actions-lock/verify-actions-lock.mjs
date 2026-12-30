@@ -69,9 +69,7 @@ function resolveSelfActionFile(repoRoot, relativeDir, { allowActionYaml = true }
   const resolvedRoot = path.resolve(repoRoot);
   const candidateDir = path.resolve(resolvedRoot, relativeDir);
   if (candidateDir !== resolvedRoot && !candidateDir.startsWith(`${resolvedRoot}${path.sep}`)) {
-    return {
-      error: `self-repo action escapes repository root: $/${relativeDir}`,
-    };
+    return { error: `self-repo action escapes repository root: $/${relativeDir}` };
   }
   const filenames = allowActionYaml ? ["action.yml", "action.yaml"] : ["action.yml"];
   for (const filename of filenames) {
@@ -109,10 +107,7 @@ function collectSelfRepoAction(uses, context) {
     });
     return;
   }
-  collectExternalActions(composite?.runs?.steps, {
-    ...context,
-    sourceFile: relativeActionFile,
-  });
+  collectExternalActions(composite?.runs?.steps, { ...context, sourceFile: relativeActionFile });
 }
 
 function collectSingleStepAction(step, context) {
@@ -317,14 +312,7 @@ function validateDependencyEntry({ depKey, record, lockfilePath, findings, reach
 }
 
 function buildUncheckedResult(status, lockfilePath, findings, lockfile = null) {
-  return {
-    status,
-    lockfilePath,
-    checkedWorkflows: 0,
-    checkedDependencies: 0,
-    findings,
-    lockfile,
-  };
+  return { status, lockfilePath, checkedWorkflows: 0, checkedDependencies: 0, findings, lockfile };
 }
 
 function handleMissingLockfile({ resolvedRoot, lockfilePath, requireLockfile, allowLocalActions }) {

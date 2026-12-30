@@ -336,8 +336,7 @@ def _scan_codex_sqlite(db_path: Path, cutoff: int, paths: set[str]) -> str | Non
                 )
             else:
                 rows = con.execute(
-                    "SELECT cwd FROM threads WHERE updated_at >= ?",
-                    (cutoff,),
+                    "SELECT cwd FROM threads WHERE updated_at >= ?", (cutoff,)
                 )
             for (cwd,) in rows:
                 if isinstance(cwd, str) and cwd:
@@ -416,11 +415,7 @@ def _record_agy_summary_row(
 
 
 def _scan_agy_db(
-    db_path: Path,
-    wt_base: Path,
-    cutoff: int,
-    paths: set[str],
-    conv_roots: set[str],
+    db_path: Path, wt_base: Path, cutoff: int, paths: set[str], conv_roots: set[str]
 ) -> str | None:
     if not db_path.exists():
         return None
@@ -455,10 +450,7 @@ def _read_conv_mtime(entry: Path) -> tuple[float | None, str | None]:
 
 
 def _scan_agy_conversations(
-    conv_dir: Path,
-    wt_base: Path,
-    cutoff: int,
-    conv_roots: set[str],
+    conv_dir: Path, wt_base: Path, cutoff: int, conv_roots: set[str]
 ) -> str | None:
     if not conv_dir.exists():
         return None
@@ -474,11 +466,7 @@ def _scan_agy_conversations(
 
 
 def _scan_agy_brain_child(
-    child: Path,
-    wt_base: Path,
-    cutoff: int,
-    paths: set[str],
-    conv_roots: set[str],
+    child: Path, wt_base: Path, cutoff: int, paths: set[str], conv_roots: set[str]
 ) -> str | None:
     tpath = child / ".system_generated" / "logs" / "transcript.jsonl"
     try:
@@ -599,12 +587,7 @@ def cmd_collect(argv: list[str]) -> int:
 
     report = {
         "on_win": on_win,
-        "sources": {
-            "claude_code": cc,
-            "codex": cx,
-            "antigravity": ag,
-            "processes": pr,
-        },
+        "sources": {"claude_code": cc, "codex": cx, "antigravity": ag, "processes": pr},
         "in_use": sorted(all_in_use),
         "antigravity_conv_roots": agy_conv_roots,
         "win_lines": win_lines,

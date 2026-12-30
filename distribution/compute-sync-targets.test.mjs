@@ -14,9 +14,7 @@ const SCRIPT_PATH = path.join(import.meta.dirname, "compute-sync-targets.mjs");
 
 const MANIFEST = {
   version: 2,
-  components: {
-    base: { files: { "base.txt": "base.txt" } },
-  },
+  components: { base: { files: { "base.txt": "base.txt" } } },
   targets: {
     "melodic-software/alpha": { managed: ["base"] },
     "melodic-software/beta": { managed: ["base"] },

@@ -357,10 +357,7 @@ const commandRule = (mention, matches) => ({
 export const SHELL_ANALYZERS = Object.freeze({
   "adhoc-gh-label-create": commandRule(/label/u, (command) => readGhCreate(command, "label")),
   "broad-process-kill": commandRule(/pkill|killall/iu, killsByName),
-  "git-no-verify-in-automation": {
-    mention: /verify|lefthook/iu,
-    findInPipeline: findHookBypasses,
-  },
+  "git-no-verify-in-automation": { mention: /verify|lefthook/iu, findInPipeline: findHookBypasses },
   "git-push-unpinned-force": {
     mention: /push/u,
     findInPipeline: inEachCommand(findUnpinnedForces),

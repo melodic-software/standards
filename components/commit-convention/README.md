@@ -9,11 +9,10 @@ The org commit-subject convention, as one file:
 
 - The [`commit-msg-convention`](../lefthook/guardrails/README.md#commit-subject-pattern) git hook:
   a local commit whose subject does not match `subject_pattern` is rejected.
-- The guardrails Claude Code guard and the source-control plugin's drafting, where
-  `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"`
+  It reads a local checkout where `automation.json` sets
+  `conventions.standardsRepository: "melodic-software/standards"`
   (or legacy `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`
-  during migration).
-  They read a local checkout: for this repository `STANDARDS_DIR`, or else the one Lefthook keeps
+  during migration): for this repository `STANDARDS_DIR`, or else the one Lefthook keeps
   in the clone.
 
 The CI pull-request title gate (the ci-workflows `check-contract` action) takes

@@ -7,9 +7,7 @@ import process from "node:process";
 
 import { CONTROL_RE } from "./sync-manifest-git.mjs";
 
-const rootProbe = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-  encoding: "utf8",
-});
+const rootProbe = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
 if (rootProbe.error || rootProbe.status !== 0) {
   process.stderr.write("ERROR: not inside a git repository\n");
   process.exit(1);

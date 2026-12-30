@@ -96,26 +96,11 @@ test("cant-fail-scanner detects weak tests across all 6 languages and runner con
         "    assert x == 2",
       ].join("\n"),
     },
-    {
-      path: "tests/SampleTests.cs",
-      content: "[Fact]\npublic void EmptyTest() { var x = 1; }",
-    },
-    {
-      path: "pkg/sample_test.go",
-      content: "func TestEmpty(t *testing.T) { _ = 1 }",
-    },
-    {
-      path: "tests/sample_test.sh",
-      content: "test_empty() {\n  echo hi\n}",
-    },
-    {
-      path: "tests/Sample.Tests.ps1",
-      content: 'It "does nothing" {\n  $a = 1\n}',
-    },
-    {
-      path: "playwright.config.ts",
-      content: "export default { retries: 2 };",
-    },
+    { path: "tests/SampleTests.cs", content: "[Fact]\npublic void EmptyTest() { var x = 1; }" },
+    { path: "pkg/sample_test.go", content: "func TestEmpty(t *testing.T) { _ = 1 }" },
+    { path: "tests/sample_test.sh", content: "test_empty() {\n  echo hi\n}" },
+    { path: "tests/Sample.Tests.ps1", content: 'It "does nothing" {\n  $a = 1\n}' },
+    { path: "playwright.config.ts", content: "export default { retries: 2 };" },
   ];
   const findings = evaluateCantFailTests(files, "error");
   const kinds = new Set(findings.map((f) => f.kind));
@@ -495,9 +480,7 @@ test("diff mutation report reports surviving mutants advisory-only without perce
   const policy = evaluatePolicyRatchets({
     files: [{ path: "src/changed.ts", content: "export const ok = 1;\n" }],
     changedFiles: ["src/changed.ts"],
-    mutationReport: {
-      files: [{ path: "src/changed.ts", killed: 0, survived: 3 }],
-    },
+    mutationReport: { files: [{ path: "src/changed.ts", killed: 0, survived: 3 }] },
     mode: "enforcing",
   });
   assert.equal(policy.ok, true);
@@ -548,7 +531,7 @@ test("monotonic ratchets block regressions against base while allowing existing 
   assert.equal(
     evaluateDeepParentTraversals([
       {
-        path: "plugins/knowledge/skills/video-digest/extraction/package-lock.json",
+        path: "packages/a/b/c/d/package-lock.json",
         content: JSON.stringify({ packages: { [deepTraversal]: {} } }),
       },
       {

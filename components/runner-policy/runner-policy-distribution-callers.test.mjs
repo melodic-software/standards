@@ -24,7 +24,6 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/automation-console", "public"],
   ["melodic-software/ci-workflows", "public"],
   ["melodic-software/claude-code-account-rotation", "public"],
-  ["melodic-software/claude-code-plugins", "public"],
   ["melodic-software/gh-preflight", "public"],
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
@@ -141,26 +140,10 @@ const WAVE_PATCH_TAG_CALLERS = [
     permissions: ["contents: read", "pull-requests: write", "id-token: write"],
     secrets: [OAUTH_SECRET_MAPPING],
   },
-  {
-    reusable: "checks",
-    job: "checks",
-    permissions: ["contents: read", "pull-requests: read"],
-  },
-  {
-    reusable: "issue-triage-label",
-    job: "triage",
-    permissions: ["issues: write"],
-  },
-  {
-    reusable: "osv-scanner",
-    job: "scan",
-    permissions: ["contents: read"],
-  },
-  {
-    reusable: "zizmor",
-    job: "zizmor",
-    permissions: ["contents: read", "security-events: write"],
-  },
+  { reusable: "checks", job: "checks", permissions: ["contents: read", "pull-requests: read"] },
+  { reusable: "issue-triage-label", job: "triage", permissions: ["issues: write"] },
+  { reusable: "osv-scanner", job: "scan", permissions: ["contents: read"] },
+  { reusable: "zizmor", job: "zizmor", permissions: ["contents: read", "security-events: write"] },
 ];
 
 for (const [tag, sha] of [

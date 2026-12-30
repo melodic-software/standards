@@ -116,10 +116,7 @@ export async function readActionsLock(root) {
     };
   }
   if (!stat.isFile()) {
-    return {
-      present: true,
-      error: `${ACTIONS_LOCK_PATH} must be a regular file`,
-    };
+    return { present: true, error: `${ACTIONS_LOCK_PATH} must be a regular file` };
   }
   try {
     const source = await readFile(absoluteFile, "utf8");

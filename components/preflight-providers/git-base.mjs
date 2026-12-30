@@ -6,9 +6,7 @@ function gitCommitExists(repoRoot, ref) {
   const result = spawnSync(
     "git",
     ["-C", repoRoot, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`],
-    {
-      encoding: "utf8",
-    },
+    { encoding: "utf8" },
   );
   return result.status === 0;
 }

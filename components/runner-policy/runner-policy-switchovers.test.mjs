@@ -379,11 +379,7 @@ const SWITCHOVER_FIELDS = [
   {
     field: "allowedCallerPermissions",
     path: pathOf(FLEET_CLAUDE_REVIEW_REFERENCE),
-    contract: (fields) => ({
-      allowedInputs: [],
-      allowedSecrets: {},
-      ...fields,
-    }),
+    contract: (fields) => ({ allowedInputs: [], allowedSecrets: {}, ...fields }),
     oldMap: MIGRATION_OLD_MAP,
     newMap: MIGRATION_NEW_MAP,
   },

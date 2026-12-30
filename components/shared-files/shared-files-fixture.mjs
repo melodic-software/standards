@@ -108,11 +108,7 @@ export function setUp(t) {
       const { status, stdout, stderr } = spawnSync(
         process.execPath,
         ["shared-files.mjs", ...args],
-        {
-          cwd: path.join(consumer, folder),
-          encoding: "utf8",
-          env: environmentWith(extra),
-        },
+        { cwd: path.join(consumer, folder), encoding: "utf8", env: environmentWith(extra) },
       );
       return { status, stdout, stderr };
     },

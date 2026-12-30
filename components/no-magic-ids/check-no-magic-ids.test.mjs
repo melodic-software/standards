@@ -119,9 +119,9 @@ const sender = "288071998";
 
 test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   const findings = scanText(
-    'const target = "melodic-software/claude-code-plugins";\n',
+    'const target = "melodic-software/example-repository";\n',
     "packages/core/src/index.mjs",
-    { forbidLiterals: ["melodic-software", "claude-code-plugins"] },
+    { forbidLiterals: ["melodic-software", "example-repository"] },
   );
   assert.equal(findings.length, 2);
   assert.equal(findings[0].rule, "no-forbidden-literal");
@@ -132,7 +132,7 @@ test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   const fixed = "const target = process.env.INPUT_REPOSITORY ?? config.repository;\n";
   assert.deepEqual(
     scanText(fixed, "packages/core/src/index.mjs", {
-      forbidLiterals: ["melodic-software", "claude-code-plugins"],
+      forbidLiterals: ["melodic-software", "example-repository"],
     }),
     [],
   );

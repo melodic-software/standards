@@ -266,10 +266,7 @@ function refuseTrackedFolder(root, folder) {
   const { status, stderr } = spawnSync(
     "git",
     ["-C", root, "check-ignore", "--quiet", `${folder}/`],
-    {
-      encoding: "utf8",
-      env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK },
-    },
+    { encoding: "utf8", env: { ...GIT_ENVIRONMENT, ...NO_REPOSITORY_FROM_A_HOOK } },
   );
   if (status === IgnoreStatus.IGNORED) return;
   if (status !== IgnoreStatus.NOT_IGNORED) {

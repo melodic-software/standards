@@ -348,12 +348,7 @@ export function scanJsModule(source, options = {}) {
   const regexAfterKeyword = options.regexAfterKeyword ?? true;
   const regexAfterNewline = Boolean(options.regexAfterNewline);
   /** @type {ScanState} */
-  const state = {
-    source,
-    out: { stripped: "", skeleton: "" },
-    literals: [],
-    tplBraces: [],
-  };
+  const state = { source, out: { stripped: "", skeleton: "" }, literals: [], tplBraces: [] };
   const cursor = {
     prevNonWs: "",
     prevTwoNonWs: "",

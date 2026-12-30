@@ -143,10 +143,7 @@ function parseIssueLines(text) {
         continue;
       }
     }
-    parsed.push({
-      text: stripCommentsFromLine(line, lines, lineIndex, state),
-      inFence: false,
-    });
+    parsed.push({ text: stripCommentsFromLine(line, lines, lineIndex, state), inFence: false });
   }
 
   return parsed;

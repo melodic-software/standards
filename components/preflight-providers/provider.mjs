@@ -264,16 +264,13 @@ async function runNamingLint({ repoRoot, files, env }) {
   }
   const { lintRepository } = await importEngine("../github-actions-conventions/naming-lint.mjs");
   const repository = String(env?.PREFLIGHT_REPOSITORY ?? "").trim() || originRepository(repoRoot);
-  const findings = await lintRepository({
-    root: repoRoot,
-    repository,
-    mode: "enforcing",
-  });
+  const findings = await lintRepository({ root: repoRoot, repository, mode: "enforcing" });
   const matchedSet = Array.isArray(files) ? new Set(files) : null;
   const configChanged = matchedSet?.has(".github/naming-lint.json") ?? false;
   const keep = (item) =>
     matchedSet === null || configChanged || !item.file || matchedSet.has(item.file);
-  return findings.filter(keep).map((item) =>
+  const kept = findings.filter(keep);
+  return kept.map((item) =>
     makeDiagnostic({
       checkId: "naming-lint",
       rule: item.rule,
@@ -409,9 +406,7 @@ async function runDescribeCommand(rest, stdout) {
   const { values } = parseArgs({
     args: rest,
     allowPositionals: false,
-    options: {
-      repo: { type: "string", default: "." },
-    },
+    options: { repo: { type: "string", default: "." } },
     strict: true,
   });
   const repoRoot = resolveRepoRoot(values.repo);

@@ -134,11 +134,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
   assert.deepEqual(
     await auditCapabilityCaller({
       name: "explore.yml",
-      permissions: {
-        contents: "read",
-        "id-token": "write",
-        issues: "write",
-      },
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
       inputs: {
         "issue-number": "42",
         "options-json": JSON.stringify({
@@ -164,9 +160,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
       issues: "write",
       "pull-requests": "write",
     },
-    inputs: {
-      stage: "review",
-    },
+    inputs: { stage: "review" },
     secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
   });
   assert.ok(
@@ -185,9 +179,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
         issues: "write",
         "pull-requests": "write",
       },
-      inputs: {
-        "pr-number": "42",
-      },
+      inputs: { "pr-number": "42" },
       secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
     }),
     [],
@@ -237,10 +229,7 @@ test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT
     await auditCapabilityCaller({
       name: "analyze-telemetry.yml",
       permissions: { actions: "read", contents: "read", "id-token": "write", issues: "write" },
-      inputs: {
-        "lookback-days": "14",
-        "config-path": "automation.json",
-      },
+      inputs: { "lookback-days": "14", "config-path": "automation.json" },
     }),
     [],
   );
@@ -318,10 +307,7 @@ test("ad-hoc-agent.yml admits optional non-Claude provider secrets alongside aut
   const valid = await auditCapabilityCaller({
     name: "ad-hoc-agent.yml",
     permissions,
-    inputs: {
-      capability: "custom",
-      mode: "readonly",
-    },
+    inputs: { capability: "custom", mode: "readonly" },
     secrets: {
       CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,

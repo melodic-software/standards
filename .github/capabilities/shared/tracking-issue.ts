@@ -38,9 +38,7 @@ export function syncIssue(
   if (body === undefined) {
     if (issue?.state !== "open") return;
     const target = `${issues}/${String(issue.number)}`;
-    gh(["--method", "POST", `${target}/comments`], {
-      body: `${recovered}: ${runUrl}`,
-    });
+    gh(["--method", "POST", `${target}/comments`], { body: `${recovered}: ${runUrl}` });
     gh(["--method", "PATCH", target], { state: "closed", state_reason: "completed" });
     return;
   }

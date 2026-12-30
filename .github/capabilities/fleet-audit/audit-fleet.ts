@@ -335,12 +335,7 @@ function finalizeAudit(): void {
   const resultsDir = resolveResultsDir(token);
 
   const batchReports = collectBatchReports(resultsDir);
-  const nextState = mergeAuditState({
-    allRepos,
-    priorState,
-    batchReports,
-    standardsConfigHash,
-  });
+  const nextState = mergeAuditState({ allRepos, priorState, batchReports, standardsConfigHash });
   if (stateOutputFile) {
     fs.mkdirSync(path.dirname(stateOutputFile), { recursive: true });
     fs.writeFileSync(stateOutputFile, `${JSON.stringify(nextState, null, 2)}\n`, "utf8");

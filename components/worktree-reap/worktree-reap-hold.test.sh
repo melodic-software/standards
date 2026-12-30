@@ -151,7 +151,7 @@ OLD_ARCHIVE="$RECOVERY_ARCHIVE"
 touch -d '@1577836800' "$OLD_ARCHIVE"
 reap_age() {
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$AGE_NOW" \
-    CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB=2 CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT=1 \
+    WORKTREE_RECOVERY_MAX_ARCHIVE_MIB=2 WORKTREE_RECOVERY_MIN_FREE_PERCENT=1 \
     bash "$REAP" --root "$ROOT_AGE" --no-log --no-pr-proof --no-cache "$@" >/dev/null 2>&1
   latest_run
 }
@@ -160,10 +160,10 @@ assert_eq "age: a held file newer than default worktree_stale_days (14) keeps th
   "review held-files kept" "$(row "$(reap_age --dry-run)" /wt-recent)"
 AGE_NOW=$(($(date +%s) + 20 * 86400))
 assert_eq "age: an explicit worktree_held_release_days overrides worktree_stale_days" \
-  "review held-files kept" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS=30 reap_age --dry-run)" /wt-recent)"
+  "review held-files kept" "$(row "$(WORKTREE_HELD_RELEASE_DAYS=30 reap_age --dry-run)" /wt-recent)"
 AGE_NOW=$(($(date +%s) + 8 * 86400))
 assert_eq "age: with worktree_held_release_days unset, changing worktree_stale_days changes the release age" \
-  "remove aged would-remove" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 reap_age --dry-run)" /wt-recent)"
+  "remove aged would-remove" "$(row "$(WORKTREE_STALE_DAYS=7 reap_age --dry-run)" /wt-recent)"
 printf 'recent plan, edited\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
 AGE_NOW=$(($(date +%s) + 31 * 86400))
 AGE_REFS="$(git -C "$REPO_HOLD" for-each-ref refs/reaped/)"

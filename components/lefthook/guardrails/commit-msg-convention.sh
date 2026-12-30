@@ -1,5 +1,4 @@
 #!/bin/sh
-# guardrails-commit-msg-convention v2
 set -u
 
 msg_file="${1:-}"

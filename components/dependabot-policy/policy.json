@@ -319,15 +319,6 @@
         "control": "distribution/THREAT-MODEL.md#npm-supply-chain-production-engine"
       },
       {
-        "repository": "melodic-software/claude-code-plugins",
-        "ecosystem": "npm",
-        "directory": "/plugins/harness-ops/skills/control-claude-code/driver",
-        "dependency": "@microsoft/tui-test",
-        "reviewed": "2026-10-24",
-        "basis": "plugins/harness-ops/skills/control-claude-code/driver/driver.mjs ensureInstalled() installs this lockfile on the user's machine, and serve() loads the engine and its per-platform native binary (the @koromix/koffi-* entries in package-lock.json) into the session holder and starts claude in it after buildLaunch() deletes the UNSET_VARS API credential variables, so the session runs on the saved claude.ai subscription login and a hijacked release runs beside it.",
-        "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
-      },
-      {
         "repository": "melodic-software/tools",
         "ecosystem": "npm",
         "directory": "/",

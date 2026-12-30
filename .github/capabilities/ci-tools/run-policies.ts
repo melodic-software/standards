@@ -155,11 +155,7 @@ async function runPolicySuites(): Promise<void> {
     "lint:catalogs",
   ];
   await runParallelChecked(
-    scripts.map((script) => ({
-      label: script,
-      cmd: "npm",
-      args: ["run", "--silent", script],
-    })),
+    scripts.map((script) => ({ label: script, cmd: "npm", args: ["run", "--silent", script] })),
   );
 }
 
