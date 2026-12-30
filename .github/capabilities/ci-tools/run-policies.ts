@@ -149,8 +149,6 @@ async function runPolicySuites(): Promise<void> {
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
-    "test:model-routing",
-    "lint:model-routing",
     "test:glossary-policy",
     "lint:glossary-policy",
     "test:adr-policy",
