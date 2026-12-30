@@ -163,7 +163,7 @@ test that parses imports:
               "options": {
                 "patterns": [
                   {
-                    "group": ["node:*", "node:*/**", "**/adapters/**", "!**/adapters/index.ts"],
+                    "group": ["node:*", "node:*/**", "**/adapters/**"],
                     "message": "Core reads and writes nothing. Take the value as a parameter."
                   }
                 ]
@@ -179,12 +179,12 @@ test that parses imports:
 
 - **Patterns match the text of the import,** not the file that it leads to. Name the folder,
   as in `**/adapters/**`, so that the depth of the importing file does not matter. `*` stops at
-  a slash, so `node:*` alone misses `node:fs/promises`. `!` lets a public file through.
+  a slash, so `node:*` alone misses `node:fs/promises`. `!` lets a public file through, for
+  example `"../*/**", "!../*/index.ts"` between the slices of one folder.
 - **Overrides do not add up.** When two of them fit a file, the rule of the last one counts
   alone, so it must repeat what still applies.
 - **It checks only the import itself,** not what that file imports in turn. A rule about
   everything that a file reaches needs
   [dependency-cruiser](https://github.com/sverweij/dependency-cruiser).
-- **Other languages:** in C# a project reference is the strongest boundary, and
-  [ArchUnitNET](https://github.com/TNG/ArchUnitNET) checks namespaces within a project. In Go
-  it is an `internal/` folder, then `depguard`.
+- **Other languages:** see [C#](../dotnet-analysis/README.md#vertical-slice-architecture-tests-and-test-naming)
+  and [Go](../go-analysis/README.md).
