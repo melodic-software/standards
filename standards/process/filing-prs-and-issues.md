@@ -109,7 +109,7 @@ To file an issue:
 2. Fill the template of its kind. Keep each heading as written (`## <heading>` or `### <heading>`) and write
    the answer below it. Delete an optional section that you do not use. Automated and bot-filed
    issues follow the same template.
-3. Check the filled text and create the issue with `gh preflight issue create --type <Issue Type>`.
+3. Check the filled text and create the issue with `gh preflight issue create --type <bug|feature|task>`.
 
 A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
