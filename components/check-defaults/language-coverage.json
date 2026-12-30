@@ -137,6 +137,7 @@
         "**/.lycheeignore",
         "**/.semgrepignore",
         "**/.worktreeinclude",
+        "**/git/attributes",
         "**/ignore"
       ],
       "reason": "A list of paths, patterns or commits, one on each line."
