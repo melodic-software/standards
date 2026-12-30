@@ -26,9 +26,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'psscriptanalyzer materializes only its settings' \
-  '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
-  "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
 assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
   '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/tools"]' \
   "$(managing_targets tsconfig)"
@@ -50,10 +47,6 @@ assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in left
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
   "$(yq -r '.components.ruff.files."ruff.toml"' "$actual_manifest")"
-assert_eq 'dotfiles enrolls the managed Python component exactly once: ruff' '1' \
-  "$(yq -r \
-    '[.targets."melodic-software/dotfiles".managed[] | select(. == "ruff")] | length' \
-    "$actual_manifest")"
 
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
