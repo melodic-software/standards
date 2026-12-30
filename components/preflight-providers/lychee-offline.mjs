@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -7,6 +7,7 @@ import {
   getRunCheckOption,
   getStandardsRoot,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -34,18 +35,10 @@ function filterExistingMarkdownFiles(repoRoot, files) {
   if (files === null) {
     return null;
   }
-  const existing = [];
-  for (const relPath of files) {
-    if (!MARKDOWN_EXT_RE.test(relPath)) {
-      continue;
-    }
-    try {
-      if (lstatSync(path.join(repoRoot, relPath)).isFile()) {
-        existing.push(relPath);
-      }
-    } catch {}
-  }
-  return existing;
+  return keepRegularFiles(
+    repoRoot,
+    files.filter((file) => MARKDOWN_EXT_RE.test(file)),
+  );
 }
 
 function normalizeSourcePath(repoRoot, rawSource) {
