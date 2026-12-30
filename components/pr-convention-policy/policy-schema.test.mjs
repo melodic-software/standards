@@ -21,9 +21,7 @@ const REFUSED = {
   "a briefing without a line": withBody({ briefingMaxLines: 0 }),
   "an earlier version": { ...policy, schemaVersion: 1 },
   "no trigger suffix": withClosers({ triggerSuffixes: [] }),
-  "two trigger suffixes": withClosers({ triggerSuffixes: ["n't", "nt"] }),
   "no affirmative phrase": withClosers({ affirmativePhrases: [] }),
-  "two affirmative phrases": withClosers({ affirmativePhrases: ["not only", "not just"] }),
   "a word window above 50": withClosers({ wordWindow: 51 }),
   "a hold without its labels": {
     ...policy,

@@ -129,17 +129,13 @@
             },
             "triggerSuffixes": {
               "type": "array",
-              "description": "check-contract implements exactly one suffix test until melodic-software/ci-workflows#2483 merges, so this may not hold more before. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
-              "maxItems": 1,
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[a-z']+$" }
             },
             "affirmativePhrases": {
               "type": "array",
-              "description": "check-contract implements exactly one affirmative exception until melodic-software/ci-workflows#2483 merges, so this may not hold more before. gh preflight pr reads the list from policy.json.",
               "minItems": 1,
-              "maxItems": 1,
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[a-z]+ [a-z]+$" }
             },
