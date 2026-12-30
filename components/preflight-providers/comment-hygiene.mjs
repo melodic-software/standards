@@ -84,7 +84,10 @@ export async function runCommentHygiene({ repoRoot, files, env }) {
     return [];
   }
 
-  const excludes = parseExcludePatterns(getRunCheckOption(automation, "commentHygieneExclude"));
+  const excludes = [
+    ...parseExcludePatterns(automation.data?.conventions?.commentPolicy?.exclude),
+    ...parseExcludePatterns(getRunCheckOption(automation, "commentHygieneExclude")),
+  ];
   const targets = collectCandidateFiles(repoRoot, files, excludes);
   if (targets.length === 0) {
     return [];
