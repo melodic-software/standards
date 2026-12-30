@@ -113,6 +113,12 @@ rc=$?
 assert_exit 'missing gh-preflight does not block a push without changed files' 0 "$rc"
 
 : >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | TMPDIR="$work/missing" PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'a temp folder that cannot be made blocks a push' 1 "$rc"
+assert_contains 'a temp folder that cannot be made is named with its fix' "$out" 'then push again. Not a fix: skipping the hook.'
+
+: >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_RC=3 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'a check that could not run blocks' 3 "$rc"

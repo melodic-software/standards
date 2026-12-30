@@ -4,8 +4,19 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
-import { dedupeDiagnostics, makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
+import {
+  dedupeDiagnostics,
+  makeDiagnostic,
+  makeNotCheckedDiagnostic,
+  makeUnfinishedDiagnostic,
+  namesToolFailure,
+} from "./diagnostic.mjs";
+import {
+  makeNoMergeBaseDiagnostic,
+  resolveDefaultBaseRef,
+  resolveGitSha,
+  resolveMergeBase,
+} from "./git-base.mjs";
 
 const CHECK_ID = "pre-commit-content";
 const GUARDRAILS_DIR = path.join(getStandardsRoot(), "components/lefthook/guardrails");
@@ -14,7 +25,9 @@ const PRE_PUSH_SCRIPT = path.join(GUARDRAILS_DIR, "pre-push-content.sh");
 
 const REMEDIATION =
   "Remove the secret or machine-specific path (use a placeholder, environment variable, or portable path).";
-const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:)/u;
+const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:|pre-(?:commit|push)-content\.sh:)/u;
+const FINISHED_RE = /^guardrails: remove the secrets/mu;
+const WITHHELD_NAME_RE = /\[a (?:file|folder) whose name contains a secret; rename it\]/u;
 const FILE_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
 const FILE_MSG_RE = /^([^:\s][^:]*?):\s+(.+)$/u;
 
@@ -35,7 +48,8 @@ export function parseContentScanStderr(stderrText) {
     if (line.length === 0 || SUMMARY_PREFIX_RE.test(line)) {
       continue;
     }
-    const fileLineMatch = FILE_LINE_RE.exec(line);
+    const namesFile = !WITHHELD_NAME_RE.test(line);
+    const fileLineMatch = namesFile && FILE_LINE_RE.exec(line);
     if (fileLineMatch) {
       const [, file, lineNum, message] = fileLineMatch;
       diagnostics.push(
@@ -51,7 +65,7 @@ export function parseContentScanStderr(stderrText) {
       );
       continue;
     }
-    const fileMsgMatch = FILE_MSG_RE.exec(line);
+    const fileMsgMatch = namesFile && FILE_MSG_RE.exec(line);
     if (fileMsgMatch) {
       const [, file, message] = fileMsgMatch;
       diagnostics.push(
@@ -104,23 +118,14 @@ function runGuardrailScript({ scriptPath, args, repoRoot, env, stdinText = "" })
   if (result.status === 0) {
     return { status: 0, diagnostics: [] };
   }
-  const parsed = parseContentScanStderr(result.stderr || "");
-  if (parsed.length > 0) {
-    return { status: result.status, diagnostics: parsed };
+  const diagnostics = parseContentScanStderr(result.stderr);
+  if (!FINISHED_RE.test(result.stderr) || namesToolFailure(result.stderr)) {
+    const script = path.basename(scriptPath);
+    diagnostics.push(
+      makeUnfinishedDiagnostic({ checkId: CHECK_ID, rule: "content-scan-error", script, result }),
+    );
   }
-  const fallbackMsg = (result.stderr || result.stdout || "").trim() || `exit ${result.status}`;
-  return {
-    status: result.status,
-    diagnostics: [
-      makeDiagnostic({
-        checkId: CHECK_ID,
-        rule: "content-scan-error",
-        severity: "error",
-        message: fallbackMsg,
-        remediation: REMEDIATION,
-      }),
-    ],
-  };
+  return { status: result.status, diagnostics };
 }
 
 export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
@@ -143,7 +148,9 @@ export async function runPreCommitContent({ repoRoot, files, baseRef, env }) {
   const headSha = resolveGitSha(repoRoot, "HEAD");
   const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
   const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  if (headSha && mergeBase && mergeBase !== headSha) {
+  if (headSha && !mergeBase) {
+    all.push(makeNoMergeBaseDiagnostic(CHECK_ID, effectiveBase));
+  } else if (mergeBase !== headSha) {
     const pushInput = `refs/heads/HEAD ${headSha} refs/remotes/origin/HEAD ${mergeBase}\n`;
     const pushRun = runGuardrailScript({
       scriptPath: PRE_PUSH_SCRIPT,

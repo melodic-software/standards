@@ -32,6 +32,9 @@ git -C "$REPO" add notes.md
 for t in "${SCAN_TOOLS[@]}"; do
   expect "a failing $t blocks the fallback scan and is named" "$(stopped_by "$t")" "$(check_failing "$REPO" "$SHIMS_FB:$NO_GL" "$t")"
 done
+got="$(TMPDIR="$WORK/missing" check "$REPO")"
+expect "a temp folder that cannot be made blocks the commit and names the fix" "1|yes|yes" \
+  "${got%%|*}|$(says "$got" "could not create a temp directory under $WORK/missing, so this check did not run. Fix: ")|$(says "$got" 'then commit again. Not a fix: skipping the hook.')"
 SILENT_TR="$WORK/silent-tr"
 mkdir "$SILENT_TR"
 printf '#!%s\ncat >/dev/null\n' "$BASH" >"$SILENT_TR/tr"

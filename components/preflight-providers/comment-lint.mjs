@@ -5,8 +5,19 @@ import process from "node:process";
 
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { runCommentHygiene } from "./comment-hygiene.mjs";
-import { dedupeDiagnostics, makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
+import {
+  dedupeDiagnostics,
+  makeDiagnostic,
+  makeNotCheckedDiagnostic,
+  makeUnfinishedDiagnostic,
+  namesToolFailure,
+} from "./diagnostic.mjs";
+import {
+  makeNoMergeBaseDiagnostic,
+  resolveDefaultBaseRef,
+  resolveGitSha,
+  resolveMergeBase,
+} from "./git-base.mjs";
 
 const CHECK_ID = "comment-lint";
 const STANDARDS_ROOT = getStandardsRoot();
@@ -118,19 +129,20 @@ function executeCommentLintScript({ scriptPath, args, repoRoot, env, severity })
     env: buildScriptEnv(env),
   });
   const parsed = parseCommentLintStderr(res.stderr || "", severity);
-  if (res.status === 2 && parsed.length === 0) {
-    const detail = (res.stderr || res.stdout || "").trim() || "comment-lint exited 2";
-    return [
-      makeDiagnostic({
-        checkId: CHECK_ID,
-        rule: "comment-lint-error",
-        severity: "error",
-        message: detail,
-        remediation: "Fix the comment-lint configuration or tool error above.",
-      }),
-    ];
+  const stoppedAtFindings = res.status === 1 && parsed.length > 0 && !namesToolFailure(res.stderr);
+  if (res.status === 0 || stoppedAtFindings) {
+    return parsed;
   }
-  return parsed;
+  const script = path.basename(scriptPath);
+  return [
+    ...parsed,
+    makeUnfinishedDiagnostic({
+      checkId: CHECK_ID,
+      rule: "comment-lint-error",
+      script,
+      result: res,
+    }),
+  ];
 }
 
 function toLevelDiagnostic(settings) {
@@ -188,7 +200,10 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   const headSha = resolveGitSha(repoRoot, "HEAD");
   const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
   const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  const hasCommittedDiff = Boolean(headSha && mergeBase && mergeBase !== headSha);
+  if (headSha && !mergeBase) {
+    hygieneDiagnostics.push(makeNoMergeBaseDiagnostic(CHECK_ID, effectiveBase));
+  }
+  const hasCommittedDiff = Boolean(mergeBase && mergeBase !== headSha);
   const committedSettings = hasCommittedDiff
     ? resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env)
     : { level: LEVEL_OFF };

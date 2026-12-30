@@ -97,9 +97,9 @@ checks_init() {
   fi
   cd "$top" || return 1
   CHECKS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || {
-    printf '%s: could not create a temp directory under %s, so this check did not run; make it writable or set TMPDIR to a writable directory, then %s again\n' \
+    printf '%s: could not create a temp directory under %s, so this check did not run. Fix: create that directory, make it writable or free space in it, or set TMPDIR to another directory, then %s again. Not a fix: skipping the hook.\n' \
       "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
-    return 1
+    exit 1
   }
   trap 'checks_finish $? || exit 1' EXIT
   if [[ "$CHECKS_MODE" == pre-push ]]; then

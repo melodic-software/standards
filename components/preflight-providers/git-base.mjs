@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 
+import { makeNotCheckedDiagnostic } from "./diagnostic.mjs";
+
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master", "HEAD"];
 
 function gitCommitExists(repoRoot, ref) {
@@ -48,3 +50,12 @@ export function resolveMergeBase(repoRoot, headSha, baseRef, onSpawnError) {
   if (res.error) onSpawnError?.(res.error);
   return res.status === 0 ? res.stdout.trim() : "";
 }
+
+export const makeNoMergeBaseDiagnostic = (checkId, baseRef) =>
+  makeNotCheckedDiagnostic({
+    checkId,
+    rule: "no-merge-base",
+    message: `HEAD and '${baseRef}' have no merge base in this clone, so the committed changes were not checked.`,
+    remediation:
+      "In a shallow clone, run: git fetch --unshallow origin. Otherwise run this check through components/preflight-providers/provider.mjs with --base and a branch or commit that this branch started from.",
+  });
