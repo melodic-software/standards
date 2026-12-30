@@ -1,0 +1,20 @@
+export function readSettings(text: string) {
+  try {
+    return JSON.parse(text);
+  } catch {} // finding
+  return null;
+}
+
+export async function stop(server: { close(): Promise<void> }) {
+  try {
+    await server.close();
+  } catch (error) { } // finding
+  try {
+    await server.close();
+  } catch (error) { ; } // finding
+  try {
+    await server.close();
+  } catch { } finally { // finding
+    console.log("stopped");
+  }
+}
