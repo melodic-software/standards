@@ -89,7 +89,7 @@ test("--staged keeps the settings of HEAD where the commit removes them", (t) =>
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 });
 
-test("--staged starts at most five Git processes for a normal commit", (t) => {
+test("--staged starts four Git processes for a normal commit", (t) => {
   const { rootDir, parent } = useRepository(t);
   commitFiles(rootDir, { ...LIMITS, "tool.py": "VALUE = 1\n" });
   stage(rootDir, { "tool.py": "VALUE = 2\n", "new.py": "VALUE = 3\n" });
@@ -98,7 +98,7 @@ test("--staged starts at most five Git processes for a normal commit", (t) => {
   process.env.GIT_TRACE2 = trace;
   assert.deepEqual(blockingPairs(rootDir), []);
   const started = fs.readFileSync(trace, "utf8").match(/ version /gu);
-  assert.ok(started.length <= 5, `${String(started.length)} processes`);
+  assert.equal(started.length, 4);
 });
 
 test("--staged judges the first commit of a repository", (t) => {
