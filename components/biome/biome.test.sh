@@ -71,6 +71,17 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   value = 2;
 }'
 
+assert_reported 'a browser function that the file does not declare' noRestrictedGlobals 'print("done");'
+printf '%s\n' \
+  'import { open } from "node:fs/promises";' \
+  '' \
+  'export const print = (text: string): boolean => process.stdout.write(text);' \
+  'print(location.href);' \
+  'window.print();' \
+  'export const file = await open("notes.txt");' >"$consumer/declared.ts"
+lint biome.json declared.ts >/dev/null
+assert_exit 'a declared or imported name, window.print and location pass' 0 "$?"
+
 printf 'import { two } from "./cycle-b.ts";\n\nexport const one = (): number => two();\n' >"$consumer/cycle-a.ts"
 printf 'import { one } from "./cycle-a.ts";\n\nexport const two = (): number => one();\n' >"$consumer/cycle-b.ts"
 out="$(lint biome.json cycle-a.ts)"
