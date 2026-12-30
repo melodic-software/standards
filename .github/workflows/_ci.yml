@@ -79,6 +79,7 @@ jobs:
               .lefthook/pre-commit/standards-ty.sh
               .gitignore
               .gitattributes
+              components/check-defaults/**
               components/comment-policy/**
               components/lefthook/**
               components/literal-ban-policy/**
@@ -116,6 +117,7 @@ jobs:
               go.work
               go.work.sum
               .lefthook/pre-commit/standards-go.sh
+              components/check-defaults/**
               components/go-analysis/**
               components/lefthook/**
               components/literal-ban-policy/**

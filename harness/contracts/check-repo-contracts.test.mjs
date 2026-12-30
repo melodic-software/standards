@@ -536,6 +536,8 @@ const LOADED_PROGRAMS = {
   ".mjs": /\b(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g,
 };
 
+const CHECKS_OF_LANE = { go: ["components/preflight-providers/go-test.mjs"] };
+
 async function listLoadedFiles(programs) {
   const files = new Set(programs);
   for (const file of files) {
@@ -550,7 +552,7 @@ async function listLoadedFiles(programs) {
   return [...files];
 }
 
-test("a lane that names a shared hook starts when a file that the hook loads changes", async () => {
+test("a lane starts when a file changes that its shared hooks or its push checks load", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
   const groups = Object.entries(readFilterGroups(detectStep.with.filters));
@@ -559,7 +561,7 @@ test("a lane that names a shared hook starts when a file that the hook loads cha
     const hooks = patterns.filter((pattern) =>
       /^\.lefthook\/pre-commit\/[\w-]+\.sh$/.test(pattern),
     );
-    const loaded = await listLoadedFiles(hooks);
+    const loaded = await listLoadedFiles([...hooks, ...(CHECKS_OF_LANE[group] ?? [])]);
     if (hooks.includes(".lefthook/pre-commit/standards-go.sh")) {
       assert.ok(
         loaded.includes("components/max-file-lines/git-changes.mjs"),
