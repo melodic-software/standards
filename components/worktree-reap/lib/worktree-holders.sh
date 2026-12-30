@@ -54,12 +54,24 @@ HOLDERS_WIN_QUERY='$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = 
 holders_win_listing() {
   local line listing
   listing="$("$@" powershell.exe -NoProfile -NonInteractive -Command "$HOLDERS_WIN_QUERY" 2>/dev/null)" || return 1
-  while IFS= read -r line; do
+  # Why: Git Bash blocks for ever on a here-string of 65536 bytes, a usual size for this listing.
+  printf '%s\n' "$listing" | while IFS= read -r line; do
     line="${line%$'\r'}"
     [[ -n "$line" ]] || continue
     line="${line,,}"
     printf '%s\n' "${line//\//\\}"
-  done <<<"$listing"
+  done
+}
+
+holders_win_required() {
+  local listing
+  if listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]]; then
+    printf '%s\n' "$listing"
+    return
+  fi
+  printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
+    "$1" "$(uname -s)" >&2
+  return 3
 }
 
 holders_win_names() {

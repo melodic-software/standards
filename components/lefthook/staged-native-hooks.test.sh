@@ -164,6 +164,29 @@ check_hadolint() {
 }
 check_hadolint
 
+write_unit() {
+  printf '%s\n' '[Unit]' 'Description=Test' '[Service]' "${@:2}" >"$consumer/$1"
+}
+
+check_lint_systemd() {
+  local job=standards-lint-systemd
+  assert_contains "$job says to correct the setting" "$(stated_text standards-lint-systemd)" 'Correct the setting or section that systemd-analyze names'
+  mkdir -p "$consumer/other"
+  write_unit other/app.service 'Restrat=always' 'ExecStart=/bin/true'
+  expect_job_fails 'an unknown setting' 'app.service:4: Unknown key' "$job" other/app.service
+  write_unit app.service 'Restart=always' 'ExecStart=/bin/true'
+  expect_job_fails 'an unknown setting behind a valid unit of the same name' 'app.service:4: Unknown key' "$job" app.service other/app.service
+  write_unit other/app.service 'Restart=always' 'ExecStart=/bin/true'
+  expect_stated_fix_passes 'the right name of the setting' "$job" app.service other/app.service
+  write_unit app.service 'ExecStart=/opt/not-on-this-machine'
+  expect_stated_fix_passes 'a program that this machine does not have' "$job" app.service
+}
+if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
+  check_lint_systemd
+else
+  skip_case 'systemd-analyze not installed'
+fi
+
 check_lint_toml() {
   local job=standards-lint-toml
   assert_contains "$job says to correct the TOML" "$(stated_text standards-lint-toml)" 'Correct the TOML at each file:line:column above'
@@ -206,6 +229,12 @@ check_lint_sql() {
   assert_contains "$job says how to fix it" "$(stated_text standards-lint-sql)" "Run 'sqruff fix <file>'"
   printf 'SELECT id FROM users\n' >"$consumer/users.sql"
   expect_stated_fix_passes 'one space' "$job" users.sql
+  {
+    printf 'SELECT id  FROM users\n;\n'
+    printf -- '-- a note\n%.0s' {1..2500}
+  } >"$consumer/large.sql"
+  expect_job_fails 'two spaces in a file over the default size limit of sqruff' 'large.sql' "$job" large.sql
+  rm "$consumer/large.sql"
 }
 check_lint_sql
 

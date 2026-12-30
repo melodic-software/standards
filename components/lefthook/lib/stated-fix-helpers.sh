@@ -36,7 +36,9 @@ add_language_stand_ins() {
   add_stand_in hadolint '! grep -HnE "FROM ubuntu:latest|apt-get install -y curl" "${@: -1}"'
   add_stand_in gdformat '! grep -Hn "( )" "${@: -1}"'
   add_stand_in gdlint '! grep -HnE "class_name [a-z]" "${@: -1}"'
-  add_stand_in sqruff '! grep -Hn "  FROM" "${@: -1}"'
+  add_stand_in sqruff '
+if [[ " $* " != *" --config "* ]] && (("$(wc -c <"${@: -1}")" > 20000)); then exit 0; fi
+! grep -Hn "  FROM" "${@: -1}"'
   add_stand_in tombi '
 failed=0
 stdin_name=""

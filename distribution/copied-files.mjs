@@ -34,7 +34,6 @@ const READ_WITHOUT_A_FETCH = [
   "eng/dotnet-analysis/dotnet.tests.globalconfig",
   "ruff.toml",
   "schemas/v1/ratchet-overrides.schema.json",
-  "src/lanes-token-broker/test/vendor-module-purity.mjs",
   "tools/user-packages/WinGetExitCodes.json",
 ];
 

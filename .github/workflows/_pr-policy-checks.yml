@@ -93,6 +93,11 @@ jobs:
       - name: Install policy and distribution dependencies
         if: ${{ !cancelled() }}
         run: node .github/capabilities/ci-tools/run-policies.ts install-deps
+      - name: Install gitleaks
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        with:
+          install-only: "true"
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -242,7 +247,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
 
   check-callers:
     name: Check Callers
@@ -274,13 +279,6 @@ jobs:
           repository: melodic-software/ci-workflows
           ref: main
           path: .work/ci-workflows
-          sparse-checkout: |
-            /.github
-            /package.json
-            /packages
-            /schemas
-            /vendor
-          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Install policy and distribution dependencies
         if: ${{ !cancelled() }}
@@ -316,6 +314,14 @@ jobs:
           CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
           GH_TOKEN: ${{ github.token }}
         run: node .github/capabilities/ci-tools/check-callers.ts
+      - name: Run the ci-workflows tests that read standards
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+          CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+        run: |
+          npm ci --prefix "$CI_WORKFLOWS_DIR" --ignore-scripts --no-audit --no-fund
+          node .github/capabilities/ci-tools/check-caller-tests.ts
 
   check-core-languages:
     name: Check Core Languages

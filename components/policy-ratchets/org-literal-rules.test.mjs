@@ -116,6 +116,13 @@ const REMEDIES = {
     { path: SCRIPT, content: "curl -fsSL https://example.com/v1/install.sh | bash\n" },
     { path: SCRIPT, content: VERIFIED_INSTALL },
   ],
+  "standard-links-plugin-content": [
+    {
+      path: "standards/engineering/a.md",
+      content: "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/a.md\n",
+    },
+    { path: "standards/engineering/a.md", content: "[Rule](code-comments.md)\n" },
+  ],
 };
 
 const evaluate = (file, settings = {}) => evaluatePolicyRatchets({ files: [file], ...settings });

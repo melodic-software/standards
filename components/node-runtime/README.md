@@ -1,16 +1,10 @@
 # Node runtime
 
-The organization-wide Node.js runtime pin. The exported payload is the
-root-canonical [`.node-version`](../../.node-version), discovered by fnm,
-setup-node, and other version managers.
+`engines` in the `package.json` of a repository decides its Node version: `^24` allows Node 24 only, and CI reads it with `node-version-file: package.json`.
 
-This component owns only the runtime floor. It does not share `package.json`,
-package-manager choices, dependencies, scripts, or repository-specific Node
-behavior. Managed consumers do not edit the pin. The
-[version-bump policy](../../.github/version-bump/policy.yaml) raises it here
-within its Node major, and synchronization propagates the exact file in a pull
-request that each consumer's CI checks. A repository that needs another pin
-[opts out](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component).
+Two repositories pin an exact version in their own `.node-version` and move it with their own version-bump policy:
 
-The root location is the canonical source, so this source slice needs no
-duplicate config, fixture, or test.
+- `ci-workflows`, for the jobs of its actions and reusable workflows.
+- `dotfiles`, for the machines. mise and the Windows installer read it.
+
+This component still copies the [`.node-version`](../../.node-version) of this repository to the repositories whose CI reads it. It goes when the last of them reads `package.json`.

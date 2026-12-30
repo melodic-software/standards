@@ -85,6 +85,7 @@ export function writeLayeredConfig({
   configPath,
   withComplexity = false,
   withLintRules = true,
+  excludedGlobs = [],
 }) {
   const { layers, includes, overrides } = describeRepositoryLayer(
     findRepositoryFile(repositoryRoot),
@@ -101,6 +102,7 @@ export function writeLayeredConfig({
     files: {
       includes: [
         ...includes,
+        ...excludedGlobs.map((glob) => `!${glob}`),
         "!!.claude/worktrees",
         ...excludeNeighboringWorktrees(repositoryRoot),
       ],

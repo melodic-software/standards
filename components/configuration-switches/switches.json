@@ -1,5 +1,5 @@
 {
-  "$schema": "./switches.schema.json",
+  "$schema": "https://raw.githubusercontent.com/melodic-software/standards/main/components/configuration-switches/switches.schema.json",
   "schemaVersion": 1,
   "switches": [
     {

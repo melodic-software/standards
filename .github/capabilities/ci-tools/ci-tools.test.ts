@@ -638,6 +638,7 @@ test("the policy job gives the lints a base branch in the merge queue and the hi
     pullRequestOrQueue,
     pullRequestOrQueue,
     pullRequestOrQueue,
+    pullRequestOrQueue,
   ]);
   assert.match(workflow, /- name: Check out\n(?: {8,}.*\n)*? +fetch-depth: 0\n/u);
 });

@@ -17,13 +17,13 @@ $HINT" "$(check "$REPO")"
 new_repo
 printf 'line one\nline two\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-expect "a home path on an added line blocks, naming that line" "1|notes.md:3: machine-specific path (Linux user path detected)
+expect "a home path on an added line blocks, naming that line" "1|notes.md:3: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
 printf 'line one\ntoken=%s see %s\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-expect "a line holding a token and a home path reports both findings" "1|notes.md:2: machine-specific path (Linux user path detected)
+expect "a line holding a token and a home path reports both findings" "1|notes.md:2: machine-specific path (home folder of one person)
 notes.md:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
 
@@ -34,7 +34,7 @@ printf 'line one\nline two\n"cwd": "%s"\nsee %s here\nWORKDIR %s\ncd '\''%s'\''\
   "${SL}home${SL}vscode" "${SL}home${SL}vscode${SL}work" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "hosted runner and fixed container user homes on added lines pass" "0|" "$(check "$REPO")"
-expect "without gitleaks: hosted runner and fixed container user homes pass" "0|" "$(check_without_gitleaks "$REPO")"
+expect "fallback: hosted runner and fixed container user homes pass" "0|" "$(check_with_fallback "$REPO")"
 
 new_repo
 printf 'see %s\nsee %s\nsee %s and %s\n' \
@@ -44,26 +44,15 @@ printf 'see %s\nsee %s\nsee %s and %s\n' \
   "${SL}home${SL}vscode2${SL}app" "${SL}home${SL}vscode-server" \
   "${SL}home${SL}vscode${SL}work" "$FAKE_LINUX" >"$REPO/similar-vscode.md"
 git -C "$REPO" add similar-node.md similar-vscode.md
-want_similar="1|similar-node.md:1: machine-specific path (Linux user path detected)
-similar-node.md:2: machine-specific path (Linux user path detected)
-similar-node.md:3: machine-specific path (Linux user path detected)
-similar-vscode.md:1: machine-specific path (Linux user path detected)
-similar-vscode.md:2: machine-specific path (Linux user path detected)
-similar-vscode.md:3: machine-specific path (Linux user path detected)
+want_similar="1|similar-node.md:1: machine-specific path (home folder of one person)
+similar-node.md:2: machine-specific path (home folder of one person)
+similar-node.md:3: machine-specific path (home folder of one person)
+similar-vscode.md:1: machine-specific path (home folder of one person)
+similar-vscode.md:2: machine-specific path (home folder of one person)
+similar-vscode.md:3: machine-specific path (home folder of one person)
 $HINT"
 expect "similar non-exempt container user names and container+user lines still block" "$want_similar" "$(check "$REPO")"
-expect "without gitleaks: similar non-exempt container user names and container+user lines still block" "$want_similar" "$(check_without_gitleaks "$REPO")"
-
-expect "hpp::scan_text allows fixed container homes and still blocks non-exempt names without leaking defused text" \
-  "0|0|1|no" "$(bash -c '
-    . "$1"
-    s="${2}home${2}node${2}app and ${2}home${2}vscode${2}work and ${2}home${2}runner"
-    hpp::scan_text "$s" "" "" >/dev/null 2>&1; rc1=$?
-    hpp::scan_text "WORKDIR ${2}home${2}node${2}app" "" "Dockerfile" >/dev/null 2>&1; rc2=$?
-    out=$(hpp::scan_text "see ${2}home${2}node${2}app and $3" "" "" 2>&1); rc3=$?
-    leaked=no; [[ "$out" == *"home-node"* ]] && leaked=yes
-    printf "%s|%s|%s|%s" "$rc1" "$rc2" "$rc3" "$leaked"
-  ' _ "$HERE/hardcoded-path-patterns.sh" "$SL" "$FAKE_LINUX")"
+expect "fallback: similar non-exempt container user names and container+user lines still block" "$want_similar" "$(check_with_fallback "$REPO")"
 
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
@@ -82,8 +71,8 @@ git -C "$REPO" add run.sh
 expect "a formatter-only reindent of a path does not block" "0|" "$(check "$REPO")"
 printf 'if x; then\n  see %s here\n  cd %s\n  ls %s\nfi\n' "$FAKE_LINUX" "$FAKE_LINUX" "$FAKE_LINUX" >"$REPO/run.sh"
 git -C "$REPO" add run.sh
-expect "a path whose inner whitespace changed, or added beside a reindent, blocks, naming only those lines" "1|run.sh:3: machine-specific path (Linux user path detected)
-run.sh:4: machine-specific path (Linux user path detected)
+expect "a path whose inner whitespace changed, or added beside a reindent, blocks, naming only those lines" "1|run.sh:3: machine-specific path (home folder of one person)
+run.sh:4: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
@@ -136,7 +125,7 @@ git -C "$REPO" add notes.md late.dat a.bin empty.md tail.md
 expect "one batch reads text, NUL-holding, empty and unterminated files alike" "1|a.bin:1: secret or credential pattern: GitHub PAT
 late.dat:2: secret or credential pattern: GitHub PAT
 notes.md:4: secret or credential pattern: GitHub PAT
-tail.md:1: machine-specific path (Linux user path detected)
+tail.md:1: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 printf '%s\n' ". '$HERE/hook-stdin.sh'" \
@@ -145,11 +134,11 @@ check_no_nchars() { BASH_ENV="$WORK/no-nchars.sh" check "$@"; }
 expect "without read -N, files are read one by one with the same findings" "1|a.bin:1: secret or credential pattern: GitHub PAT
 late.dat:2: secret or credential pattern: GitHub PAT
 notes.md:4: secret or credential pattern: GitHub PAT
-tail.md:1: machine-specific path (Linux user path detected)
+tail.md:1: machine-specific path (home folder of one person)
 $HINT yes" "$(check_no_nchars "$REPO") $([[ -e "$WORK/one-by-one" ]] && echo yes)"
 git -C "$REPO" commit -q -m batch --no-verify
 printf 'see %s\n' "$FAKE_LINUX" >>"$REPO/notes.md"
-expect "--worktree without read -N reports the same findings" "1|notes.md:5: machine-specific path (Linux user path detected)
+expect "--worktree without read -N reports the same findings" "1|notes.md:5: machine-specific path (home folder of one person)
 $HINT" "$(check_no_nchars "$REPO" --worktree)"
 
 edge_file() {
@@ -232,7 +221,7 @@ expect "a list not yet on the default branch exempts nothing: all three files fl
 git -C "$REPO" commit -q -m list --no-verify -- docs
 publish_as_origin_main
 expect "a listed file and directory are skipped, an unlisted file is still flagged" \
-  "1|unlisted.md:1: machine-specific path (Linux user path detected)
+  "1|unlisted.md:1: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 git -C "$REPO" rm -q --cached unlisted.md
 expect "with only listed paths staged, the commit passes" "0|" "$(check "$REPO")"
@@ -255,7 +244,7 @@ expect "automation.json contentScanExempt not yet on origin/HEAD exempts nothing
 git -C "$REPO" commit -q -m auto-exempt --no-verify -- automation.json docs
 publish_as_origin_main
 expect "automation.json contentScanExempt wins over legacy tsv on origin/HEAD" \
-  "1|legacy.md:1: machine-specific path (Linux user path detected)
+  "1|legacy.md:1: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 unread() { grep '^guardrails: this scan exempts no path that conventions.sourceControl.contentScanExempt lists: ' <<<"${1#*|}" | cut -d: -f3-; }
 on_default_branch() {
@@ -324,7 +313,7 @@ printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 expect "--worktree: an uncommitted token blocks" 1 "$(rc_of "$REPO" --worktree)"
 git -C "$REPO" checkout -q notes.md
 printf 'see %s\n' "$FAKE_LINUX" >"$REPO/loose.md"
-expect "--worktree: an untracked file is judged whole" "1|loose.md:1: machine-specific path (Linux user path detected)
+expect "--worktree: an untracked file is judged whole" "1|loose.md:1: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO" --worktree)"
 rm "$REPO/loose.md"
 expect "--worktree: no uncommitted change passes" "0|" "$(check "$REPO" --worktree)"
@@ -345,12 +334,12 @@ printf 'clean\ntext\n' >"$REPO/t.txt"
 expect "--worktree: a symlink turned into a clean regular file passes" "0|" "$(check "$REPO" --worktree)"
 printf 'clean\ntoken=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/t.txt"
 expect "--worktree: a symlink turned into a regular file is judged whole" "1|t.txt:2: secret or credential pattern: GitHub PAT
-t.txt:3: machine-specific path (Linux user path detected)
+t.txt:3: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO" --worktree)"
 
 new_repo
 BS="\\"
-FAKE_WIN="C:${BS}Users${BS}alice${BS}build.log"
+FAKE_WIN="C:${BS}Users${BS}jdoe${BS}build.log"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/a.md"
 printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/b.md"
 for c in c c2 c3; do
@@ -361,8 +350,10 @@ printf 'log = "%s"\nsrc = "%s"\n' "$FAKE_WIN" "$FAKE_LINUX" >"$REPO/e.ps1"
 printf '\303\251t\303\251 dev notes\n' >"$REPO/f.md"
 printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
 want="1|a.md:1: secret or credential pattern: GitHub PAT
-b.md:1: machine-specific path (Linux user path detected)
-e.ps1:2: machine-specific path (Linux user path detected)
+b.md:1: machine-specific path (home folder of one person)
+d.ps1:1: machine-specific path (home folder of one person)
+e.ps1:1: machine-specific path (home folder of one person)
+e.ps1:2: machine-specific path (home folder of one person)
 n.bin:1: secret or credential pattern: GitHub PAT"
 if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/q\"x.txt"; then
   want="$want
@@ -379,10 +370,10 @@ for line in 1 2 3 4; do printf 'p%s %s\n' "$line" "$FAKE_LINUX"; done >"$REPO/x.
 printf 'ci %shome%srunner%swork\nsee %s\n' "$SL" "$SL" "$SL" "$FAKE_LINUX" >"$REPO/y.md"
 git -C "$REPO" add -A
 expect "files judged in one batch each keep their first three path lines and their own exemptions" \
-  "1|x.md:1: machine-specific path (Linux user path detected)
-x.md:2: machine-specific path (Linux user path detected)
-x.md:3: machine-specific path (Linux user path detected)
-y.md:2: machine-specific path (Linux user path detected)
+  "1|x.md:1: machine-specific path (home folder of one person)
+x.md:2: machine-specific path (home folder of one person)
+x.md:3: machine-specific path (home folder of one person)
+y.md:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 BSD_TR="$WORK/bsd-tr"
@@ -407,8 +398,8 @@ without_gawk_locale_warning() {
 if printf 'see %s here\n' "$FAKE_LINUX" 2>/dev/null >"$REPO/$latin1_name"; then
   printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/plain.md"
   git -C "$REPO" add -A
-  want="1|$latin1_name:1: machine-specific path (Linux user path detected)
-plain.md:1: machine-specific path (Linux user path detected)
+  want="1|$latin1_name:1: machine-specific path (home folder of one person)
+plain.md:1: machine-specific path (home folder of one person)
 $HINT"
   expect "a file name that is not valid UTF-8 keeps the batch path findings" "$want" \
     "$(without_gawk_locale_warning "$(check "$REPO")")"
@@ -417,10 +408,6 @@ $HINT"
 else
   echo "SKIP: this file system refuses a name that is not valid UTF-8"
 fi
-
-expect "the batch path scan reports an error, not a clean result, when its file directory is missing" 2 \
-  "$(bash -c '. "$1"; hpp::scan_files "" "$2" 0 "$PWD/x.md" >/dev/null 2>&1; echo $?' _ \
-    "$HERE/hardcoded-path-patterns.sh" "$WORK/no-such-dir")"
 
 new_repo
 printf 'clean\n' >"$REPO/t.txt"
@@ -434,7 +421,7 @@ new_repo
 printf 'line one\na %s b %s\n' "$FAKE_MAC_SHARED" "$FAKE_MAC" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "a macOS user path beside /Users/Shared on the same line still blocks" \
-  "1|notes.md:2: machine-specific path (macOS user path detected)
+  "1|notes.md:2: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 new_repo
 mkdir -p "$REPO/scripts/linux" "$REPO/scripts/macos"
@@ -442,7 +429,10 @@ printf 'line one\ncd '\''%s'\''\n' "$FAKE_LINUX" >"$REPO/scripts/linux/setup.sh"
 printf 'line one\ncd '\''%s'\''\n' "$FAKE_MAC" >"$REPO/scripts/macos/setup.sh"
 printf 'line one\ncd '\''%s'\''\ncd '\''%s'\''\n' "${SL}home${SL}runner" "$FAKE_MAC_SHARED" >"$REPO/notes.md"
 git -C "$REPO" add scripts/linux/setup.sh scripts/macos/setup.sh notes.md
-expect "root-relative OS script directories and quoted runner/Shared paths pass" "0|" "$(check "$REPO")"
+expect "a home folder in a script for one system blocks, and quoted runner and Shared paths pass" \
+  "1|scripts/linux/setup.sh:2: machine-specific path (home folder of one person)
+scripts/macos/setup.sh:2: machine-specific path (home folder of one person)
+$HINT" "$(check "$REPO")"
 new_repo
 printf 'line one\ntoken=%s # gitleaks:allow\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
@@ -489,7 +479,7 @@ $HINT" "$(check "$REPO")"
 new_repo
 BS="\\"
 FAKE_AWS="AKIA$(printf 'A%.0s' {1..16})"
-FAKE_WIN="C:${BS}Users${BS}alice${BS}projects${BS}demo"
+FAKE_WIN="C:${BS}Users${BS}jdoe${BS}projects${BS}demo"
 FAKE_PEM="-----BEGIN RSA ""PRIVATE KEY-----"
 printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nnode=%s\nvscode=%s\nshared=%s\n' \
   "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" \
@@ -498,7 +488,7 @@ printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\n
 git -C "$REPO" add parity.md
 gl_par="$(check "$REPO")"
 expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
-  "$(check_without_gitleaks "$REPO")" "$gl_par"
+  "$(check_with_fallback "$REPO")" "$gl_par"
 
 new_repo
 exempt_files=(.claude/hooks/a.sh .env.example node_modules/b.js tests/fixtures/c.txt)
@@ -512,11 +502,11 @@ want+="$HINT"
 printf 'clean\n' >"$REPO/tests/fixtures/x-$FAKE_GHP.txt"
 git -C "$REPO" add -Af
 expect "the built-in exemptions cover file contents and names" "0|" "$(check "$REPO")"
-expect "without gitleaks: the built-in exemptions cover file contents and names" "0|" "$(check_without_gitleaks "$REPO")"
+expect "fallback: the built-in exemptions cover file contents and names" "0|" "$(check_with_fallback "$REPO")"
 expect "GUARDRAILS_BUILTIN_EXEMPTIONS=on keeps the built-in exemptions" "0|" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=on check "$REPO")"
 git -C "$REPO" rm -q --cached "tests/fixtures/x-$FAKE_GHP.txt"
 expect "GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=off check "$REPO")"
-expect "without gitleaks: GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=off check_without_gitleaks "$REPO")"
+expect "fallback: GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=off check_with_fallback "$REPO")"
 expect "an unknown GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=OFF check "$REPO")"
 expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS='' check "$REPO")"
 

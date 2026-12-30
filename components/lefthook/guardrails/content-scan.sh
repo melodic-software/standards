@@ -1,4 +1,4 @@
-# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection source-path=SCRIPTDIR/../lib/path-detection
+# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection
 # shellcheck disable=SC2154 # outside-limit: the entry that sources this file and check-lib.sh set here, CHECKS_TMP and CHECKS_MODE
 
 find_part() {
@@ -10,7 +10,6 @@ find_part hook_json hook-json.sh hooks
 find_part hook_stdin hook-stdin.sh hooks
 find_part hook_git hook-git.sh hooks
 find_part hook_path hook-path.sh hooks
-find_part path_lib hardcoded-path-patterns.sh lib/path-detection
 find_part gitleaks_cfg_base gitleaks-content.toml git-hooks
 find_part gitleaks_scan gitleaks-scan.sh git-hooks
 find_part commit_ranges_awk commit-ranges.awk git-hooks
@@ -22,7 +21,7 @@ require_scan_program() {
     "${1##*/}" "$(cd "${1%/*}" && pwd)" "$HOW_TO_RESTORE" >&2
   return 1
 }
-for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$secret_lib" "$path_lib" "$gitleaks_scan"; do
+for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$secret_lib" "$gitleaks_scan"; do
   require_scan_program "$scan_part" || return 1
 done
 # shellcheck source=hook-json.sh
@@ -35,8 +34,6 @@ done
 . "$hook_path" || return 1
 # shellcheck source=secret-patterns.sh
 . "$secret_lib" || return 1
-# shellcheck source=hardcoded-path-patterns.sh
-. "$path_lib" || return 1
 # shellcheck source=gitleaks-scan.sh
 . "$gitleaks_scan" || return 1
 
@@ -151,12 +148,6 @@ content_scan_init() {
       row="${row%%$'\t'*}"
       [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
     done <<<"${default_branch_files[1]}"
-  fi
-  scan_root="$PWD"
-  local home="${HOME:-${USERPROFILE:-}}"
-  home="${home%/}"
-  if [[ -n "$home" ]] && [[ "$PWD/" == "$home"/* || "$home/" == "$PWD"/* ]]; then
-    scan_root=""
   fi
   gl_available=0
   if [[ "$CHECKS_MODE" != worktree ]] && command -v gitleaks >/dev/null 2>&1; then
@@ -333,11 +324,23 @@ secret_findings() {
     done
 }
 
-hpp_judge() {
-  hpp::scan_text "${texts[$1]}" "$scan_root" "$PWD/${paths[$1]}" |
-    HPP_FILE="${labels[$1]}" awk -v tag="$1" '
-      /^[^ \t].*:$/ && !/^[0-9]+:/ { label = substr($0, 1, length($0) - 1); next }
-      match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, ENVIRON["HPP_FILE"], substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
+home_folder_rows() {
+  local rc=0
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    echo 'guardrails: gitleaks is not on PATH, so the home folder rule did not run. Fix: install it, https://github.com/gitleaks/gitleaks#installing. Not a fix: skipping the hook.' >>"$scan_error"
+    return 0
+  fi
+  cp "$gitleaks_cfg_base" "$CHECKS_TMP/home.toml" || scan_failed .
+  printf '%s' '{{range .}}{{.File}}{{"\t"}}{{.StartLine}}{{"\t"}}{{.Description}}{{"\n"}}{{end}}' >"$CHECKS_TMP/home.tmpl" || scan_failed .
+  : >"$CHECKS_TMP/home-rows"
+  (cd "$CHECKS_TMP/home-texts" && command gitleaks dir . -c ../home.toml --enable-rule path-home-folder --ignore-gitleaks-allow \
+    --max-decode-depth 0 --no-banner --redact --log-level error --exit-code 99 -f template --report-template ../home.tmpl \
+    -r ../home-rows) >/dev/null 2>"$CHECKS_TMP/home.err" || rc=$?
+  ((rc == 0 || rc == 99)) || {
+    printf 'guardrails: gitleaks exited %s during the content scan\n' "$rc"
+    cat "$CHECKS_TMP/home.err"
+  } >>"$scan_error"
+  sort -t "$tab" -k1,1n -k2,2n -u "$CHECKS_TMP/home-rows" | awk -F "$tab" '++seen[$1] <= 3'
 }
 
 retyped_ranges() {
@@ -561,8 +564,8 @@ content_scan_fallback() {
   big_labels=()
   big_commits=()
   big_blobs=()
-  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp"
-  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp" || scan_failed .
+  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/home-texts"
+  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/home-texts" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       retyped+=("$f")
@@ -721,27 +724,17 @@ content_scan_fallback() {
     secrets::scan_text "${texts[i]}" | secret_findings "${labels[i]}" "$i" 3>>"$whole" >>"${sinks[i]}"
   done
 
-  local n label
-  local -a judged=()
+  local n label judged=0
   for ((i = 0; i < ${#paths[@]}; i++)); do
     [[ -n "${texts[i]:-}" ]] || continue
     path_exempt "${paths[i]}" && continue
-    hpp::prefilter "${texts[i]}" "$scan_root"
-    case $HPP_GATE in
-      clean) ;;
-      scan)
-        printf '%s' "${texts[i]}" >"$CHECKS_TMP/hpp/$i" || scan_failed "${paths[i]}"
-        judged+=("$i" "$PWD/${paths[i]}")
-        ;;
-      *) hpp_judge "$i" ;;
-    esac
+    printf '%s' "${texts[i]}" >"$CHECKS_TMP/home-texts/$i" || scan_failed "${paths[i]}"
+    judged=1
   done
-  if ((${#judged[@]})); then
-    hpp::scan_files "$scan_root" "$CHECKS_TMP/hpp" "${judged[@]}" >"$CHECKS_TMP/hpp-rows" ||
-      printf 'guardrails: the machine-specific path scan exited %s\n' "$?" >>"$scan_error"
+  if ((judged)); then
     while IFS="$tab" read -r i n label; do
       printf '%s\t1\t%s:%s: machine-specific path (%s)\n' "$i" "${labels[i]}" "$n" "$label" >>"${sinks[i]}"
-    done <"$CHECKS_TMP/hpp-rows"
+    done < <(home_folder_rows)
   fi
 
   if [[ -f "$out" && -r "$out" && ! -s "$out" &&

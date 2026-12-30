@@ -83,7 +83,7 @@ for deferred in work-admission-caller work-implement-caller; do
       "$actual_manifest")"
 done
 for enrolled in ad-hoc-agent-caller command-label-caller gardening-schedule-caller \
-  stateful-verify-caller work-implement-caller; do
+  work-implement-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \
       '[.targets."melodic-software/tools".managed[] | select(. == strenv(COMPONENT))] | length' \

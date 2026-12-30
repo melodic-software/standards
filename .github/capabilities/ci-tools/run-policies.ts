@@ -129,7 +129,6 @@ async function runPolicySuites(): Promise<void> {
     "test:actions-lock",
     "test:vendor-module-purity",
     "test:shared-files",
-    "test:source-syntax",
     "test:global-agent-instructions",
     "test:preflight-providers",
     "test:issue-forms",
@@ -299,6 +298,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-run.test.sh",
     "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/lib/worktree-reap-remove.test.sh",
     "components/worktree-reap/worktree-claim.test.sh",
@@ -360,6 +360,7 @@ function runLefthookLane(): void {
       "components/lefthook/stated-fix.test.sh",
       "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
+      "components/lefthook/guardrails/home-folder-rule.test.sh",
       "components/lefthook/guardrails/hook-stdin.test.sh",
       "components/lefthook/guardrails/pre-commit-content-limits.test.sh",
       "components/lefthook/guardrails/pre-commit-content-merges.test.sh",

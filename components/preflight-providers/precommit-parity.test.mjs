@@ -126,7 +126,7 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
     "README.md": "# demo\n",
   });
   try {
-    const badPath = ["/", "Users", "/alice/repos/demo"].join("");
+    const badPath = ["/", "Users", "/jdoe/repos/demo"].join("");
     writeFileSync(path.join(repo, "notes.txt"), `see ${badPath}\n`, "utf8");
 
     const findings = await runPreCommitContent({
@@ -141,6 +141,7 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
     );
     assert.equal(findings[0].checkId, "pre-commit-content");
     assert.equal(findings[0].severity, "error");
+    assert.equal(findings[0].rule, "machine-specific-path");
 
     const clean = await runPreCommitContent({
       repoRoot: repo,

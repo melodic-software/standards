@@ -132,3 +132,11 @@ in_use_match_batch() {
   command -v python3 >/dev/null 2>&1 || return 2
   python3 -I "$IN_USE_LIB_DIR/worktree_in_use.py" match "$report_file"
 }
+
+in_use_match_paths() {
+  local report_file="$1" out
+  shift
+  (($# > 0)) || return 0
+  out="$(printf '%s\0' "$@" | in_use_match_batch "$report_file" 2>/dev/null)" || return
+  [[ -z "$out" ]] || printf '%s\n' "$out"
+}
