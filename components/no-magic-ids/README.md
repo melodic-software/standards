@@ -29,7 +29,3 @@ A declaration that names the ID passes: a top-level constant (in C#, a `const` m
 - **Upstream health & legal/security fit:** First-party Node standard-library script (`node:child_process`, `node:fs/promises`, `node:path`, `node:util`) with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
 - **Verification:** `check-no-magic-ids.test.mjs` covers bare 7+ digit IDs, SHA/URL/date/power-of-10 ignores, justified vs blank-reason allow comments, `--forbid-literal`, and fixture/test skipping.
-
-## Enforcement rollout
-
-[`policy-ratchets`](../policy-ratchets/README.md) reports the findings in every repository (`magicIds: "warn"`) and blocks none. The command also runs in `advisory` mode on `melodic-software/standards` (`npm run lint:no-magic-ids`), where a full scan reports 0 findings.

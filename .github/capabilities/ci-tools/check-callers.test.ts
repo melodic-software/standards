@@ -11,6 +11,9 @@ import { removeBiomePlugins, SHARED_CHECKS } from "./check-callers.ts";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const POLICY = "components/policy-ratchets/policy.json";
 const ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
+const CHECK_DEFAULTS = "components/check-defaults/check-defaults.json";
+const VOCABULARY = "components/github-actions-conventions/vocabulary.json";
+const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
 const CALLER_WORKFLOW = `on: pull_request
 jobs:
   checks:
@@ -69,10 +72,40 @@ fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" $REPOSITORIES\
   mode: 0o755,
 });
 
-const ratchetSources = SHARED_CHECKS.find(({ name }) => name === "policy-ratchets")?.sources ?? [];
-const standards = path.join(work, "standards");
-for (const source of ratchetSources) {
-  fs.cpSync(path.join(ROOT, source), path.join(standards, source), { recursive: true });
+function copySources(check: string, directory: string): string {
+  for (const source of SHARED_CHECKS.find(({ name }) => name === check)?.sources ?? []) {
+    fs.cpSync(path.join(ROOT, source), path.join(directory, source), {
+      recursive: true,
+      filter: (file) => path.basename(file) !== "node_modules",
+    });
+  }
+  return directory;
+}
+
+const standards = copySources("policy-ratchets", path.join(work, "standards"));
+
+const answerOptions = (options: string): Record<string, string> => ({
+  ".github/actions/resolve-run-checks-options/resolve.ts": `export const resolveRunChecksOptions = ({ checkDefaults }) => (${options});`,
+});
+
+function runCheck(cwd: string, repositories: string, ciWorkflows = "") {
+  return spawnSync(process.execPath, [path.join(import.meta.dirname, "check-callers.ts")], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      BASE_REF: "refs/heads/main",
+      CI_WORKFLOWS_DIR: ciWorkflows,
+      GITHUB_REPOSITORY: "octo/standards",
+      GITHUB_REPOSITORY_OWNER: "octo",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.file://${remotes}/.insteadOf`,
+      GIT_CONFIG_VALUE_0: "https://github.com/",
+      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+      REPOSITORIES: repositories,
+      RUNNER_TEMP: work,
+    },
+  });
 }
 
 function writePolicy(maxWorkflowLines: number): Record<string, string> {
@@ -100,22 +133,7 @@ function compare(options: {
   });
   git(standards, "update-ref", "refs/remotes/origin/main", "HEAD");
   commitFiles(standards, { ...writePolicy(now), "README.md": "changed", ...alsoChange });
-  return spawnSync(process.execPath, [path.join(import.meta.dirname, "check-callers.ts")], {
-    cwd: standards,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      BASE_REF: "refs/heads/main",
-      GITHUB_REPOSITORY: "octo/standards",
-      GITHUB_REPOSITORY_OWNER: "octo",
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: `url.file://${remotes}/.insteadOf`,
-      GIT_CONFIG_VALUE_0: "https://github.com/",
-      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
-      REPOSITORIES: repositories,
-      RUNNER_TEMP: work,
-    },
-  });
+  return runCheck(standards, repositories);
 }
 
 test("a rule that blocks more in a caller fails and names the caller and the rule", () => {
@@ -207,7 +225,8 @@ test("the Biome check counts the findings of ci-workflows and rejects a result w
   });
   const checkWith = async (directory: string, result: string) => {
     const ciWorkflows = commitFiles(path.join(work, directory), {
-      ".github/actions/check-static-analysis/run.mjs": `export const runStaticAnalysisCheck = () => (${result});`,
+      ...answerOptions('{ biome: "true", "biome-mode": "auto" }'),
+      [STATIC_ANALYSIS]: `export const runStaticAnalysisCheck = () => (${result});`,
     });
     process.env.CI_WORKFLOWS_DIR = ciWorkflows;
     return await findBlocking?.(ROOT, caller);
@@ -275,7 +294,8 @@ for (const { name, ruleFile, ruleId } of ADDED_STATIC_CHECKS) {
   test(`changing ${name}'s shared rule file fails when a caller gets a new finding`, () => {
     const repo = path.join(work, `standards-${name}`);
     const fakeCi = commitFiles(path.join(work, `ci-${name}`), {
-      ".github/actions/check-static-analysis/run.mjs": `
+      ...answerOptions(`{ ${JSON.stringify(name)}: "true", "${name}-mode": "auto" }`),
+      [STATIC_ANALYSIS]: `
 import fs from "node:fs";
 import path from "node:path";
 export function runStaticAnalysisCheck({ tool, rootDir, standardsDir }) {
@@ -289,30 +309,14 @@ export function runStaticAnalysisCheck({ tool, rootDir, standardsDir }) {
 }
 `,
     });
-    commitFiles(repo, { [ruleFile]: "# base\n" });
+    commitFiles(repo, { [ruleFile]: "# base\n", [CHECK_DEFAULTS]: "{}" });
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
     commitFiles(repo, { [ruleFile]: "# STRICT\n" });
 
-    const { status, stdout, stderr } = spawnSync(
-      process.execPath,
-      [path.join(import.meta.dirname, "check-callers.ts")],
-      {
-        cwd: repo,
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          BASE_REF: "refs/heads/main",
-          CI_WORKFLOWS_DIR: fakeCi,
-          GITHUB_REPOSITORY: "octo/standards",
-          GITHUB_REPOSITORY_OWNER: "octo",
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: `url.file://${remotes}/.insteadOf`,
-          GIT_CONFIG_VALUE_0: "https://github.com/",
-          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
-          REPOSITORIES: "octo/standards octo/caller octo/clean",
-          RUNNER_TEMP: work,
-        },
-      },
+    const { status, stdout, stderr } = runCheck(
+      repo,
+      "octo/standards octo/caller octo/clean",
+      fakeCi,
     );
     assert.equal(status, 1, stderr);
     assert.match(stdout, new RegExp(`${name} octo/caller: 0 -> 1\\n {2}${ruleId}: 0 -> 1`, "u"));
@@ -324,7 +328,75 @@ export function runStaticAnalysisCheck({ tool, rootDir, standardsDir }) {
   });
 }
 
-test("a tool switched off by a caller's automation.json yields zero findings instead of failing", async (t) => {
+test("a default mode that becomes enforcing fails when a caller has old findings", () => {
+  const repo = path.join(work, "standards-mode");
+  const ciWorkflows = commitFiles(path.join(work, "ci-mode"), {
+    ...answerOptions('{ ruff: "true", "ruff-mode": checkDefaults.staticAnalysis.mode }'),
+    [STATIC_ANALYSIS]: `export const runStaticAnalysisCheck = ({ tool, modesByTool }) => ({
+      blockingFindings:
+        modesByTool[tool] === "enforcing" ? [{ file: "app.py", code: "F401", message: "old" }] : [],
+    });`,
+  });
+  const setMode = (mode: string) => ({
+    [CHECK_DEFAULTS]: JSON.stringify({ staticAnalysis: { mode } }),
+  });
+  commitFiles(repo, setMode("advisory"));
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  commitFiles(repo, setMode("enforcing"));
+
+  const { status, stdout, stderr } = runCheck(repo, "octo/caller", ciWorkflows);
+  assert.equal(status, 1, stderr);
+  assert.match(stdout, /^ruff octo\/caller: 0 -> 1\n {2}F401: 0 -> 1/mu);
+  assert.match(stdout, /^::error title=Callers::The ruff rules .* in octo\/caller, listed above/mu);
+});
+
+test("a tightened workflow rule fails, and each caller keeps its own exemptions", () => {
+  const repo = copySources("naming-lint", path.join(work, "standards-naming"));
+  const vocabulary = JSON.parse(fs.readFileSync(path.join(ROOT, VOCABULARY), "utf8")) as {
+    readonly exemptions: readonly object[];
+  };
+  const exemption = {
+    path: ".github/workflows/pr.yml",
+    repository: "octo/caller",
+    rules: ["workflow-filename"],
+    reason: "fixture",
+  };
+  const writeVocabulary = (displayNameLevel: string, exemptions: readonly object[]) => ({
+    [VOCABULARY]: JSON.stringify({ ...vocabulary, displayNameLevel, exemptions }),
+  });
+  commitFiles(repo, writeVocabulary("warning", [...vocabulary.exemptions, exemption]));
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  commitFiles(repo, writeVocabulary("error", vocabulary.exemptions));
+  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(repo, "node_modules"));
+
+  const { status, stdout, stderr } = runCheck(repo, "octo/caller octo/clean");
+  assert.equal(status, 1, stderr);
+  const [ofCaller = "", ofClean = ""] = stdout.split(/^naming-lint octo\/clean/mu);
+  assert.match(ofCaller, /^ {2}workflow-filename: 0 -> 1, as in \.github\/workflows\/pr\.yml:1/mu);
+  assert.match(ofCaller, /^ {2}job-name: 0 -> 2/mu);
+  assert.match(ofClean, /^ {2}job-name: 0 -> 2/mu);
+  assert.doesNotMatch(ofClean, /workflow-filename/u);
+  assert.match(
+    ofClean,
+    /^::error .*The naming-lint rules .* in octo\/caller, octo\/clean, listed/mu,
+  );
+});
+
+for (const [name, rule] of [
+  ["runner-policy", "runner-target-contract"],
+  ["concurrency-policy", "concurrency-missing"],
+]) {
+  test(`${name} returns its blocking findings for a caller`, async () => {
+    const check = SHARED_CHECKS.find((candidate) => candidate.name === name);
+    const findings = await check?.findBlocking(ROOT, path.join(remotes, "octo/caller.git"));
+    assert.deepEqual(
+      findings?.map((finding) => finding.rule),
+      [rule],
+    );
+  });
+}
+
+test("a tool that a caller switched off has no findings, and an option that ci-workflows renamed is an error", async (t) => {
   const caller = commitFiles(path.join(work, "ty-disabled-caller"), { "app.py": "x = 1\n" });
   const findBlocking = SHARED_CHECKS.find(({ name }) => name === "ty")?.findBlocking;
   const { CI_WORKFLOWS_DIR: before } = process.env;
@@ -332,14 +404,19 @@ test("a tool switched off by a caller's automation.json yields zero findings ins
     if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
     else process.env.CI_WORKFLOWS_DIR = before;
   });
-  const ciWorkflows = commitFiles(path.join(work, "ci-disabled-tool"), {
-    ".github/actions/check-static-analysis/run.mjs": `
-export const resolveActiveStaticAnalysisTools = () => [];
-export const runStaticAnalysisCheck = () => undefined;
-`,
-  });
-  process.env.CI_WORKFLOWS_DIR = ciWorkflows;
-  assert.deepEqual(await findBlocking?.(ROOT, caller), []);
+  const checkWith = async (directory: string, options: string) => {
+    process.env.CI_WORKFLOWS_DIR = commitFiles(path.join(work, directory), {
+      ...answerOptions(options),
+      [STATIC_ANALYSIS]: "export const runStaticAnalysisCheck = () => ({ blockingFindings: [] });",
+    });
+    return await findBlocking?.(ROOT, caller);
+  };
+  assert.deepEqual(await checkWith("ci-disabled-tool", '{ ty: "false" }'), []);
+  await assert.rejects(checkWith("ci-renamed-switch", "{}"), /no switch and mode for ty/u);
+  await assert.rejects(
+    checkWith("ci-renamed-mode", '{ ty: "true" }'),
+    /no switch and mode for ty/u,
+  );
 });
 
 test("--probe emits only the tool setup flags required by changed rule files", () => {
@@ -392,4 +469,10 @@ test("--probe emits only the tool setup flags required by changed rule files", (
       "needs-hadolint": "true",
     },
   );
+  assert.deepEqual(probeFor({ [CHECK_DEFAULTS]: "{}" }, "defaults"), {
+    "needs-uv": "true",
+    "needs-go": "true",
+    "needs-golangci": "true",
+    "needs-hadolint": "true",
+  });
 });
