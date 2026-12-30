@@ -12,7 +12,7 @@ pre-commit:
       run: node tools/look-at-files.ts {staged_files}
 ```
 
-Lefthook merges it by hook and job name, before the shared hooks, so it can add a job, or an `exclude` to a shared job. It cannot change a value that a shared job sets. Lefthook reads `remotes` in `lefthook.yml` only, so a repository that wants an opt-in slice from below must [own that file](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component).
+Lefthook merges it by hook and job name, before the shared hooks, so it can add a job, or an `exclude` to a shared job. It cannot change a value that a shared job sets. It can change a top-level setting of `lefthook.yml`. A repository with [Git LFS](https://git-lfs.com/) files must set [`skip_lfs: false`](https://lefthook.dev/configuration/skip_lfs/) there: with the shared `true`, a push succeeds without uploading them. Lefthook reads `remotes` in `lefthook.yml` only, so a repository that wants an opt-in slice from below must [own that file](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component).
 
 `parallel: true` runs the secret scan beside the format and lint jobs. Without it they run one after another.
 

@@ -34,8 +34,11 @@ shared_jobs='[."pre-commit".jobs[] | recurse(.group.jobs[]?) | .name | select(st
 shared_before="$(merged "$shared_jobs")"
 assert_nonzero 'the shared jobs run without .lefthook/repository.yml' "$shared_before"
 
+assert_eq 'the shared file leaves Git LFS out' 'true' "$(merged '.skip_lfs')"
+
 mkdir -p "$consumer/.lefthook"
 cat >"$consumer/.lefthook/repository.yml" <<'YAML'
+skip_lfs: false
 pre-commit:
   jobs:
     - name: own-check
@@ -50,6 +53,7 @@ pre-commit:
                   exclude:
                     - "captures/**"
 YAML
+assert_eq 'the own file turns Git LFS on again' 'false' "$(merged '.skip_lfs // false')"
 run_own_job
 assert_exit 'a passing job of .lefthook/repository.yml passes' 0 "$rc"
 assert_file_exists 'the job of .lefthook/repository.yml ran' "$consumer/own-check-ran"
