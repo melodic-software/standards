@@ -422,7 +422,7 @@ install_psscriptanalyzer() {
   action="$(scratch_file psscriptanalyzer-action)"
   if fetch_to "$CI_WORKFLOWS_RAW/.github/actions/psscriptanalyzer/action.yml" "$action"; then
     version="$(action_default "$action" analyzer-version)"
-    [[ -n "$version" ]] &&
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] &&
       timeout "$(hook_tool_seconds_left)" pwsh -NoProfile -NonInteractive -Command \
         "Install-PSResource PSScriptAnalyzer -Version $version -Scope AllUsers -TrustRepository" >>"$LOG" 2>&1
     status=$?
@@ -602,7 +602,7 @@ track_e_log="$(scratch_file env-track-e)"
   else
     log 'WARN powershell install failed'
     record_degraded_tool powershell 'powershell install failed'
-    record_degraded_tool PSScriptAnalyzer 'powershell install failed'
+    report_hook_tool PSScriptAnalyzer 1
   fi
 ) &
 

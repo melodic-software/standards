@@ -471,13 +471,19 @@ assert_contains 'a package that apt cannot install is reported' "$(install_plant
 cat >"$apt_bin/curl" <<'SH'
 #!/bin/bash
 [[ "${*: -3:1}" == */actions/psscriptanalyzer/action.yml ]] || exit 1
-printf 'inputs:\n  analyzer-version:\n    default: 9.8.7\n' >"${*: -1}"
+printf 'inputs:\n  analyzer-version:\n    default: %s\n' "${TEST_VERSION:-9.8.7}" >"${*: -1}"
 SH
 printf '#!/bin/sh\nfor last; do :; done\necho "$last" >>"$TEST_APT_CALLS"\n' >"$apt_bin/pwsh"
 chmod 0755 "$apt_bin/curl" "$apt_bin/pwsh"
 assert_eq 'PSScriptAnalyzer is installed at the version of its CI action' \
   'Install-PSResource PSScriptAnalyzer -Version 9.8.7 -Scope AllUsers -TrustRepository' \
   "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1 && cat "$TEST_APT_CALLS")"
+: >"$TEST_APT_CALLS"
+assert_eq 'a value that is not a version does not reach PowerShell' '' \
+  "$(
+    TEST_VERSION='9.8.7;planted' PATH="$apt_bin:$PATH" install_psscriptanalyzer >/dev/null 2>&1
+    cat "$TEST_APT_CALLS"
+  )"
 printf '#!/bin/sh\nexit 1\n' >"$apt_bin/pwsh"
 assert_contains 'a failed PSScriptAnalyzer install is reported' \
   "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1)" 'PSScriptAnalyzer was not installed.'
