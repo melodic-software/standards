@@ -67,9 +67,11 @@ readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
 
 nl='
 '
-tab="$(printf '\t')"
-cr="$(printf '\r')"
-bom="$(printf '\357\273\277')"
+controls="$(printf '\t\r\357\273\277')"
+cr="${controls#?}"
+tab="${controls%"$cr"}"
+bom="${cr#?}"
+cr="${cr%"$bom"}"
 
 disable() {
   printf 'resolve-convention-pattern: %s\n' "$1" >&2
@@ -133,6 +135,10 @@ in_repo_or_exit() {
   if [ -L "$ir_file" ]; then
     disable "$2 '$1' is a symlink; the file must be a regular file — enforcement disabled."
   fi
+  case "$1" in
+    */*) ;;
+    *) return 0 ;;
+  esac
   canon_root="$(cd "$file_root" 2>/dev/null && pwd -P)"
   canon_dir="$(cd "${ir_file%/*}" 2>/dev/null && pwd -P)"
   canon_prefix="$canon_root/"
@@ -420,7 +426,9 @@ read_beside_script() {
   if ! tracked="$(rcp_git_clean -C "$self_dir" ls-files --full-name -- "$beside" 2>/dev/null)"; then
     NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of the standards repository. Not a fix: adding the convention file here."
   elif [ "$tracked" = "$SHIPPED_NEUTRAL" ]; then
-    beside_repo="$(origin_slug "$self_dir")"
+    beside_repo=""
+    # Why: only --layer prints the name of the repository.
+    [ "$layer_mode" -eq 0 ] || beside_repo="$(origin_slug "$self_dir")"
     [ -n "$beside_repo" ] || beside_repo="the standards repository"
     read_shipped "$self_dir/$beside" "$beside_repo"
   else

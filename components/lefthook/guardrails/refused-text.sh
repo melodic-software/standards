@@ -19,16 +19,26 @@ if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
 fi
 [ -n "$REFUSED_TEXT" ] || exit 0
 # Why: a repository or an agent can set another user.email, so the one of the computer decides.
-OWN_ADDRESS="$(git config --global --get user.email || git config --get user.email || true)"
+OWN_ADDRESS="" cleanup=""
+while read -r scope setting value; do
+  case "$scope $setting" in
+    "global user.email") OWN_ADDRESS="$value" ;;
+    *" user.email") other_address="$value" ;;
+    *" commit.cleanup") cleanup="$value" ;;
+    *) ;;
+  esac
+done <<EOF
+$(git config --show-scope --get-regexp '^(user\.email|commit\.cleanup)$' || true)
+EOF
+OWN_ADDRESS="${OWN_ADDRESS:-${other_address:-}}"
 export REFUSED_TEXT OWN_ADDRESS
 
 find_refused() {
-  awk -v place="$1" -f "$here/refused-text.awk"
+  awk -v variables="${1:-}" -f "$here/refused-text.awk"
 }
 
 kept_message() {
   message="$(sed '/^. -* >8 -*$/,$d' "$1")"
-  cleanup="$(git config --get commit.cleanup || true)"
   case "${GIT_EDITOR:-} $cleanup" in
     ": "* | *" verbatim" | *" whitespace" | *" scissors") printf '%s\n' "$message" ;;
     # Why: Git removes its own comment lines after this hook, and they can name a file that the commit deletes.
@@ -42,15 +52,17 @@ staged_findings() {
     echo 'guardrails: git diff failed, so the refused text check did not run. Fix: correct the cause that Git names above. Not a fix: skipping the hook.' >&2
     return 1
   fi
-  find_refused "" <"$staged_diff"
+  find_refused <"$staged_diff"
 }
 
 case "$event" in
   commit-msg)
     found="$(
-      kept_message "$2" | find_refused 'commit message' | uniq
-      git var GIT_AUTHOR_IDENT | find_refused 'author of the commit'
-      git var GIT_COMMITTER_IDENT | find_refused 'committer of the commit'
+      {
+        git var -l || true
+        printf '\001\n'
+        kept_message "$2"
+      } | find_refused variables
     )"
     ;;
   *)
