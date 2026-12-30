@@ -194,7 +194,6 @@ function findTableDefinitionIssues(filePath, maskedLines, config) {
 }
 
 export function parseGlossary({ filePath, content, config }) {
-  const byteLength = Buffer.byteLength(content, "utf8");
   const maskedLines = maskIgnoredMarkdown(content);
   const headings = extractHeadings(content);
   const entryLevelSet = new Set(config.entryHeadingLevels);
@@ -206,16 +205,6 @@ export function parseGlossary({ filePath, content, config }) {
   );
   const metadataLines = extractMetadataLines(maskedLines, headings, config);
   const issues = [];
-
-  if (byteLength > config.maxBytes) {
-    issues.push({
-      rule: "glossary-max-bytes",
-      file: filePath,
-      line: 1,
-      message: `Glossary size is ${byteLength} bytes, exceeding the ${config.maxBytes}-byte budget.`,
-      remediation: `Prune everyday, unused, or implementation-detail terms, or split module-specific terms into a module ${config.glossaryFileName} linked from ${config.glossaryMapFileName}. Not a fix: raising maxBytes without pruning.`,
-    });
-  }
 
   if (config.forbidEmptyGlossary && entries.length === 0) {
     const levels = config.entryHeadingLevels.map((lvl) => `H${lvl}`).join("/");
@@ -257,5 +246,5 @@ export function parseGlossary({ filePath, content, config }) {
     issues.push(...findTableDefinitionIssues(filePath, maskedLines, config));
   }
 
-  return { filePath, byteLength, entries, metadataLines, issues };
+  return { filePath, entries, metadataLines, issues };
 }

@@ -26,8 +26,7 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 * and ? stay within one path segment, ** spans segments), comment_lint_keep_opening
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines).
-doc_scope (all, the default, public or none) and doc_max_lines (1 to 40, default: no limit) say
-which doc comments pass and with how many lines of text at most. What each language keeps:
+doc_scope (all, the default, public or none) says which doc comments pass. What each language keeps:
 https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
 run, 1 to 40, default 2) come from the team file and the personal override
@@ -35,12 +34,11 @@ run, 1 to 40, default 2) come from the team file and the personal override
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's; legacy YAML files may tighten comment_lint, comment_posture,
-doc_scope and doc_max_lines, never loosen them, while automation.json
-(conventions.commentPolicy) may opt comment_lint down to report (never off) or raise
-doc_max_lines. Under necessary, concise local invariant/"why" comments (`Why:`,
-`Invariant:`, `Safety:`, `Constraint:` within class_c_max_lines) pass without an
-external URL.
+join the team's; legacy YAML files may tighten comment_lint, comment_posture
+and doc_scope, never loosen them, while automation.json
+(conventions.commentPolicy) may opt comment_lint down to report (never off). Under
+necessary, concise local invariant/"why" comments (`Why:`, `Invariant:`, `Safety:`,
+`Constraint:` within class_c_max_lines) pass without an external URL.
 Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
 read instead of that file, from where comment-settings.sh --help says. The one shipped beside
 this lint must be readable; with no checkout of another and no such file, stderr says so and only
@@ -401,7 +399,7 @@ while IFS= read -r line; do
     comment_lint_keep_opening:*) keep_openings+=("$value") ;;
     comment_lint:invalid$'\t'*) invalid_lint+="code-tidying: comment_lint ${value#*$'\t'}; the comment lint did not run"$'\n' ;;
     comment_posture:invalid$'\t'*': not read: '*) ;;
-    comment_posture:invalid$'\t'* | doc_scope:invalid$'\t'* | doc_max_lines:invalid$'\t'* | class_c_max_lines:invalid$'\t'*)
+    comment_posture:invalid$'\t'* | doc_scope:invalid$'\t'* | class_c_max_lines:invalid$'\t'*)
       invalid_others+="code-tidying: the comment lint ignored an invalid $key in ${value#*$'\t'}. Fix: correct that file so that it gives $key one valid value; comment-lint.sh --help names them. Not a fix: deleting the setting, which puts the default in its place."$'\n'
       ;;
     *:invalid$'\t'*) ;;
@@ -525,8 +523,6 @@ done
 docs=()
 setting doc_scope
 [[ -z "$value" || "$value" == unset ]] || docs+=(--doc-scope "$value")
-setting doc_max_lines
-[[ "$value" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$value")
 
 repository_files() {
   local l
@@ -683,7 +679,7 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
     printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
   fi
   if [[ -n "$doc_comments" ]]; then
-    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.\n' >&2
+    printf 'Not a fix for a doc comment: making the code public or exported, or an ordinary comment in its place.\n' >&2
   fi
 fi
 if ((rc == 5)); then

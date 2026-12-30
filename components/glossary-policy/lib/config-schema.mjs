@@ -19,8 +19,6 @@ const BOOLEAN_KEYS = Object.freeze([
 
 const STRING_ARRAY_KEYS = Object.freeze(["allowedMetadataPrefixes", "nonTermHeadings"]);
 
-const BYTE_BUDGET_KEYS = Object.freeze(["maxBytes", "mapMaxBytes", "maxTotalBytes"]);
-
 const REQUIRED_BASE_KEYS = Object.freeze([
   "schemaVersion",
   "glossaryFileName",
@@ -31,7 +29,6 @@ const REQUIRED_BASE_KEYS = Object.freeze([
   "allowedMetadataPrefixes",
   "nonTermHeadings",
   "mapSections",
-  ...BYTE_BUDGET_KEYS,
   "ignoreDirectories",
   "additionalGlossaryPaths",
   ...BOOLEAN_KEYS,
@@ -163,15 +160,6 @@ function validateScalarOverrides(raw, source, validated) {
       "alsoCalledPrefix",
       source,
     );
-  }
-  for (const key of BYTE_BUDGET_KEYS) {
-    if (raw[key] === undefined) {
-      continue;
-    }
-    if (!Number.isInteger(raw[key]) || raw[key] < 1) {
-      throw new Error(`${source}: ${key} must be a positive integer.`);
-    }
-    validated[key] = raw[key];
   }
 }
 

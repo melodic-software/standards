@@ -129,10 +129,9 @@ class TodoWithoutAnIssue(unittest.TestCase):
         self.assertEqual(flagged("a.py", printed.replace("print(__doc__)", "")), [1])
         self.check("a.py", 'x = """\nTODO: write\n"""\n', [])
         script = "<#\n.SYNOPSIS\nLists each TODO.\n#>\nparam($A)\n"
-        public = lint._DOCS.DocRule("public", 5)
-        self.check("a.ps1", script, [], docs=public)
+        self.check("a.ps1", script, [], doc_scope="public")
         typed = "// @ts-check\n/** @type {number} TODO(kyle): name it */\nlet a;\n"
-        self.check("a.js", typed, [2], docs=public)
+        self.check("a.js", typed, [2], doc_scope="public")
 
 
 if __name__ == "__main__":

@@ -5,18 +5,17 @@ from pathlib import Path
 
 from test_comment_lint import GitDiff, lint, write_files
 
-PUBLIC = lint._DOCS.DocRule("public", 5)
-EVERY = lint._DOCS.DocRule("all", 5)
+LONG = 50
 
 
-def rows(path, text, rule=PUBLIC, tree=None, posture="necessary"):
-    options = lint.LintOptions(docs=rule, tree=tree)
+def rows(path, text, scope="public", tree=None, posture="necessary"):
+    options = lint.LintOptions(doc_scope=scope, tree=tree)
     got = lint.findings(path, text, [(1, text.count("\n") + 1)], posture, options)
     return [row.split(": ", 1) for row in got]
 
 
-def flagged(path, text, rule=PUBLIC, tree=None):
-    return [int(where.rsplit(":", 1)[1]) for where, _ in rows(path, text, rule, tree)]
+def flagged(path, text, scope="public", tree=None):
+    return [int(where.rsplit(":", 1)[1]) for where, _ in rows(path, text, scope, tree)]
 
 
 class DocCase(unittest.TestCase):
@@ -85,23 +84,6 @@ class CSharpDocs(DocCase):
                 (nested.format("public", "public"), []),
             ],
         )
-
-    def test_only_lines_of_text_count(self):
-        summary = "/// <summary>\n{}/// </summary>\n{}\n"
-        five, six = "/// a\n" * 5, "/// a\n" * 6
-        self.check(
-            "A.cs",
-            [
-                (summary.format(five, "public class A { }"), []),
-                (summary.format(six, "public class A { }"), [1]),
-            ],
-        )
-
-    def test_prose_in_angle_brackets_counts(self):
-        text = "/// <note a whole line of prose>\n" * 6 + "public class A { }\n"
-        self.assertEqual(flagged("A.cs", text), [1])
-        tags = '/// <see cref="A.B(int, string)"/>\n' * 6 + "public class A { }\n"
-        self.assertEqual(flagged("A.cs", tags), [])
 
     def test_a_partial_type_without_an_access_word_may_be_public_elsewhere(self):
         text = "partial {} A {{\n  /// <summary>B.</summary>\n  {} int B;\n}}\n"
@@ -232,12 +214,9 @@ class JavaScriptDocs(DocCase):
             with self.subTest(literal=literal):
                 self.assertEqual(flagged("a.ts", text), [])
 
-    def test_long_export_doc_fails_once_with_its_count(self):
-        text = "/**\n" + " * a\n" * 6 + " */\nexport const a = 1;\n"
-        got = rows("a.js", text)
-        self.assertEqual([where for where, _ in got], ["a.js:1"])
-        self.assertIn("6 lines of text, over doc_max_lines 5: shorten it", got[0][1])
-        self.assertEqual(flagged("a.js", text.replace(" * a\n", "", 1)), [])
+    def test_a_long_doc_on_unexported_code_fails_once(self):
+        text = "/**\n" + " * a\n" * LONG + " */\nconst a = 1;\n"
+        self.assertEqual(flagged("a.js", text), [1])
 
     TYPED = (
         "/**\n * Adds.\n * @param {{\n *   a: number }} b\n */\nfunction add(b) {}\n"
@@ -306,12 +285,6 @@ class JavaScriptDocs(DocCase):
         self.assertEqual(flagged("a.js", "// A\n\n// @ts-check\n" + types), [1])
         late = "function f() {\n  // @ts-check\n}\n" + types
         self.assertEqual(flagged("a.js", late), [4])
-
-    def test_type_tags_do_not_count_toward_the_limit(self):
-        tags = "/**\n * Adds.\n" + " * @property {number} a\n" * 8 + " */\n"
-        text = tags + "export function add(a) {}\n"
-        self.assertEqual(flagged("a.js", text), [1])
-        self.assertEqual(flagged("a.js", "// @ts-check\n" + text), [])
 
     def test_a_config_with_check_js_decides_too(self):
         text = "/** @type {number} */\nlet a;\n"
@@ -427,18 +400,8 @@ class PythonDocs(DocCase):
         self.assertEqual(flagged("a.py", "a = 1\n'prose here'\n"), [2])
         self.assertEqual(flagged("a.py", "def a():\n    'A.'\n"), [])
         self.assertEqual(flagged("a.py", "def _a():\n    return 'A.'\n"), [])
-        long = "def a():\n    (\n" + "        'b'\n" * 6 + "    )\n"
-        self.assertIn("6 lines of text", rows("a.py", long)[0][1])
-        self.assertEqual(flagged("a.py", long, lint._DOCS.DocRule()), [])
 
-    def test_long_public_docstring_fails(self):
-        text = 'def a():\n    """A.\n\n' + "    b\n" * 5 + '    """\n'
-        got = rows("a.py", text)
-        self.assertEqual([where for where, _ in got], ["a.py:2"])
-        self.assertIn("doc comment on a, 6 lines of text", got[0][1])
-        self.assertEqual(flagged("a.py", text.replace("    b\n", "", 1)), [])
-
-    def test_printed_docstrings_pass_at_any_length(self):
+    def test_printed_docstrings_pass(self):
         doc = '"""A.\n' + "b\n" * 9 + '"""\n'
         shown = f"import click\n@cli.command()\ndef _a():\n    {doc}"
         self.check(
@@ -470,7 +433,7 @@ SCRIPT = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
 
 
 class PowerShellDocs(DocCase):
-    def test_help_on_an_entry_script_passes_at_any_length(self):
+    def test_help_on_an_entry_script_passes(self):
         long = "<#\n.SYNOPSIS\n" + "a\n" * 9 + "#>\n"
         self.check(
             "tests/run.ps1",
@@ -592,19 +555,6 @@ class PowerShellDocs(DocCase):
                 lint._DOCS.doc_powershell._ps_module_exports.cache_clear()
                 self.assertEqual(flagged("m/a.psm1", text, tree=self.tree), expected)
 
-    def test_text_on_a_keyword_line_counts(self):
-        help_line = "<#\n" + ".NOTES a line of prose\n" * 6 + "#>\n"
-        text = "function Set-It {{\n{}}}\n"
-        self.assertEqual(flagged("a.ps1", text.format(help_line), EVERY), [2])
-        names = "<#\n.SYNOPSIS\n" + ".PARAMETER A\n" * 6 + "#>\n"
-        self.assertEqual(flagged("a.ps1", text.format(names), EVERY), [])
-
-    def test_long_function_help_fails_with_its_count(self):
-        body = ".SYNOPSIS\nA.\n.DESCRIPTION\n" + "b\n" * 5
-        text = f"function Set-It {{\n<#\n{body}#>\n}}\n"
-        self.assertIn("on Set-It, 6 lines of text", rows("a.ps1", text, EVERY)[0][1])
-        self.assertEqual(flagged("a.ps1", text.replace("b\n", "", 1), EVERY), [])
-
 
 class GoDocs(DocCase):
     CGO_HEAD = 'package {}\n\nimport "C"\n\n'
@@ -665,14 +615,6 @@ class GoDocs(DocCase):
                     self.assertEqual(flagged(path, text), expected)
         self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
 
-    def test_the_cgo_directive_does_not_count_as_a_line_of_text(self):
-        head = self.CGO_HEAD.format("a")
-        for size, expected in ((5, []), (6, [5])):
-            with self.subTest(size=size):
-                doc = "// A is.\n" * size
-                text = f"{head}{doc}//export A\nfunc A() {{}}\n"
-                self.assertEqual(flagged("a/a.go", text)[:1], expected)
-
     def test_a_cited_source_on_an_internal_name_passes(self):
         text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
         self.assertEqual(flagged("internal/a/a.go", text), [])
@@ -720,21 +662,10 @@ class GoDocs(DocCase):
                 self.write({"p/a.go": other, "p/a_test.go": doc})
                 self.assertEqual(flagged("p/b.go", doc, tree=self.tree), [])
 
-    def test_long_doc_fails(self):
-        text = "package a\n\n" + "// A is.\n" * 6 + "func A() {}\n"
-        self.assertEqual(flagged("a.go", text), [3])
-        self.assertEqual(flagged("a.go", text.replace("// A is.\n", "", 1)), [])
-
 
 class OtherLanguages(DocCase):
-    def test_only_the_length_counts(self):
-        self.check(
-            "a.java",
-            [
-                ("/** A. */\nclass A {}\n", []),
-                ("/**\n" + " * a\n" * 6 + " */\nclass A {}\n", [1]),
-            ],
-        )
+    def test_every_doc_comment_passes(self):
+        self.check("a.java", [("/** A. */\nclass A {}\n", [])])
 
 
 class Scopes(DocCase):
@@ -748,23 +679,34 @@ class Scopes(DocCase):
     )
 
     def test_none_fails_every_doc_comment_no_program_reads(self):
-        none = lint._DOCS.DocRule("none")
         for path, text in self.SAMPLES:
             with self.subTest(path=path):
-                self.assertEqual(len(flagged(path, text, none)), 1)
+                self.assertEqual(len(flagged(path, text, "none")), 1)
         for path, text in (
             ("a.ps1", HELP + "param()\n"),
             ("a.py", '"""A."""\nprint(__doc__)\n'),
             ("a.js", "// @ts-check\n/** @type {number} */\nlet a;\n"),
         ):
             with self.subTest(path=path):
-                self.assertEqual(flagged(path, text, none), [])
+                self.assertEqual(flagged(path, text, "none"), [])
 
-    def test_all_judges_length_alone(self):
-        short = lint._DOCS.DocRule("all", 1)
-        text = "/**\n * a\n{} */\nfunction a() {{}}\n"
-        self.assertEqual(flagged("a.js", text.format(""), short), [])
-        self.assertEqual(flagged("a.js", text.format(" * b\n"), short), [1])
+    def test_all_passes_every_doc_comment(self):
+        hidden = ("a.js", "/** A. */\nfunction a() {}\n")
+        for path, text in (*self.SAMPLES, hidden):
+            with self.subTest(path=path):
+                self.assertEqual(flagged(path, text, "all"), [])
+
+    def test_a_kept_doc_comment_may_have_any_length(self):
+        for path, text in (
+            ("a.cs", "/// a\n" * LONG + "public class A { }\n"),
+            ("a.js", "/**\n" + " * a\n" * LONG + " */\nexport const a = 1;\n"),
+            ("a.py", 'def a():\n    """A.\n' + "    b\n" * LONG + '    """\n'),
+            ("a.go", "package a\n\n" + "// a\n" * LONG + "func A() {}\n"),
+            ("a.java", "/**\n" + " * a\n" * LONG + " */\nclass A {}\n"),
+        ):
+            for scope in ("public", "all"):
+                with self.subTest(path=path, scope=scope):
+                    self.assertEqual(flagged(path, text, scope), [])
 
     def test_licenses_directives_and_linked_constraints_still_pass(self):
         for text in (
@@ -799,7 +741,7 @@ class Messages(unittest.TestCase):
 
 class ChangedDocs(GitDiff, unittest.TestCase):
     def judged(self, base, new):
-        return self.rewritten("a.cs", base, new, docs=PUBLIC)
+        return self.rewritten("a.cs", base, new, doc_scope="public")
 
     HIDDEN = "/// <summary>A.</summary>\nclass A { }\n"
 
@@ -812,12 +754,6 @@ class ChangedDocs(GitDiff, unittest.TestCase):
     def test_hiding_the_member_reports_its_doc_comment(self):
         shown = self.HIDDEN.replace("class", "public class")
         self.assertEqual(self.judged(shown, self.HIDDEN), [1])
-
-    def test_growing_a_doc_comment_over_the_limit_reports_it_once(self):
-        def doc(lines):
-            return "/// a\n" * lines + "public class A { }\n"
-
-        self.assertEqual(self.judged(doc(5), doc(7)), [1])
 
 
 if __name__ == "__main__":

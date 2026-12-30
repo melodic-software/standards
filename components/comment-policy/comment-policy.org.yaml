@@ -1,7 +1,6 @@
 comment_posture: necessary
 comment_lint: block
 doc_scope: public
-doc_max_lines: 5
 comment_lint_allow:
   # reader: policy-ratchets cant-fail-test reads the exemption:
   # https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md
