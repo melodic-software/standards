@@ -62,6 +62,19 @@ typos --isolated --config "$config" "$clone" >/dev/null 2>&1
 rc=$?
 assert_exit 'a misspelling in a hidden folder exits 2' 2 "$rc"
 
+third_party="$work/third-party"
+for folder in vendor/github tools/vendor packages/prompts/upstream src prompts upstream; do
+  mkdir -p "$third_party/$folder"
+  cp components/typos/fixtures/bad/Violations.txt "$third_party/$folder/planted.txt"
+done
+third_party_out="$(cd "$third_party" && typos --isolated --config "$root/$config" --format brief . 2>&1)"
+rc=$?
+assert_exit 'a misspelling beside third-party folders exits 2' 2 "$rc"
+assert_eq 'typos leaves out third-party folders and reads all others' \
+  $'./prompts/planted.txt\n./src/planted.txt\n./upstream/planted.txt' "$(cut -d: -f1 <<<"$third_party_out" | sort -u)"
+named_out="$(cd "$third_party" && typos --isolated --force-exclude --config "$root/$config" --format brief vendor/github/planted.txt src/planted.txt 2>&1)"
+assert_eq 'a hook that names the files leaves out the same ones' 'src/planted.txt' "$(cut -d: -f1 <<<"$named_out" | sort -u)"
+
 printf '/[Uu]ser[Ss]ettings/\n' >"$work/unity.gitignore"
 typos --isolated --config "$config" "$work/unity.gitignore" >/dev/null 2>&1
 rc=$?

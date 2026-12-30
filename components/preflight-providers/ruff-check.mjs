@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -9,6 +9,7 @@ import {
   getToolExcludeGlobs,
   isLanguageEnabled,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -56,15 +57,7 @@ function collectPythonTargets(repoRoot, files, excludeGlobs) {
     files.filter((file) => PYTHON_EXT_RE.test(file)),
     excludeGlobs,
   );
-  const existing = [];
-  for (const relPath of filtered) {
-    try {
-      if (lstatSync(path.join(repoRoot, relPath)).isFile()) {
-        existing.push(relPath);
-      }
-    } catch {}
-  }
-  return existing;
+  return keepRegularFiles(repoRoot, filtered);
 }
 
 export function parseRuffJsonOutput(stdoutText, repoRoot) {

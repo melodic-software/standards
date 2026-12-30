@@ -10,6 +10,7 @@ import {
   filterExcludedFiles,
   getToolExcludeGlobs,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
@@ -22,6 +23,17 @@ import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-conten
 import { runCheck } from "./provider.mjs";
 import { parseRuffJsonOutput, runRuffCheck } from "./ruff-check.mjs";
 import { parseTyConciseOutput, runTyCheck } from "./ty-check.mjs";
+
+test("a file that is gone is left out of a check, but one that cannot be read stops it", (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-regular-files-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, "folder"));
+  writeFileSync(path.join(dir, "kept.py"), "");
+  const files = ["kept.py", "deleted.py", "folder", "kept.py/was-a-folder.py"];
+  assert.deepEqual(keepRegularFiles(dir, files), ["kept.py"]);
+  const tooLong = `${"x".repeat(300)}.py`;
+  assert.throws(() => keepRegularFiles(dir, [tooLong]), { code: "ENAMETOOLONG" });
+});
 
 function initGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-precommit-parity-"));

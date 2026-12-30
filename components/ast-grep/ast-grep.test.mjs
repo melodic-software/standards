@@ -255,13 +255,36 @@ test("turning off the Go error-check rule allows the error case first and nothin
   assert.equal(rule.severity, "warning");
 });
 
-for (const [topic, subject] of [
+const SILENT_CATCH = ["silent-catch", "block as an error and no block that gives a reason"];
+
+test("silent-catch skips a source that a header marks as generated", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const block = "try {\n  run();\n} catch {}\n";
+  const files = await Promise.all(
+    ["js", "ts", "tsx"].flatMap((extension) =>
+      ["", "// @generated\n"].map(async (header) => {
+        const file = path.join(dir, `${header === "" ? "written" : "made"}.${extension}`);
+        await writeFile(file, header + block);
+        return file;
+      }),
+    ),
+  );
+  const run = scanFile(files[0], "--json=compact", "--filter", "^silent-catch-", ...files.slice(1));
+  const found = JSON.parse(run.stdout).map(({ file }) => path.basename(file));
+  assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
+});
+
+for (const [topic, subject, extension = "sh"] of [
   ["unbounded-sleep-wait", "loop as an error and no bounded wait"],
   ["unwaitable-substitution-wait", "wait as an error and no wait for a background job"],
+  [...SILENT_CATCH, "js"],
+  [...SILENT_CATCH, "ts"],
+  [...SILENT_CATCH, "tsx"],
 ]) {
-  const rule = `${topic}-shell`;
+  const rule = `${topic}-${LIMIT_LANGUAGES[extension]}`;
   test(`${rule} reports each marked ${subject}`, async () => {
-    const bad = await scanFixture("bad", "sh", { topic, args: ["--include-metadata"] });
+    const bad = await scanFixture("bad", extension, { topic, args: ["--include-metadata"] });
     const expected = markedLines(bad.source, "finding", rule).sort(byText);
     assert.notEqual(expected.length, 0);
     assert.deepEqual(bad.found, expected);
@@ -272,7 +295,7 @@ for (const [topic, subject] of [
     );
     assert.equal(bad.status, 1);
 
-    const good = await scanFixture("good", "sh", { topic });
+    const good = await scanFixture("good", extension, { topic });
     assert.deepEqual(good.found, []);
     assert.equal(good.status, 0);
   });

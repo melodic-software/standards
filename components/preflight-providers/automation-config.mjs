@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -89,6 +89,18 @@ export function getToolExcludeGlobs(automation, toolName) {
   }
   return globs;
 }
+
+function isRegularFile(file) {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    if (error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
+export const keepRegularFiles = (repoRoot, files) =>
+  files.filter((file) => isRegularFile(path.join(repoRoot, file)));
 
 export function filterExcludedFiles(files, excludeGlobs) {
   if (!Array.isArray(excludeGlobs) || excludeGlobs.length === 0) {

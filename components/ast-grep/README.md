@@ -28,6 +28,10 @@ The rule reports a loop only when all of this holds, and review judges every oth
 
 Other languages have no such rule: a C# `CancellationToken` or a Python method such as `expired()` can hold the limit where the syntax does not show it.
 
+## Silent catch
+
+The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. It covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
+
 ## Boolean comparisons in other tools
 
 | Ecosystem | Mechanism | Rule / code |
@@ -50,7 +54,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever and `catch` blocks that drop an error. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch, and ShellCheck has none for a wait without a limit. `ast-grep` fills that gap without custom plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.

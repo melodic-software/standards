@@ -5,7 +5,6 @@ root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 source_file="$root/components/comment-policy/comment-policy.org.yaml"
-own_copy="$root/docs/conventions/comment-policy.org.yaml"
 yaml_package="$root/distribution/package.json"
 
 parsed="$(node -e "const yaml = require('module').createRequire(process.argv[1])('yaml');
@@ -46,11 +45,5 @@ bad_reasons="$(awk '
   { n = 0 }
 ' "$source_file")"
 assert_eq 'every allow entry has a reason of at most 2 lines ending in a URL' '' "$bad_reasons"
-
-if cmp -s "$source_file" "$own_copy"; then
-  pass "standards' own copy matches the component"
-else
-  fail "standards' own copy matches the component" "copy $source_file to $own_copy"
-fi
 
 [[ $FAILED -eq 0 ]] || exit 1

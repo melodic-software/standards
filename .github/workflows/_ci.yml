@@ -32,7 +32,6 @@ jobs:
           live-repositories: |
             melodic-software/.github
             melodic-software/ci-workflows
-            melodic-software/claude-code-plugins
           skippable-jobs: |
             CI / PR Run Checks Queue
             CI / Check Languages

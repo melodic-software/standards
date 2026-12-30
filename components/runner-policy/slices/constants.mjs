@@ -8,9 +8,7 @@ export const YAML_PARSE_OPTIONS = {
 };
 
 export const FULL_SHA = /^[0-9a-f]{40}$/i;
-export const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";
 export const MAIN_FLOAT_PREFIX = `${CI_WORKFLOWS_REPOSITORY}/`;
-export const LOCAL_REUSABLE_WORKFLOW = /^(?:\.|\$)\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)$/;
 export const EXACT_NAMED_SECRET_EXPRESSION = /^\$\{\{ secrets\.([A-Za-z_][A-Za-z0-9_]*) \}\}$/;
 
 export const SWITCHOVER_MAX_DAYS = 90;

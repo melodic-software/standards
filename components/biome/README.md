@@ -20,6 +20,9 @@ also in a file that the repository file extends. Leave `files` out to check ever
 that Git does not ignore. An override may name its files.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
+For YAML it owns only the format, and yamllint stays the linter. Write a mapping in
+braces only where it fits on one line. Biome indents a longer one deeper than the
+`indentation` rule of yamllint allows, so write that one as a block.
 Project scope belongs in the target's root config and is intentionally absent
 from the shared file: Biome joins the lists of both files, so an entry there would
 widen or replace the scope of a target. For `packages.lock.json` the shared file

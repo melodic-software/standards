@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -9,6 +9,7 @@ import {
   getToolExcludeGlobs,
   isLanguageEnabled,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -56,15 +57,7 @@ function filterExistingPythonFiles(repoRoot, files, excludeGlobs) {
   }
   const pyFiles = files.filter((relPath) => PYTHON_EXT_RE.test(relPath));
   const included = filterExcludedFiles(pyFiles, excludeGlobs);
-  const existing = [];
-  for (const relPath of included) {
-    try {
-      if (lstatSync(path.join(repoRoot, relPath)).isFile()) {
-        existing.push(relPath);
-      }
-    } catch {}
-  }
-  return existing;
+  return keepRegularFiles(repoRoot, included);
 }
 
 export function parseTyConciseOutput(outputText, repoRoot) {

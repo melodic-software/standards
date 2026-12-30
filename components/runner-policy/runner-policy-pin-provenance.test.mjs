@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { symlink } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 
 import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
@@ -26,6 +28,15 @@ test("duplicate YAML keys fail closed", async () => {
   assert.deepEqual(
     (await audit(root)).map(({ rule }) => rule),
     ["workflow-parse"],
+  );
+});
+
+test("a symlinked workflow fails closed", async () => {
+  const root = await repository({ workflows: { "real.yml": HOSTED_WORKFLOW } });
+  await symlink("real.yml", path.join(root, ".github", "workflows", "link.yml"), "file");
+  assert.deepEqual(
+    (await audit(root)).map(({ file, rule }) => [file, rule]),
+    [[".github/workflows/link.yml", "workflow-parse"]],
   );
 });
 
