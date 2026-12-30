@@ -127,8 +127,7 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json",
       "lefthook.yml",
-      "nuget.config",
-      "src/ClaudeCodeAccountRotation.Core/Configuration/switches.json"
+      "nuget.config"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
@@ -172,12 +171,9 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".golangci.yml",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
-      "dot_local/bin/executable_pages-publish",
-      "dot_markdownlint-cli2.jsonc",
       "lefthook.yml",
       "ruff.toml",
       "tools/user-packages/WinGetExitCodes.json"
@@ -216,8 +212,6 @@
     "melodic-software/github-iac": [
       ".editorconfig",
       ".gitattributes",
-      ".github/governance-verify/switches.json",
-      ".github/governance-verify/trusted-actors.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-pull-request-review.yml",
@@ -445,7 +439,6 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
-      "src/ClaudeCodeAccountRotation.Core/Configuration/switches.json": "components/configuration-switches/switches.json",
       "eng/dotnet-analysis/BannedSymbols.production.txt": "components/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt": "components/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
@@ -503,13 +496,10 @@
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
-      ".golangci.yml": ".golangci.yml",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
       "lefthook.yml": "components/lefthook/lefthook.yaml",
-      "dot_markdownlint-cli2.jsonc": "components/markdownlint/home/.markdownlint-cli2.jsonc",
       ".node-version": ".node-version",
       ".npmrc": ".npmrc",
-      "dot_local/bin/executable_pages-publish": "components/cloud-environment/pages-publish",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review-version-bump.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
@@ -556,7 +546,6 @@
     },
     "melodic-software/github-iac": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/governance-verify/switches.json": "components/configuration-switches/switches.json",
       "eng/dotnet-analysis/BannedSymbols.production.txt": "components/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt": "components/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props": "components/dotnet-analysis/Directory.Build.props",
@@ -576,8 +565,7 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/governance-verify/trusted-actors.json": "components/trusted-actors/trusted-actors.json"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/knowledge-corpus": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
