@@ -107,6 +107,15 @@ const NO_BASE_CASES = {
     advice: "git fetch origin refs/heads/main:refs/remotes/origin/main",
     isRepaired: true,
   },
+  "a clone of one branch of a repository on master": {
+    make(t) {
+      const origin = makeOrigin(t);
+      git(origin, "branch", "-m", "master");
+      return cloneBranch(t, origin);
+    },
+    advice: "git fetch origin refs/heads/master:refs/remotes/origin/master",
+    isRepaired: true,
+  },
   "a branch that shares no commit with main": {
     make(t) {
       const repo = makeRepository(t);
@@ -366,6 +375,28 @@ test(
     }
   },
 );
+
+test("pre-commit-content keeps the file of a finding with and without a line number", async (t) => {
+  const repo = makeRepository(t);
+  const finding = "secret or credential pattern:";
+  for (const [printed, file, line] of [
+    [`notes.md:7: ${finding} GitHub PAT`, "notes.md", 7],
+    [`notes.md: ${finding} a secret pattern (line unknown)`, "notes.md", undefined],
+    [`notes:7: ${finding} a secret pattern (line unknown)`, "notes:7", undefined],
+  ]) {
+    const env = standIn(
+      t,
+      "bash",
+      `case "$1" in */pre-commit-content.sh) echo '${printed}' >&2; echo 'guardrails: remove the secrets' >&2; exit 1 ;; esac\nexec "$real" "$@"`,
+    );
+    const options = { checkId: "pre-commit-content", repoRoot: repo, files: [file], env };
+    const findings = await runCheck(options);
+    assert.deepEqual(
+      findings.map((item) => [item.file, item.line]),
+      [[file, line]],
+    );
+  }
+});
 
 test(
   "pre-commit-content reports a finding that it cannot place without a file",

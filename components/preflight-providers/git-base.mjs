@@ -62,10 +62,15 @@ function gitPrints(repoRoot, args, expected) {
 const shellWord = (text) =>
   /^[\w./:+@-]+$/u.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
-function remoteHasBranch(repoRoot, branch) {
-  const args = ["-C", repoRoot, "ls-remote", "--exit-code", "origin", `refs/heads/${branch}`];
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-  return spawnSync("git", args, { env, timeout: REMOTE_TIMEOUT_MS }).status === 0;
+function findBranchOnOrigin(repoRoot, candidates) {
+  const refs = candidates.map((branch) => `refs/heads/${branch}`);
+  const { stdout } = spawnSync("git", ["-C", repoRoot, "ls-remote", "origin", ...refs], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    timeout: REMOTE_TIMEOUT_MS,
+  });
+  const found = new Set((stdout ?? "").split("\n").map((line) => line.split("\t")[1]));
+  return candidates.find((_, at) => found.has(refs[at]));
 }
 
 function adviseOnMissingBase(repoRoot, baseRef) {
@@ -74,8 +79,10 @@ function adviseOnMissingBase(repoRoot, baseRef) {
   if (hasBase && !isShallow) {
     return `To put this branch on '${baseRef}', run: git rebase --root --onto ${shellWord(baseRef)}. `;
   }
-  const branch = (baseRef || "main").replace(/^origin\//u, "");
-  if (!remoteHasBranch(repoRoot, branch)) {
+  const wanted = baseRef ? [baseRef] : DEFAULT_BASE_CANDIDATES;
+  const names = new Set(wanted.map((ref) => ref.replace(/^origin\//u, "")));
+  const branch = findBranchOnOrigin(repoRoot, [...names]);
+  if (!branch) {
     return "";
   }
   const target = branch === baseRef ? `refs/heads/${branch}` : `refs/remotes/origin/${branch}`;
