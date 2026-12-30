@@ -272,6 +272,9 @@
     "standards-lint-python": {
       "linter": ["ruff"]
     },
+    "standards-go": {
+      "linter": ["golangci-lint"]
+    },
     "standards-lint-toml": {
       "linter": ["tombi"]
     },
@@ -379,11 +382,6 @@
     },
     "go": {
       "extensions": [".go"],
-      "noCommitHook": {
-        "linter": {
-          "golangci-lint": "Loads and type-checks whole packages, too slow for a commit hook."
-        }
-      },
       "capabilities": {
         "formatter": "gofmt",
         "linter": "golangci-lint+ast-grep",

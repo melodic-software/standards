@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$root/components/markdown-existence" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$root/components/markdown-existence" "$root/components/go-analysis" "$root/components/preflight-providers" "$root/components/ty" "$remote/components/"
 write_check_defaults "$remote"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
@@ -54,6 +54,12 @@ with_editorconfig_checker="$work/with-only-editorconfig-checker"
 add_fake_tool "$with_editorconfig_checker" editorconfig-checker
 with_stylua="$work/with-stylua"
 add_fake_tool "$with_stylua" stylua
+with_go="$work/with-only-go"
+add_fake_tool "$with_go" go
+with_golangci_lint="$work/with-only-golangci-lint"
+add_fake_tool "$with_golangci_lint" golangci-lint
+with_ty="$work/with-only-ty"
+add_fake_tool "$with_ty" ty
 with_yamllint="$work/with-only-yamllint"
 add_fake_tool "$with_yamllint" yamllint
 with_hadolint="$work/with-only-hadolint"
@@ -158,9 +164,14 @@ check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
 check_missing lint-sql sqruff app.sql
 check_missing lint-sql node app.sql "$plain" "$basics:$with_sqruff"
+check_missing go golangci-lint main.go
+check_missing go go main.go "$plain" "$basics:$with_golangci_lint"
+check_missing go node main.go "$plain" "$basics:$with_golangci_lint:$with_go"
 check_missing lint-toml tombi app.toml
 check_missing lint-toml node app.toml "$plain" "$basics:$with_tombi"
 check_missing lua stylua app.lua
+check_missing ty ty app.py
+check_missing ty node app.py "$plain" "$basics:$with_ty"
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
 check_missing markdown-existence node notes.md
@@ -203,6 +214,8 @@ check_stated_install format-gdscript gdformat app.gd "$basics:$with_node"
 check_stated_install format-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
 check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
+check_stated_install go golangci-lint main.go "$basics:$with_node:$with_go"
+check_stated_install ty ty app.py "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq "$basics:$with_node"
 check_stated_install lint-awk gawk sum.awk

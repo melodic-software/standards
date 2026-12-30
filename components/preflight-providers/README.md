@@ -21,6 +21,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `comment-lint` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh), [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh), and [`comment-hygiene.mjs`](comment-hygiene.mjs)) |
 | `lychee-offline` | [`lychee-offline.mjs`](lychee-offline.mjs) (`lychee --offline` layered with [`lychee.toml`](../../lychee.toml) + `automation.json`) |
 | `ty` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
+| `go-test` | [`go-test.mjs`](go-test.mjs) (`go test` in the [packages](../go-analysis/go-packages.mjs) of the changed Go files) |
 | `max-file-lines` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
 | `biome` | [`static-analysis.mjs`](static-analysis.mjs) (the same code as `static-analysis`, for `biome` only). Without `automation.json`, `biome.json` and `biome.jsonc`, it does not run |

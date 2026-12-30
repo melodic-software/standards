@@ -8,6 +8,7 @@ mkdir -p "$trees"
 # Why: Git and Lefthook for Windows need C:/... paths, which pwd -W prints.
 trees="$(cd "$trees" && { pwd -W 2>/dev/null || pwd; })"
 
+hook_checkout=.git/info/lefthook-remotes/standards-main
 make_tree() {
   local tree="$trees/$1" commit
   # Why: a name such as origin/main means another commit in the clone.
@@ -36,6 +37,8 @@ make_tree() {
       export GIT_CONFIG_KEY_0="url.$tree.insteadOf"
     fi
     lefthook install
+    # Why: Lefthook may fetch the hooks again during the timing, and then from GitHub.
+    [[ "$hooks_from" != --hooks-from-tree ]] || git -C "$tree/$hook_checkout" config "url.$tree.insteadOf" https://github.com/melodic-software/standards
   )
 }
 
@@ -60,4 +63,11 @@ while IFS= read -r hook; do
   node "$here/compare-times.mjs" --trees "$trees" --budget gitHookBudgetMs --prepare "$prepare" "$command" || failed=1
 done < <(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).commandTiming.gitHooks.join("\n")' \
   "$here/../check-defaults/check-defaults.json")
+for side in base change; do
+  [[ "$hooks_from" == --hooks-from-tree ]] || break
+  ran="$(git -C "$trees/$side/$hook_checkout" rev-parse HEAD)" own="$(git -C "$trees/$side" rev-parse main)"
+  [[ "$ran" != "$own" ]] || continue
+  echo "The times say nothing about this change: $side ran the hooks of $ran, not those of its commit $own. Fix: time again; if it happens again, find out what fetched the hooks. Not a fix: removing this check." >&2
+  failed=1
+done
 exit "$failed"

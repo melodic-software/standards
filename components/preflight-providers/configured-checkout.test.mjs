@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -113,9 +113,19 @@ test("ci-workflows is also found beside the configured clone", (t) => {
   assert.equal(findInCiWorkflows(rules, {}), "");
 });
 
+function useFolderWithOnlyGit(t) {
+  const folder = temporaryFolder(t);
+  const git = process.env.PATH.split(path.delimiter)
+    .map((entry) => path.join(entry, "git"))
+    .find((file) => existsSync(file));
+  symlinkSync(git, path.join(folder, "git"));
+  return folder;
+}
+
 const TOOL_CASES = [
   ["ruff", "app.py", "mise use -g ruff"],
   ["ty", "app.py", "mise use -g ty"],
+  ["go-test", "main.go", "Install Go"],
   ["lychee-offline", "notes.md", "mise use -g lychee"],
   ["comment-lint", "app.py", "Install bash"],
 ];
@@ -125,11 +135,12 @@ for (const [checkId, file, install] of TOOL_CASES) {
     const repoRoot = temporaryFolder(t);
     writeFiles(repoRoot, {
       "automation.json": JSON.stringify({ checks: { languages: ["python"] } }),
+      "go.mod": "module example.invalid/app\n",
       [file]: "",
     });
     let stdout = "";
     const status = await main(["check", "--repo", repoRoot, "--check", checkId, "--file", file], {
-      env: { PATH: temporaryFolder(t) },
+      env: { PATH: useFolderWithOnlyGit(t) },
       stdout: { write: (chunk) => (stdout += chunk) },
       stderr: process.stderr,
     });
