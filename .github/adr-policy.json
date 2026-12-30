@@ -1,0 +1,4 @@
+{
+  "$schema": "../components/adr-policy/policy.schema.json",
+  "extraSubheadingsSeverity": "error"
+}

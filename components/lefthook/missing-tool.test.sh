@@ -176,6 +176,7 @@ check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile li
 check_missing hadolint node Dockerfile "$plain" "$basics:$with_hadolint"
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
 check_missing lint-jq node filter.jq "$plain" "$basics:$with_jq"
+check_missing lint-awk gawk sum.awk "$plain" "$basics" 'the Awk syntax check'
 check_missing lint-systemd systemd-analyze app.service "$plain" "$basics" 'the systemd unit check'
 check_missing lychee-offline lychee notes.md "$plain" "$basics" 'the offline link check'
 check_missing lychee-offline node notes.md "$enforced" "$basics:$with_lychee" 'the offline link check'
@@ -204,6 +205,7 @@ check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
 check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq "$basics:$with_node"
+check_stated_install lint-awk gawk sum.awk
 check_stated_install lint-systemd systemd-analyze app.service
 check_stated_install lychee-offline lychee notes.md
 check_stated_install literal-ban node ci.yml

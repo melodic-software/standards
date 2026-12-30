@@ -21,10 +21,6 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
 ]);
 const ALLOWED_SELF_CALLER_DELTAS = new Map([
   [
-    "on-pull-request-review.yml",
-    "Adds standards-specific pr-automerge-version-bump job for melodic-standards-sync[bot] (rendered by distribution/render-workflow-callers.mjs).",
-  ],
-  [
     "on-red-main-recovery.yml",
     "Keeps standards-local push/schedule auto close-cleared condition instead of the distributed skip-on-success caller.",
   ],

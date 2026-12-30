@@ -78,8 +78,8 @@ jobs:
           printf 'run=true\n' >> "$GITHUB_OUTPUT"
           printf 'targets=%s\n' "$INPUT_TARGETS" >> "$GITHUB_OUTPUT"
 
-  report-skipped-targets:
-    name: Report Skipped Targets (${{ matrix.target }})
+  report-stuck-pull-requests:
+    name: Report Stuck Pull Requests (${{ matrix.target }})
     needs: select-targets
     if: ${{ needs.select-targets.outputs.issue-updates != '' }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
@@ -92,7 +92,7 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.select-targets.outputs.issue-updates) }}
     steps:
-      - name: Open the issue of a skipped target, or close it
+      - name: Open the issue of a stuck pull request, or close it
         uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
         with:
           key: ${{ matrix.title }}

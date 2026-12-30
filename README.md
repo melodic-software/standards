@@ -14,8 +14,6 @@ Repository terms are defined in [GLOSSARY.md](GLOSSARY.md).
   hook-adapter, and review policy as **org policy choices** binding Melodic
   Software repositories, plus shared git hooks and scripts that work without an
   agent tool (such as `components/lefthook/` and `components/worktree-reap/`).
-- [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins)
-  owns **Claude Code plugins any organization could adopt unchanged**.
 - [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows)
   owns reusable GitHub Actions execution.
 - The relevant `github-iac` repository owns organization/repository governance
@@ -57,7 +55,9 @@ and aggregates into the required `CI Status` check
 - **Check Callers ([`check-callers.ts`](.github/capabilities/ci-tools/check-callers.ts)):**
   PRs changing rules or defaults read live from `main` replay against public
   callers of `run-checks.yml` and fail on new blocking findings. Private
-  repositories are excluded because the log is public.
+  repositories are excluded because the log is public. Before a stricter rule
+  merges, run it on them by hand; take the list from
+  `gh repo list melodic-software --no-archived --visibility private --limit 1000`.
 - **Caller tests ([`check-caller-tests.ts`](.github/capabilities/ci-tools/check-caller-tests.ts)):**
   PRs changing `components/`, `distribution/`, or `harness/` fail if a
   `ci-workflows` test that passes on base regresses.
