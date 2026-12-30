@@ -1,5 +1,6 @@
+const isFileList = (value) => Array.isArray(value) && typeof value[0]?.path === "string";
+
 function keepPaths(input, paths) {
-  const isFileList = (value) => Array.isArray(value) && typeof value[0]?.path === "string";
   return Object.fromEntries(
     Object.entries(input).map(([key, value]) => {
       if (isFileList(value)) return [key, value.filter((file) => paths.has(file.path))];
@@ -17,13 +18,19 @@ function fails(evaluate, input, paths) {
   }
 }
 
+function listPaths(input) {
+  const lists = [...Object.values(input), ...Object.values(input.changes ?? {})];
+  return [...new Set(lists.filter(isFileList).flatMap((files) => files.map(({ path }) => path)))];
+}
+
 function findFailingPath(evaluate, input, paths) {
+  if (!fails(evaluate, input, paths)) return undefined;
   if (paths.length < 2) return paths[0];
   const middle = Math.ceil(paths.length / 2);
-  const failingHalf = [paths.slice(0, middle), paths.slice(middle)].find((half) =>
-    fails(evaluate, input, half),
+  return (
+    findFailingPath(evaluate, input, paths.slice(0, middle)) ??
+    findFailingPath(evaluate, input, paths.slice(middle))
   );
-  return failingHalf && findFailingPath(evaluate, input, failingHalf);
 }
 
 export function evaluateNamingFailingFile(evaluate, input) {
@@ -31,9 +38,7 @@ export function evaluateNamingFailingFile(evaluate, input) {
     return evaluate(input);
   } catch (error) {
     if (fails(evaluate, input, [])) throw error;
-    const { files, bidiFiles = [], fixtureFiles = [] } = input;
-    const paths = new Set([...files, ...bidiFiles, ...fixtureFiles].map((file) => file.path));
-    const failingPath = findFailingPath(evaluate, input, [...paths]);
+    const failingPath = findFailingPath(evaluate, input, listPaths(input));
     if (!failingPath) throw error;
     throw new Error(`cannot check ${failingPath}: ${error.message}`, { cause: error });
   }

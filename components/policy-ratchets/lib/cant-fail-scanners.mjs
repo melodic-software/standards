@@ -1,4 +1,5 @@
 import { normalizePath, SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import { appendAll } from "./append-all.mjs";
 import { EXEMPTION_RE, makeTestFinding, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
 import { readCsharpFlow } from "./cant-fail-csharp.mjs";
 import { collectJsHelperNames, extractBraceBlock, jsCallPattern } from "./cant-fail-extractors.mjs";
@@ -503,7 +504,7 @@ function joinPowerShellPipelines(lines) {
     const isContinued = pipeline !== null && continuesPipeline(pipeline, line);
     if (!isContinued) pipeline = { start: index, code: "", comments: [] };
     pipeline.code += ` ${text}`;
-    pipeline.comments.push(...line.comments);
+    appendAll(pipeline.comments, line.comments);
     Object.assign(pipeline, { endsInPipe, continuesCommand });
     if (isContinued) {
       joined[index] = "";
@@ -526,7 +527,7 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
     const bodyLines =
       language === "powershell" ? joinPowerShellPipelines(block.lines) : block.lines;
     findings.push(
-      ...evaluateExtractedTestBlock({
+      evaluateExtractedTestBlock({
         file,
         severity,
         block: { line: i + 1, name: testName, lines: bodyLines },
@@ -535,7 +536,7 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
       }),
     );
   }
-  return Object.freeze(findings);
+  return Object.freeze(findings.flat());
 }
 
 function matchJsTestHeader(lines, idx) {
@@ -596,7 +597,7 @@ function scanPythonFile(file, lines, severity) {
       continue;
     }
     findings.push(
-      ...evaluateExtractedTestBlock({
+      evaluateExtractedTestBlock({
         file,
         severity,
         block: {
@@ -612,7 +613,10 @@ function scanPythonFile(file, lines, severity) {
     );
     i = block.endIndex;
   }
-  return Object.freeze([...findings, ...scanUnconditionalPythonSkips(file, layout, severity)]);
+  return Object.freeze([
+    ...findings.flat(),
+    ...scanUnconditionalPythonSkips(file, layout, severity),
+  ]);
 }
 
 const BRACE_LANGUAGE_SCANNERS = [

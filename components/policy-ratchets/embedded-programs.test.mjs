@@ -478,3 +478,14 @@ test("the cap is a setting, and a run without a base reports nothing", () => {
   const { blockingFindings } = evaluatePolicyRatchets({ files: entries({ "a.sh": awk(PROGRAM) }) });
   assert.deepEqual(blockingFindings, []);
 });
+
+for (const [name, lines] of [
+  ["a long array", ["words=(a)", `words+=(${"b ".repeat(200_000)})`]],
+  ["an array with many values", Array.from({ length: 200_000 }, () => "words=(a)")],
+]) {
+  test(`a program after ${name} is found`, () => {
+    const use = `cat "\${words[@]}"`;
+    const script = [`show() { ${use}; }`, ...lines, use, awk(PROGRAM)].join("\n");
+    assert.deepEqual(blocked({}, { "a.sh": script }), [`a.sh:${String(lines.length + 3)}`]);
+  });
+}

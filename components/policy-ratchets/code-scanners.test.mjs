@@ -589,6 +589,14 @@ for (const [name, evaluate, file] of [
     evaluateCantFailTests,
     { path: "a.test.js", content: "it.only();\n".repeat(MORE_THAN_THE_STACK_HOLDS) },
   ],
+  [
+    "cant-fail, one test",
+    evaluateCantFailTests,
+    {
+      path: "test_a.py",
+      content: `def test_a():\n${" assert 1\n".repeat(MORE_THAN_THE_STACK_HOLDS)}`,
+    },
+  ],
 ]) {
   test(`a large file reports each of its findings (${name})`, () => {
     const { length } = evaluate([file]);
@@ -605,4 +613,14 @@ test("a file that is not text gets one finding, and the same file as UTF-8 gets 
   ]);
   assert.deepEqual(categoriesOf(hidden), ["zero-width-mark", "zero-width-mark"]);
   assert.deepEqual(categoriesOf(Buffer.from("plain text")), []);
+});
+
+test("a Pester test after a line with very many comments is scanned", () => {
+  const comments = "<#a#>".repeat(MORE_THAN_THE_STACK_HOLDS);
+  const content = `It "a" {\n $a | ${comments}\n Should -Be 1\n}\nIt "b" {\n $a = 1\n}\n`;
+  const findings = evaluateCantFailTests([{ path: "Sample.Tests.ps1", content }]);
+  assert.deepEqual(
+    findings.map(({ line }) => line),
+    [5],
+  );
 });
