@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
-import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
@@ -10,7 +9,7 @@ import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
 import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 import skippedFolders from "./static-analysis-skipped-folders.json" with { type: "json" };
 
-const isInSkippedFolder = (file) =>
+export const isInSkippedFolder = (file) =>
   file
     .split("/")
     .slice(0, -1)
@@ -117,19 +116,14 @@ export const listCommitExclusions = (tool) =>
 export const listWorktreeExclusions = (tool) =>
   listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
-const isRegularFile = (file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
-const isProjectFile = (file, root = ".") =>
-  !isInSkippedFolder(file) && isRegularFile(path.join(root, file));
-
-export const selectProjectFiles = (files, root = ".") =>
-  files.filter((file) => isProjectFile(file, root));
-
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);
   const matchers = exclusions.map(matcherOf);
   const isKept = (finding) => !matchers.some((matches) => matches(finding));
-  const isCandidate = runsWithSharedScope(tool) ? isProjectFile : isRegularFile;
-  const isInScope = (file) => isKept({ file }) && isCandidate(file);
+  const isInScope = (file) =>
+    !(runsWithSharedScope(tool) && isInSkippedFolder(file)) &&
+    isKept({ file }) &&
+    fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
   return { selectFiles: (files) => (isOn && !isAdvisory ? files.filter(isInScope) : []), isKept };
 }
 

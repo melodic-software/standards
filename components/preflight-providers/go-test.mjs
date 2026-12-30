@@ -1,17 +1,24 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { listFailuresInPackages } from "../go-analysis/go-packages.mjs";
-import { selectProjectFiles } from "../lefthook/lib/static-analysis-scope.mjs";
+import { isInSkippedFolder } from "../lefthook/lib/static-analysis-scope.mjs";
 import { listTrackedFiles } from "../max-file-lines/git-changes.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 
 const CHECK_ID = "go-test";
-const isGoFile = (file) => file.endsWith(".go");
 
 export async function runGoTest({ repoRoot, files, env }) {
   const candidates = files ?? listTrackedFiles(repoRoot)?.map(({ file }) => file) ?? [];
+  // Why: a deleted file can break the tests that its package keeps.
+  const isInPackage = (file) =>
+    file.endsWith(".go") &&
+    !isInSkippedFolder(file) &&
+    existsSync(path.join(repoRoot, path.dirname(file)));
   try {
     const failures = await listFailuresInPackages({
       root: repoRoot,
-      files: selectProjectFiles(candidates.filter(isGoFile), repoRoot),
+      files: candidates.filter(isInPackage),
       env,
       // Why: golangci-lint runs vet too.
       command: ["go", "test", "-vet=off"],

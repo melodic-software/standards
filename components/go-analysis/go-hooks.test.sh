@@ -76,6 +76,8 @@ expect_stated_fix_passes 'a package for another operating system' "$job" tools/a
 expect_stated_fix_passes 'a Go file outside every module' "$job" loose.go
 expect_tests_pass 'a package for another operating system' tools/app/windows/only.go
 expect_tests_pass 'a Go file outside every module' loose.go
+expect_tests_fail 'a failing test in the package of a deleted file' 'this package is not staged' tools/app/other/gone.go
+expect_tests_pass 'a deleted folder' tools/app/gone/gone.go
 
 printf '{ "checks": { "staticAnalysis": { "mode": "advisory" } } }\n' >"$consumer/automation.json"
 git -C "$consumer" add automation.json
