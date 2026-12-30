@@ -3,6 +3,7 @@ const WORKFLOW_CALLER = /^\.github\/workflows\/[a-z0-9-]+\.yml$/u;
 const READ_ONLY_INSIDE_A_REPOSITORY = [
   ".editorconfig",
   ".gitattributes",
+  ".github/dependabot.yml",
   ".node-version",
   ".npmrc",
   "global.json",

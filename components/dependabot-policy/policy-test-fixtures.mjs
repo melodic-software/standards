@@ -78,19 +78,12 @@ export function dependabot(entries) {
   return `version: 2\nupdates:\n${entries}`;
 }
 
-export async function repository({ config, dependabotYaml, lockedActions } = {}) {
+export async function repository({ config, dependabotYaml } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "dependabot-policy-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github"), { recursive: true });
   if (dependabotYaml !== undefined) {
     await writeFile(path.join(root, ".github", "dependabot.yml"), dependabotYaml);
-  }
-  if (lockedActions !== undefined) {
-    await mkdir(path.join(root, ".github", "workflows"));
-    await writeFile(
-      path.join(root, ".github", "workflows", "actions.lock"),
-      JSON.stringify({ workflows: { ".github/workflows/ci.yml": lockedActions } }),
-    );
   }
   if (config !== undefined) {
     await writeFile(
