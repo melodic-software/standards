@@ -56,6 +56,7 @@
       { "name": "review" },
       { "name": "review-security" },
       { "name": "run-checks" },
+      { "name": "run-plugin-evals" },
       { "name": "scan-dependencies" },
       {
         "name": "test-platforms",
@@ -84,6 +85,10 @@
       { "name": "generate-dependabot-changelog-fragments" },
       { "name": "publish-binaries" },
       { "name": "publish-image" },
+      {
+        "name": "publish-plugins",
+        "purpose": "Publish Claude Code plugins to their marketplace."
+      },
       { "name": "tag" }
     ],
     "maintenance": [
@@ -140,7 +145,7 @@
     "upstream": [
       {
         "name": "apply-changelog",
-        "purpose": "Apply an upstream release's changelog: a branch and pull request per owner component, and handoff issues for the rest."
+        "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
       }
     ]
   },
@@ -479,6 +484,12 @@
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],
       "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the lifecycle-phase-free workflow_call lane filename."
+    },
+    {
+      "path": ".github/workflows/file-demotion-issues.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-filename"],
+      "reason": "Bespoke lifecycle-phase-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
     },
     {
       "path": "docs/conventions/source-control/commit-convention.yml",

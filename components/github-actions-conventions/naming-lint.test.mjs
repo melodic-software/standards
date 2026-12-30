@@ -921,6 +921,23 @@ jobs:
   assert.throws(() => parseArguments(["--root", "   "]), ConfigurationError);
 });
 
+test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-plugins", async () => {
+  const root = await repository({
+    workflows: {
+      "file-demotion-issues.yml": oneJobDoc(
+        "File Demotion Issues",
+        "on: [workflow_run, workflow_dispatch]\n",
+        { jobId: "file-demotion-issues", jobName: "File Demotion Issues", stepName: "Run check" },
+      ),
+    },
+  });
+  assert.deepEqual(await enforce(root, { repository: "melodic-software/claude-code-plugins" }), []);
+  const nonCcpFindings = await enforce(root, { repository: "melodic-software/standards" });
+  assert.deepEqual(summary(nonCcpFindings), [
+    "error workflow-filename .github/workflows/file-demotion-issues.yml",
+  ]);
+});
+
 test("ci-workflows ad-hoc-agent.yml workflow-filename exemption applies only in ci-workflows", async () => {
   const root = await repository({
     workflows: {

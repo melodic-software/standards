@@ -537,7 +537,7 @@ jobs:
         run: "true"
 `,
   });
-  for (const repository of ["melodic-software/standards", "melodic-software/tools"]) {
+  for (const repository of ["melodic-software/standards", "melodic-software/claude-code-plugins"]) {
     assert.deepEqual(
       (
         await lintRepository({

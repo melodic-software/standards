@@ -112,8 +112,8 @@ jobs:
     steps:
       - name: Run os tests
         run: "true"
-  run-review-evals:
-    name: Run Review Evals (\${{ matrix.leg }})
+  run-plugin-evals:
+    name: Run Plugin Evals (\${{ matrix.leg }})
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -134,7 +134,7 @@ jobs:
     name: CI Status
     if: \${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    needs: [test-bash, test-selection, test-numeric, test-object-bad, test-valid, test-os, run-review-evals, audit-selection]
+    needs: [test-bash, test-selection, test-numeric, test-object-bad, test-valid, test-os, run-plugin-evals, audit-selection]
     steps:
       - name: Aggregate results
         run: echo "\${{ join(needs.*.result, ' ') }}"
@@ -157,7 +157,7 @@ jobs:
     false,
   );
   assert.equal(
-    errorFindings.some((item) => item.message.includes("run-review-evals")),
+    errorFindings.some((item) => item.message.includes("run-plugin-evals")),
     false,
   );
   assert.equal(
