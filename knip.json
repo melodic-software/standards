@@ -4,6 +4,7 @@
     ".": {
       "entry": [
         "components/actions-lock/verify-actions-lock.mjs",
+        "components/command-timing/compare-times.mjs",
         "components/lefthook/lib/{automation-conventions-query,biome-run,policy-ratchets-staged}.mjs",
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",

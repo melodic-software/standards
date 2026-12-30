@@ -33,6 +33,7 @@ const validDefaults = () => ({
   staticAnalysis: { mode: "enforcing" },
   runChecks: Object.fromEntries(toggles.map((toggle) => [toggle, true])),
   gitHookBudgetMs: 1,
+  commandTiming: { pairs: 1, maxSlowdownSeconds: 1, maxSlowdownPercent: 1, gitHooks: ["pre-push"] },
 });
 
 const problemsIn = (candidate) =>

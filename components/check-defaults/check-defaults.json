@@ -37,5 +37,11 @@
     "sqruff": true,
     "jq": true
   },
-  "gitHookBudgetMs": 3000
+  "gitHookBudgetMs": 3000,
+  "commandTiming": {
+    "pairs": 20,
+    "maxSlowdownSeconds": 0.2,
+    "maxSlowdownPercent": 2,
+    "gitHooks": ["pre-commit", "pre-push"]
+  }
 }

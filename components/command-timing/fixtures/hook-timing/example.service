@@ -1,0 +1,6 @@
+[Unit]
+Description=Fixture
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
