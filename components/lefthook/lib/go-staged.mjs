@@ -16,6 +16,7 @@ const lintNewLines = () => [
   "run",
   "--show-stats=false",
   "--path-mode=abs",
+  "--allow-parallel-runners",
   `--config=${RULES}`,
   ...(resolveCommit(".", "HEAD") === null ? [] : ["--new-from-rev=HEAD"]),
 ];

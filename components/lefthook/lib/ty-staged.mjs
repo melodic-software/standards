@@ -2,15 +2,17 @@
 
 import process from "node:process";
 
-import { runTyCheck } from "../../preflight-providers/ty-check.mjs";
+import { typeCheckFiles } from "../../preflight-providers/ty-check.mjs";
 import { openScope } from "./static-analysis-scope.mjs";
 
 const describe = ({ file, line, rule, message }) =>
   `${[file, line].filter(Boolean).join(":")}: [${rule}] ${message}\n`;
 
 try {
-  const files = openScope("ty").selectFiles(process.argv.slice(2));
-  const findings = await runTyCheck({ repoRoot: process.cwd(), files, env: process.env });
+  const scope = openScope("ty");
+  const files = scope.selectFiles(process.argv.slice(2));
+  const all = await typeCheckFiles({ repoRoot: process.cwd(), files, env: process.env });
+  const findings = all.filter(scope.isKept);
   process.stderr.write(findings.map(describe).join(""));
   if (findings.some(({ severity }) => severity === "error")) process.exitCode = 1;
 } catch (error) {

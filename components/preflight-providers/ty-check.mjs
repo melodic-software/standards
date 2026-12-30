@@ -162,6 +162,15 @@ async function checkWithPins({ repoRoot, targets, env, pinFile }) {
   });
 }
 
+export async function typeCheckFiles({ repoRoot, files, env }) {
+  const filesByPins = Map.groupBy(files, (file) => findPinFile(repoRoot, file));
+  const findings = [];
+  for (const [pinFile, targets] of filesByPins) {
+    findings.push(...(await checkWithPins({ repoRoot, targets, env, pinFile })));
+  }
+  return findings;
+}
+
 export async function runTyCheck({ repoRoot, files, env }) {
   const automation = loadRepoAutomation(repoRoot);
   if (!shouldRunTy(repoRoot, automation)) {
@@ -170,13 +179,7 @@ export async function runTyCheck({ repoRoot, files, env }) {
 
   const excludeGlobs = getToolExcludeGlobs(automation, "ty");
   const targets = filterExistingPythonFiles(repoRoot, files, excludeGlobs);
-  if (targets === null) {
-    return runTy({ repoRoot, targets, env });
-  }
-  const targetsByPins = Map.groupBy(targets, (file) => findPinFile(repoRoot, file));
-  const findings = [];
-  for (const [pinFile, group] of targetsByPins) {
-    findings.push(...(await checkWithPins({ repoRoot, targets: group, env, pinFile })));
-  }
-  return findings;
+  return targets === null
+    ? runTy({ repoRoot, targets, env })
+    : typeCheckFiles({ repoRoot, files: targets, env });
 }

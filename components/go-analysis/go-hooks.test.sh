@@ -13,6 +13,8 @@ done
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 new_hook_consumer "$work"
+mkdir "$work/tmp"
+export TMPDIR="$work/tmp"
 cp -R "$root/components/go-analysis" "$remote/components/"
 
 module="$consumer/tools/app"
@@ -43,6 +45,10 @@ write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
 expect_job_fails 'a dropped error' "$staged:10:11: Error return value" "$lint_job" "$staged"
 write_sums 'a + b' 'return os.Remove(name)'
 expect_stated_fix_passes 'a returned error' "$lint_job" "$staged"
+exec 8>"${TMPDIR:-/tmp}/golangci-lint.lock"
+perl -MFcntl=:flock -e 'open(my $lock, ">&=", 8) or exit 2; flock($lock, LOCK_EX) or exit 1'
+expect_stated_fix_passes 'a returned error while another golangci-lint runs' "$lint_job" "$staged"
+exec 8>&-
 
 printf '\nfunc New() int {\n\treturn 1\n}\n' >>"$module/other/other.go"
 expect_stated_fix_passes 'a finding that the last commit holds already' "$lint_job" tools/app/other/other.go

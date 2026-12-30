@@ -272,6 +272,18 @@ install_hadolint() {
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
   install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
+install_golangci_lint() {
+  local actions="$2/golangci-lint-actions" action="$2/golangci-lint.yml"
+  local shared="$actions/_shared/install-release.sh" folder="$actions/install-golangci-lint"
+  mkdir -p "${shared%/*}" "$folder" && cp "$1" "$shared" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/action.yml" "$action" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/install-linux.sh" "$folder/install-linux.sh" || return 1
+  GOLANGCI_LINT_VERSION="$(action_default "$action" version)" \
+  GOLANGCI_LINT_SHA256="$(action_default "$action" sha256)" \
+  GOLANGCI_LINT_SHA256_ARM64="$(action_default "$action" sha256-arm64)" \
+  GITHUB_OUTPUT="$2/github-output" \
+    install_release_binary golangci-lint "$folder/install-linux.sh" "$2"
+}
 install_ci_release_tools() {
   local work tool installer
   if ! work="$(mktemp -d)"; then
@@ -290,6 +302,10 @@ install_ci_release_tools() {
   (
     install_sqruff "$installer" "$work"
     report_hook_tool sqruff "$?"
+  ) &
+  (
+    install_golangci_lint "$installer" "$work"
+    report_hook_tool golangci-lint "$?"
   ) &
   (
     install_hadolint "$work"
@@ -384,6 +400,10 @@ install_registry_hook_tools() {
   (
     install_uv_hook_tool tombi "$CI_STATIC_ANALYSIS_TOOLS/tombi.mjs" quoted_pin PINNED_TOMBI_VERSION "$work/tombi.mjs"
     report_hook_tool tombi "$?"
+  ) &
+  (
+    install_uv_hook_tool ty "$CI_STATIC_ANALYSIS_TOOLS/ty.mjs" quoted_pin PINNED_TY_VERSION "$work/ty.mjs"
+    report_hook_tool ty "$?"
   ) &
   (
     install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
