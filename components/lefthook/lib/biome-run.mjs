@@ -4,7 +4,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { resolveBiome } from "./biome-findings.mjs";
+import { CHECK_WITHOUT_FORMATTER, resolveBiome } from "./biome-findings.mjs";
 import { AllowlistError, findRepositoryFile, writeLayeredConfig } from "./biome-layers.mjs";
 import { NOT_CHECKED_STATUS, refuseNewErrors } from "./biome-lint-staged.mjs";
 import { readCommitPolicy, readWorktreePolicy } from "./biome-policy.mjs";
@@ -27,6 +27,7 @@ const STEPS = {
     readPolicy: readCommitPolicy,
     readExclusions: listCommitExclusions,
     layers: { withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true" },
+    layeredCommand: CHECK_WITHOUT_FORMATTER,
     layeredWords: ["--error-on-warnings"],
     comparesWithLastCommit: true,
   },
@@ -94,11 +95,11 @@ function explainConfigError(biome, configWords) {
 }
 
 function startBiome({ biome, step, configWords }) {
-  const layeredWords = configWords.length > 0 ? (step.layeredWords ?? []) : [];
+  const { layeredCommand = [command], layeredWords = [] } = configWords.length > 0 ? step : {};
   const status = toStatus(
     spawnTool(
       biome,
-      [command, ...configWords, ...layeredWords, "--no-errors-on-unmatched", ...words],
+      [...layeredCommand, ...configWords, ...layeredWords, "--no-errors-on-unmatched", ...words],
       { stdio: "inherit" },
     ),
   );

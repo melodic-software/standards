@@ -144,12 +144,19 @@ for (const mode of ["auto", "enforcing"]) {
   });
 }
 
-test("a file that is not formatted is left to standards-format-js", (t) => {
-  const { status, stderr } = commitHook(useConsumer(t, {}), {
-    [FILE]: "export const a = [1,\n 2];\n",
+const UNFORMATTED = {
+  "app.js": "export const a = [1,\n 2];\n",
+  "page.css": "a{color:red}\n",
+  "page.html":
+    '<!doctype html>\n<html lang="en"><head><title>a</title></head><body><p>a</p></body></html>\n',
+};
+
+for (const mode of ["auto", "enforcing"]) {
+  test(`files that are not formatted are left to standards-format-js in ${mode} mode`, (t) => {
+    const { status, stdout, stderr } = commitHook(useConsumer(t, settings(mode)), UNFORMATTED);
+    assert.equal(status, 0, stdout + stderr);
   });
-  assert.equal(status, 0, stderr);
-});
+}
 
 test("an old warning passes, and one more or one moved to a new file is refused", (t) => {
   const rootDir = useConsumer(t, { "src/app.ts": assertNonNull("one") });
