@@ -246,7 +246,7 @@ function gateFindings(jobsNode, { file, lineCounter, vocabulary }, { advisoryJob
   ];
 }
 
-function lintWorkflow(workflow, repositoryConfig) {
+function lintWorkflow(workflow, repositoryConfig, privateWorkflows) {
   const { contents, exemptions, file, lineCounter, onPair, stem, triggerInfo } = workflow;
   if (contents === undefined) {
     const message = `workflow could not be parsed: ${workflow.parseProblem}`;
@@ -275,6 +275,7 @@ function lintWorkflow(workflow, repositoryConfig) {
       jobsNode,
       triggerInfo,
       lineCounter,
+      privateWorkflows,
       stopsManualRuns: isWaived(exemptions, "workflows-switch-blocks-manual-run"),
     }).filter(({ rule }) => !isWaived(exemptions, rule)),
     ...(stem === GATE_STEM ? gateFindings(jobsNode, workflow, repositoryConfig) : []),
@@ -290,8 +291,13 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
   const workflows = await Promise.all(
     names.map((name) => readWorkflow(directory, name, { repository, vocabulary })),
   );
+  const privateWorkflows = new Map(
+    workflows
+      .filter(({ contents, stem }) => contents && isPrivateWorkflowStem(stem, vocabulary))
+      .map(({ contents, file }) => [file, contents.get("jobs", true)]),
+  );
   return [
-    ...workflows.flatMap((workflow) => lintWorkflow(workflow, repositoryConfig)),
+    ...workflows.flatMap((workflow) => lintWorkflow(workflow, repositoryConfig, privateWorkflows)),
     ...checkQueueReuse(workflows),
   ];
 }
