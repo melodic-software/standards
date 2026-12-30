@@ -48,6 +48,19 @@ in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
 (`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
 [TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
 
+Type casts and state at module level are left to review on purpose. A check here needs
+at least 9 useful findings in 10, the
+[limit that Google sets for a new check](https://abseil.io/resources/swe-book/html/ch20.html).
+In a trial on 2026-12-30 one agent judged random samples of the findings outside tests,
+and nobody repeated its judgment (`claude-code-plugins` not counted):
+
+| Left to review | Findings | Real | Why, and when to try again |
+|---|---|---|---|
+| `value as T` | 1,892 | 2 of 30 | Most casts state what TypeScript cannot express. Biome's [`noUnsafeTypeAssertion`](https://biomejs.dev/linter/rules/no-unsafe-type-assertion/) refuses all of them, and the more exact rule of typescript-eslint does not run on TypeScript 7. Try again when Biome has an exact rule or typescript-eslint supports version 7. |
+| `value as unknown as T` | 78 | 5 of 30 | The same reason and the same event. |
+| Outside data cast to a type, as in `JSON.parse(text) as T` | 85 | 10 of 30 | Most code checks the data right after the cast. Counting only casts that are returned at once and casts of network answers gave 13 of 20. Try again when a rule sees whether a check follows. |
+| `let` or a collection at module level | 281 | about 2 of 30 | Most are caches, the state of one browser page or start scripts. Try again when such state causes a fault that a rule with 9 useful findings in 10 would have caught. |
+
 `noConsole` allows `console.error` and `console.warn`, which write to standard
 error in Node.js, and blocks the methods that write to standard output, such as
 `console.log` and `console.info`. A program writes its result with
