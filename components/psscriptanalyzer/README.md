@@ -8,6 +8,12 @@ payload is the root-canonical
 [`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1), where
 the analyzer and editor integration discover it.
 
+Each repository needs its own copy, because editors read the file from the
+project folder: the VS Code extension looks there by default
+([`powershell.scriptAnalysis.settingsPath`](https://github.com/PowerShell/vscode-powershell/blob/main/package.json)),
+and so does the analyzer
+([Using PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/using-scriptanalyzer)).
+
 This component syncs only the settings. The runner is `Invoke-Pssa.ps1` in the
 [`psscriptanalyzer` action of `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/psscriptanalyzer),
 whose `analyzer-version` input holds the one analyzer version. The Git hook

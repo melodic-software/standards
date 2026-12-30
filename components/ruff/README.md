@@ -19,6 +19,11 @@ Ruff configuration the shared git hooks, CI and [`ruff.sh`](ruff.sh), which the
 field and pass `--target-version`. Without that declaration, Ruff's documented fallback applies
 instead of repository policy.
 
+Each repository needs its own copy, because Ruff takes the
+[closest configuration file](https://docs.astral.sh/ruff/configuration/#config-file-discovery)
+and its [editor server](https://docs.astral.sh/ruff/editors/settings/#configuration)
+reads the one in the project folder.
+
 Managed consumers do not edit the synced file. A nested Python project may use
 Ruff's native `extend` plus `extend-select` and
 `extend-per-file-ignores` for additive policy. A repository that needs root
