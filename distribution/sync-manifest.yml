@@ -338,12 +338,15 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
+      - ruff
       - security-scan-caller
       - telemetry-schedule-caller
       - winget-exit-codes
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
+      ruff:
+        ruff.toml: .ruff-standards.toml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
     locally-owned:

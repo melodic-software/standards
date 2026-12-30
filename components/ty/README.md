@@ -5,9 +5,14 @@ Python type checker.
 
 ## Type checker choice
 
-`ty` is the default type checker for Python. Strict Pyright is an exception that
-stays only in the repositories that already run it. Do not add Pyright to
-another repository.
+`ty` is the default type checker for Python. Only `claude-code-plugins` still runs
+strict Pyright, which it had before this choice. Do not add Pyright to another
+repository.
+
+A repository that wants more adds `missing-type-argument`, `non-exhaustive-match` and
+`redundant-condition-strict` in its own `ty.toml`, and requires annotations with the
+Ruff codes `ANN001`, `ANN002`, `ANN003` and `ANN2` ([how to extend](../ruff/README.md)).
+`dotfiles` does both.
 
 ## Consumption
 

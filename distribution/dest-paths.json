@@ -163,6 +163,7 @@
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
+      ".ruff-standards.toml",
       "lefthook.yml",
       "tools/user-packages/WinGetExitCodes.json"
     ],
@@ -453,6 +454,7 @@
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
+      ".ruff-standards.toml": "ruff.toml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       "tools/user-packages/WinGetExitCodes.json": "components/winget-exit-codes/WinGetExitCodes.json",
