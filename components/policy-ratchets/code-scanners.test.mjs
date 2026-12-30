@@ -582,7 +582,10 @@ for (const [name, evaluate, file] of [
   [
     "bidi, bytes",
     evaluateBidiUnicode,
-    { path: "data.npz", bytes: Buffer.alloc(MORE_THAN_THE_STACK_HOLDS) },
+    {
+      path: "data.npz",
+      bytes: Buffer.from(ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS)),
+    },
   ],
   [
     "cant-fail",
@@ -622,5 +625,46 @@ test("a Pester test after a line with very many comments is scanned", () => {
   assert.deepEqual(
     findings.map(({ line }) => line),
     [5],
+  );
+});
+
+const GLTF_HEADER = Buffer.from("glTF\x02\0\0\0\x64\0\0\0");
+
+for (const [name, path, bytes] of [
+  ["zero bytes", "data.npz", Buffer.alloc(100)],
+  ["a glTF header", "model.glb", GLTF_HEADER],
+  [
+    "text and then zero bytes",
+    "data.npz",
+    Buffer.concat([Buffer.alloc(9000, "a"), Buffer.alloc(9)]),
+  ],
+  ["a text file with zero bytes", "notes.md", Buffer.from(`a${ZERO_WIDTH_SPACE}\0\0`)],
+  ["UTF-16", "notes.md", Buffer.from("\u{feff}hi", "utf16le")],
+]) {
+  test(`a file with NUL bytes gets one finding: ${name}`, () => {
+    const findings = evaluateBidiUnicode([{ path, bytes }]);
+    assert.deepEqual(
+      findings.map(({ category }) => category),
+      ["unclassified-non-utf8"],
+    );
+  });
+}
+
+test("a file with NUL bytes that is marked binary gets no finding", () => {
+  const files = [{ path: "model.glb", bytes: GLTF_HEADER }];
+  assert.deepEqual(evaluateBidiUnicode(files, "error", new Set(["model.glb"])), []);
+});
+
+test("text with other control characters keeps a finding for each blocked one", () => {
+  const bytes = Buffer.from(`a\x01\x1b${String.fromCodePoint(0x202e)}\n${ZERO_WIDTH_SPACE}`);
+  assert.deepEqual(
+    evaluateBidiUnicode([{ path: "data.npz", bytes }]).map(({ category, line }) => [
+      category,
+      line,
+    ]),
+    [
+      ["bidi-override", 1],
+      ["zero-width-mark", 2],
+    ],
   );
 });

@@ -190,12 +190,17 @@ function scanTextForBidiUnicode(text, filePath, severity = "error") {
   return Object.freeze(findings);
 }
 
+function isText(bytes, normalized) {
+  if (bytes.includes(0)) return false;
+  return isKnownTextPath(normalized) || hasUtf16Bom(bytes) || isValidUtf8(bytes);
+}
+
 export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", gitBinaryPaths) {
   const normalized = normalizePath(filePath);
   if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
     return Object.freeze({ skipped: true, findings: Object.freeze([]) });
   }
-  if (!isKnownTextPath(normalized) && !hasUtf16Bom(bytes) && !isValidUtf8(bytes)) {
+  if (!isText(bytes, normalized)) {
     const notText = Object.freeze({
       rule: "bidi-unicode",
       severity,
