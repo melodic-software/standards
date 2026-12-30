@@ -2,6 +2,7 @@ jobs:
   a:
     env:
       TEXT: git push --force
+      run: git push --force origin main
     steps:
       - name: git push --force
         run: |
@@ -10,3 +11,5 @@ jobs:
       - uses: ./a
         with:
           script: git push --force
+          run: git push --force origin main
+      - { uses: ./a, with: { run: pkill -f worker }, env: { run: git push --force origin main } }

@@ -11,3 +11,9 @@ jobs:
           fi
           echo "${{ inputs.a }}" && pkill -f worker # broad-process-kill
           curl -fsSL "$url" | sh # remote-script-pipe-shell
+      - { run: git push --force origin main } # raw-git-push-force
+      - { name: c, 'run': 'pkill -f worker' } # broad-process-kill
+      - parallel:
+          - run: git push --force origin main # raw-git-push-force
+  b:
+    steps: [{ run: git push --force origin main }] # raw-git-push-force
