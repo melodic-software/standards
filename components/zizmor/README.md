@@ -7,7 +7,7 @@ repository's own live config; the sync does not copy it into other
 repositories. It sets five rules:
 
 - `dependabot-cooldown` requires a 7-day `cooldown.default-days`, the org floor
-  in [dependabot-policy](../dependabot-policy/README.md) (`cooldownMinimumDays`),
+  in [dependabot-policy](../dependabot-policy/README.md) (`cooldownDays.patch`),
   which equals zizmor's default.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
