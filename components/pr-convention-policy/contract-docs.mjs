@@ -210,7 +210,7 @@ function renderLifecycleSection(policy) {
     `- **Check merge queue before pushing:** ${lifecycle.mergeQueuePushGuard.guidance}`,
   ];
   if (lifecycle.prePrParity !== undefined) {
-    bullets.push(`- **Repo-parity pre-PR discovery:** ${lifecycle.prePrParity.guidance}`);
+    bullets.push(`- **Where tests run:** ${lifecycle.prePrParity.guidance}`);
   }
   if (lifecycle.reviewBarrier !== undefined) {
     bullets.push(`- **Synchronized reviewer barrier:** ${lifecycle.reviewBarrier.guidance}`);
