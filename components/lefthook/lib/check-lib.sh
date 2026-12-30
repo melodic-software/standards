@@ -67,6 +67,12 @@
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 unset CHECKS_PUSH_HEAD
 
+checks_no_temp() {
+  printf '%s: could not write to a temp directory under %s, so this check did not run. Fix: create that directory, make it writable or free space in it, or set TMPDIR to another directory, then %s again. Not a fix: skipping the hook.\n' \
+    "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
+  exit 1
+}
+
 checks_init() {
   CHECKS_EVENT="$1"
   shift
@@ -96,14 +102,10 @@ checks_init() {
     done <"$merge_file"
   fi
   cd "$top" || return 1
-  CHECKS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || {
-    printf '%s: could not create a temp directory under %s, so this check did not run. Fix: create that directory, make it writable or free space in it, or set TMPDIR to another directory, then %s again. Not a fix: skipping the hook.\n' \
-      "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
-    exit 1
-  }
+  CHECKS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || checks_no_temp
   trap 'checks_finish $? || exit 1' EXIT
   if [[ "$CHECKS_MODE" == pre-push ]]; then
-    checks_push_ranges >"$CHECKS_TMP/push-ranges"
+    checks_push_ranges >"$CHECKS_TMP/push-ranges" || checks_no_temp
   fi
   return 0
 }
@@ -157,7 +159,7 @@ checks_push_ranges() {
     if ! [[ "$rsha" =~ $zero ]]; then
       if git cat-file -e "$rsha^{commit}" 2>/dev/null; then
         if git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
-          printf '%s %s\n' "$rsha" "$lsha"
+          printf '%s %s\n' "$rsha" "$lsha" || return 1
           continue
         fi
       else
@@ -170,12 +172,11 @@ checks_push_ranges() {
     fi
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
-    printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
+    printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha" || return 1
   done
   ((seen)) && return 0
   base="$(git rev-parse --verify --quiet '@{upstream}' 2>/dev/null || true)"
-  [[ -n "$base" ]] && printf '%s %s\n' "$base" "$(git rev-parse HEAD)"
-  return 0
+  [[ -z "$base" ]] || printf '%s %s\n' "$base" "$(git rev-parse HEAD)"
 }
 
 checks_diff() {

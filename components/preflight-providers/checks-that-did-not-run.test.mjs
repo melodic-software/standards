@@ -101,7 +101,7 @@ for (const checkId of CHECKS) {
     writeFileSync(path.join(repo, "app.js"), "export const value = 1;\n");
     const env = { ...process.env, TMPDIR: path.join(repo, "missing") };
     const [problem] = notRun(await runCheck({ checkId, repoRoot: repo, files: ["app.js"], env }));
-    assert.match(problem?.message ?? "", /could not create a temp directory/u);
+    assert.match(problem?.message ?? "", /could not write to a temp directory/u);
     assert.match(problem.remediation, /Correct the cause/u);
   });
 
