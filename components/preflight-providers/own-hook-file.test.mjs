@@ -21,6 +21,17 @@ const mentions = [
   ["a protected tag", inHook("exclude_tags: [security]"), "pre-commit.exclude_tags: security"],
   ["the tag as text", inHook("exclude_tags: guardrails"), "pre-commit.exclude_tags: guardrails"],
   ["another of its tags", inHook("exclude_tags: [gitleaks]"), "pre-commit.exclude_tags: gitleaks"],
+  ["a tag of its group", inHook("exclude_tags: [lint]"), "pre-commit.exclude_tags: lint"],
+  [
+    "the name of its group",
+    inHook("exclude_tags: [standards-lint]"),
+    "pre-commit.exclude_tags: standards-lint",
+  ],
+  [
+    "the name of the outer group",
+    inHook("exclude_tags: [standards-pipeline]"),
+    "pre-commit.exclude_tags: standards-pipeline",
+  ],
   [
     "the preflight job",
     "pre-push:\n  exclude_tags: [standards-pre-push-preflight]\n",
