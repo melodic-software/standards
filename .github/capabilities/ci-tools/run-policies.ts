@@ -367,24 +367,39 @@ function runLefthookLane(): void {
   );
 }
 
-const VERSION_INPUT_DEFAULT = /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu;
+const PYTHON_TOOL_PINS = {
+  ruff: {
+    file: ".github/actions/ruff/action.yml",
+    version: /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu,
+  },
+  ty: {
+    file: ".github/actions/check-static-analysis/tools/ty.mjs",
+    version: /^const PINNED_TY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
+  },
+};
 
-export function readRuffVersion(ciWorkflowsDirectory: string): string {
-  const action = path.join(ciWorkflowsDirectory, ".github/actions/ruff/action.yml");
-  if (ciWorkflowsDirectory && fs.existsSync(action)) {
-    const version = VERSION_INPUT_DEFAULT.exec(fs.readFileSync(action, "utf8"))?.[1];
+export function readPythonToolVersion(
+  tool: keyof typeof PYTHON_TOOL_PINS,
+  ciWorkflowsDirectory: string,
+): string {
+  const pin = PYTHON_TOOL_PINS[tool];
+  const file = path.join(ciWorkflowsDirectory, pin.file);
+  if (ciWorkflowsDirectory && fs.existsSync(file)) {
+    const version = pin.version.exec(fs.readFileSync(file, "utf8"))?.[1];
     if (version) return version;
   }
   throw new Error(
-    `The Ruff version comes from inputs.version.default in ${action}, which could not be read. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main. Not a fix: a version written in this repository.`,
+    `The ${tool} version comes from ${file}, where it could not be read. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main. Not a fix: a version written in this repository.`,
   );
 }
 
 function runPythonLane(): void {
-  const ruffVersion = readRuffVersion(process.env.CI_WORKFLOWS_DIR ?? "");
   const homeBin = path.join(os.homedir(), ".local", "bin");
-  run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
-  run(path.join(homeBin, "ruff"), ["--version"]);
+  for (const tool of ["ruff", "ty"] as const) {
+    const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
+    run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
+    run(path.join(homeBin, tool), ["--version"]);
+  }
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [
     "pip",
@@ -418,6 +433,7 @@ function runPythonLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/ruff/ruff.test.sh",
+      "components/ty/ty-hook.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-reads.test.sh",
       "components/lefthook/comment-lint/comment-lint-ci.test.sh",
@@ -452,7 +468,11 @@ async function runGoLane(): Promise<void> {
   if (!lintVersion.includes(`version ${expectedLint}`)) {
     throw new Error(`Expected golangci-lint version ${expectedLint}, got '${lintVersion.trim()}'`);
   }
-  run("bash", ["harness/shell/run-tests.sh", "components/go-analysis/go-analysis.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/go-analysis/go-analysis.test.sh",
+    "components/go-analysis/go-hooks.test.sh",
+  ]);
 }
 
 async function runValidateAutomationSchema(): Promise<void> {

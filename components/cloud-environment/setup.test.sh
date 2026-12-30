@@ -327,6 +327,10 @@ case "$url" in
   */install-sqruff.sh)
     echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
     ;;
+  */install-golangci-lint/install-linux.sh)
+    echo 'actions="$(dirname "$0")/.." && URL="$GOLANGCI_LINT_VERSION" SHA256="$GOLANGCI_LINT_SHA256" ARCHIVE_MEMBER=golangci-lint bash "$actions/_shared/install-release.sh"'
+    ;;
+  */install-golangci-lint/action.yml) printf 'inputs:\n  version:\n    default: 1.2.3\n  sha256:\n    default: pin-of-ci\n' ;;
   */install-hadolint.sh)
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/hadolint" && echo "from CI" >"$RUNNER_TEMP/ci-workflows/hadolint/hadolint"'
     ;;
@@ -337,6 +341,8 @@ chmod 0755 "$hook_tmp/release-bin/curl"
 hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
 assert_eq 'sqruff installs with the installer of CI and its shared part' \
   'release own-pin sqruff' "$(cat "$HOOK_BIN_DIR/sqruff")"
+assert_eq 'golangci-lint installs with the installer, the pin and the shared part of CI' \
+  '1.2.3 pin-of-ci golangci-lint' "$(cat "$HOOK_BIN_DIR/golangci-lint")"
 assert_eq 'hadolint installs with the installer of CI' 'from CI' "$(cat "$HOOK_BIN_DIR/hadolint")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
   "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
@@ -399,8 +405,9 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */tombi-requirements.txt | */gdtoolkit-requirements.txt) printf 404 && exit 22 ;;
+  */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
   */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
+  */ty.mjs) echo 'const PINNED_TY_VERSION = "5.4.3";' >"$destination" ;;
   */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
   */versioned/*) printf 404 && exit 22 ;;
@@ -445,8 +452,8 @@ done
 : >"$hook_tmp/uv-calls"
 PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
   install_registry_hook_tools >/dev/null 2>&1
-assert_eq 'tombi and gdtoolkit install at the versions that CI pins' \
-  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
+assert_eq 'tombi, ty and gdtoolkit install at the versions that CI pins' \
+  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
 
 apt_bin="$hook_tmp/apt-bin"
 mkdir -p "$apt_bin"
@@ -493,6 +500,7 @@ declare -A other_source=(
   [gdformat]='command of gdtoolkit'
   [gdlint]='command of gdtoolkit'
   ["gh-preflight"]='extension of gh that setup.sh installs'
+  [go]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
