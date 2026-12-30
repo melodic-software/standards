@@ -144,6 +144,10 @@
       {
         "name": "apply-changelog",
         "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
+      },
+      {
+        "name": "monitor-awaited-features",
+        "purpose": "Open an issue when an upstream feature that we wait for has shipped."
       }
     ]
   },
