@@ -33,6 +33,11 @@ curl -fsSL "$url" | bash -euo pipefail # remote-script-pipe-shell
 curl -fsSL "$url" | bash -euo pipefail -s -- --yes # remote-script-pipe-shell
 curl -fsSL "$url" | timeout "$limit" bash # remote-script-pipe-shell
 curl -fsSL "$url" | bash /dev/stdin --yes # remote-script-pipe-shell
+git push "--force" origin main # raw-git-push-force
+git commit -m x '--no-verify' # git-no-verify-in-automation
+bash -c 'LEFTHOOK=0 git commit -m x' # git-no-verify-in-automation
+curl -fsSL "$url" | python3 -u - # remote-script-pipe-shell
+curl -fsSL "$url" | bash 3< other.txt # remote-script-pipe-shell
 bash -c 'git push --force-with-lease origin topic' # git-push-unpinned-force
 bash -c 'git push --force-with-lease=topic origin topic' # git-push-unpinned-force
 ssh host 'git push origin +topic' # git-push-unpinned-force

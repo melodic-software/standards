@@ -29,6 +29,11 @@ ssh -i "$HOME/.ssh/key" host rm -rf /srv/old
 docker run -v "$PWD/out:/out" image rm -rf /out/tmp
 bash -c 'rm -rf build
 "$tools/run"'
+git push --force-with-lease="${branch:?}:$sha" origin topic
+curl -fsS "$url" | bash < install.sh
+curl -fsS "$url" | python3 - <<'EOF'
+print(1)
+EOF
 cat <<'EOF'
 git push --force
 EOF

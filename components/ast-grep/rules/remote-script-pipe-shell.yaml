@@ -19,6 +19,14 @@ ignores:
   - "**/testdata/**"
   - "**/evals/**"
   - "**/*test-helpers*"
+utils:
+  reads-redirect:
+    kind: redirected_statement
+    has:
+      any:
+        - kind: heredoc_redirect
+        - kind: herestring_redirect
+        - { kind: file_redirect, regex: "^0?<" }
 rule:
   any:
     - matches: launcher
@@ -39,17 +47,14 @@ rule:
           (?:
             (?:bash|dash|ksh|zsh|sh) (?: \s+-[abd-z]*[oO]\s+\w+ | \s+-[abd-z]* | \s+--[a-z-]+ )*
               (?: \s+-[a-z]*s\b [\s\S]* | \s+- | \s+/dev/stdin (?: \s[\s\S]* )? )?
-            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
+            | (?: python[0-9.]* | node | perl | ruby ) (?: \s+-[a-zA-Z]+ )* (?: \s+(?: - | /dev/stdin ) (?: \s[\s\S]* )? )?
           )
           \s* $
         not:
-          inside:
-            kind: redirected_statement
-            has:
-              any:
-                - kind: heredoc_redirect
-                - kind: herestring_redirect
-                - { kind: file_redirect, regex: "^[03]?<" }
+          any:
+            - inside: { matches: reads-redirect }
+            - nthChild: { position: 1, reverse: true }
+              inside: { kind: pipeline, inside: { matches: reads-redirect } }
         any:
           - follows: { stopBy: end, matches: download-stage }
           - inside:

@@ -27,7 +27,7 @@ rule:
         - has: { field: name, regex: '^(\S*/)?git$' }
         - has:
             field: argument
-            regex: "^--no-verify$"
+            regex: '^["'']?--no-verify["'']?$'
             not: { follows: { regex: "^(-m|-F|-o|--message|--file)$" } }
     - matches: launcher
       regex: '\bgit[ \t](([^;&|\n]|\\\n)*[ \t])?--no-verify([\s"'')]|$)'
@@ -38,3 +38,6 @@ rule:
       inside:
         kind: command
         not: { has: { field: name, regex: '^(\S*/)?git$' } }
+    - any: [{ kind: string }, { kind: raw_string }]
+      regex: '\bLEFTHOOK=0[\s;&]'
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }
