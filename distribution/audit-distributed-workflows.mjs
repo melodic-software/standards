@@ -28,6 +28,7 @@ const RULESETS =
 const RECOVERY = "red-main-recovery-caller";
 const SHARED_CALLER = "automation-event-caller";
 const LISTENERS = [RECOVERY, SHARED_CALLER];
+const QUEUE_BRANCHES = "gh-readonly-queue/**";
 const DETECTOR = ".github/actions/detect-earlier-pass";
 const REPORT = ".github/actions/pr-require-checks/report-ci-status";
 const AUTOMATION = "automation.json";
@@ -284,20 +285,27 @@ function checkGate(text, mode, report) {
 }
 
 function listensToGate(trigger, component) {
+  if (!isDeepStrictEqual(trigger?.types, ["completed"])) return false;
   if (component === SHARED_CALLER) {
-    return trigger?.workflows?.includes(GATE_NAME) && trigger.branches === undefined;
+    return (
+      trigger.workflows?.includes(GATE_NAME) &&
+      trigger.branches === undefined &&
+      isDeepStrictEqual(trigger["branches-ignore"], [QUEUE_BRANCHES])
+    );
   }
   return (
-    isDeepStrictEqual(trigger?.workflows, [GATE_NAME]) &&
-    isDeepStrictEqual(trigger?.branches, [DEFAULT_BRANCH])
+    isDeepStrictEqual(trigger.workflows, [GATE_NAME]) &&
+    isDeepStrictEqual(trigger.branches, [DEFAULT_BRANCH])
   );
 }
 
 function checkListener(text, component, report) {
-  const trigger = parseYaml(text)?.on?.workflow_run;
-  if (!listensToGate(trigger, component) || !isDeepStrictEqual(trigger.types, ["completed"])) {
-    report(`listen for completed ${GATE_NAME} runs on ${DEFAULT_BRANCH}`);
-  }
+  if (listensToGate(parseYaml(text)?.on?.workflow_run, component)) return;
+  const branches =
+    component === SHARED_CALLER
+      ? `every branch, with no filter but branches-ignore: ["${QUEUE_BRANCHES}"]`
+      : DEFAULT_BRANCH;
+  report(`listen for completed ${GATE_NAME} runs on ${branches}`);
 }
 
 function queueRepositories(fleetRoot) {
