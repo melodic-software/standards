@@ -131,7 +131,6 @@
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
-      ".gitattributes",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
@@ -159,7 +158,6 @@
     ],
     "melodic-software/dotfiles": [
       ".editorconfig",
-      ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -474,7 +472,6 @@
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".gitattributes": ".gitattributes",
       ".ruff-standards.toml": "ruff.toml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
@@ -505,7 +502,6 @@
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".gitattributes": ".gitattributes",
       "ruff.toml": "ruff.toml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",

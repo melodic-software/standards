@@ -310,7 +310,6 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - telemetry-schedule-caller
     dest-overrides:
@@ -330,6 +329,9 @@ targets:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd test program, which no other repository has.
       work-admission-caller:
         reason: >-
           Triggers workflow_run on its local On Pull Request Merge workflow and validates runs
@@ -366,7 +368,6 @@ targets:
       - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
@@ -388,6 +389,9 @@ targets:
       pages-publish:
         reason: >-
           chezmoi downloads the file from standards. The pull request there deletes the copy.
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
