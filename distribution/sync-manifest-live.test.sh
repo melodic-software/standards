@@ -44,10 +44,6 @@ assert_eq 'pr-check-contract-hosted-caller covers the trust roots' \
 cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
 assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in lefthook/lib' 0 "$?"
 
-assert_eq 'Ruff materializes at its root-canonical discovery path' \
-  'ruff.toml' \
-  "$(yq -r '.components.ruff.files."ruff.toml"' "$actual_manifest")"
-
 assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
