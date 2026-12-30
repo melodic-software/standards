@@ -117,6 +117,10 @@ at most 7 days after the full check. A reused row carries "cache":"hit" and
 and the report counts them. A remove verdict is never cached, so every removal
 runs every check.
 
+Retired clones: with WORKTREE_RETIRED_CLONES_ROOT set to the ghq root, the run
+also asks GitHub about each clone in github.com/<owner>/<name> there and removes
+or renames the clones of archived and renamed repositories; see the README.
+
 Platforms: Linux, WSL included, and Windows bash (uname -s MINGW*, MSYS* or
 CYGWIN*). Windows bash's /proc lists only its own processes, so there the reap
 also reads every native process's executable path and command line through
@@ -421,6 +425,19 @@ for r in "${raw_roots[@]}"; do
   fi
 done
 
+tree_kib() {
+  local kib
+  kib="$(du -sk -- "$1" 2>/dev/null | cut -f1)" || kib=0
+  printf '%s' "${kib:-0}"
+}
+
+run_retired_clones() {
+  [[ -n "${WORKTREE_RETIRED_CLONES_ROOT:-}" ]] || return 0
+  # shellcheck source=lib/worktree-retired-clones.sh
+  . "$SCRIPT_DIR/lib/worktree-retired-clones.sh" 2>/dev/null || lib_missing worktree-retired-clones.sh
+  retired_clones_run "$WORKTREE_RETIRED_CLONES_ROOT"
+}
+
 gh_limited=false
 run_gone_pruner() {
   [[ "$prune_gone_branches" == 1 ]] && ((${#prune_args[@]} > 0)) || return 0
@@ -435,8 +452,10 @@ run_gone_pruner() {
 
 if ((${#roots[@]} == 0)); then
   printf '%s: no worktree root resolved\n' "$PROG"
-  run_gone_pruner || exit 1
-  exit 0
+  rc=0
+  run_gone_pruner || rc=1
+  run_retired_clones || rc=1
+  exit "$rc"
 fi
 
 mkdir -p "$runs_dir" "$state_dir/reviews"
@@ -482,9 +501,10 @@ for target in "${HOLDER_TARGETS[@]}"; do
   done
 done
 
-declare -A repos=() seen_common=()
+declare -A repos=() seen_common=() full_clones=()
 for r in "${roots[@]}"; do
   while IFS= read -r -d '' gitfile; do
+    [[ ! -d "$gitfile" ]] || full_clones["${gitfile%/.git}"]=1
     gitdir="$(worktree_gitfile_target "$gitfile")" || continue
     common="${gitdir%/worktrees/*}"
     [[ "$common" == */.git && -z "${seen_common[$common]+x}" && -d "$common" ]] || continue
@@ -549,6 +569,11 @@ keep_row() {
   emit_kept "$@"
 }
 
+for path in "${!full_clones[@]}"; do
+  DETAIL["$path"]="a full clone, not a linked worktree; this job never removes it. Fix: move it to where your clones live, or delete it if you no longer need it"
+  emit_record "$path" "$path" "" "" keep full-clone kept
+done
+
 repo_keep() {
   local repo="$1" why="$2" wpath whead wbranch _b wlinked _rest real
   prune_exclusions+=(--exclude-repo-dir "$repo")
@@ -569,12 +594,6 @@ declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [s
 phase_add() {
   local now_us="${EPOCHREALTIME/[.,]/}"
   PHASE_US[$1]=$((PHASE_US[$1] + now_us - $2))
-}
-
-tree_kib() {
-  local kib
-  kib="$(du -sk -- "$1" 2>/dev/null | cut -f1)" || kib=0
-  printf '%s' "${kib:-0}"
 }
 
 regen_names=()
@@ -922,6 +941,7 @@ for repo in "${repo_list[@]}"; do finish_args+=("$repo/.claude/worktrees"); done
 reap_extension_finish "${finish_args[@]}" || failed=$((failed + 1))
 
 run_gone_pruner || failed=$((failed + 1))
+run_retired_clones || failed=$((failed + 1))
 
 stale_work=""
 for repo in "${repo_list[@]}"; do
