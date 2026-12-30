@@ -10,11 +10,22 @@ import {
 } from "../../.github/capabilities/fleet-audit/report-format.ts";
 import { loadIssueBodyContract } from "../issue-body-contract/issue-body.mts";
 
-const gh = (args, capture = false) =>
-  execFileSync("gh", args, {
-    encoding: "utf8",
-    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
-  });
+const SEARCH_JQ = '[.items[] | {number, state, body: (.body // "")[0:200]}]';
+
+function gh(args, capture = false) {
+  try {
+    return execFileSync("gh", args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+    });
+  } catch (error) {
+    const status = error && typeof error === "object" && "status" in error ? error.status : null;
+    throw new Error(`gh ${args.slice(0, 2).join(" ")} failed with exit ${String(status)}`, {
+      cause: error,
+    });
+  }
+}
 
 const hasMarker = (text) => text.startsWith(`${MARKER}\n`) || text.startsWith(`${MARKER}\r\n`);
 
@@ -40,7 +51,7 @@ function fileIssue(entry, contractPath) {
     ...(contract ? { contract } : {}),
   });
   const q = `q=repo:${repository} is:issue in:body "${MARKER}"`;
-  const raw = gh(["api", "-X", "GET", "search/issues", "-f", q, "--jq", ".items"], true);
+  const raw = gh(["api", "-X", "GET", "search/issues", "-f", q, "--jq", SEARCH_JQ], true);
   const existing = JSON.parse(raw).find((item) => hasMarker(item.body ?? ""));
   if (!existing) {
     gh(["issue", "create", "-R", repository, "--type", "Bug", "--title", TITLE, "--body", body]);

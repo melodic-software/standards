@@ -51,8 +51,8 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
     input.visibility === "private"
       ? {
           goal: GOAL,
-          "acceptance-criteria": `- Correct every finding on the default branch. ${DEPENDABOT_FIX_NOTE} Proof: the daily audit rewrites this list and closes this issue once the default branch passes.`,
-          constraints: `${NOT_A_FIX_BASE}.`,
+          "acceptance-criteria": `- Every finding listed under ${actualHeading} is resolved on the default branch. Proof: the daily audit rewrites this list and closes this issue once the default branch passes.`,
+          constraints: [DEPENDABOT_FIX_NOTE, "", `${NOT_A_FIX_BASE}.`].join("\n"),
           "expected-behavior": `The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
           "actual-behavior": [
             `[This run](${input.runUrl}) found findings in: ${input.failedChecks.join(", ")}. The public log of the run shows only counts, so the findings are here:`,
@@ -71,8 +71,12 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
         }
       : {
           goal: GOAL,
-          "acceptance-criteria": `- Correct every finding of the checks named under ${actualHeading} in \`${input.repository}\` and merge the change to the default branch. ${DEPENDABOT_FIX_NOTE} Proof: the next daily fleet audit passes with zero findings; close this issue once it passes (the audit does not close it).`,
-          constraints: `${NOT_A_FIX_BASE}, because the next audit reopens it.`,
+          "acceptance-criteria": `- Every finding of the checks named under ${actualHeading} in \`${input.repository}\` is resolved on the default branch. Proof: the next daily fleet audit passes with zero findings; close this issue once it passes (the audit does not close it).`,
+          constraints: [
+            `Merge the fix to the default branch of \`${input.repository}\`. ${DEPENDABOT_FIX_NOTE}`,
+            "",
+            `${NOT_A_FIX_BASE}, because the next audit reopens it.`,
+          ].join("\n"),
           "expected-behavior": [
             `The default branch of \`${input.repository}\` passes all three checks with zero findings:`,
             "",

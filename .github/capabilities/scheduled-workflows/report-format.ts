@@ -121,7 +121,10 @@ const ISSUE_GOAL =
   "Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.";
 
 const ISSUE_ACCEPTANCE_CRITERIA =
-  "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
+  "- Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
+
+const FIX_CONSTRAINT =
+  "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run.";
 
 const COUNTING_CONSTRAINT =
   "- A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
@@ -179,7 +182,12 @@ export function renderIssueBody({
     sections: {
       goal: ISSUE_GOAL,
       "acceptance-criteria": ISSUE_ACCEPTANCE_CRITERIA,
-      constraints: [COUNTING_CONSTRAINT, ...copy.extraConstraints, NON_FIX_CONSTRAINT].join("\n"),
+      constraints: [
+        FIX_CONSTRAINT,
+        COUNTING_CONSTRAINT,
+        ...copy.extraConstraints,
+        NON_FIX_CONSTRAINT,
+      ].join("\n"),
       "expected-behavior": `${copy.expectedScheduled} ${EXPECTED_BEHAVIOR_COMMON}`,
       "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
       "steps-to-reproduce": copy.stepsToReproduce(actualHeading),

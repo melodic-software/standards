@@ -195,6 +195,7 @@ assert_bug_body "open-issue edit flow" "$body_path"
 MOCK_GH_FAIL_CREATE=1 run_flow fail create
 assert_nonzero "gh issue create failure propagates non-zero exit" "$rc"
 assert_contains "gh failure emits error annotation" "$out" "::error::could not file the issue in melodic-software/sample-repo"
+assert_not_contains "gh failure does not leak issue body into log" "$out" "## Goal"
 
 run_flow empty create '[{"repository":"sample-repo","failed":[],"url":""}]'
 assert_nonzero "empty failed/url entry fails closed" "$rc"

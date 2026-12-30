@@ -32,6 +32,7 @@ const REQUIREMENT_STAGES = new Set<string>(["filing", "ready", "never"]);
 const DEFAULT_HEADING_LEVELS: readonly number[] = [2, 3];
 const DEFAULT_REQUIRED_STAGES: readonly RequirementStage[] = ["filing", "ready"];
 const NO_RESPONSE_SENTINEL = "_No response_";
+const TEMPLATE_NAME_RE = /^[a-z0-9-]+\.md$/u;
 const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 const CLOSE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
 const ATX_HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/u;
@@ -79,21 +80,18 @@ function lookupOwn<T>(record: Readonly<Record<string, T>>, key: string): T | und
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-function validateSectionDefinition(
-  section: unknown,
-  at: string,
-  errors: string[],
-): section is IssueSectionDefinition {
+function validateSectionDefinition(section: unknown, at: string, errors: string[]): void {
   if (!isRecord(section)) {
     errors.push(`${at} must be an object`);
-    return false;
+    return;
   }
-  const initialCount = errors.length;
   if (!isFilledString(section.heading)) {
-    errors.push(`${at}.heading must be a non-empty string`);
+    errors.push(`${at}.heading is required`);
   }
   if (!isFilledString(section.description)) {
-    errors.push(`${at}.description must be a non-empty string`);
+    errors.push(`${at}.description is required`);
+  } else if (section.description.includes("-->")) {
+    errors.push(`${at}.description must not close an HTML comment`);
   }
   if (typeof section.requiredFrom !== "string" || !REQUIREMENT_STAGES.has(section.requiredFrom)) {
     errors.push(`${at}.requiredFrom must be one of filing, ready, never`);
@@ -101,43 +99,48 @@ function validateSectionDefinition(
   if (section.folded !== undefined && typeof section.folded !== "boolean") {
     errors.push(`${at}.folded must be a boolean`);
   }
-  return errors.length === initialCount;
+}
+
+function readSectionHeading(
+  sections: Readonly<Record<string, unknown>>,
+  key: string,
+): string | undefined {
+  const entry = lookupOwn(sections, key);
+  if (!isRecord(entry) || !isFilledString(entry.heading)) {
+    return undefined;
+  }
+  return normalizeHeading(entry.heading);
 }
 
 function validateTypeSections(
   sectionKeys: readonly unknown[],
-  sections: Readonly<Record<string, IssueSectionDefinition>>,
+  sections: Readonly<Record<string, unknown>>,
   at: string,
   errors: string[],
 ): void {
-  const seenKeys = new Set<string>();
-  const seenHeadings = new Set<string>();
-  for (const key of sectionKeys) {
-    if (!isFilledString(key)) {
-      errors.push(`${at}.sections must contain non-empty strings`);
-      continue;
+  const validKeys = sectionKeys.filter(isFilledString);
+  if (validKeys.length !== sectionKeys.length) {
+    errors.push(`${at}.sections must contain non-empty strings`);
+  }
+  if (new Set(validKeys).size !== validKeys.length) {
+    errors.push(`${at}.sections repeats a section`);
+  }
+  const headings = validKeys
+    .map((key) => readSectionHeading(sections, key))
+    .filter((heading): heading is string => heading !== undefined);
+  if (new Set(headings).size !== headings.length) {
+    errors.push(`${at}.sections repeats a heading`);
+  }
+  for (const key of validKeys) {
+    if (!Object.hasOwn(sections, key)) {
+      errors.push(`${at}.sections names unknown section ${key}`);
     }
-    if (seenKeys.has(key)) {
-      errors.push(`${at}.sections repeats "${key}"`);
-      continue;
-    }
-    seenKeys.add(key);
-    const sectionDef = lookupOwn(sections, key);
-    if (sectionDef === undefined) {
-      errors.push(`${at}.sections references unknown section "${key}"`);
-      continue;
-    }
-    const normalized = normalizeHeading(sectionDef.heading);
-    if (seenHeadings.has(normalized)) {
-      errors.push(`${at}.sections repeats heading "${sectionDef.heading}"`);
-    }
-    seenHeadings.add(normalized);
   }
 }
 
 function validateTypeDefinition(
   typeDef: unknown,
-  sections: Readonly<Record<string, IssueSectionDefinition>>,
+  sections: Readonly<Record<string, unknown>>,
   at: string,
   errors: string[],
 ): void {
@@ -145,70 +148,82 @@ function validateTypeDefinition(
     errors.push(`${at} must be an object`);
     return;
   }
-  for (const field of ["name", "about", "template", "nativeType"] as const) {
+  for (const field of ["name", "about", "nativeType"] as const) {
     if (!isFilledString(typeDef[field])) {
-      errors.push(`${at}.${field} must be a non-empty string`);
+      errors.push(`${at}.${field} is required`);
     }
   }
+  if (typeof typeDef.template !== "string" || !TEMPLATE_NAME_RE.test(typeDef.template)) {
+    errors.push(`${at}.template must be a kebab-case .md name`);
+  }
   if (!Array.isArray(typeDef.sections) || typeDef.sections.length === 0) {
-    errors.push(`${at}.sections must be a non-empty array`);
+    errors.push(`${at} needs at least one section`);
     return;
   }
   validateTypeSections(typeDef.sections, sections, at, errors);
 }
 
-function collectValidSections(
+function validateContractSections(
   rawSections: unknown,
   errors: string[],
-): Record<string, IssueSectionDefinition> {
-  const validSections: Record<string, IssueSectionDefinition> = {};
+): Readonly<Record<string, unknown>> {
   if (!isRecord(rawSections)) {
     errors.push("sections must be an object");
-    return validSections;
+    return {};
   }
   for (const [key, section] of Object.entries(rawSections)) {
-    if (validateSectionDefinition(section, `sections.${key}`, errors)) {
-      validSections[key] = section;
-    }
+    validateSectionDefinition(section, `sections.${key}`, errors);
   }
-  return validSections;
+  return rawSections;
 }
 
 function validateContractTypes(
   rawTypes: unknown,
-  validSections: Readonly<Record<string, IssueSectionDefinition>>,
+  rawSections: Readonly<Record<string, unknown>>,
   errors: string[],
 ): void {
   if (!isRecord(rawTypes) || Object.keys(rawTypes).length === 0) {
-    errors.push("types must declare at least one issue type");
+    errors.push("types must declare at least one type");
     return;
   }
+  const templates: string[] = [];
   for (const [key, typeDef] of Object.entries(rawTypes)) {
-    validateTypeDefinition(typeDef, validSections, `types.${key}`, errors);
+    validateTypeDefinition(typeDef, rawSections, `types.${key}`, errors);
+    if (isRecord(typeDef) && typeof typeDef.template === "string") {
+      templates.push(typeDef.template);
+    }
+  }
+  if (new Set(templates).size !== templates.length) {
+    errors.push("two types share one template");
   }
 }
 
-function assertValidContract(value: unknown, source: string): IssueBodyContract {
-  if (!isRecord(value)) {
-    throw new Error(`Invalid issue body contract (${source}): root must be an object`);
+export function validateContract(contract: unknown): string[] {
+  if (!isRecord(contract)) {
+    return ["root must be an object"];
   }
   const errors: string[] = [];
-  if (value.schemaVersion !== 2) {
-    errors.push(`schemaVersion must be 2, got ${String(value.schemaVersion)}`);
+  if (contract.schemaVersion !== 2) {
+    errors.push(`schemaVersion must be 2, got ${String(contract.schemaVersion)}`);
   }
   const validHeadingLevels =
-    Array.isArray(value.headingLevels) &&
-    value.headingLevels.length > 0 &&
-    value.headingLevels.every(isHeadingLevel);
+    Array.isArray(contract.headingLevels) &&
+    contract.headingLevels.length > 0 &&
+    contract.headingLevels.every(isHeadingLevel);
   if (!validHeadingLevels) {
     errors.push("headingLevels must be a non-empty array of integers from 1 to 6");
   }
-  const validSections = collectValidSections(value.sections, errors);
-  validateContractTypes(value.types, validSections, errors);
+  const rawSections = validateContractSections(contract.sections, errors);
+  validateContractTypes(contract.types, rawSections, errors);
+  return errors;
+}
+
+function assertValidContract(value: unknown, source: string): IssueBodyContract {
+  const errors = validateContract(value);
   if (errors.length > 0) {
     throw new Error(`Invalid issue body contract (${source}): ${errors.join("; ")}`);
   }
-  return value as unknown as IssueBodyContract;
+  return value as IssueBodyContract;
 }
 
 export function loadIssueBodyContract(filePath?: string): IssueBodyContract {
@@ -259,14 +274,14 @@ function isRequiredAtRender(stage: RequirementStage): boolean {
   return stage === "filing" || stage === "ready";
 }
 
-function formatContractSection(
-  headingPrefix: string,
-  sectionDef: IssueSectionDefinition,
-  rawValue: string,
+export function formatContractSection(
+  section: Pick<IssueSectionDefinition, "heading" | "folded">,
+  headingLevel: number,
+  body: string,
 ): string {
-  const block = `${headingPrefix} ${sectionDef.heading}\n\n${rawValue.trim()}`;
-  return sectionDef.folded === true
-    ? `<details>\n<summary>${sectionDef.heading}</summary>\n\n${block}\n\n</details>`
+  const block = `${"#".repeat(headingLevel)} ${section.heading}\n\n${body}`;
+  return section.folded === true
+    ? `<details>\n<summary>${section.heading}</summary>\n\n${block}\n\n</details>`
     : block;
 }
 
@@ -274,10 +289,10 @@ function renderOrderedSections(args: {
   readonly contract: IssueBodyContract;
   readonly type: IssueTypeKey;
   readonly sectionKeys: readonly string[];
-  readonly headingPrefix: string;
+  readonly headingLevel: number;
   readonly sections: Readonly<Record<string, string>>;
 }): string[] {
-  const { contract, type, sectionKeys, headingPrefix, sections } = args;
+  const { contract, type, sectionKeys, headingLevel, sections } = args;
   const rendered: string[] = [];
   for (const key of sectionKeys) {
     const sectionDef = lookupOwn(contract.sections, key);
@@ -291,7 +306,7 @@ function renderOrderedSections(args: {
       }
       continue;
     }
-    rendered.push(formatContractSection(headingPrefix, sectionDef, rawValue));
+    rendered.push(formatContractSection(sectionDef, headingLevel, rawValue.trim()));
   }
   return rendered;
 }
@@ -318,7 +333,7 @@ export function renderContractIssueBody(options: {
     contract,
     type: options.type,
     sectionKeys: typeDef.sections,
-    headingPrefix: "#".repeat(headingLevel),
+    headingLevel,
     sections: options.sections,
   });
   const body = rendered.join("\n\n");
