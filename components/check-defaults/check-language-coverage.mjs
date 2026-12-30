@@ -7,9 +7,12 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { readIncludes } from "../lefthook/lib/biome-includes.mjs";
+import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
@@ -63,11 +66,51 @@ function indexExclude(exclude, registryPath) {
   });
 }
 
+// Why: matchesGlob lets no wildcard match a leading dot, but Biome does.
+const withoutDots = (text) => text.replaceAll(".", ":");
+
+function isLeftOutByBiome(file, pattern) {
+  const glob = withoutDots(pattern.replace(/^!!?/u, ""));
+  return [glob, `${glob}/**`].some((each) => path.posix.matchesGlob(withoutDots(file), each));
+}
+
+function describeUnexplained(config, pattern) {
+  const commentHome = config.endsWith(".jsonc")
+    ? ""
+    : " (first rename biome.json to biome.jsonc and update every reference to it: only that file can hold comments)";
+  return {
+    rule: "unexplained-exclusion",
+    file: config,
+    extension: "",
+    message: `${config}: files.includes leaves files out with '${pattern}' and gives no reason. Fix: delete the entry so that Biome reads the files. Only when a tool or owner outside the file forces it, write "outside-limit: <why>: <link to the evidence>" in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
+  };
+}
+
+function readBiomeExclude(root) {
+  const configPath = findRepositoryFile(root);
+  if (!configPath) return [];
+  const config = path.basename(configPath);
+  const reasonByPattern = new Map(
+    scanConfigSuppressions(config, readFileSync(configPath, "utf8")).map(({ scope, reason }) => [
+      scope,
+      reason?.text.trim(),
+    ]),
+  );
+  return readIncludes(configPath)
+    .own.filter((pattern) => pattern.startsWith("!"))
+    .map((pattern) => {
+      const reason = reasonByPattern.get(pattern);
+      const verdict = reason ? { reason } : { finding: describeUnexplained(config, pattern) };
+      return { ...verdict, matches: ({ file }) => isLeftOutByBiome(file, pattern) };
+    });
+}
+
 function readRepositoryExclude(root) {
   const checks = readWorktreeChecks(root) ?? {};
-  return Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
+  const byTool = Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
     listWholeFileExclusions(tool, checks),
   );
+  return [...byTool, ...readBiomeExclude(root)];
 }
 
 function reasonToExclude(file, exclude) {
@@ -219,7 +262,7 @@ export function evaluateLanguageCoverage({
   registry = loadLanguageCoverageRegistry(),
   repositoryExclude = [],
 }) {
-  const findings = [];
+  const findings = new Set();
   const excluded = {};
   let checked = 0;
   for (const rawFile of files) {
@@ -232,17 +275,17 @@ export function evaluateLanguageCoverage({
     const verdict = judgeFile({ file, root, registry });
     const { finding, reason } =
       verdict === CHECKED
-        ? { reason: repositoryExclude.find(({ matches }) => matches({ file }))?.reason }
+        ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)
         : verdict;
     if (finding) {
-      findings.push(finding);
+      findings.add(finding);
     } else if (reason === undefined) {
       checked += 1;
     } else {
       excluded[reason] = (excluded[reason] ?? 0) + 1;
     }
   }
-  return { findings, stats: { checked, excluded } };
+  return { findings: [...findings], stats: { checked, excluded } };
 }
 
 export async function loadPipeline(pipelinePath = DEFAULT_PIPELINE_PATH) {

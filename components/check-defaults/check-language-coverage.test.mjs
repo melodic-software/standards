@@ -112,6 +112,56 @@ test("a file that automation.json leaves out counts as excluded, with the reason
   await assert.rejects(run([{ glob: "old/**" }]), /exclude\[0\] must be/u);
 });
 
+const LEFT_OUT_BY_BIOME = [
+  ["!dist", ["dist/a.js", "dist/b/c.js"], ["src/dist/a.js", "dist.js"]],
+  ["!**/dist", ["dist/a.js", "src/dist/a.js"], ["src/dist.js"]],
+  ["!!**/.cache", [".cache/a.js", "src/.cache/b/.c.js"], ["src/cache/a.js"]],
+  ["!**/*.min.js", ["a.min.js", ".hidden/.b.min.js"], ["a.js", "a-min.js"]],
+  ["!web/{a,sub/b}.{js,d.ts}", ["web/a.js", "web/sub/b.d.ts"], ["web/b.js", "Web/a.js"]],
+];
+
+async function runWithBiomeConfig(t, { files, config, name = "biome.jsonc" }) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-biome-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, name), config);
+  let out = "";
+  const code = await main(["--root", root, "--files-stdin", "--json"], {
+    stdin: Readable.from([files.join("\n")]),
+    stdout: { write: (chunk) => (out += chunk) },
+  });
+  return { code, ...JSON.parse(out) };
+}
+
+test("a file that the repository's Biome file leaves out counts as excluded, with the reason above the entry", async (t) => {
+  const reason = "outside-limit: the build writes it: https://example.com/build";
+  for (const [pattern, left, read] of LEFT_OUT_BY_BIOME) {
+    const config = `{ "files": { "includes": [\n"**",\n// ${reason}\n"${pattern}"\n] } }`;
+    const { code, stats } = await runWithBiomeConfig(t, { files: [...left, ...read], config });
+    assert.deepEqual(
+      [code, stats],
+      [0, { checked: read.length, excluded: { [reason]: left.length } }],
+      pattern,
+    );
+  }
+});
+
+test("a Biome entry without a reason fails once it leaves out a file, and lets no unknown type pass", async (t) => {
+  const config = '{ "files": { "includes": ["**", "!!.git", "!old"] } }';
+  const run = (files, name) => runWithBiomeConfig(t, { files, config, name });
+  assert.equal((await run(["src/a.js"])).code, 0);
+  const { code, findings } = await run(["old/a.js", "old/b.js", "old/c.rs"]);
+  assert.equal(code, 1);
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    [
+      ["unexplained-exclusion", "biome.jsonc"],
+      ["uncovered-language-extension", "old/c.rs"],
+    ],
+  );
+  const plain = await run(["old/a.js"], "biome.json");
+  assert.match(plain.findings[0].message, /'!old' .*first rename biome\.json to biome\.jsonc/u);
+});
+
 test("extractNormalizedExtension handles dotfiles, nested paths, and extensionless files", () => {
   assert.deepEqual(extractNormalizedExtension(".editorconfig"), { base: ".editorconfig", ext: "" });
   assert.deepEqual(extractNormalizedExtension(".github/workflows/ci.yml"), {
