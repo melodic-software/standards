@@ -36,16 +36,15 @@ shellcheck_worker_count() {
 }
 
 shellcheck_run_parallel() {
-  mode=$1
-  rcfile=$2
-  source_tree=$3
+  rcfile=$1
+  source_tree=$2
   jobs=$(shellcheck_worker_count)
   set -- -x -f gcc
   if [ -n "$rcfile" ]; then
     set -- "$@" --rcfile "$rcfile"
   fi
   set -- "$@" --
-  SOURCE_TREE=$source_tree SHELLCHECK_MODE=$mode xargs -0 -P "$jobs" -n 1 sh -c '
+  SOURCE_TREE=$source_tree xargs -0 -P "$jobs" -n 1 sh -c '
     if [ -n "$SOURCE_TREE" ]; then
       for script do :; done
       mirrored_folder=$SOURCE_TREE/$(dirname -- "$script")
@@ -55,9 +54,6 @@ shellcheck_run_parallel() {
       for folder in $(grep -- "^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]" "$script" | grep -o "source-path=SCRIPTDIR/[^[:blank:]]*") .; do
         set -- -P "$mirrored_folder/${folder#source-path=SCRIPTDIR/}" "$@"
       done
-    fi
-    if [ "$SHELLCHECK_MODE" = full ]; then
-      exec shellcheck "$@"
     fi
     shellcheck --extended-analysis=false "$@" >/dev/null 2>&1 || exec shellcheck "$@"
   ' sh "$@"

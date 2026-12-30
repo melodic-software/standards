@@ -14,7 +14,7 @@ make_slices_repo() {
   cp "$root"/components/lefthook/*.yaml "$1/"
 }
 
-for slice in security pipeline comment-lint guardrails guardrails-hooks default lua native-extras pre-push-extras; do
+for slice in security pipeline comment-lint guardrails guardrails-hooks default lua native-extras; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
@@ -49,16 +49,17 @@ done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,pipelin
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
+  "commit-msg/standards-commit-msg-refused-text.sh" \
   "pre-commit/standards-pre-commit-content.sh" \
+  "pre-commit/standards-pre-commit-refused-text.sh" \
   "pre-commit/standards-pre-commit-worktree-guard.sh" \
   "pre-push/standards-pre-push-content.sh" \
   "pre-push/standards-pre-push-identity.sh" \
-  "pre-push/standards-pre-push-shellcheck.sh" \
   "pre-push/standards-pre-push-preflight.sh"; do
   assert_hook_script "$pair"
 done
 
-for slice in security comment-lint guardrails guardrails-hooks native-extras pre-push-extras; do
+for slice in security comment-lint guardrails guardrails-hooks native-extras; do
   assert_eq "$slice.yaml never sets stage_fixed" '0' \
     "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
 done

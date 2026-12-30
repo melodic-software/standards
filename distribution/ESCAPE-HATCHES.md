@@ -27,10 +27,11 @@ verify that the checkout's `origin` matches the target before writing, and
 
 ## Skipping Lefthook lanes
 
-- **Durable:** Add the job's tag or name to `exclude_tags` in `lefthook.yml`
-  ([lefthook overrides](../components/lefthook/README.md#extensibility-and-overrides));
-  if `lefthook.yml` is `managed`,
-  [opt out](#opting-a-repository-out-of-a-managed-component) first.
+- **Durable:** Add the job's tag or name to `exclude_tags` in `.lefthook/repository.yml`
+  ([lefthook overrides](../components/lefthook/README.md#extensibility-and-overrides)).
+  To skip a job tagged `security` or `guardrails`,
+  [opt out](#opting-a-repository-out-of-a-managed-component) of the managed
+  `lefthook.yml` instead, so that the manifest records the reason.
 - **One-off (human-only):** Use `LEFTHOOK=0` for a single command (in
   PowerShell, unset `$env:LEFTHOOK` immediately because assignments are
   session-scoped). Agent sessions
