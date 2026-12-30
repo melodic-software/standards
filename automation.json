@@ -65,8 +65,7 @@
     "code-tidying": { "enabled": false },
     "merge-risk": {
       "semanticClassifier": {
-        "enabled": true,
-        "mode": "advisory"
+        "enabled": true
       }
     },
     "spec-verify": { "mode": "off" },
