@@ -26,18 +26,12 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
-  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/tools"]' \
-  "$(managing_targets tsconfig)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
   '["melodic-software/ci-workflows"]' "$(managing_targets github-actions-workflow-yaml)"
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
   '["melodic-software/dotfiles","melodic-software/provisioning"]' "$(managing_targets winget-exit-codes)"
-assert_eq 'pr-review-version-bump-caller covers dotfiles, github-iac, and provisioning' \
-  '["melodic-software/dotfiles","melodic-software/github-iac","melodic-software/provisioning"]' \
-  "$(managing_targets pr-review-version-bump-caller)"
 assert_eq 'pr-check-contract-hosted-caller covers the trust roots' \
   '["melodic-software/azure-iac","melodic-software/github-iac","melodic-software/provisioning"]' \
   "$(managing_targets pr-check-contract-hosted-caller)"

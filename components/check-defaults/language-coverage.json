@@ -308,8 +308,20 @@
         "suppressionRatchet": "policy-ratchets"
       }
     },
-    "javascript-typescript": {
-      "extensions": [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"],
+    "javascript": {
+      "extensions": [".js", ".cjs", ".mjs", ".jsx"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome+ast-grep",
+        "typecheck": {
+          "reason": "No shared check. tsc reads the types only in a repository that sets checkJs, or in a file with @ts-check, because most functions have no type comments."
+        },
+        "deadCode": "knip",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "typescript": {
+      "extensions": [".ts", ".cts", ".mts", ".tsx"],
       "capabilities": {
         "formatter": "biome",
         "linter": "biome+ast-grep",
@@ -469,7 +481,7 @@
       "extensions": [".jq"],
       "capabilities": {
         "formatter": {
-          "reason": "Not evaluated: jqfmt could not be tried."
+          "reason": "None is usable: jqfmt, the only one found on 30 December 2026, deletes comments (https://github.com/noperator/jqfmt/issues/19)."
         },
         "linter": "jq",
         "typecheck": {
@@ -549,7 +561,7 @@
       "extensions": [".service", ".socket", ".timer"],
       "capabilities": {
         "formatter": {
-          "reason": "Not evaluated: 32 short files."
+          "reason": "None has a command line: systemd-lsp, the only one found on 30 December 2026, formats only inside an editor (https://github.com/JFryy/systemd-lsp)."
         },
         "linter": "systemd-analyze",
         "typecheck": {

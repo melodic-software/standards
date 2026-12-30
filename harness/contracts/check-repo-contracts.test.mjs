@@ -589,7 +589,7 @@ test("self workflow caller parity flags undocumented drift and stale allowlist e
         "name: On Pull Request Review\n# standards delta\n",
     });
 
-    const allowed = new Map([["on-pull-request-review.yml", "Adds standards version-bump job."]]);
+    const allowed = new Map([["on-pull-request-review.yml", "Adds a standards job."]]);
     assert.deepEqual(await checkSelfWorkflowCallerParity(dir, { allowedDeltas: allowed }), []);
 
     await writeFile(

@@ -14,8 +14,6 @@ Repository terms are defined in [GLOSSARY.md](GLOSSARY.md).
   hook-adapter, and review policy as **org policy choices** binding Melodic
   Software repositories, plus shared git hooks and scripts that work without an
   agent tool (such as `components/lefthook/` and `components/worktree-reap/`).
-- [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins)
-  owns **Claude Code plugins any organization could adopt unchanged**.
 - [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows)
   owns reusable GitHub Actions execution.
 - The relevant `github-iac` repository owns organization/repository governance
