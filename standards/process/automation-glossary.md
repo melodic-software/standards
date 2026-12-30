@@ -18,6 +18,10 @@ One kind of work that automation can do for a repository, such as reviewing a pu
 
 A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over.
 
+### Cloud agent
+
+A coding agent that runs on remote infrastructure instead of a person's computer. Here most run in GitHub Actions.
+
 ### Effect
 
 A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
