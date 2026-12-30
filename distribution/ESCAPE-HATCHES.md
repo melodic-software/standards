@@ -30,7 +30,9 @@ verify that the checkout's `origin` matches the target before writing, and
 - **Durable:** Add the job's tag or name to `exclude_tags` in `.lefthook/repository.yml`
   ([lefthook overrides](../components/lefthook/README.md#extensibility-and-overrides)).
   That file must not name a job tagged `security` or `guardrails`, nor
-  `standards-pre-push-preflight`
+  `standards-pre-push-preflight`, nor a tag of one of them or the name or tag
+  of a group around it. `lint`, `standards-lint` and `standards-pipeline`
+  contain the content scan, so list the single lint jobs instead
   ([managed-files-guard](../components/managed-files-guard/README.md) checks
   it at a push). To change or skip one of them,
   [opt out](#opting-a-repository-out-of-a-managed-component) of the managed
