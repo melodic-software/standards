@@ -206,6 +206,12 @@ check_lint_sql() {
   assert_contains "$job says how to fix it" "$(stated_text standards-lint-sql)" "Run 'sqruff fix <file>'"
   printf 'SELECT id FROM users\n' >"$consumer/users.sql"
   expect_stated_fix_passes 'one space' "$job" users.sql
+  {
+    printf 'SELECT id  FROM users\n;\n'
+    printf -- '-- a note\n%.0s' {1..2500}
+  } >"$consumer/large.sql"
+  expect_job_fails 'two spaces in a file over the default size limit of sqruff' 'large.sql' "$job" large.sql
+  rm "$consumer/large.sql"
 }
 check_lint_sql
 

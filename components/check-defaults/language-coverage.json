@@ -109,6 +109,7 @@
         "**/.npmrc",
         "**/.python-version",
         "**/.shellcheckrc",
+        "**/.sqruff",
         "**/52unattended-upgrades-updates",
         "**/CODEOWNERS",
         "**/dot_minttyrc",
