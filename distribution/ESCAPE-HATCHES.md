@@ -34,7 +34,7 @@ verify that the checkout's `origin` matches the target before writing, and
   of a group around it. `lint`, `standards-lint` and `standards-pipeline`
   contain the content scan, so list the single lint jobs instead
   ([managed-files-guard](../components/managed-files-guard/README.md) checks
-  it at a push). To change or skip one of them,
+  it at a push). To change or skip a protected job,
   [opt out](#opting-a-repository-out-of-a-managed-component) of the managed
   `lefthook.yml` instead, so that the manifest records the reason.
 - **One-off (human-only):** Use `LEFTHOOK=0` for a single command (in
