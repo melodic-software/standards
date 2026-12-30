@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import { GIT_ENV, writeFiles } from "../policy-ratchets/test-repository.mjs";
+import { writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { adviseOnMissingDependency } from "./configured-checkout.mjs";
 import { main } from "./provider.mjs";
@@ -21,7 +21,7 @@ function temporaryFolder(t) {
   return dir;
 }
 
-test("packages come from the configured clone, never from the checked repository", (t) => {
+function useHookCheckout(t) {
   const repoRoot = temporaryFolder(t);
   const hookCheckout = path.join(repoRoot, ".git/info/lefthook-remotes/standards-main");
   for (const folder of FOLDERS_OF_THE_PROVIDERS) {
@@ -58,6 +58,20 @@ test("packages come from the configured clone, never from the checked repository
       },
     );
 
+  return { repoRoot, check };
+}
+
+test("a check that runs the code of CI fails without ci-workflows and says how to get it", (t) => {
+  const { check } = useHookCheckout(t);
+  const { status, stdout } = check("biome", "automation.json", "");
+  assert.equal(status, 1);
+  const [{ severity, remediation }] = JSON.parse(stdout).diagnostics;
+  assert.equal(severity, "error");
+  assert.match(remediation, /gh repo clone melodic-software\/ci-workflows/u);
+});
+
+test("packages come from the configured clone, never from the checked repository", (t) => {
+  const { repoRoot, check } = useHookCheckout(t);
   const alone = check("naming-lint", WORKFLOW, "");
   assert.equal(alone.status, 2);
   assert.match(alone.stderr, /Missing standards dependency/u);
@@ -100,7 +114,6 @@ test("ci-workflows is also found beside the configured clone", (t) => {
 });
 
 const TOOL_CASES = [
-  ["biome", "app.js", "mise use -g biome"],
   ["ruff", "app.py", "mise use -g ruff"],
   ["ty", "app.py", "mise use -g ty"],
   ["lychee-offline", "notes.md", "mise use -g lychee"],
@@ -110,12 +123,8 @@ const TOOL_CASES = [
 for (const [checkId, file, install] of TOOL_CASES) {
   test(`${checkId} fails without its tool and says how to install it`, async (t) => {
     const repoRoot = temporaryFolder(t);
-    if (checkId === "biome") {
-      execFileSync("git", ["init", "-q"], { cwd: repoRoot, env: GIT_ENV });
-    }
     writeFiles(repoRoot, {
-      "automation.json": JSON.stringify({ checks: { languages: ["python", "javascript"] } }),
-      "biome.json": "{}",
+      "automation.json": JSON.stringify({ checks: { languages: ["python"] } }),
       [file]: "",
     });
     let stdout = "";

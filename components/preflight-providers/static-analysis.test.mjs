@@ -11,7 +11,7 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
+import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -142,6 +142,30 @@ test("gltf runs alone, unless it is switched off", async (t) => {
     assert.deepEqual(
       found.map(({ checkId }) => checkId),
       checkIds,
+    );
+  }
+});
+
+test("biome runs alone, unless it is switched off or nothing says that the repository uses it", async (t) => {
+  const off = JSON.stringify({ checks: { runChecks: { biome: false } } });
+  for (const [files, checkIds] of [
+    [{}, []],
+    [{ "biome.json": "{}", "automation.json": off }, []],
+    [{ "automation.json": "{}" }, ["biome"]],
+    [{ "biome.jsonc": "{}" }, ["biome"]],
+  ]) {
+    const found = await check(t, {
+      repoRoot: repository(t, files),
+      run: runBiome,
+      runsWith: "--tools biome",
+      prints: ["[error] src/a b.ts:3: [lint/style/noNonNullAssertion] a"],
+      outcomes: ["biome-outcome=failure"],
+      exits: 1,
+    });
+    assert.deepEqual(
+      found.map(({ checkId }) => checkId),
+      checkIds,
+      Object.keys(files).join(),
     );
   }
 });
