@@ -29,7 +29,7 @@ function useConsumer(t, files) {
   const { rootDir } = useRepository(t);
   const remote = path.join(rootDir, ".git/info/lefthook-remotes/standards-main");
   fs.mkdirSync(path.dirname(remote), { recursive: true });
-  fs.symlinkSync(STANDARDS, remote);
+  fs.symlinkSync(STANDARDS, remote, "junction");
   commitFiles(rootDir, { ...settings("auto"), ...files });
   return rootDir;
 }
@@ -45,6 +45,9 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
     env: { ...GIT_ENV, ...env },
   });
 }
+
+// Why: Biome prints its paths with backslashes on Windows.
+const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
 
 const LEFT_OUT =
   /^standards-lint-js: left out (\d+) error\(s\) that these files already had before this commit\./mu;
@@ -311,14 +314,14 @@ for (const mode of ["enforcing", "auto"]) {
           overrides: [{ includes: ["src/**"], ...turnOff("noConsole") }],
         }),
       });
-      const { status, stdout, stderr } = commitHook(rootDir, {
+      const run = commitHook(rootDir, {
         [FILE]: log(1),
         "new/app.js": log(1),
         "dist/app.js": log(1),
         "vendor/app.js": log(1),
       });
-      const output = stdout + stderr;
-      assert.equal(status, 1, output);
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
       assert.match(output, /new\/app\.js:1.*noConsole/u);
       assert.doesNotMatch(output, /(?:src|dist|vendor)\/app\.js/u);
     });
@@ -344,12 +347,12 @@ for (const mode of ["enforcing", "auto"]) {
           ...turnOff("noGlobalIsNan"),
         }),
       });
-      const { status, stdout, stderr } = commitHook(rootDir, {
+      const run = commitHook(rootDir, {
         [FILE]: `${log(1)}debugger;\nexport const b = 1 == 2 || isNaN(1);\n`,
         "generated/app.js": "debugger;\n",
       });
-      const output = stdout + stderr;
-      assert.equal(status, 1, output);
+      const output = joinOutput(run);
+      assert.equal(run.status, 1, output);
       assert.match(output, /src\/app\.js:2.*noDebugger/u);
       assert.doesNotMatch(output, /noConsole|noGlobalIsNan|noDoubleEquals|generated/u);
     });
