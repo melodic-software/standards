@@ -211,12 +211,9 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - vendor-module-purity
     dest-overrides:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
-      vendor-module-purity:
-        components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
     locally-owned:
       node-runtime:
         reason: >-
@@ -225,6 +222,10 @@ targets:
         reason: >-
           Auto-fix pushes with a token of the token broker, and this repository deploys that broker.
           A session fixes a failed check here.
+      vendor-module-purity:
+        reason: >-
+          Moves to the file in standards at a recorded commit. The pull request there deletes the
+          copy.
   melodic-software/ci-workflows:
     managed:
       - check-defaults

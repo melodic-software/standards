@@ -79,8 +79,7 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "global.json",
       "lefthook.yml",
-      "nuget.config",
-      "src/lanes-token-broker/test/vendor-module-purity.mjs"
+      "nuget.config"
     ],
     "melodic-software/ci-workflows": [
       ".editorconfig",
@@ -401,8 +400,7 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      "src/lanes-token-broker/test/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/ci-workflows": {
       ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
