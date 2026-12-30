@@ -5,7 +5,6 @@ import process from "node:process";
 import { BINARY_EXTENSIONS } from "../bidi-unicode/check-bidi-unicode.mjs";
 import {
   filterExcludedFiles,
-  getRunCheckOption,
   getStandardsRoot,
   isRunCheckEnabled,
   keepRegularFiles,
@@ -26,19 +25,6 @@ chp::scan_files "$@"
 `;
 const REMEDIATION =
   "Remove temporary markers (FIXME/HACK/XXX/bare TODO) and tracker/PR references from comments, or use TODO(#N) with an issue number.";
-
-function parseExcludePatterns(raw) {
-  if (Array.isArray(raw)) {
-    return raw.map((item) => String(item).trim()).filter((item) => item.length > 0);
-  }
-  if (typeof raw === "string") {
-    return raw
-      .split(/\s+/u)
-      .map((item) => item.replace(/^:\(exclude\)/u, "").trim())
-      .filter((item) => item.length > 0);
-  }
-  return [];
-}
 
 function collectCandidateFiles(repoRoot, files, excludeGlobs) {
   if (!Array.isArray(files)) {
@@ -83,10 +69,7 @@ export async function runCommentHygiene({ repoRoot, files, env }) {
     return [];
   }
 
-  const excludes = [
-    ...parseExcludePatterns(automation.data?.conventions?.commentPolicy?.exclude),
-    ...parseExcludePatterns(getRunCheckOption(automation, "commentHygieneExclude")),
-  ];
+  const excludes = automation.data?.conventions?.commentPolicy?.exclude;
   const targets = collectCandidateFiles(repoRoot, files, excludes);
   if (targets.length === 0) {
     return [];
