@@ -256,6 +256,41 @@ pre-commit:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
                   fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+                - name: standards-ty
+                  tags:
+                    - lint
+                    - python
+                    - ty
+                  script: standards-ty.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{py,pyi}"
+                    - "**/*.{py,pyi}"
+                  fail_text: "Correct the type at each file:line above, or install the missing tool. https://docs.astral.sh/ty/reference/rules/ explains the rule in [brackets]. Then stage the file and commit again. Not a fix: a ty: ignore or type: ignore comment, a cast to Any, or a looser rule in ty.toml or pyproject.toml."
+                - name: standards-golangci-lint
+                  tags:
+                    - lint
+                    - go
+                    - golangci-lint
+                  script: standards-golangci-lint.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.go"
+                    - "**/*.go"
+                  fail_text: "Change the code at each file:line above as its message says, or install the missing tool. The name in (parentheses) is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, or a disabled linter."
+                - name: standards-go-test
+                  tags:
+                    - test
+                    - go
+                  script: standards-go-test.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.go"
+                    - "**/*.go"
+                  fail_text: "Correct the code, or the test if its expectation is wrong, for each failure above, or install the missing tool. Then stage the file and commit again. Not a fix: skipping or deleting the test, or a weaker assertion."
                 - name: standards-lint-toml
                   tags:
                     - lint

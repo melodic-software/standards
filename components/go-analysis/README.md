@@ -50,6 +50,19 @@ analyzer's [documented suppression controls][5]. Repositories own their Go
 version and build tags, which the shared configuration deliberately does not
 override.
 
+## Commit hook
+
+Two jobs of the [shared hooks](../lefthook/README.md) judge the packages of the staged Go
+files, in each module:
+
+- `standards-golangci-lint` reports findings in changed lines only, with the same
+  `golangci-complexity.yml` as CI.
+- `standards-go-test` runs the tests of these packages. A change that breaks a package
+  outside the commit shows in CI.
+
+With warm caches each takes about 0.2 to 1.5 seconds. The first run after a new Go version
+or an emptied cache compiles the dependencies too, which took 5 to 23 seconds.
+
 ## Execution contract
 
 The reusable workflow in `melodic-software/ci-workflows` owns installation

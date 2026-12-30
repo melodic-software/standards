@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+# shellcheck source=harness/shell/lib.sh
+source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
+
+for tool in node ty; do
+  command -v "$tool" >/dev/null 2>&1 || skip_suite "$tool not installed"
+done
+
+work="$(mktemp -d)" || exit 2
+trap 'rm -rf "$work"' EXIT
+new_hook_consumer "$work"
+for component in preflight-providers ty; do
+  cp -R "$root/components/$component" "$remote/components/"
+done
+
+job=standards-ty
+assert_contains "$job says to correct the type" "$(stated_text standards-ty)" 'Correct the type at each file:line above'
+
+write_app() {
+  printf 'import asyncio\n\n\nasync def size(text: str) -> int:\n    await asyncio.sleep(0)\n    return len(text)\n\n\n%s\n' "$1" >"$consumer/app.py"
+}
+
+write_app 'asyncio.run(size(1))'
+expect_job_fails 'a wrong argument' 'app.py:9: [invalid-argument-type]' "$job" app.py
+write_app 'asyncio.run(size("a"))'
+expect_stated_fix_passes 'the right argument' "$job" app.py
+
+write_app 'async def main() -> None:
+    size("a")'
+expect_job_fails 'a coroutine that nothing awaits' 'app.py:10: [unused-coroutine]' "$job" app.py
+write_app 'async def main() -> None:
+    await size("a")'
+expect_stated_fix_passes 'an awaited coroutine' "$job" app.py
+
+mkdir -p "$consumer/fixtures"
+printf 'size: int = "a"\n' | tee "$consumer/old.py" >"$consumer/fixtures/broken.py"
+expect_stated_fix_passes 'a mistake in a file that is not staged' "$job" app.py
+expect_stated_fix_passes 'a folder that CI leaves out' "$job" fixtures/broken.py
+
+[[ $FAILED -eq 0 ]] || exit 1

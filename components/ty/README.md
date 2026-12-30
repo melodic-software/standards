@@ -17,6 +17,9 @@ the user-level base configuration (`$XDG_CONFIG_HOME/ty/ty.toml` on Unix,
 `pyproject.toml` or root `ty.toml` natively overrides individual rules without
 duplicating the baseline.
 
+The commit hook `standards-ty` checks the staged files, and `gh preflight` checks all
+changed files at push.
+
 ## Python version
 
 `ty.toml` sets no `python-version`. ty

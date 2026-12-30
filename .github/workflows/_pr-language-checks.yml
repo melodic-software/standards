@@ -84,14 +84,16 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           cache: true
           cache-dependency-path: "**/packages.lock.json"
-      - name: Check out the ci-workflows Ruff action
+      - name: Check out the ci-workflows tool versions
         if: ${{ !cancelled() && inputs.run-python }}
         uses: actions/checkout@v7
         with:
           repository: melodic-software/ci-workflows
           ref: main
           path: .work/ci-workflows
-          sparse-checkout: .github/actions/ruff
+          sparse-checkout: |
+            .github/actions/ruff
+            .github/actions/check-static-analysis/tools/ty.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - parallel:

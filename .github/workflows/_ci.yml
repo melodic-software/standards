@@ -76,11 +76,14 @@ jobs:
               ruff.toml
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-ty.sh
               .gitignore
               .gitattributes
               components/comment-policy/**
               components/lefthook/**
+              components/preflight-providers/**
               components/ruff/**
+              components/ty/**
               **/*.py
               **/*.pyi
               **/*.ipynb
@@ -110,7 +113,10 @@ jobs:
               .gitattributes
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-go-test.sh
+              .lefthook/pre-commit/standards-golangci-lint.sh
               components/go-analysis/**
+              components/lefthook/**
             lua:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml
@@ -179,7 +185,9 @@ jobs:
               .gitignore
               .gitattributes
               components/comment-policy/**
+              components/preflight-providers/**
               components/ruff/**
+              components/ty/**
               **/*.py
               **/*.pyi
               **/*.ipynb
@@ -195,6 +203,8 @@ jobs:
               .golangci.yml
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-go-test.sh
+              .lefthook/pre-commit/standards-golangci-lint.sh
               components/go-analysis/**
               .lefthook/pre-commit/standards-lua.sh
               components/lefthook/lib/**
@@ -203,6 +213,7 @@ jobs:
               .github/capabilities/ci-tools/**
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-ty.sh
               .github/actionlint.yaml
               .editorconfig-checker.json
               .gitleaks.toml

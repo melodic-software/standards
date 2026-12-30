@@ -9,7 +9,7 @@ import { inspect } from "node:util";
 import { parse as parseYaml } from "yaml";
 
 import { normalizeArch, resolveToolSpec, SUPPORTED_ARCHES, TOOL_SPECS } from "./install-tool.ts";
-import { baseRefArguments, readRuffVersion, runCommandsParallel } from "./run-policies.ts";
+import { baseRefArguments, readPythonToolVersion, runCommandsParallel } from "./run-policies.ts";
 import {
   fetchRemoteAutomationSchema,
   validateAutomationDocument,
@@ -626,20 +626,25 @@ test("the policy job gives the lints a base branch in the merge queue and the hi
   assert.match(workflow, /- name: Check out\n(?: {8,}.*\n)*? +fetch-depth: 0\n/u);
 });
 
-test("the Python lane reads the Ruff version from the ci-workflows action and stops without it", (t) => {
+test("the Python lane reads its tool versions from ci-workflows and stops without them", (t) => {
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "ci-workflows-"));
   t.after(() => fs.rmSync(checkout, { recursive: true, force: true }));
   const reason = /Fix: set CI_WORKFLOWS_DIR to a melodic-software\/ci-workflows checkout at main/u;
-  assert.throws(() => readRuffVersion(""), reason);
-  assert.throws(() => readRuffVersion(checkout), reason);
+  assert.throws(() => readPythonToolVersion("ruff", ""), reason);
+  assert.throws(() => readPythonToolVersion("ruff", checkout), reason);
 
   const action = path.join(checkout, ".github/actions/ruff/action.yml");
   fs.mkdirSync(path.dirname(action), { recursive: true });
   fs.writeFileSync(action, "inputs:\n  paths:\n    default: '.'\n");
-  assert.throws(() => readRuffVersion(checkout), reason);
+  assert.throws(() => readPythonToolVersion("ruff", checkout), reason);
   fs.writeFileSync(
     action,
     "inputs:\n  version:\n    description: Ruff version.\n    default: 0.17.8\n",
   );
-  assert.equal(readRuffVersion(checkout), "0.17.8");
+  assert.equal(readPythonToolVersion("ruff", checkout), "0.17.8");
+
+  const engine = path.join(checkout, ".github/actions/check-static-analysis/tools/ty.mjs");
+  fs.mkdirSync(path.dirname(engine), { recursive: true });
+  fs.writeFileSync(engine, 'const PINNED_TY_VERSION = "1.5.0";\n');
+  assert.equal(readPythonToolVersion("ty", checkout), "1.5.0");
 });
