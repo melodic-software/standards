@@ -373,7 +373,7 @@ pre-commit:
                   glob:
                     - "*.py"
                     - "**/*.py"
-                  fail_text: "Move one cohesive step of each function that FAILS above into its own function, or return early, until its cognitive complexity is 15 or less, or install the missing tool. If a file could not be processed, correct its syntax. Then stage the file and commit again. Not a fix: a '# complexipy: ignore' comment, an exclusion, or a higher limit."
+                  fail_text: "Move one cohesive step of each function listed above into its own function, or return early, until its cognitive complexity is within the limit in components/complexipy/complexipy.toml of melodic-software/standards, or install the missing tool. If a file could not be processed, correct its syntax. Then stage the file and commit again. Not a fix: a '# complexipy: ignore' comment, an exclusion, or a higher limit."
                 - name: standards-ty
                   tags:
                     - lint
