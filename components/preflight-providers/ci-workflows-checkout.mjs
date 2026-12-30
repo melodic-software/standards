@@ -7,8 +7,9 @@ import { configuredStandardsRoot } from "./configured-checkout.mjs";
 
 const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
 export const CI_WORKFLOWS_REMEDIATION =
-  "Beside the standards clone, run: gh repo clone melodic-software/ci-workflows. Or set PREFLIGHT_CI_WORKFLOWS_DIR.";
+  "Run: lefthook install. It fetches ci-workflows, which lefthook.yml lists under remotes. Or set PREFLIGHT_CI_WORKFLOWS_DIR to a checkout.";
 const CI_WORKFLOWS_DIR_NAME = "ci-workflows";
+const CI_WORKFLOWS_HOOK_CHECKOUT_NAME = `${CI_WORKFLOWS_DIR_NAME}-main`;
 const GITDIR_PREFIX = "gitdir:";
 const WORKTREE_GITDIR_RE = /^(.*)\/\.git\/worktrees\/[^/]+$/u;
 
@@ -50,12 +51,18 @@ function siblingCiWorkflowsDirs(env) {
     .map((root) => path.resolve(root, "..", CI_WORKFLOWS_DIR_NAME));
 }
 
+const besideThisCheckout = (name) => path.resolve(getStandardsRoot(), "..", name);
+
 export function findInCiWorkflows(relPath, env = process.env) {
   const configured = CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
   return (
-    [...configured, ...siblingCiWorkflowsDirs(env)]
+    [
+      ...configured,
+      besideThisCheckout(CI_WORKFLOWS_HOOK_CHECKOUT_NAME),
+      ...siblingCiWorkflowsDirs(env),
+    ]
       .map((dir) => path.join(dir, relPath))
       .find(isRegularFile) ?? ""
   );

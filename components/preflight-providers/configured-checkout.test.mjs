@@ -35,7 +35,7 @@ function useHookCheckout(t) {
   writeFiles(ciWorkflows, {
     "schemas/v1/automation.schema.json": JSON.stringify({ required: ["schemaVersion"] }),
   });
-  const check = (checkId, file, configuredDir) =>
+  const check = (checkId, file, configuredDir, env = {}) =>
     spawnSync(
       process.execPath,
       [
@@ -54,6 +54,7 @@ function useHookCheckout(t) {
           ...process.env,
           PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows,
           GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: configuredDir,
+          ...env,
         },
       },
     );
@@ -67,7 +68,7 @@ test("a check that runs the code of CI fails without ci-workflows and says how t
   assert.equal(status, 1);
   const [{ severity, remediation }] = JSON.parse(stdout).diagnostics;
   assert.equal(severity, "error");
-  assert.match(remediation, /gh repo clone melodic-software\/ci-workflows/u);
+  assert.match(remediation, /lefthook install/u);
 });
 
 test("packages come from the configured clone, never from the checked repository", (t) => {
@@ -111,6 +112,39 @@ test("ci-workflows is also found beside the configured clone", (t) => {
   };
   assert.equal(findInCiWorkflows(rules, env), path.join(parent, "ci-workflows", rules));
   assert.equal(findInCiWorkflows(rules, {}), "");
+});
+
+test("the checkout that lefthook refreshes comes before an old clone beside standards", (t) => {
+  const { repoRoot, check } = useHookCheckout(t);
+  const parent = temporaryFolder(t);
+  const clone = path.join(parent, "standards");
+  symlinkSync(STANDARDS_ROOT, clone, "junction");
+  const schema = "schemas/v1/automation.schema.json";
+  const accepts = (...keys) =>
+    JSON.stringify({
+      properties: Object.fromEntries(keys.map((key) => [key, true])),
+      additionalProperties: false,
+    });
+  writeFiles(parent, { [`ci-workflows/${schema}`]: accepts("old") });
+  writeFiles(repoRoot, { "automation.json": JSON.stringify({ old: 1, new: 1 }) });
+  const judge = () =>
+    check(
+      "automation-schema",
+      "automation.json",
+      path.join(clone, "components/preflight-providers"),
+      { PREFLIGHT_CI_WORKFLOWS_DIR: "" },
+    );
+
+  const byOldClone = judge();
+  assert.equal(byOldClone.status, 1);
+  assert.match(byOldClone.stdout, /additional properties \(new\)/u);
+
+  writeFiles(path.join(repoRoot, ".git/info/lefthook-remotes/ci-workflows-main"), {
+    [schema]: accepts("old", "new"),
+  });
+  const byHookCheckout = judge();
+  assert.equal(byHookCheckout.stderr, "");
+  assert.equal(byHookCheckout.status, 0, byHookCheckout.stdout);
 });
 
 function useFolderWithOnlyGit(t) {
