@@ -1,6 +1,7 @@
 import errno
 import importlib.util
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,10 +25,15 @@ class ExitDuringScan(unittest.TestCase):
         self.root = Path(folder.name)
         self.paths: set[str] = set()
 
-    def process(self, pid: str, state: str) -> Path:
+    def process(
+        self, pid: str, state: str, *, flags: int = 0, threads: int = 1
+    ) -> Path:
         entry = self.root / pid
         (entry / "fd").mkdir(parents=True)
-        (entry / "stat").write_text(f"{pid} (sh) {state} 1 1 1\n", encoding="utf-8")
+        (entry / "stat").write_text(
+            f"{pid} (sh) {state} 1 1 1 0 -1 {flags} {'0 ' * 8}20 0 {threads} 0 \n",
+            encoding="utf-8",
+        )
         return entry
 
     def context(self, proc_root: str) -> tuple:
@@ -51,6 +57,34 @@ class ExitDuringScan(unittest.TestCase):
         with mock.patch.object(Path, "iterdir", side_effect=UNREADABLE):
             self.assertIsNone(self.scan_fds(entry, "/proc"))
             self.assertIsNotNone(self.scan_fds(entry, str(self.root)))
+
+    def test_an_exiting_process_with_unreadable_files_is_skipped(self) -> None:
+        entry = self.process("42426", "R", flags=scan.PF_EXITING)
+        with mock.patch.object(Path, "iterdir", side_effect=UNREADABLE):
+            self.assertIsNone(self.scan_fds(entry, "/proc"))
+        with mock.patch.object(Path, "readlink", side_effect=UNREADABLE):
+            self.assertEqual(self.scan_process(entry, "/proc"), (False, None))
+
+    def test_an_exiting_main_thread_with_a_live_thread_fails_the_scan(self) -> None:
+        entry = self.process("42426", "R", flags=scan.PF_EXITING, threads=2)
+        with mock.patch.object(Path, "iterdir", side_effect=UNREADABLE):
+            self.assertIn("unreadable fd dir", self.scan_fds(entry, "/proc") or "")
+
+    def test_a_process_that_exits_while_its_access_is_judged_is_skipped(self) -> None:
+        entry = self.process("42426", "R")
+        stat = Path.stat
+
+        def exit_at_environ(path: Path, **options: bool) -> os.stat_result:
+            if path.name == "environ" and entry.exists():
+                shutil.rmtree(entry)
+            return stat(path, **options)
+
+        with (
+            mock.patch.object(Path, "iterdir", side_effect=UNREADABLE),
+            mock.patch.object(Path, "stat", exit_at_environ),
+        ):
+            self.assertIsNone(self.scan_fds(entry, "/proc"))
+        self.assertFalse(entry.exists())
 
     def test_a_live_process_with_unreadable_open_files_fails_the_scan(self) -> None:
         entry = self.process("42426", "S")
