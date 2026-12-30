@@ -1,6 +1,6 @@
 # Issue fields
 
-Single-source manifest ([`fields.json`](fields.json)), JSON Schema ([`fields.schema.json`](fields.schema.json)), and validator ([`fields.mjs`](fields.mjs)) declaring the canonical organization Issue Types, single-select Issue Fields, option sets, and valid `Work status` transitions (`issueTypes` must match every non-null `nativeType` in [`components/issue-body-contract/contract.json`](../issue-body-contract/contract.json)).
+Single-source manifest ([`fields.json`](fields.json)), JSON Schema ([`fields.schema.json`](fields.schema.json)), and validator ([`fields.mjs`](fields.mjs)) declaring the canonical organization Issue Types, single-select Issue Fields, option sets, and valid `Work status` transitions (`issueTypes` must match the `nativeType` of every type in [`components/issue-body-contract/contract.json`](../issue-body-contract/contract.json)).
 
 Private organization numeric field and option IDs are intentionally excluded from this public repository; `melodic-software/github-iac` maps these canonical names to live organization IDs in `.github/governance-verify/expected-org-security.json`.
 

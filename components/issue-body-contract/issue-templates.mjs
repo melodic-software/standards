@@ -41,6 +41,8 @@ function validateType(type, sections, at, fail) {
   const keys = type.sections ?? [];
   if (keys.length === 0) fail(`${at} needs at least one section`);
   if (new Set(keys).size !== keys.length) fail(`${at}.sections repeats a section`);
+  const headings = keys.map((key) => sections[key]?.heading?.trim().toLowerCase()).filter(Boolean);
+  if (new Set(headings).size !== headings.length) fail(`${at}.sections repeats a heading`);
   for (const key of keys.filter((key) => !Object.hasOwn(sections, key))) {
     fail(`${at}.sections names unknown section ${key}`);
   }

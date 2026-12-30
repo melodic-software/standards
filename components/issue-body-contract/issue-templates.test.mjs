@@ -92,6 +92,7 @@ test("an invalid section or type is rejected with its place", () => {
   Object.assign(bad.types.bug, { nativeType: null, template: "Bug.yml" });
   bad.types.task.sections = ["goal", "goal", "missing"];
   bad.types.feature.sections = [];
+  bad.sections.context.heading = "decisions";
   const errors = validateContract(bad);
   for (const error of [
     "schemaVersion must be 2, got 1",
@@ -100,6 +101,7 @@ test("an invalid section or type is rejected with its place", () => {
     "sections.goal.requiredFrom must be one of filing, ready, never",
     "types.bug.nativeType is required",
     "types.bug.template must be a kebab-case .md name",
+    "types.bug.sections repeats a heading",
     "types.task.sections repeats a section",
     "types.task.sections names unknown section missing",
     "types.feature needs at least one section",
