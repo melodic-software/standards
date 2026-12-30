@@ -58,7 +58,6 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
       ".npmrc",
       "lefthook.yml"
@@ -328,7 +327,6 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
       ".npmrc"
     ]
@@ -391,7 +389,6 @@
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".gitattributes": ".gitattributes",
-      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
@@ -661,7 +658,6 @@
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     }
@@ -713,7 +709,6 @@
     ".gitattributes": "100644",
     "ruff.toml": "100644",
     "components/security-scan/maintenance-scan-secrets-and-code.yml": "100644",
-    "components/stateful-verify/pr-verify-stateful.yml": "100644",
     "components/telemetry-schedule/on-telemetry-schedule.yml": "100644",
     "components/trusted-actors/trusted-actors.json": "100644",
     "components/tsconfig/tsconfig.json": "100644",
@@ -727,7 +722,8 @@
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/automation-console": {
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml"
     },
     "melodic-software/ci-workflows": {
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
@@ -743,7 +739,8 @@
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/tools": {
-      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
+      ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
+      ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml"
     }
   },
   "retiredVersions": {
@@ -774,6 +771,10 @@
       "40bfe34d3c6a4a2233d8da978c2619b3b8762d3c",
       "92458ccaa9394e5899b3e6045f66c4f951dee2ce",
       "3cd424135171acb04a9d5c156eadd7e04bde548d"
+    ],
+    "components/stateful-verify/pr-verify-stateful.yml": [
+      "142577daad6ffa917f31c31464bc7da16b61568c",
+      "8196fc575837ae718c24174e928610b25c7d5eb9"
     ]
   }
 }

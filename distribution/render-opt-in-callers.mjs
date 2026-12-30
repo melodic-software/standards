@@ -182,39 +182,3 @@ jobs:
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 `;
 }
-
-export function renderStatefulVerify(ciUses) {
-  return `name: PR Verify Stateful
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
-    inputs:
-      enforcement-mode:
-        description: Enforcement mode (advisory or enforcing).
-        required: false
-        type: choice
-        options: [advisory, enforcing]
-        default: advisory
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
-jobs:
-  verify-stateful:
-    name: Verify Stateful
-    cache-mode: none
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ${ciUses(".github/workflows/pr-verify-stateful.yml")}
-    with:
-      config-path: automation.json
-      enforcement-mode: \${{ inputs['enforcement-mode'] || 'advisory' }}
-      attach-pr-artifact: true
-`;
-}
