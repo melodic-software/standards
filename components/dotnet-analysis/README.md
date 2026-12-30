@@ -1,9 +1,9 @@
 # .NET analysis
 
 Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` plus
-`global.json` and `nuget.config` at the repository root:
+`nuget.config` at the repository root. Each repository keeps its own `global.json`: the
+`dotnet-sdk` entry of its `dependabot.yml` updates the SDK version.
 
-- `global.json` pins the organization .NET SDK floor with `latestPatch` roll-forward and `Microsoft.Testing.Platform`.
 - `Directory.Packages.props` declares central `PackageVersion` entries for the three shared analyzer packages wired by `Directory.Build.targets`; consuming repositories import `eng/dotnet-analysis/Directory.Packages.props` from their root `Directory.Packages.props`.
 
 - `Directory.Build.props` enables nullable analysis, the SDK analyzers with
