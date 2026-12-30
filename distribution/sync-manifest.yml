@@ -152,6 +152,31 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
+  melodic-software/asset-library:
+    managed:
+      - editorconfig
+      - lefthook-config
+      - pr-check-contract-caller
+      - security-scan-caller
+    locally-owned:
+      pr-review-caller:
+        reason: >-
+          It holds media and their records, no code. Its checks cover only facts about files, so no
+          agent runs there.
+      pr-unblock-caller:
+        reason: >-
+          No agent runs there, and it is no client of the token broker, so auto-fix cannot push. A
+          session fixes a failed check.
+      red-main-recovery-caller:
+        reason: >-
+          No agent runs there. A session fixes a failed check on main.
+      repository-text:
+        reason: >-
+          Its .gitattributes stores media in Git LFS and keeps stored versions byte for byte. The
+          canonical copy would drop those rules.
+      telemetry-schedule-caller:
+        reason: >-
+          No agent runs there, so there is no telemetry to analyze.
   melodic-software/automation-console:
     managed:
       - ad-hoc-agent-caller
