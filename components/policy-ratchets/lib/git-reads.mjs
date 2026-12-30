@@ -33,7 +33,6 @@ export function resolveCommit(rootDir, revision) {
   throw gitReadError(rootDir, args, result);
 }
 
-/** The commits that a commit made now gets as parents; each is empty where there is none. */
 export function readParents(rootDir) {
   const args = ["rev-parse", "--git-path", "MERGE_HEAD", "HEAD^{commit}"];
   const { status, stdout } = runGit(rootDir, args);
@@ -63,10 +62,6 @@ export function listIndex(rootDir, filePaths = []) {
   return parseEntries(readGit(rootDir, ["ls-files", "--stage", "-z", "--", ...filePaths]));
 }
 
-/**
- * What the index changes since a commit. index and baseTree hold a renamed file as one new and one
- * deleted path; changedPaths holds it as one pair.
- */
 export function readStagedDiff(rootDir, revision) {
   const args = [
     "diff",
@@ -98,7 +93,6 @@ export function readStagedDiff(rootDir, revision) {
 
 export const holdsFolder = (paths, folder) => paths.some((known) => known.startsWith(`${folder}/`));
 
-/** The entry that filePath has in the commit, told from the index and what it changes since then. */
 export function findBaseEntry(filePath, stagedEntries, { index, baseTree }) {
   const unchanged = new Map([...stagedEntries].filter(([staged]) => !index.has(staged)));
   const isFolder = holdsFolder([...baseTree.keys(), ...unchanged.keys()], filePath);
@@ -119,11 +113,10 @@ function parseBatch(output, oids) {
   return contents;
 }
 
-/** Reads objects and keeps them. An object named only in nextOids is read ahead, so it may be missing. */
 export function openBlobs(rootDir) {
   const contents = new Map();
-  return (oids, nextOids = []) => {
-    const unread = [...new Set([...oids, ...nextOids])].filter((oid) => !contents.has(oid));
+  return (oids, readAheadOids = []) => {
+    const unread = [...new Set([...oids, ...readAheadOids])].filter((oid) => !contents.has(oid));
     if (unread.length > 0) {
       const args = ["cat-file", "--batch"];
       const result = runGit(rootDir, args, `${unread.join("\n")}\n`);

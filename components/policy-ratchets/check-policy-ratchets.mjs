@@ -177,11 +177,10 @@ function parseGitAttrBinaryPaths(stdout) {
   return binarySet;
 }
 
-/** baseRef has to resolve, or be empty. */
-export function collectGitBinaryPaths(rootDir, candidates, baseRef = "") {
+export function collectGitBinaryPaths(rootDir, candidates, resolvedBaseRef = "") {
   const unknownPaths = candidates.filter((p) => !isBinaryPath(p) && !isKnownTextPath(p));
   if (unknownPaths.length === 0) return new Set();
-  const attrSource = baseRef || (resolveCommit(rootDir, "origin/HEAD") && "origin/HEAD");
+  const attrSource = resolvedBaseRef || (resolveCommit(rootDir, "origin/HEAD") && "origin/HEAD");
   const args = attrSource
     ? ["check-attr", `--source=${attrSource}`, "--stdin", "-z", "binary", "text"]
     : ["check-attr", "--stdin", "-z", "binary", "text"];
@@ -215,7 +214,7 @@ function openWorkingTree(rootDir, comparisonCommit) {
 const isScannedPath = (filePath) =>
   !isBinaryPath(filePath) && !LITERAL_SKIPPED_PATH_RE.test(filePath);
 
-function openIndex(rootDir, comparisonCommit, readBlobs, nextOids = []) {
+function openIndex(rootDir, comparisonCommit, readBlobs, readAheadOids = []) {
   const { index, baseTree, changedPaths } = readStagedDiff(rootDir, comparisonCommit);
   const regularFiles = [...index].filter(
     ([filePath, { mode }]) => REGULAR_FILE_MODES.has(mode) && !isBinaryPath(filePath),
@@ -225,7 +224,7 @@ function openIndex(rootDir, comparisonCommit, readBlobs, nextOids = []) {
     .map(([, { oid }]) => oid);
   const contents = readBlobs(
     regularFiles.map(([, { oid }]) => oid),
-    [...baseOids, ...nextOids],
+    [...baseOids, ...readAheadOids],
   );
   const entries = regularFiles
     .map(([filePath], at) => ({ filePath, raw: contents[at] }))
