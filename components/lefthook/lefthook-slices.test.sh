@@ -85,9 +85,10 @@ assert_eq 'security.yaml, comment-lint.yaml and guardrails.yaml define each job 
 group_settings="$(printf '%s\t%s\n' \
   standards-format '{"name":"standards-format","group":{"parallel":true}}' \
   standards-lint '{"name":"standards-lint","tags":["lint"],"group":{"parallel":true}}' \
+  standards-lint-unformatted '{"name":"standards-lint-unformatted","tags":["lint"],"group":{"parallel":true}}' \
   standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}')"
 for slice in pipeline default; do
-  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, standards-format and standards-lint run in parallel, and only standards-lint has a tag. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
+  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, standards-format, standards-lint and standards-lint-unformatted run in parallel, and only the last two have a tag. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
     '' "$(differing_names "$group_settings" "$(slice_groups "$slice")")"
 done
 
@@ -100,6 +101,13 @@ jobs_without_format_tag="$(cd "$work/validate-pipeline" && lefthook dump --forma
 assert_eq 'exclude_tags: [format] skips every job of standards-format' '' "$jobs_without_format_tag"
 assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named here in one of the slices that default.yaml extends. Not a fix: exclude_tags in a repository' \
   '' "$(pre_commit_job_names "$work/validate-default" | sort | uniq -d)"
+
+file_types_of() { slice_jobs "$1" "$2" | cut -f2 | jq -r '.glob[]? | scan("\\w+")' | sort -u; }
+formatted_types="$({ file_types_of default standards-format && file_types_of lua standards-format; } | sort -u)"
+unformatted_types="$(file_types_of default standards-lint-unformatted)"
+assert_contains 'standards-lint-unformatted holds jobs with a glob' "$unformatted_types" 'ps1'
+assert_eq 'no formatter rewrites a file type that standards-lint-unformatted reads. Fix: move the job for the type named here to standards-lint, which waits for the formatters. Not a fix: a narrower glob' \
+  '' "$(comm -12 <(printf '%s\n' "$formatted_types") <(printf '%s\n' "$unformatted_types"))"
 
 check_hadolint_files() {
   local repo="$work/dockerfiles" file ran
