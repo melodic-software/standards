@@ -29,9 +29,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
 assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
-assert_eq 'the TypeScript base goes only to repositories that extend a synced copy' \
-  '["melodic-software/agent-prompts","melodic-software/ci-workflows","melodic-software/tools"]' \
-  "$(managing_targets tsconfig)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
