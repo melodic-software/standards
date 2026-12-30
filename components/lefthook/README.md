@@ -78,7 +78,7 @@ The secret scans are stricter:
 - `standards-lint-sql`, `standards-lint-gdscript`, `standards-format-gdscript` and `standards-lint-jq` refuse every finding in a staged file. CI [refuses only what a change adds](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-static-analysis/action.yml), so old findings turn up when somebody edits the file.
 - `gdformat` indents with tabs, so a repository with GDScript sets `indent_style = tab` for `*.gd` in its `.editorconfig`.
 - C# formatting stays in CI. The fastest documented form, `dotnet format whitespace --folder --include <file>`, took a median of 4.3 seconds for one file of a repository with 600 C# files, on a busy machine where all the other hooks together took 1.8. That is more than the whole [hook budget](../check-defaults/README.md#git-hook-budget). It also skips the import order that CI checks.
-- `standards-ty` checks the staged files with the same settings as CI. A change that breaks a file outside the commit shows at push, where `gh preflight` checks all changed files together, or in CI.
+- `standards-ty` checks the staged files with the same settings as CI. A change that breaks a file outside the commit shows at push, where `gh preflight` checks all changed files together, or in CI. The job installs no packages: it only warns about an import of a pinned package that is not in `.venv`, and CI checks that import.
 - Type checking of TypeScript and C# stays in CI, because it does not fit the hook budget.
 
 ## Shell files

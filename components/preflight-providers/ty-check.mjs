@@ -148,11 +148,11 @@ function runTy({ repoRoot, targets, env, packagesFolder }) {
   ];
 }
 
-async function checkWithPins({ repoRoot, targets, env, pinFile }) {
+async function checkWithPins({ repoRoot, targets, env, pinFile, usePackages }) {
   if (pinFile === undefined) {
     return runTy({ repoRoot, targets, env });
   }
-  return withPinnedPackages({ repoRoot, pinFile, env }, (installed) => {
+  return usePackages({ repoRoot, pinFile, env }, (installed) => {
     const findings = runTy({ repoRoot, targets, env, packagesFolder: installed.folder });
     return installed.problem === undefined
       ? findings
@@ -162,11 +162,11 @@ async function checkWithPins({ repoRoot, targets, env, pinFile }) {
   });
 }
 
-export async function typeCheckFiles({ repoRoot, files, env }) {
+export async function typeCheckFiles({ repoRoot, files, env, usePackages = withPinnedPackages }) {
   const filesByPins = Map.groupBy(files, (file) => findPinFile(repoRoot, file));
   const findings = [];
   for (const [pinFile, targets] of filesByPins) {
-    findings.push(...(await checkWithPins({ repoRoot, targets, env, pinFile })));
+    findings.push(...(await checkWithPins({ repoRoot, targets, env, pinFile, usePackages })));
   }
   return findings;
 }

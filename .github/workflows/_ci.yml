@@ -149,12 +149,15 @@ jobs:
               components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
+              components/go-analysis/**
               components/lefthook/**
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
               components/policy-ratchets/**
+              components/preflight-providers/**
               components/psscriptanalyzer/**
+              components/ty/**
             shell:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml

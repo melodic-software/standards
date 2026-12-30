@@ -59,10 +59,16 @@ expect_job_fails 'a failing test' '1 + 2 is not 3' "$job" "$staged"
 write_sums 'a + b' 'return os.Remove(name)'
 expect_stated_fix_passes 'correct code, with a failing test in another package' "$job" "$staged"
 
-for job in "$job" "$job"; do
-  expect_stated_fix_passes 'a package for another operating system' "$job" tools/app/windows/only.go
-  expect_stated_fix_passes 'a Go file outside every module' "$job" loose.go
-done
+expect_stated_fix_passes 'a package for another operating system' "$job" tools/app/windows/only.go
+expect_stated_fix_passes 'a Go file outside every module' "$job" loose.go
+
+printf '{ "checks": { "staticAnalysis": { "mode": "advisory" } } }\n' >"$consumer/automation.json"
+git -C "$consumer" add automation.json
+git -C "$consumer" commit -q -m 'linters only advise' automation.json
+write_sums 'a - b' $'os.Remove(name)\n\treturn nil'
+expect_job_fails 'a failing test while the linters only advise' '1 + 2 is not 3' "$job" "$staged"
+write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
+expect_stated_fix_passes 'a dropped error while the linters only advise' "$job" "$staged"
 
 printf '%b\n' \
   'package sums' \

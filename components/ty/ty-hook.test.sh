@@ -36,6 +36,16 @@ write_app 'async def main() -> None:
     await size("a")'
 expect_stated_fix_passes 'an awaited coroutine' "$job" app.py
 
+mkdir -p "$consumer/pinned"
+printf 'example-package==1.0.0\n' >"$consumer/pinned/requirements.txt"
+printf 'import example_package\n' >"$consumer/pinned/client.py"
+expect_stated_fix_passes 'an import of a pinned package that is not installed' "$job" pinned/client.py
+printf 'import example_package\n\nsize: int = "a"\n' >"$consumer/pinned/client.py"
+expect_job_fails 'a wrong type beside an import that was not checked' 'pinned/client.py:3: [invalid-assignment]' "$job" pinned/client.py
+printf 'import missing_module\n' >"$consumer/app.py"
+expect_job_fails 'an import that no file pins' 'app.py:1: [import-not-found]' "$job" app.py
+write_app 'asyncio.run(size("a"))'
+
 mkdir -p "$consumer/fixtures"
 printf 'size: int = "a"\n' | tee "$consumer/old.py" >"$consumer/fixtures/broken.py"
 expect_stated_fix_passes 'a mistake in a file that is not staged' "$job" app.py

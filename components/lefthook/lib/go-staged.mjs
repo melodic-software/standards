@@ -8,7 +8,7 @@ import process from "node:process";
 import { text } from "node:stream/consumers";
 
 import { resolveCommit } from "../../max-file-lines/git-changes.mjs";
-import { openScope } from "./static-analysis-scope.mjs";
+import { openScope, selectProjectFiles } from "./static-analysis-scope.mjs";
 
 const RULES = path.resolve(import.meta.dirname, "../../go-analysis/golangci-complexity.yml");
 const HAS_GO_FILES = "{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}";
@@ -18,7 +18,7 @@ const WITHOUT_GARBAGE_COLLECTION = { GOGC: "off", GOMEMLIMIT: "1GiB" };
 
 const CHECKS = [
   {
-    scope: "golangci",
+    selectFiles: (files) => openScope("golangci").selectFiles(files),
     env: WITHOUT_GARBAGE_COLLECTION,
     command: [
       "golangci-lint",
@@ -31,7 +31,7 @@ const CHECKS = [
     ],
   },
   // Why: golangci-lint runs vet too.
-  { scope: "go-test", command: ["go", "test", "-vet=off"] },
+  { selectFiles: selectProjectFiles, command: ["go", "test", "-vet=off"] },
 ];
 
 function run([command, ...args], { cwd }) {
@@ -111,7 +111,7 @@ const stagedFiles = process.argv.slice(2);
 try {
   const checks = CHECKS.map((entry) => ({
     ...entry,
-    files: openScope(entry.scope).selectFiles(stagedFiles),
+    files: entry.selectFiles(stagedFiles),
   }));
   forgetRepositoryOfHook();
   const results = await Promise.all(checks.map(check));

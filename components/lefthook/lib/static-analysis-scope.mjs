@@ -116,14 +116,17 @@ export const listCommitExclusions = (tool) =>
 export const listWorktreeExclusions = (tool) =>
   listGlobs(listWholeFileExclusions(tool, readWorktreeChecks() ?? {}));
 
+const isRegularFile = (file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
+const isProjectFile = (file) => !isInSkippedFolder(file) && isRegularFile(file);
+
+export const selectProjectFiles = (files) => files.filter(isProjectFile);
+
 export function openScope(tool) {
   const { isOn, isAdvisory, exclusions } = resolveScope(tool);
   const matchers = exclusions.map(matcherOf);
   const isKept = (finding) => !matchers.some((matches) => matches(finding));
-  const isInScope = (file) =>
-    !(runsWithSharedScope(tool) && isInSkippedFolder(file)) &&
-    isKept({ file }) &&
-    fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
+  const isCandidate = runsWithSharedScope(tool) ? isProjectFile : isRegularFile;
+  const isInScope = (file) => isKept({ file }) && isCandidate(file);
   return { selectFiles: (files) => (isOn && !isAdvisory ? files.filter(isInScope) : []), isKept };
 }
 
