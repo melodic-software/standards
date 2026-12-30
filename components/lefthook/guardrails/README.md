@@ -55,8 +55,8 @@ an agent tool. The repository stores none of these texts.
 - **Setting:** `guardrails.refusedTextCommand` in the Git configuration of the computer is a shell
   command that prints one text per line. Without the setting the check does nothing. When the
   command fails, the commit is refused.
-- **What passes:** the address in `user.email`, also when the command prints it, and lines that a
-  merged branch already holds.
+- **What passes:** the address in the global `user.email`, also when the command prints it, and lines
+  that a merged branch already holds.
 - **Not covered:** text that is sent straight to GitHub, such as the body of a pull request.
 
 ## Changing a secret pattern

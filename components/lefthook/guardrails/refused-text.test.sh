@@ -69,7 +69,7 @@ expect 'reads a file whose name has spaces and other letters' '1|yes' "${out%%|*
 out="$(staged "$REFUSED.md" "$REFUSED")"
 expect 'withholds the name also when the content holds the address' no "$(says "$out" "$REFUSED")"
 
-for escape in '\n' '\t' '\u003c' '%3C'; do
+for escape in "\\" '\n' '\t' '\u003c' '%3C'; do
   out="$(staged data.json "text$escape$REFUSED")"
   expect "refuses the address after the escape $escape" 1 "${out%%|*}"
 done
@@ -87,6 +87,19 @@ expect 'passes a longer address that ends or starts with the refused one' '0|' \
 printf 'secret-name\n' >>"$LIST"
 out="$(staged notes.md 'org-secret-name1')"
 expect 'finds a text without @ inside a longer word' 1 "${out%%|*}"
+printf 'nathan@mail.test\nc:\\new\n' >>"$LIST"
+out="$(staged notes.md 'CORP\nathan@mail.test')"
+expect 'finds an address whose first letter follows a backslash' 1 "${out%%|*}"
+out="$(staged notes.md 'to=nathan%40mail.test')"
+expect 'finds an address in a web address' 1 "${out%%|*}"
+out="$(staged notes.md 'in C:\new\x')"
+expect 'finds a listed text that holds a backslash' 1 "${out%%|*}"
+new_repo
+git config --file "$GIT_CONFIG_GLOBAL" user.email "$OWN"
+git -C "$REPO" config user.email "$REFUSED"
+stage notes.md "$REFUSED"
+out="$(run_check pre-commit)"
+expect 'refuses the address also when the repository sets it as user.email' 1 "${out%%|*}"
 expect 'passes other text' '0|' "$(staged notes.md 'mail someone@else.test')"
 
 new_repo

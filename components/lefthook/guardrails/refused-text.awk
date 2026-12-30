@@ -1,7 +1,4 @@
-function holds(text, value,    from, at, before, after) {
-  text = tolower(text)
-  # Why: in "\nname@host" and "%3Cname@host" the character before the address belongs to an escape.
-  gsub(/\\(u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|[nrt])|%[0-9a-f][0-9a-f]/, " ", text)
+function found(text, value,    from, at, before, after) {
   from = 1
   while ((at = index(substr(text, from), value)) > 0) {
     at += from - 1
@@ -11,6 +8,14 @@ function holds(text, value,    from, at, before, after) {
     from = at + 1
   }
   return 0
+}
+function holds(text, value) {
+  text = tolower(text)
+  if (found(text, value)) return 1
+  # Why: in "\nname@host" and "%3Cname%40host" an escape hides the start of the address or its "@".
+  gsub(/%40/, "@", text)
+  gsub(/\\(u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|[nrt])|%[0-9a-f][0-9a-f]/, " ", text)
+  return found(text, value)
 }
 function refused(text,    i) {
   for (i = 1; i <= count; i++) if (holds(text, values[i])) return 1

@@ -18,7 +18,8 @@ if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
   exit 1
 fi
 [ -n "$REFUSED_TEXT" ] || exit 0
-OWN_ADDRESS="$(git config --get user.email || true)"
+# Why: a repository or an agent can set another user.email, so the one of the computer decides.
+OWN_ADDRESS="$(git config --global --get user.email || git config --get user.email || true)"
 export REFUSED_TEXT OWN_ADDRESS
 
 find_refused() {
