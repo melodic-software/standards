@@ -29,6 +29,9 @@ out="$(ruff check --config "$ruff_cfg" --output-format json "$bad" 2>&1)"
 assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports banned-api (TID251)' "$out" 'TID251'
 assert_contains 'bad fixture reports naive datetime (DTZ005)' "$out" 'DTZ005'
+for code in ANN001 ANN002 ANN003 ANN201; do
+  assert_contains "bad fixture reports a missing type ($code)" "$out" "\"$code\""
+done
 
 complexity_cfg='components/ruff/ruff-complexity.toml'
 ruff check --config "$complexity_cfg" "$good" >/dev/null 2>&1

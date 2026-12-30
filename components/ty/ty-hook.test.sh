@@ -36,6 +36,13 @@ write_app 'async def main() -> None:
     await size("a")'
 expect_stated_fix_passes 'an awaited coroutine' "$job" app.py
 
+write_app 'def first(rows: list) -> int:
+    return len(rows)'
+expect_job_fails 'a container without the type of its content' 'app.py:9: [missing-type-argument]' "$job" app.py
+write_app 'def first(rows: list[str]) -> int:
+    return len(rows)'
+expect_stated_fix_passes 'a container with the type of its content' "$job" app.py
+
 mkdir -p "$consumer/pinned"
 printf 'example-package==1.0.0\n' >"$consumer/pinned/requirements.txt"
 printf 'import example_package\n' >"$consumer/pinned/client.py"

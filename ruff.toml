@@ -7,8 +7,13 @@ preview = true
 explicit-preview-rules = true
 
 select = [
+  "ANN001",
+  "ANN002",
+  "ANN003",
+  "ANN2",
   "F",
-  "E", "W",
+  "E",
+  "W",
   "I",
   "N",
   "UP",

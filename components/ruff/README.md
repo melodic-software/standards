@@ -93,6 +93,10 @@ table, and `PLR1702` by returning early or moving the inner block out. The
 statement limit (`PLR0915`) stays off: on that date 27 functions were over Ruff's
 default of 50, the longest with 163 statements.
 
+The `ANN` codes require a type for each parameter and return value. `ANN401`, which bans `Any`, is
+off. `ruff check --fix --unsafe-fixes` can add return types that follow from the code; it cannot add
+the type of a parameter.
+
 `FIX002` is off because it also blocks `TODO(#12)`, the form that names its issue.
 `TD002` and `TD003` block a `TODO` without brackets or without an issue. Ruff
 still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
