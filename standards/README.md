@@ -71,7 +71,7 @@ resolves relative to this directory.
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Labels:** `melodic-software/github-iac` defines the set and tests the [names](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#label-names).
+- **Labels:** a new or changed label goes through `melodic-software/github-iac`, which tests its name.
 
 ## Changing a normative file
 

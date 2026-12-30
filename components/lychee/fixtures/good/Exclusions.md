@@ -3,6 +3,7 @@
 Private repositories intentionally excluded from an unauthenticated manual
 online run:
 
+- <https://github.com/melodic-software/asset-library>
 - <https://github.com/melodic-software/azure-iac>
 - <https://github.com/melodic-software/control-hub>
 - <https://github.com/melodic-software/dotfiles>

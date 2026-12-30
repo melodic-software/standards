@@ -83,6 +83,7 @@ rm "$project/.github/workflows/parallel-steps.yml" "$project/.github/workflows/a
 
 callers=(
   components/pr-unblock/on-pull-request-unblock.yml
+  components/automation-event/on-automation-event.yml
   components/pr-review/on-pull-request-review.yml
   components/red-main-recovery/on-red-main-recovery.yml
   components/work-admission/on-work-admission.yml

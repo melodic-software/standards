@@ -182,20 +182,8 @@ test("Confirmation subheading is allowed by default policy without warnings", ()
   assert.deepEqual(findings(files), []);
 });
 
-test("word budgets use strict boundaries and the hard exemption retains the soft warning", () => {
-  const words = (count) => ({ [A]: "word ".repeat(count) });
-  assert.deepEqual(findings(words(220)), []);
-  for (const count of [221, 350]) {
-    assert.deepEqual(
-      findings(words(count)).map(({ rule, severity }) => [rule, severity]),
-      [["soft-word-limit", "warning"]],
-    );
-  }
-  assert.deepEqual(
-    findings(words(351)).map(({ rule, severity }) => [rule, severity]),
-    [["hard-word-limit", "error"]],
-  );
-  assert.equal(findings(words(351), { allowOverCeilingFiles: [A] })[0].severity, "warning");
+test("a record may have any length", () => {
+  assert.deepEqual(findings({ [A]: `# Decide\n\n${"word ".repeat(10_000)}` }), []);
 });
 
 test("a duplicate baseline covers exactly the listed files sharing a number", () => {
@@ -210,12 +198,8 @@ test("a duplicate baseline covers exactly the listed files sharing a number", ()
   );
 });
 
-test("all three baselines shrink on deletion and correction, even with no ADRs", () => {
-  for (const key of [
-    "allowDuplicateBaselines",
-    "allowOverCeilingFiles",
-    "allowExtraSubheadingsFiles",
-  ]) {
+test("both baselines shrink on deletion and correction, even with no ADRs", () => {
+  for (const key of ["allowDuplicateBaselines", "allowExtraSubheadingsFiles"]) {
     const baseline = { [key]: [A] };
     for (const files of [{}, { [A]: "# Short decision" }]) {
       const items = findings(files, baseline);
@@ -371,8 +355,6 @@ test("the published schema and runtime reject bad overrides and unsafe paths", (
     null,
     { unknown: false },
     { schemaVersion: 2 },
-    { hardWordLimit: 0 },
-    { softWordLimit: 2.5 },
     { forbidRawDates: "true" },
     { extraSubheadingsSeverity: "ignore" },
     { allowedSubheadings: [" "] },
@@ -380,7 +362,7 @@ test("the published schema and runtime reject bad overrides and unsafe paths", (
     { adrDirectory: "docs/../adr" },
     { adrDirectory: "C:/adr" },
     { adrDirectory: "docs//adr" },
-    { allowOverCeilingFiles: ["/tmp/other.md"] },
+    { allowExtraSubheadingsFiles: ["/tmp/other.md"] },
     { allowExtraSubheadingsFiles: ["./other.md"] },
     { allowDuplicateBaselines: ["docs\\other.md"] },
   ];
@@ -405,7 +387,7 @@ test("repo config precedes explicit CLI overrides and invalid configuration fail
   });
   assert.equal((await cli(repoRoot)).code, 1);
   assert.equal((await cli(repoRoot, ["--config", configPath])).code, 0);
-  writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: '{"softWordLimit":400}' });
+  writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: '{"unknown":true}' });
   assert.equal((await cli(repoRoot)).code, 2);
   writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: "{" });
   assert.equal((await cli(repoRoot)).code, 2);
@@ -415,7 +397,7 @@ test("stale findings identify which override supplied each exemption", async (t)
   const repoRoot = useDirectory(t);
   const configPath = path.join(repoRoot, "override.json");
   writeFiles(repoRoot, {
-    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowOverCeilingFiles: [A] }),
+    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowDuplicateBaselines: [A] }),
     "override.json": JSON.stringify({ allowExtraSubheadingsFiles: [B] }),
   });
   const result = await checkRepository({ repoRoot, configPath, changedFiles: ["override.json"] });

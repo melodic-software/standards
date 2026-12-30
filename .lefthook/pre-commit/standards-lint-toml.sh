@@ -7,6 +7,11 @@ checks_require_tool tombi 'uv tool install tombi, with the version that https://
 . "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1
 select_files_in_scope tombi "$@"
 ignore_user_config
+if [ -f "$standards_root/components/tombi/tombi.toml" ]; then
+  mkdir -p "$XDG_CONFIG_HOME/tombi"
+  cp "$standards_root/components/tombi/tombi.toml" "$XDG_CONFIG_HOME/tombi/config.toml"
+  cp -R "$standards_root/components/tombi/schemas" "$XDG_CONFIG_HOME/tombi/schemas"
+fi
 report=$scratch/report
 TOMBI_CONFIG_FILES='tombi.toml .tombi.toml .config/tombi.toml pyproject.toml'
 

@@ -24,8 +24,8 @@ Skip whichever harness is already driving the active session, and fan out indepe
 
 ## What may start without asking
 
-- **Read-only and draft pull request runs:** start them without asking, from any harness, on public and private repositories, within the limits below.
-- **Every other workflow start:** ask a person first, and only from Claude Code. This includes a start through a trigger label, and a start with a tool that does not check the limits below.
+- **Without asking:** a run that only reads, reports or opens a draft pull request, including research started with its label. This holds for every harness, on public and private repositories, within the limits below.
+- **Ask a person first:** a run that can merge, release, deploy, delete, add cost or do anything else that is hard to undo, or whose effect is unclear. Use a harness that can show the approval.
 - **Cloud pull request limit:** the workflow refuses a draft pull request run while too many pull requests from cloud runs of the same capability are open. Pull requests of people and local agents do not count.
 - **Private repositories:** work stays local unless the readiness check of the tool reports that compute included in the plan is left.
 - **Public repositories:** never put private text into a run. Its instructions and results are public, and no tool checks the text for you.

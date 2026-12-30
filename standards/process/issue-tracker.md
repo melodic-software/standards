@@ -10,15 +10,6 @@ Issue titles are plain, verb-first free text ("Retry the token mint on a 502") w
 - **Open vs closed:** Retitle non-conforming open issues unless automation matches by exact title; leave closed issues untouched.
 - **Per-repository overrides:** Personal repos (no native Issue Types) keep plain titles and express type via labels. Any deliberate divergence must be recorded in the repo's `AGENTS.md` (pattern, scope, rationale, link to this section).
 
-## Label names
-
-- **One word or several:** lower case, joined by hyphens, such as `do-not-merge`.
-- **One of a group:** `<group>: <value>`, both written the same way, such as `provenance: untrusted`.
-- **Whole words:** no abbreviation of a commit type, such as `feat` or `docs`.
-- **GitHub's own labels** `good first issue` and `help wanted` keep their names.
-
-`gh label list` shows the labels of a repository. A new or changed label goes through `melodic-software/github-iac`, which also tests these rules.
-
 ## Filing an issue
 
 Every issue (human, agent, or bot) carries:
@@ -101,7 +92,8 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
 
 - **Blocking:** Native blocked-by edge (auto-clears on blocker close), never a label.
 - **Peer links:** Native symmetric `"Relates to"` edge (`addRelatesTo` / `removeRelatesTo`, REST `/relates_to`), distinct from directional blocked-by and parent/sub-issue edges.
-- **Claims:** Native assignee + a lease that expires, set by the tracker tool in use, never a label.
+- **Assignee:** An assigned person has a question to answer or a step that only they can do. Nothing else assigns a person: no report, no claim.
+- **Claims:** Never an assignee and never a label. Before starting, look for a [linked branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-a-branch-for-an-issue) or an open pull request of the issue: either one means that somebody is building it.
 
 ### Issue Artifacts
 
@@ -130,11 +122,11 @@ Automation capabilities follow a four-state PR lifecycle:
 
 - **🤖 suffix:** Marks bot-authored comments at a glance.
 - **Cite evidence on close:** Link or quote logs, runs, or upstream releases when closing on external evidence.
-- **Ignore stale 🔒 markers:** Assignee + lease is the sole claim signal.
+- **Ignore stale 🔒 markers:** A linked branch or an open pull request is the only claim signal.
 
 ## Related
 
-- `melodic-software/github-iac`: the set of labels, and how to change it.
+- `melodic-software/github-iac`: the set of labels. A new or changed label goes through it, and it tests the name.
 
 ## Named readers
 

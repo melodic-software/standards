@@ -21,10 +21,6 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
 ]);
 const ALLOWED_SELF_CALLER_DELTAS = new Map([
   [
-    "on-red-main-recovery.yml",
-    "Keeps standards-local push/schedule auto close-cleared condition instead of the distributed skip-on-success caller.",
-  ],
-  [
     "on-telemetry-schedule.yml",
     "Runs daily telemetry schedule with explicit schedule-or-verified-dispatch guard locally instead of the weekly distributed default.",
   ],

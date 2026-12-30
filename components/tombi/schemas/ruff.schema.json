@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/tombi/schemas/ruff.schema.json",
+  "title": "Ruff configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "extend": { "type": "string" },
+    "required-version": { "type": "string" },
+    "target-version": { "type": "string" },
+    "per-file-target-version": { "$ref": "#/$defs/stringMap" },
+    "extension": { "$ref": "#/$defs/stringMap" },
+    "line-length": { "type": "integer", "minimum": 1 },
+    "indent-width": { "type": "integer", "minimum": 1 },
+    "preview": { "type": "boolean" },
+    "fix": { "type": "boolean" },
+    "fix-only": { "type": "boolean" },
+    "unsafe-fixes": { "type": "boolean" },
+    "show-fixes": { "type": "boolean" },
+    "respect-gitignore": { "type": "boolean" },
+    "force-exclude": { "type": "boolean" },
+    "builtins": { "$ref": "#/$defs/stringArray" },
+    "include": { "$ref": "#/$defs/stringArray" },
+    "extend-include": { "$ref": "#/$defs/stringArray" },
+    "exclude": { "$ref": "#/$defs/stringArray" },
+    "extend-exclude": { "$ref": "#/$defs/stringArray" },
+    "src": { "$ref": "#/$defs/stringArray" },
+    "namespace-packages": { "$ref": "#/$defs/stringArray" },
+    "cache-dir": { "type": "string" },
+    "output-format": { "type": "string" },
+    "output-prefer-rule-codes": { "type": "boolean" },
+    "analyze": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detect-string-imports": { "type": "boolean" },
+        "direction": { "type": "string", "enum": ["dependencies", "dependents"] },
+        "exclude": { "$ref": "#/$defs/stringArray" },
+        "include-dependencies": { "$ref": "#/$defs/ruleMap" },
+        "preview": { "type": "boolean" },
+        "string-imports-min-dots": { "type": "integer", "minimum": 0 },
+        "type-checking-imports": { "type": "boolean" }
+      }
+    },
+    "lint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preview": { "type": "boolean" },
+        "explicit-preview-rules": { "type": "boolean" },
+        "select": { "$ref": "#/$defs/stringArray" },
+        "extend-select": { "$ref": "#/$defs/stringArray" },
+        "ignore": { "$ref": "#/$defs/stringArray" },
+        "extend-ignore": { "$ref": "#/$defs/stringArray" },
+        "fixable": { "$ref": "#/$defs/stringArray" },
+        "extend-fixable": { "$ref": "#/$defs/stringArray" },
+        "unfixable": { "$ref": "#/$defs/stringArray" },
+        "extend-safe-fixes": { "$ref": "#/$defs/stringArray" },
+        "extend-unsafe-fixes": { "$ref": "#/$defs/stringArray" },
+        "external": { "$ref": "#/$defs/stringArray" },
+        "exclude": { "$ref": "#/$defs/stringArray" },
+        "future-annotations": { "type": "boolean" },
+        "ignore-init-module-imports": { "type": "boolean" },
+        "typing-extensions": { "type": "boolean" },
+        "typing-modules": { "$ref": "#/$defs/stringArray" },
+        "logger-objects": { "$ref": "#/$defs/stringArray" },
+        "task-tags": { "$ref": "#/$defs/stringArray" },
+        "dummy-variable-rgx": { "type": "string" },
+        "allowed-confusables": { "$ref": "#/$defs/stringArray" },
+        "per-file-ignores": { "$ref": "#/$defs/ruleMap" },
+        "extend-per-file-ignores": { "$ref": "#/$defs/ruleMap" },
+        "mccabe": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max-complexity": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "pylint": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow-dunder-method-names": { "$ref": "#/$defs/stringArray" },
+            "allow-magic-value-types": { "$ref": "#/$defs/stringArray" },
+            "allow-magic-values": { "$ref": "#/$defs/stringArray" },
+            "extend-allow-magic-values": { "$ref": "#/$defs/stringArray" },
+            "max-args": { "type": "integer", "minimum": 0 },
+            "max-bool-expr": { "type": "integer", "minimum": 0 },
+            "max-branches": { "type": "integer", "minimum": 0 },
+            "max-locals": { "type": "integer", "minimum": 0 },
+            "max-nested-blocks": { "type": "integer", "minimum": 0 },
+            "max-positional-args": { "type": "integer", "minimum": 0 },
+            "max-public-methods": { "type": "integer", "minimum": 0 },
+            "max-returns": { "type": "integer", "minimum": 0 },
+            "max-statements": { "type": "integer", "minimum": 0 },
+            "max-statements-in-try": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "flake8-tidy-imports": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ban-lazy": { "type": "string" },
+            "ban-relative-imports": { "type": "string", "enum": ["parents", "all"] },
+            "banned-api": { "$ref": "#/$defs/bannedApiMap" },
+            "extend-banned-api": { "$ref": "#/$defs/bannedApiMap" },
+            "banned-module-level-imports": { "$ref": "#/$defs/stringArray" },
+            "require-lazy": { "$ref": "#/$defs/stringArray" }
+          }
+        },
+        "flake8-annotations": { "type": "object", "additionalProperties": true },
+        "flake8-bandit": { "type": "object", "additionalProperties": true },
+        "flake8-boolean-trap": { "type": "object", "additionalProperties": true },
+        "flake8-bugbear": { "type": "object", "additionalProperties": true },
+        "flake8-builtins": { "type": "object", "additionalProperties": true },
+        "flake8-comprehensions": { "type": "object", "additionalProperties": true },
+        "flake8-copyright": { "type": "object", "additionalProperties": true },
+        "flake8-errmsg": { "type": "object", "additionalProperties": true },
+        "flake8-gettext": { "type": "object", "additionalProperties": true },
+        "flake8-implicit-str-concat": { "type": "object", "additionalProperties": true },
+        "flake8-import-conventions": { "type": "object", "additionalProperties": true },
+        "flake8-pytest-style": { "type": "object", "additionalProperties": true },
+        "flake8-quotes": { "type": "object", "additionalProperties": true },
+        "flake8-self": { "type": "object", "additionalProperties": true },
+        "flake8-type-checking": { "type": "object", "additionalProperties": true },
+        "flake8-unused-arguments": { "type": "object", "additionalProperties": true },
+        "isort": { "type": "object", "additionalProperties": true },
+        "pep8-naming": { "type": "object", "additionalProperties": true },
+        "pycodestyle": { "type": "object", "additionalProperties": true },
+        "pydoclint": { "type": "object", "additionalProperties": true },
+        "pydocstyle": { "type": "object", "additionalProperties": true },
+        "pyflakes": { "type": "object", "additionalProperties": true },
+        "pyupgrade": { "type": "object", "additionalProperties": true },
+        "ruff": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preview": { "type": "boolean" },
+        "exclude": { "$ref": "#/$defs/stringArray" },
+        "indent-style": { "type": "string", "enum": ["space", "tab"] },
+        "quote-style": { "type": "string", "enum": ["double", "single", "preserve"] },
+        "nested-string-quote-style": { "type": "string", "enum": ["alternating", "preferred"] },
+        "line-ending": { "type": "string", "enum": ["auto", "lf", "cr-lf", "native"] },
+        "skip-magic-trailing-comma": { "type": "boolean" },
+        "docstring-code-format": { "type": "boolean" },
+        "docstring-code-line-length": {
+          "oneOf": [{ "const": "dynamic" }, { "type": "integer", "minimum": 1 }]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "ruleMap": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/stringArray" }
+    },
+    "bannedApiMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "msg": { "type": "string" }
+        }
+      }
+    }
+  }
+}

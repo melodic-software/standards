@@ -66,6 +66,13 @@
 
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 unset CHECKS_PUSH_HEAD
+CHECKS_FAILURE_STATUS=1
+
+checks_no_temp() {
+  printf '%s: could not write to a temp directory under %s, so this check did not run. Fix: create that directory, make it writable or free space in it, or set TMPDIR to another directory, then %s again. Not a fix: skipping the hook.\n' \
+    "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
+  exit "$CHECKS_FAILURE_STATUS"
+}
 
 checks_init() {
   CHECKS_EVENT="$1"
@@ -96,14 +103,10 @@ checks_init() {
     done <"$merge_file"
   fi
   cd "$top" || return 1
-  CHECKS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || {
-    printf '%s: could not create a temp directory under %s, so this check did not run; make it writable or set TMPDIR to a writable directory, then %s again\n' \
-      "${0##*/}" "${TMPDIR:-/tmp}" "$(checks_git_verb)" >&2
-    return 1
-  }
+  CHECKS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || checks_no_temp
   trap 'checks_finish $? || exit 1' EXIT
   if [[ "$CHECKS_MODE" == pre-push ]]; then
-    checks_push_ranges >"$CHECKS_TMP/push-ranges"
+    checks_push_ranges >"$CHECKS_TMP/push-ranges" || checks_no_temp
   fi
   return 0
 }
@@ -157,7 +160,7 @@ checks_push_ranges() {
     if ! [[ "$rsha" =~ $zero ]]; then
       if git cat-file -e "$rsha^{commit}" 2>/dev/null; then
         if git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
-          printf '%s %s\n' "$rsha" "$lsha"
+          printf '%s %s\n' "$rsha" "$lsha" || return 1
           continue
         fi
       else
@@ -170,12 +173,11 @@ checks_push_ranges() {
     fi
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
-    printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
+    printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha" || return 1
   done
   ((seen)) && return 0
   base="$(git rev-parse --verify --quiet '@{upstream}' 2>/dev/null || true)"
-  [[ -n "$base" ]] && printf '%s %s\n' "$base" "$(git rev-parse HEAD)"
-  return 0
+  [[ -z "$base" ]] || printf '%s %s\n' "$base" "$(git rev-parse HEAD)"
 }
 
 checks_diff() {
@@ -511,11 +513,12 @@ checks_filter_findings() {
       if (got < 0) exit 2
     }
     {
-      if (!match($0, /:[0-9]+: /)) next
-      path = substr($0, 1, RSTART - 1)
-      line = substr($0, RSTART + 1, RLENGTH - 3) + 0
-      n = count[path]
-      for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; break }
+      for (from = 1; match(substr($0, from), /:[0-9]+: /); from += RSTART) {
+        path = substr($0, 1, from + RSTART - 2)
+        line = substr($0, from + RSTART, RLENGTH - 3) + 0
+        n = count[path]
+        for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; next }
+      }
     }'
   rc=$?
   ((rc == 0 || rc == 141)) || checks_tool_failed awk "$rc" 'filtering the findings to the changed lines'

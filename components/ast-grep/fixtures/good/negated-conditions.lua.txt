@@ -1,0 +1,25 @@
+if ready then
+  start()
+else
+  wait()
+end
+if not ready then
+  wait()
+end
+if not ready then
+  wait()
+elseif stopped then
+  stop()
+else
+  start()
+end
+if not ready and stopped then
+  stop()
+else
+  start()
+end
+if not not ready then
+  start()
+else
+  wait()
+end

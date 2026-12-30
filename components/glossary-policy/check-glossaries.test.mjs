@@ -4,6 +4,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
+import Ajv2020 from "ajv/dist/2020.js";
+
 import { CHECK_ID, checkRepository, main, PREFLIGHT_SCHEMA_VERSION } from "./check-glossaries.mjs";
 import {
   DEFAULT_POLICY_PATH,
@@ -182,16 +184,7 @@ test("bad fixtures detect empty, format, lowercase, missing-map, and map violati
   }
 });
 
-test("pure validator catches byte budget, emphasized Avoid variants, bullet bold defs, and map edge cases", () => {
-  const oversized = validateGlossaries({
-    config: { ...BASE_CONFIG, maxBytes: 40 },
-    files: {
-      "GLOSSARY.md":
-        "# Glossary\n\n## Ledger\n\nThis definition deliberately exceeds forty bytes.\n",
-    },
-  });
-  assert.equal(oversized.findings[0].rule, "glossary-max-bytes");
-
+test("pure validator catches emphasized Avoid variants, bullet bold defs, and map edge cases", () => {
   const emphasisAndBullets = validateGlossaries({
     config: BASE_CONFIG,
     files: {
@@ -237,6 +230,31 @@ test("pure validator catches byte budget, emphasized Avoid variants, bullet bold
   );
 });
 
+test("a glossary, a map and their total may have any size", () => {
+  const long = "word ".repeat(100_000);
+  const { findings } = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": `# Map\n\n${long}\n\n## Contexts\n\n- [Root](GLOSSARY.md)\n`,
+      "GLOSSARY.md": `# Glossary\n\n## Ledger\n\n${long}\n`,
+    },
+  });
+  assert.deepEqual(findings, []);
+});
+
+test("schema and config loader agree on the default policy and on unknown keys", () => {
+  const schema = JSON.parse(readFileSync(path.join(COMPONENT_DIR, "policy.schema.json"), "utf8"));
+  const validate = new Ajv2020().compile(schema);
+  assert.equal(validate(BASE_CONFIG), true);
+  assert.doesNotThrow(() => validatePolicyOverride(BASE_CONFIG, "base", { requireAll: true }));
+  assert.equal(validate({ unknownFlag: true }), false);
+  const { avoidPrefix: _removed, ...incomplete } = BASE_CONFIG;
+  assert.throws(
+    () => validatePolicyOverride(incomplete, "base", { requireAll: true }),
+    /missing required policy key "avoidPrefix"/,
+  );
+});
+
 test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.json, and --config while rejecting traversal", async () => {
   assert.throws(
     () => validatePolicyOverride({ glossaryFileName: "../GLOSSARY.md" }, "test"),
@@ -268,9 +286,9 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
     ],
     [
       "/virtual/repo/.github/glossary-policy.json",
-      JSON.stringify({ maxBytes: 4096, additionalGlossaryPaths: ["extra/glossary.md"] }),
+      JSON.stringify({ avoidPrefix: "Not:", additionalGlossaryPaths: ["extra/glossary.md"] }),
     ],
-    ["/virtual/override.json", JSON.stringify({ maxBytes: 2048 })],
+    ["/virtual/override.json", JSON.stringify({ avoidPrefix: "Never:" })],
   ]);
 
   const loaded = await loadConfig({
@@ -278,7 +296,7 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
     configPath: "/virtual/override.json",
     readFile: async (absPath) => memFiles.get(absPath) ?? null,
   });
-  assert.equal(loaded.maxBytes, 2048);
+  assert.equal(loaded.avoidPrefix, "Never:");
   assert.equal(loaded.glossaryMapPath, "docs/TERMS-MAP.md");
   assert.equal(loaded.glossaryMapFileName, "TERMS-MAP.md");
   assert.deepEqual(loaded.additionalGlossaryPaths, ["docs/terms.md", "extra/glossary.md"]);

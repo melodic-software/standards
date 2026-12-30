@@ -16,15 +16,18 @@ if [ ! -s "$resolver" ]; then
   exit 0
 fi
 
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-errf="$(mktemp 2>/dev/null)" || errf=/dev/null
-subject_ere="$(sh "$resolver" "$repo_root" subject_pattern 2>"$errf")"
+# Why: Git starts a hook at the top of the working tree, and each process costs about 25 ms on Windows.
+if [ -e .git ]; then
+  repo_root="$PWD"
+else
+  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+fi
+subject_ere="$(sh "$resolver" "$repo_root" subject_pattern 2>/dev/null)"
 rc=$?
 if [ "$rc" -ne 0 ]; then
-  err="$(tr '\r\n\t' '   ' <"$errf")"
+  err="$(sh "$resolver" "$repo_root" subject_pattern 2>&1 >/dev/null | tr '\r\n\t' '   ')"
   err="${err#"${err%%[![:space:]]*}"}"
   err="${err%"${err##*[![:space:]]}"}"
-  [ "$errf" = /dev/null ] || rm -f "$errf"
   if [ -n "$err" ] || [ "$rc" -ne 1 ]; then
     [ -n "$err" ] || err="exit status $rc, no message"
     shown="$(printf '%.1000s' "$err")"
@@ -34,15 +37,23 @@ if [ "$rc" -ne 0 ]; then
   fi
   exit 0
 fi
-[ "$errf" = /dev/null ] || rm -f "$errf"
 [ -n "$subject_ere" ] || exit 0
 
-comment_char="$(git config --get core.commentChar 2>/dev/null || true)"
+comment_char="" cleanup=""
+while IFS= read -r setting; do
+  case "$setting" in
+    "core.commentchar "*) comment_char="${setting#* }" ;;
+    "commit.cleanup "*) cleanup="${setting#* }" ;;
+    *) ;;
+  esac
+done <<EOF
+$(git config --get-regexp '^(core\.commentchar|commit\.cleanup)$' 2>/dev/null)
+EOF
 case "$comment_char" in
   "" | auto) comment_char="#" ;;
   *) ;;
 esac
-case "$(git config --get commit.cleanup 2>/dev/null || true)" in
+case "$cleanup" in
   strip) strip=1 ;;
   verbatim | whitespace | scissors) strip=0 ;;
   *) if [ "${GIT_EDITOR:-}" = ":" ]; then strip=0; else strip=1; fi ;;

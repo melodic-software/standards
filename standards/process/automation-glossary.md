@@ -42,7 +42,7 @@ Avoid: credential attempt.
 
 ### Model level
 
-How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. A task names the lowest level that does the work well, never a model.
+How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. Each level stands for a model, so a new model release changes one setting.
 
 Avoid: capability tier.
 

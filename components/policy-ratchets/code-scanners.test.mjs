@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
+import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   CODEPOINT_RULES,
   DEFAULT_RATCHETS,
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
@@ -15,6 +19,7 @@ import {
   scanRepositoryEntriesForBidiUnicode,
 } from "./lib/code-scanners.mjs";
 import { evaluatePolicyRatchets, resolvePolicyRatchetSettings } from "./lib/evaluator.mjs";
+import { commitFiles, git, useRepository, writeFiles } from "./test-repository.mjs";
 
 test("bidi-unicode covers all 10 standards codepoint rules, UTF-16, invalid UTF-8, and binary exclusions", () => {
   assert.equal(CODEPOINT_RULES.length, 10);
@@ -673,4 +678,92 @@ test("text with other control characters keeps a finding for each blocked one", 
       ["zero-width-mark", 2],
     ],
   );
+});
+
+test("ban-gdtoolkit-config blocks root and nested gdlintrc/gdformatrc files even when empty", () => {
+  const banned = [
+    ".gdlintrc",
+    "gdlintrc",
+    ".gdformatrc",
+    "gdformatrc",
+    "addons/demo/.gdlintrc",
+    "sub/gdformatrc",
+  ];
+  const allowed = ["scripts/player.gd", "docs/gdlintrc.md", "tools/my-gdlintrc.yaml"];
+  const findings = evaluateBannedGdtoolkitConfigs(
+    [...banned, ...allowed].map((path) => ({ path, content: "" })),
+  );
+  assert.deepEqual(
+    findings.map(({ rule, file, line }) => [rule, file, line]),
+    banned.map((file) => ["ban-gdtoolkit-config", file, 1]),
+  );
+});
+
+test("ban-gdtoolkit-config catches symlinked and fixture gdlintrc/gdformatrc paths end-to-end", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, {
+    "automation.json": JSON.stringify({ checks: { ratchets: { mode: "enforcing" } } }),
+    "target.txt": "max-line-length: 120\n",
+  });
+  writeFiles(rootDir, { "fixtures/.gdformatrc": "line-length: 100\n" });
+  mkdirSync(path.join(rootDir, "addons/demo"), { recursive: true });
+  symlinkSync("../../target.txt", path.join(rootDir, "addons/demo/.gdlintrc"));
+  git(rootDir, "add", "addons/demo/.gdlintrc", "fixtures/.gdformatrc");
+
+  const staged = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(staged.ok, false);
+  assert.deepEqual(
+    staged.blockingFindings
+      .filter(({ rule }) => rule === "ban-gdtoolkit-config")
+      .map(({ file }) => file)
+      .sort(),
+    ["addons/demo/.gdlintrc", "fixtures/.gdformatrc"],
+  );
+
+  git(rootDir, "commit", "-q", "-m", "add banned configs");
+  const tracked = runPolicyRatchets({ rootDir });
+  assert.equal(tracked.ok, false);
+  assert.deepEqual(
+    tracked.blockingFindings
+      .filter(({ rule }) => rule === "ban-gdtoolkit-config")
+      .map(({ file }) => file)
+      .sort(),
+    ["addons/demo/.gdlintrc", "fixtures/.gdformatrc"],
+  );
+
+  git(rootDir, "rm", "-q", "addons/demo/.gdlintrc", "fixtures/.gdformatrc");
+  const stagedRemoval = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(
+    stagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const changedRemoval = runPolicyRatchets({ rootDir, changedOnly: true });
+  assert.equal(
+    changedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const fullAfterRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    fullAfterRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+
+  git(rootDir, "checkout", "HEAD", "--", "fixtures/.gdformatrc");
+  rmSync(path.join(rootDir, "fixtures/.gdformatrc"));
+  const unstagedRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    unstagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+
+  git(rootDir, "checkout", "HEAD", "--", "addons/demo/.gdlintrc");
+  rmSync(path.join(rootDir, "addons"), { recursive: true, force: true });
+  writeFiles(rootDir, { addons: "replaced directory with regular file\n" });
+  for (const options of [{ rootDir }, { rootDir, changedOnly: true }]) {
+    const replacedDir = runPolicyRatchets(options);
+    assert.equal(
+      replacedDir.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+      0,
+    );
+  }
 });

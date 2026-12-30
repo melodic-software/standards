@@ -23,7 +23,7 @@ OWN_ADDRESS="$(git config --global --get user.email || git config --get user.ema
 export REFUSED_TEXT OWN_ADDRESS
 
 find_refused() {
-  awk -v place="$1" -f "$here/refused-text.awk"
+  awk -v variables="${1:-}" -f "$here/refused-text.awk"
 }
 
 kept_message() {
@@ -42,15 +42,17 @@ staged_findings() {
     echo 'guardrails: git diff failed, so the refused text check did not run. Fix: correct the cause that Git names above. Not a fix: skipping the hook.' >&2
     return 1
   fi
-  find_refused "" <"$staged_diff"
+  find_refused <"$staged_diff"
 }
 
 case "$event" in
   commit-msg)
     found="$(
-      kept_message "$2" | find_refused 'commit message' | uniq
-      git var GIT_AUTHOR_IDENT | find_refused 'author of the commit'
-      git var GIT_COMMITTER_IDENT | find_refused 'committer of the commit'
+      {
+        git var -l || true
+        printf '\001\n'
+        kept_message "$2"
+      } | find_refused variables
     )"
     ;;
   *)

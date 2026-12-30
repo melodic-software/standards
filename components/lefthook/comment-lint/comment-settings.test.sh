@@ -55,7 +55,7 @@ repo="$(repo_with - -)" || exit 2
 read_settings "$repo"
 check 'no files leaves the posture unset' \
   "comment_posture${TAB}unset${TAB}no valid value in $EVERY" "$(line_of comment_posture)"
-check 'every key gets a line' '9' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
+check 'every key gets a line' '8' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
 check 'an unset lint level names the team file only' \
   "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(line_of comment_lint)"
 check 'an unset allow list prints nothing' '' "$(bash "$SUT" --list comment_lint_allow "$repo")"
@@ -370,7 +370,7 @@ repo="$(policy_repo $'comment_posture: necessary\ncomment_lint: block\ncomment_e
 check 'each code-tidying file that sets a policy key is named on stderr, read or shadowed' \
   "comment-settings: $TEAM sets comment_posture, comment_lint; move them to $POLICY"$'\n'"comment-settings: $PERSONAL sets class_c_max_lines; move them to $POLICY_PERSONAL" \
   "$(stderr_for "$repo")"
-check 'the warning leaves the key lines unchanged' '9' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
+check 'the warning leaves the key lines unchanged' '8' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
 check 'a list read prints no warning' '' "$(stderr_for --list comment_lint_allow "$repo")"
 repo="$(policy_repo $'comment_edit_scope: files\n' - $'comment_lint: block\n' -)" || exit 2
 check 'a code-tidying file with no policy key prints no warning' '' "$(stderr_for "$repo")"
@@ -438,25 +438,20 @@ check 'a deprecated posture is ranked by the posture it reads as' \
 repo="$(org_repo $'comment_posture: necessary\n' - $'comment_posture: auto\n')" || exit 2
 check 'a team posture as strict as the org one is read' "comment_posture${TAB}auto${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
 
-repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: none\ndoc_max_lines: 3\n')" || exit 2
+repo="$(org_repo $'doc_scope: public\n' - $'doc_scope: none\n')" || exit 2
 read_settings "$repo"
 check 'a team file may tighten the org doc scope' "doc_scope${TAB}none${TAB}$POLICY" "$(line_of doc_scope)"
-check 'a team file may lower the org doc limit' "doc_max_lines${TAB}3${TAB}$POLICY" "$(line_of doc_max_lines)"
-repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: all\ndoc_max_lines: 10\n')" || exit 2
+repo="$(org_repo $'doc_scope: public\n' - $'doc_scope: all\n')" || exit 2
 read_settings "$repo"
 check 'a looser team doc scope leaves the org value' "doc_scope${TAB}public${TAB}$ORG" "$(line_of doc_scope)"
-check 'a higher team doc limit leaves the org value' "doc_max_lines${TAB}5${TAB}$ORG" "$(line_of doc_max_lines)"
-check 'each looser team doc value is named on stderr' \
-  "comment-settings: $POLICY sets doc_scope: all, looser than public in $ORG; public stands"$'\n'"comment-settings: $POLICY sets doc_max_lines: 10, looser than 5 in $ORG; 5 stands" \
-  "$(<"$TMP/err")"
-printf 'doc_scope: all\ndoc_max_lines: 40\n' >"$repo/$POLICY_PERSONAL"
+check 'the looser team doc scope is named on stderr' \
+  "comment-settings: $POLICY sets doc_scope: all, looser than public in $ORG; public stands" "$(<"$TMP/err")"
+printf 'doc_scope: all\n' >"$repo/$POLICY_PERSONAL"
 read_settings "$repo"
 check 'no personal file changes the org doc scope' "doc_scope${TAB}public${TAB}$ORG" "$(line_of doc_scope)"
-check 'no personal file changes the org doc limit' "doc_max_lines${TAB}5${TAB}$ORG" "$(line_of doc_max_lines)"
-repo="$(org_repo $'doc_scope: some\ndoc_max_lines: 0\n' - -)" || exit 2
+repo="$(org_repo $'doc_scope: some\n' - -)" || exit 2
 read_settings "$repo"
 check 'an unknown doc scope is invalid' "doc_scope${TAB}invalid${TAB}$ORG: some" "$(line_of doc_scope | head -n 1)"
-check 'a doc limit of zero is invalid' "doc_max_lines${TAB}invalid${TAB}$ORG: 0" "$(line_of doc_max_lines | head -n 1)"
 
 repo="$(org_repo $'comment_posture: none\ncomment_lint: block\n' $'comment_lint: off\n' -)" || exit 2
 printf 'comment_posture: explanatory\ncomment_lint: off\n' >"$repo/$POLICY_PERSONAL"
@@ -751,7 +746,7 @@ check 'a declined home reads docs/conventions' \
 check 'outside a git working tree the layers do not apply' \
   "comment_posture${TAB}unset${TAB}not in a git working tree" "$(lines_for "$plain" comment_posture)"
 
-repo="$(policy_repo - - $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 9\ndoc_scope: all\ndoc_max_lines: 10\ncomment_lint_allow:\n  - "^yaml-only"\n' $'comment_posture: none\n')" || exit 2
+repo="$(policy_repo - - $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 9\ndoc_scope: all\ncomment_lint_allow:\n  - "^yaml-only"\n' $'comment_posture: none\n')" || exit 2
 cat >"$repo/automation.json" <<'JSON'
 {
   "schemaVersion": 1,
@@ -762,7 +757,6 @@ cat >"$repo/automation.json" <<'JSON'
       "lint": "block",
       "classCMaxLines": 4,
       "docScope": "public",
-      "docMaxLines": 3,
       "keepList": "default",
       "allow": ["^auto-allow$"],
       "exclude": ["gen/**"],
@@ -776,8 +770,8 @@ check 'automation.json commentPolicy.lint wins over comment-policy.yaml' \
   "comment_lint${TAB}block${TAB}automation.json" "$(line_of comment_lint)"
 check 'automation.json commentPolicy.classCMaxLines wins over comment-policy.yaml' \
   "class_c_max_lines${TAB}4${TAB}automation.json" "$(line_of class_c_max_lines)"
-check 'automation.json commentPolicy.docMaxLines tightens org baseline and wins' \
-  "doc_max_lines${TAB}3${TAB}automation.json" "$(line_of doc_max_lines)"
+check 'automation.json commentPolicy.docScope wins over comment-policy.yaml' \
+  "doc_scope${TAB}public${TAB}automation.json" "$(line_of doc_scope)"
 check 'personal comment-policy.local.yaml still overrides automation.json posture' \
   "comment_posture${TAB}none${TAB}$POLICY_PERSONAL" "$(line_of comment_posture)"
 check 'automation.json commentPolicy.exclude supplies exclude list' \
@@ -861,7 +855,7 @@ for repo in "$repo" "$(policy_repo - - - -)"; do
     printf '{"conventions":%s}' "$value" >"$repo/automation.json"
     check "conventions $value stops the read" '4 1 1 1 0' "$(refusal)"
   done
-  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"lint":"loud"}' '{"lint":true}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"docMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
+  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"lint":"loud"}' '{"lint":true}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"classCMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
     printf '{"conventions":{"commentPolicy":%s}}' "$value" >"$repo/automation.json"
     check "commentPolicy $value stops the read" '4 1 1 1 0' "$(refusal)"
     check "commentPolicy $value stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
@@ -980,11 +974,10 @@ printf '{"schemaVersion":1,"conventions":{"standardsRepository":false}}\n' >"$re
 check 'remote-less STANDARDS_DIR with automation.json false overrides YAML declaration' 'block' \
   "$(STANDARDS_DIR="$remoteless" "$BASH" "$SUT" "$repo_other" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
 
-repo="$(org_repo $'comment_posture: necessary\ncomment_lint: block\ndoc_scope: public\ndoc_max_lines: 5\n' - -)" || exit 2
-printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"report","docMaxLines":12}}}\n' >"$repo/automation.json"
+repo="$(org_repo $'comment_posture: necessary\ncomment_lint: block\ndoc_scope: public\n' - -)" || exit 2
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"report"}}}\n' >"$repo/automation.json"
 read_settings "$repo"
 check 'automation.json may opt comment_lint down to report' "comment_lint${TAB}report${TAB}automation.json" "$(line_of comment_lint)"
-check 'automation.json may raise doc_max_lines above the org default' "doc_max_lines${TAB}12${TAB}automation.json" "$(line_of doc_max_lines)"
 printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"off","posture":"explanatory","docScope":"all"}}}\n' >"$repo/automation.json"
 read_settings "$repo"
 check 'automation.json still cannot loosen comment_lint to off' "comment_lint${TAB}block${TAB}$ORG" "$(line_of comment_lint)"

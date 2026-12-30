@@ -8,6 +8,7 @@ issue body reads it:
 | Consumer | How it gets the contract |
 | --- | --- |
 | Org issue templates in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-templates.mjs`](issue-templates.mjs) generates [`templates/`](templates/) from the contract; the sync (`issue-templates` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
+| Automated issue renderers and body checks | [`issue-body.mts`](issue-body.mts) loads `contract.json`, renders issue bodies in contract order with contract headings, parses fenced-code-safe sections, and validates bodies against the contract |
 | `gh preflight issue` | Checks an issue body against the contract |
 | The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the types, the sections and the filing steps into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
 

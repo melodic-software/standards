@@ -22,7 +22,7 @@ function refused(text,    i) {
   return 0
 }
 function check(text, place) {
-  if (refused(text)) print place
+  if (!(place in reported) && refused(text)) { print place; reported[place] }
 }
 BEGIN {
   total = split(ENVIRON["REFUSED_TEXT"], given, "\n")
@@ -33,7 +33,14 @@ BEGIN {
   }
   if (!count) exit
 }
-place != "" { check($0, place); next }
+in_message { check($0, "commit message"); next }
+# Invariant: refused-text.sh ends the variables with this line, so no line of the message can end them.
+$0 == "\001" && variables { in_message = 1; next }
+variables {
+  if (sub(/^GIT_AUTHOR_IDENT=/, "")) check($0, "author of the commit")
+  else if (sub(/^GIT_COMMITTER_IDENT=/, "")) check($0, "committer of the commit")
+  next
+}
 removed > 0 && /^-/ { removed--; next }
 added > 0 && /^\+/ { check(substr($0, 2), path ", line " line); line++; added--; next }
 /^diff --git / {

@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  ISSUE_ASSIGNEE: kyle-sexton
-
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -291,7 +288,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           FLAGGED: ${{ steps.flagged.outputs.flagged }}
-        run: bash components/zizmor/file-issues.sh
+        run: node components/zizmor/file-issues.mjs
 
       - name: Fail when a private repository is not audited
         if: ${{ !cancelled() && needs.collect-repositories.outputs.unlisted-private != '0' }}

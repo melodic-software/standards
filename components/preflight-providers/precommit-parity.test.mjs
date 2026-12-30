@@ -163,8 +163,8 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
 test("parseContentScanStderr extracts file, line, rule, and skips summary banners", () => {
   const samplePath = ["/", "home", "/example/project"].join("");
   const sample = [
-    `src/cfg.sh:12: hardcoded path ${samplePath}`,
-    "src/key.txt: secret pattern matched",
+    `src/cfg.sh:12: machine-specific path (${samplePath})`,
+    "src/key.txt: secret or credential pattern in the path: token",
     "guardrails: remove the secrets or machine-specific paths above",
   ].join("\n");
   const parsed = parseContentScanStderr(sample);

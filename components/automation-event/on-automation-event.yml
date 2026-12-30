@@ -1,0 +1,89 @@
+name: On Automation Event
+
+on:
+  issues:
+    types: [opened, reopened, labeled, field_added]
+  workflow_run:
+    workflows: [PR Require Checks, On Pull Request Review]
+    branches-ignore: ["gh-readonly-queue/**"]
+    types: [completed]
+  schedule:
+    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 2"
+    - cron: "17 6 * * 3"
+    - cron: "17 6 * * 4"
+    - cron: "17 6 * * 5"
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      automation:
+        description: Automation to start.
+        required: true
+        type: choice
+        options:
+          - command-label
+          - gardening-schedule
+          - issue-triage
+          - pull-request-unblock
+          - red-main-recovery
+          - work-admission
+          - work-implement
+      issue-number:
+        description: Issue number, required for command-label and issue-triage.
+      command-label:
+        description: Command label to run.
+        type: choice
+        options: [needs-exploration, needs-research]
+        default: needs-exploration
+      capability:
+        description: Gardening capability to run.
+        type: choice
+        options:
+          - simplify-code
+          - tidy-code
+          - perf-hill-climb
+          - retro-audit
+          - doc-ablation
+          - scan-architecture
+        default: simplify-code
+      mode:
+        description: Gardening mode; readonly emits artifacts only.
+        type: choice
+        options: [readonly, draft-pr]
+        default: readonly
+      base_branch:
+        description: Base branch for gardening.
+        default: main
+      pr-number:
+        description: Pull request number, required for pull-request-unblock.
+      run-id:
+        description: Workflow run ID for red-main-recovery.
+      head-sha:
+        description: Commit SHA on the default branch for red-main-recovery.
+      workflow-name:
+        description: Workflow name for red-main-recovery.
+        default: PR Require Checks
+      close-cleared:
+        description: Close open demotion issues when the default branch is green.
+        type: boolean
+
+permissions: {}
+
+jobs:
+  run-automations:
+    name: Run Automations
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/run-automations.yml@v1
+    with:
+      allowlist: ${{ format(' {0} ', vars.AUTOMATIONS_ALLOWLIST) }}
+    secrets:
+      AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}

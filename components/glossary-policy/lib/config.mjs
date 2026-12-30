@@ -111,7 +111,7 @@ function parseJsonObject(text, source) {
   }
 }
 
-export async function loadDefaultPolicy({
+async function loadDefaultPolicy({
   defaultPolicyPath = DEFAULT_POLICY_PATH,
   readFile = (file) => readFileFromDisk(file, "utf8"),
 } = {}) {

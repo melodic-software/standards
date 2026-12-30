@@ -5,8 +5,21 @@ import process from "node:process";
 
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { runCommentHygiene } from "./comment-hygiene.mjs";
-import { dedupeDiagnostics, makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
+import {
+  dedupeDiagnostics,
+  keepListedFiles,
+  makeDiagnostic,
+  makeNotCheckedDiagnostic,
+  makeUnfinishedDiagnostic,
+  namesToolFailure,
+  splitFinding,
+} from "./diagnostic.mjs";
+import {
+  makeNoMergeBaseDiagnostic,
+  resolveDefaultBranch,
+  resolveGitSha,
+  resolveMergeBase,
+} from "./git-base.mjs";
 
 const CHECK_ID = "comment-lint";
 const STANDARDS_ROOT = getStandardsRoot();
@@ -19,7 +32,7 @@ const LEVEL_BLOCK = "block";
 const LEVEL_UNAVAILABLE = "unavailable";
 const LEVEL_ERROR = "error";
 
-const FINDING_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
+const FINDING_SEPARATOR_RE = /:(\d+): /gu;
 const REMEDIATION =
   "Delete unnecessary or restating comments, or reshape the code so it needs no comment.";
 
@@ -86,14 +99,8 @@ function checkPythonPygments(env) {
 
 export function parseCommentLintStderr(stderrText, severity) {
   const diagnostics = [];
-  for (const rawLine of stderrText.split(/\r?\n/u)) {
-    const line = rawLine.trim();
-    const match = FINDING_LINE_RE.exec(line);
-    if (!match) {
-      continue;
-    }
-    const [, file, lineNum, message] = match;
-    if (file === "code-tidying" || file === "comment-lint" || file === "comment-lint-ci") {
+  for (const line of stderrText.split(/\r?\n/u)) {
+    if (line.search(FINDING_SEPARATOR_RE) < 0) {
       continue;
     }
     diagnostics.push(
@@ -101,9 +108,7 @@ export function parseCommentLintStderr(stderrText, severity) {
         checkId: CHECK_ID,
         rule: "comment-policy",
         severity,
-        file,
-        line: Number.parseInt(lineNum, 10),
-        message,
+        ...splitFinding(line, FINDING_SEPARATOR_RE),
         remediation: REMEDIATION,
       }),
     );
@@ -118,19 +123,20 @@ function executeCommentLintScript({ scriptPath, args, repoRoot, env, severity })
     env: buildScriptEnv(env),
   });
   const parsed = parseCommentLintStderr(res.stderr || "", severity);
-  if (res.status === 2 && parsed.length === 0) {
-    const detail = (res.stderr || res.stdout || "").trim() || "comment-lint exited 2";
-    return [
-      makeDiagnostic({
-        checkId: CHECK_ID,
-        rule: "comment-lint-error",
-        severity: "error",
-        message: detail,
-        remediation: "Fix the comment-lint configuration or tool error above.",
-      }),
-    ];
+  const stoppedAtFindings = res.status === 1 && parsed.length > 0 && !namesToolFailure(res.stderr);
+  if (res.status === 0 || stoppedAtFindings) {
+    return parsed;
   }
-  return parsed;
+  const script = path.basename(scriptPath);
+  return [
+    ...parsed,
+    makeUnfinishedDiagnostic({
+      checkId: CHECK_ID,
+      rule: "comment-lint-error",
+      script,
+      result: res,
+    }),
+  ];
 }
 
 function toLevelDiagnostic(settings) {
@@ -186,9 +192,12 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
 
   const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
   const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
+  const effectiveBase = baseRef || resolveDefaultBranch(repoRoot);
   const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  const hasCommittedDiff = Boolean(headSha && mergeBase && mergeBase !== headSha);
+  if (headSha && !mergeBase) {
+    hygieneDiagnostics.push(makeNoMergeBaseDiagnostic(CHECK_ID, repoRoot, effectiveBase));
+  }
+  const hasCommittedDiff = Boolean(mergeBase && mergeBase !== headSha);
   const committedSettings = hasCommittedDiff
     ? resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env)
     : { level: LEVEL_OFF };
@@ -231,6 +240,5 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   if (!Array.isArray(files)) {
     return deduped;
   }
-  const allowed = new Set(files);
-  return deduped.filter((item) => !item.file || allowed.has(item.file));
+  return keepListedFiles(deduped, files);
 }

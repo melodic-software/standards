@@ -35,7 +35,6 @@
     "unwiredTestExceptions",
     "bannedLiterals",
     "bannedLiteralExceptions",
-    "magicIds",
     "contextBudgetsKb",
     "contextBudgets"
   ],
@@ -85,7 +84,6 @@
       "propertyNames": { "pattern": "^[a-z0-9-]+$" },
       "additionalProperties": { "$ref": "#/$defs/reasonByPath" }
     },
-    "magicIds": { "$ref": "#/$defs/ratchetMode" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1 }
