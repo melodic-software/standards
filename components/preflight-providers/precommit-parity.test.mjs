@@ -24,17 +24,15 @@ import { runCheck } from "./provider.mjs";
 import { parseRuffJsonOutput, runRuffCheck } from "./ruff-check.mjs";
 import { parseTyConciseOutput, runTyCheck } from "./ty-check.mjs";
 
-test("a deleted file is left out of a check, but an unreadable one stops it", (t) => {
+test("a file that is gone is left out of a check, but one that cannot be read stops it", (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-regular-files-"));
-  t.after(() => {
-    chmodSync(path.join(dir, "closed"), 0o700);
-    rmSync(dir, { recursive: true, force: true });
-  });
-  mkdirSync(path.join(dir, "closed"));
-  for (const file of ["kept.py", "closed/hidden.py"]) writeFileSync(path.join(dir, file), "");
-  assert.deepEqual(keepRegularFiles(dir, ["kept.py", "deleted.py", "closed"]), ["kept.py"]);
-  chmodSync(path.join(dir, "closed"), 0o000);
-  assert.throws(() => keepRegularFiles(dir, ["closed/hidden.py"]), { code: "EACCES" });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, "folder"));
+  writeFileSync(path.join(dir, "kept.py"), "");
+  const files = ["kept.py", "deleted.py", "folder", "kept.py/was-a-folder.py"];
+  assert.deepEqual(keepRegularFiles(dir, files), ["kept.py"]);
+  const tooLong = `${"x".repeat(300)}.py`;
+  assert.throws(() => keepRegularFiles(dir, [tooLong]), { code: "ENAMETOOLONG" });
 });
 
 function initGitRepo(initialFiles) {

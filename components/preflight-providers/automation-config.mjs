@@ -90,8 +90,17 @@ export function getToolExcludeGlobs(automation, toolName) {
   return globs;
 }
 
+function isRegularFile(file) {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    if (error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
 export const keepRegularFiles = (repoRoot, files) =>
-  files.filter((file) => lstatSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile());
+  files.filter((file) => isRegularFile(path.join(repoRoot, file)));
 
 export function filterExcludedFiles(files, excludeGlobs) {
   if (!Array.isArray(excludeGlobs) || excludeGlobs.length === 0) {
