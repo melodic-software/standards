@@ -139,6 +139,10 @@ jobs:
               components/bidi-unicode/**
               components/biome/**
               components/check-defaults/**
+              .github/capabilities/ci-tools/install-tool.ts
+              components/cloud-environment/install-git-hook-tools.sh
+              components/cloud-environment/setup.sh
+              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/lefthook/**
@@ -210,6 +214,10 @@ jobs:
               components/bidi-unicode/**
               components/biome/**
               components/check-defaults/**
+              .github/capabilities/ci-tools/install-tool.ts
+              components/cloud-environment/install-git-hook-tools.sh
+              components/cloud-environment/setup.sh
+              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/literal-ban-policy/**

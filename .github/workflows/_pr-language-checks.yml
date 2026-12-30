@@ -24,7 +24,7 @@ on:
         type: boolean
         default: true
       run-hook-budget:
-        description: Time the shared git hooks that claude-code-plugins loads against their budget.
+        description: Compare the time of the shared git hooks before and after the change.
         type: boolean
         default: true
 
@@ -152,61 +152,24 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Load the API budget library
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-      - name: Check out the git hook time budget gate
-        uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          repository: melodic-software/claude-code-plugins
-          ref: main
-          path: .work/claude-code-plugins
-          persist-credentials: false
-      - parallel:
-          - name: Set up uv
-            uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-            with:
-              python-version: "3.14"
-              save-cache: ${{ github.ref == 'refs/heads/main' }}
-          - name: Install the npm tools of the shared git hooks
-            run: npm ci --no-audit --no-fund
-          - name: Install ShellCheck
-            uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-            with:
-              install-only: "true"
-          - name: Install shfmt
-            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-            with:
-              install-only: "true"
-          - name: Install gitleaks
-            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-            with:
-              install-only: "true"
-          - name: Install typos
-            uses: melodic-software/ci-workflows/.github/actions/typos@main
-            with:
-              options-json: '{"config":"_typos.toml","paths":"lefthook.yml"}'
-          - name: Install editorconfig-checker
-            uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-            with:
-              paths: lefthook.yml
-          - name: Install actionlint
-            uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-            with:
-              options-json: '{"paths":".github/workflows/pr-check-contract.yml"}'
-      - name: Create the Python environment of the shared git hooks
-        run: |
-          uv venv --seed --python "$(cat .work/claude-code-plugins/.python-version)" "$RUNNER_TEMP/hook-tools"
-          printf '%s\n' "$GITHUB_WORKSPACE/node_modules/.bin" "$RUNNER_TEMP/hook-tools/bin" >>"$GITHUB_PATH"
-      - name: Install the linters of the shared git hooks
-        working-directory: .work/claude-code-plugins
-        run: |
-          bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-          bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint tombi gdtoolkit sqruff gh-preflight
-      - name: Verify the shared git hooks that claude-code-plugins loads stay within their time budget
-        run: bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"
+          python-version: "3.14"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install the tools of the shared git hooks
+        run: bash components/cloud-environment/install-git-hook-tools.sh "$RUNNER_TEMP/git-hook-tools"
+      - name: Install hyperfine
+        run: node .github/capabilities/ci-tools/install-tool.ts hyperfine
+      - name: Compare the time of the shared git hooks before and after the change
+        env:
+          # Why: for an agent a missing tool fails the commit; for others the check is left out and the commit looks faster.
+          AI_AGENT: ci
+        run: bash components/command-timing/time-git-hooks.sh "$RUNNER_TEMP/hook-trees" . HEAD^1 HEAD --hooks-from-tree
