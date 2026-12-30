@@ -7,14 +7,6 @@
   ],
   "disableClaudeAiConnectors": true,
   "enableArtifact": false,
-  "extraKnownMarketplaces": {
-    "melodic-software": {
-      "source": {
-        "source": "github",
-        "repo": "melodic-software/claude-code-plugins"
-      }
-    }
-  },
   "modelSettings": {
     "opus": {
       "effortLevel": "high"
