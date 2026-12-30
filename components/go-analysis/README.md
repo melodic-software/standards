@@ -25,7 +25,8 @@ one versioned invocation can enforce the exact reviewed set on both supported
 operating systems.
 
 For new Go modules and diff-ratcheted packages that enforce cyclomatic
-complexity (`gocyclo`, max 15) and import boundaries (`depguard`, with
+complexity (`gocyclo`, max 15), parameters (`revive` with only its rule
+`argument-limit`, max 5) and import boundaries (`depguard`, with
 root-cause-fixing `desc` messages naming the owning replacement API) without
 breaking existing synced baselines, the shared static-analysis check in
 `ci-workflows` reads [`golangci-complexity.yml`](golangci-complexity.yml) from its

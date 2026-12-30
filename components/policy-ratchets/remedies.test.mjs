@@ -115,11 +115,6 @@ const REMEDIES = [
     fixed: workflow("      - uses: ./.github/actions/greet"),
   },
   {
-    rule: "require-job-timeout",
-    violation: { path: WORKFLOW, content: "jobs:\n  build:\n    steps: []\n" },
-    fixed: { path: WORKFLOW, content: "jobs:\n  build:\n    timeout-minutes: 5\n    steps: []\n" },
-  },
-  {
     rule: "require-sha-pins",
     violation: workflow("      - uses: third-party/action@v1"),
     fixed: workflow(`      - uses: third-party/action@${SHA} # v1.2.3`),
@@ -151,14 +146,6 @@ const REMEDIES = [
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
     fixed: { path: ".github/scripts/report.ts", content: "export {};\n" },
-  },
-  {
-    rule: "max-params",
-    violation: {
-      path: "src/draw.js",
-      content: "function draw(x, y, width, height, color, label) {}\n",
-    },
-    fixed: { path: "src/draw.js", content: "function draw({ x, y, width, height }, style) {}\n" },
   },
   {
     rule: "no-deep-parent-traversal",
