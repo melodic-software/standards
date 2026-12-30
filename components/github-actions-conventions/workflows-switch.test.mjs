@@ -224,6 +224,26 @@ test("a call to a shared workflow is left to that workflow, but its skip is not 
   ]);
 });
 
+test("a call to a private workflow stops when each of its jobs stops", () => {
+  const callOf = (name) => job("call", { uses: `$/.github/workflows/${name}.yml` });
+  const reportedFor = (called) => {
+    const privateWorkflows = new Map(
+      Object.entries(called).map(([name, jobs]) => [
+        `.github/workflows/${name}.yml`,
+        parseDocument(`jobs:\n${jobs}`).contents.get("jobs", true),
+      ]),
+    );
+    return jobsWithoutSwitch(callOf("_lane"), ["workflow_call"], "run.yml", { privateWorkflows });
+  };
+  const stopping = job("a", { condition: SWITCH_OR_MANUAL }) + job("b", { needs: ["a"] });
+  assert.deepEqual(reportedFor({ _lane: stopping }), []);
+  assert.deepEqual(reportedFor({ _lane: stopping + job("c") }), ["call"]);
+  assert.deepEqual(reportedFor({ _lane: callOf("_inner"), _inner: stopping }), []);
+  assert.deepEqual(reportedFor({ _lane: callOf("_inner"), _inner: job("c") }), ["call"]);
+  assert.deepEqual(reportedFor({ _lane: callOf("_lane") }), ["call"]);
+  assert.deepEqual(reportedFor({ _other: stopping }), ["call"]);
+});
+
 test("only the hold-label checks, the budget failover and the ad hoc agent are exempt", async () => {
   const { exemptions } = await loadVocabulary();
   const exemptFrom = (rule) =>
