@@ -608,6 +608,11 @@ if (supportsSymlinks()) {
   });
 }
 
+test("a workflow with an alias is a finding", async () => {
+  const findings = await auditCi(`env:\n  A: &value one\n  B: *value\n${CANONICAL}`);
+  assert.deepEqual(rules(findings), [".github/workflows/ci.yml:workflow-unparsable"]);
+});
+
 test("an exception for a workflow that cannot be parsed adds no drift finding", async () => {
   const root = await repository({
     config: {

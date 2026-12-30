@@ -9,6 +9,7 @@ import { AllowlistError, findRepositoryFile, writeLayeredConfig } from "./biome-
 import { NOT_CHECKED_STATUS, refuseNewErrors } from "./biome-lint-staged.mjs";
 import { readCommitPolicy, readWorktreePolicy } from "./biome-policy.mjs";
 import { spawnTool } from "./spawn-tool.mjs";
+import { listCommitExclusions, listWorktreeExclusions } from "./static-analysis-scope.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const BIOME_MISSING_STATUS = 127;
@@ -18,16 +19,19 @@ const LAYERED_POLICIES = new Set(["enforced", "new-errors"]);
 const STEPS = {
   format: {
     readPolicy: readCommitPolicy,
+    readExclusions: listCommitExclusions,
     layers: { withLintRules: false },
     layeredWords: ["--css-linter-enabled=false", "--html-linter-enabled=false"],
   },
   lint: {
     readPolicy: readCommitPolicy,
+    readExclusions: listCommitExclusions,
     layers: { withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true" },
     comparesWithLastCommit: true,
   },
   command: {
     readPolicy: readWorktreePolicy,
+    readExclusions: listWorktreeExclusions,
     layers: { withComplexity: true },
     refusesUnpinned: true,
   },
@@ -109,7 +113,12 @@ function runWithSharedRules({ biome, step, policy }) {
   const configPath = `${folder}/biome.json`;
   const configWords = [`--config-path=${configPath}`];
   try {
-    writeLayeredConfig({ repositoryRoot: process.cwd(), configPath, ...step.layers });
+    writeLayeredConfig({
+      repositoryRoot: process.cwd(),
+      configPath,
+      excludedGlobs: step.readExclusions("biome"),
+      ...step.layers,
+    });
     if (!step.comparesWithLastCommit || policy !== "new-errors") {
       return startBiome({ biome, step, configWords });
     }

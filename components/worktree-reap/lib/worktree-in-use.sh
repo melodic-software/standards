@@ -35,7 +35,7 @@ in_use_collect_report() {
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    printf '{"sources":{"claude_code":{"checked":false,"error":"python3 missing","paths":[]},"codex":{"checked":false,"error":"python3 missing","paths":[]},"antigravity":{"checked":false,"error":"python3 missing","paths":[]},"processes":{"checked":false,"error":"python3 missing","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}\n' >"$out_file"
+    printf '{"sources":{"claude_code":{"checked":false,"error":"python3 missing","paths":[]},"codex":{"checked":false,"error":"python3 missing","paths":[]},"antigravity":{"checked":false,"error":"python3 missing","paths":[]},"processes":{"checked":false,"error":"python3 missing","paths":[]}},"in_use":[],"win_lines":[]}\n' >"$out_file"
     return 0
   fi
 
@@ -131,4 +131,12 @@ in_use_match_batch() {
   [[ -f "$report_file" && -r "$report_file" ]] || return 2
   command -v python3 >/dev/null 2>&1 || return 2
   python3 -I "$IN_USE_LIB_DIR/worktree_in_use.py" match "$report_file"
+}
+
+in_use_match_paths() {
+  local report_file="$1" out
+  shift
+  (($# > 0)) || return 0
+  out="$(printf '%s\0' "$@" | in_use_match_batch "$report_file" 2>/dev/null)" || return
+  [[ -z "$out" ]] || printf '%s\n' "$out"
 }

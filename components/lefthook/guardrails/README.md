@@ -32,6 +32,20 @@ and commit-signature guard at pre-push, and a commit subject check at commit-msg
 - **Large files:** the scan reads a file over 1 MiB only when it is text and its
   added lines are at most 1 MiB. It names each file that it did not read.
 
+## The home folder rule
+
+A path that is tied to one person's machine is not valid anywhere else, so it must not reach a
+repository, least of all a public one. One rule, `path-home-folder` in [`gitleaks-content.toml`](gitleaks-content.toml), finds
+the home folder of a person as Linux, macOS, Windows, Git Bash and WSL write it. The hooks read it
+on every text file, whatever its type.
+
+- **Names that pass:** accounts of no person, such as `runner` or `Public`, and placeholders, such
+  as `user` or `alice`. They are the last line of the rule. Add a name there only when it can belong
+  to no real person.
+- **Needs Gitleaks:** without it the scan stops, because nothing else reads the rule.
+- **Test:** `home-folder-rule.test.sh` holds a path to find and a path to pass for each form. Add both
+  when you change the rule.
+
 ## Changing a secret pattern
 
 Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.

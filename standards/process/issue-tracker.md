@@ -92,7 +92,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
 
 - **Blocking:** Native blocked-by edge (auto-clears on blocker close), never a label.
 - **Peer links:** Native symmetric `"Relates to"` edge (`addRelatesTo` / `removeRelatesTo`, REST `/relates_to`), distinct from directional blocked-by and parent/sub-issue edges.
-- **Claims:** Native assignee + time-boxed lease per the work-items plugin's [tracker-seam lease protocol](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/work-items/tools/work-item-tracker/CONTRACT.md#lease-protocol), never a label.
+- **Claims:** Native assignee + a lease that expires, set by the tracker tool in use, never a label.
 
 ### Issue Artifacts
 
@@ -114,7 +114,7 @@ Automation capabilities follow a four-state PR lifecycle:
 
 1. **`readonly`:** Emits analysis artifacts or issue comments only; pushes no branch and opens no pull request.
 2. **`draft-pr`:** Opens a draft pull request on a verified diff; automated review lanes skip drafts until marked ready.
-3. **`pr-held` (`pr` + `needs-human` hold):** A ready pull request that waits for the owner under the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract). Set the label before marking the pull request ready, because it could merge first. The label pauses automatic unblocking, so whoever opened the pull request resolves the findings. Only the owner's answer ends the wait: the owner removes the label, or an agent removes it and quotes that answer in a comment. The review workflow may clear a hold that it set itself.
+3. **`pr-held` (`pr` + `needs-human` hold):** A ready pull request that waits for the owner under the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract). Set the label before marking the pull request ready, because it could merge first. The label pauses automatic unblocking, so whoever opened the pull request resolves the findings. Only the owner's answer ends the wait: the owner removes the label, or an agent removes it and records that answer in a comment. The review workflow may clear a hold that it set itself.
 4. **`pr-autonomous` (`pr` autonomous flow):** A ready pull request advancing through checks, review, unblocking (`needs-session` when handed off to a local builder), and merge queue gated by the required checks.
 
 ## Optional conventions

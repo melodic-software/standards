@@ -38,6 +38,8 @@ add_fake_tool() {
   printf '#!/bin/sh\nexit 0\n' >"$1/$2"
   chmod +x "$1/$2"
 }
+printf '#!/bin/sh\necho "${TEST_KERNEL:-Linux}"\n' >"$basics/uname"
+chmod +x "$basics/uname"
 with_ast_grep="$work/with-only-ast-grep"
 add_fake_tool "$with_ast_grep" ast-grep
 with_node="$work/with-real-node"
@@ -76,7 +78,7 @@ make_repo "$enforced"
 printf '{}\n' >"$plain/biome.json"
 printf '{ "files": { "includes": ["**"] } }\n' >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua app.toml app.gd app.sql Dockerfile filter.jq; do
+for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua app.toml app.gd app.sql Dockerfile filter.jq app.service; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 git -C "$plain" add run.ps1
@@ -174,6 +176,7 @@ check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile li
 check_missing hadolint node Dockerfile "$plain" "$basics:$with_hadolint"
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
 check_missing lint-jq node filter.jq "$plain" "$basics:$with_jq"
+check_missing lint-systemd systemd-analyze app.service "$plain" "$basics" 'the systemd unit check'
 check_missing lychee-offline lychee notes.md "$plain" "$basics" 'the offline link check'
 check_missing lychee-offline node notes.md "$enforced" "$basics:$with_lychee" 'the offline link check'
 check_missing literal-ban node ci.yml "$plain" "$basics" 'the literal-ban policy check'
@@ -201,8 +204,17 @@ check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
 check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq "$basics:$with_node"
+check_stated_install lint-systemd systemd-analyze app.service
 check_stated_install lychee-offline lychee notes.md
 check_stated_install literal-ban node ci.yml
+
+check_systemd_elsewhere() {
+  local -a files=(app.service)
+  run_hook pre-commit lint-systemd "$plain" "$basics" CLAUDECODE=1 TEST_KERNEL=Darwin
+  assert_exit 'standards-lint-systemd passes where the system is not Linux' 0 "$rc"
+  assert_contains 'standards-lint-systemd says that it is skipped there' "$out" 'standards-lint-systemd: skipped'
+}
+check_systemd_elsewhere
 
 check_missing_gitleaks() {
   local label="$1"

@@ -154,6 +154,16 @@ out="$(biome_sh check --error-on-warnings -- src/many-params.ts src/result.ts)"
 assert_not_contains 'biome.sh follows an automation.json that is not staged' "$out" 'useMaxParams'
 printf '{}\n' >"$layered/automation.json"
 
+printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "exclude": [
+  { "glob": "src/**", "reason": "a copy" }] } } } } }\n' >"$layered/automation.json"
+biome_sh check --error-on-warnings -- src/many-params.ts >/dev/null
+assert_exit 'biome.sh leaves out a file that automation.json excludes, also when that is not staged' 0 "$?"
+git -C "$layered" add automation.json
+printf '{}\n' >"$layered/automation.json"
+biome_sh check --error-on-warnings -- src/many-params.ts >/dev/null
+assert_exit 'biome.sh checks a file again when its exclusion is gone, also when that is not staged' 1 "$?"
+git -C "$layered" add automation.json
+
 tools_without_biome="$consumer/tools-without-biome"
 mkdir "$tools_without_biome"
 for tool in dirname git node sh; do

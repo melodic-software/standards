@@ -10,6 +10,12 @@ Discovery scans both depth-1 (`<root>/<worktree>`) and depth-2 (`<root>/<repo>/<
 layouts under each configured root and removes local branches when git considers them merged
 or when `landed-work.sh` proved their commits landed and a recovery ref was written at HEAD.
 
+A process uses a worktree when its working directory, an open file, a mapped file, its program
+file or a path in its arguments lies inside. Terminals and language servers count through these.
+An agent session or a live claim counts too. A program that only watches the folder, as an open
+editor does, does not count: it keeps running when the folder goes. Windows also refuses to rename
+a folder while a program has a file open or watches a subfolder in it, and that keeps the worktree.
+
 ## Usage
 
 ```bash

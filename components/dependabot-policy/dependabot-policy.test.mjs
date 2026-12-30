@@ -284,6 +284,14 @@ test("a malformed dependabot.yml fails closed", async () => {
   await rejectsConfiguration(auditRepository({ root }));
 });
 
+test("a dependabot.yml with an alias fails closed", async () => {
+  const dependabotYaml = dependabot(CONFORMANT)
+    .replace("directory: /", "directory: &root /")
+    .replace("interval: weekly", "interval: weekly\n      timezone: *root");
+  const root = await repository({ dependabotYaml });
+  await assert.rejects(auditRepository({ root }), /alias/iu);
+});
+
 test("a scalar or null update entry is flagged", async () => {
   const scalar = await repository({ dependabotYaml: "version: 2\nupdates:\n  - just-a-string\n" });
   assert.deepEqual(rules(await auditRepository({ root: scalar })), [

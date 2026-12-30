@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=24 <25"
   },
+  "imports": {
+    "#harness/*": "./harness/*"
+  },
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",
     "@biomejs/biome": "2.6.11",
@@ -48,7 +51,6 @@
     "lint:literal-ban-policy": "node components/literal-ban-policy/check-literal-bans.mjs --root . && node components/literal-ban-policy/check-literal-bans.mjs --root . --policy components/literal-ban-policy/model-version.json",
     "lint:markdown-existence": "node components/markdown-existence/check-markdown-existence.mjs --root .",
     "lint:max-file-lines": "node components/max-file-lines/check-max-file-lines.mjs --root .",
-    "lint:model-routing": "node components/model-routing/check-model-routing.mjs",
     "lint:no-magic-ids": "node components/no-magic-ids/check-no-magic-ids.mjs --root . --mode advisory",
     "lint:policy-ratchets": "node components/policy-ratchets/check-policy-ratchets.mjs --root .",
     "lint:pr-convention-copies": "node components/pr-convention-policy/lockstep-drift.mjs copies",
@@ -80,7 +82,6 @@
     "test:literal-ban-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/literal-ban-policy/*.test.mjs\"",
     "test:markdown-existence": "node --import ./harness/use-test-git-settings.mjs --test components/markdown-existence/check-markdown-existence.test.mjs",
     "test:max-file-lines": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/max-file-lines/check-max-file-lines.test.mjs",
-    "test:model-routing": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/model-routing/levels.test.mjs",
     "test:no-magic-ids": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/no-magic-ids/check-no-magic-ids.test.mjs",
     "test:policy-ratchets": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/policy-ratchets/*.test.mjs\"",
     "test:pr-convention-lockstep": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/pr-convention-policy/lockstep-*.test.mjs\"",
@@ -91,7 +92,6 @@
     "test:runner-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/runner-roles/*.test.mjs\"",
     "test:shared-files": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/shared-files/*.test.mjs",
-    "test:source-syntax": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/source-syntax/check-source-syntax.test.mjs",
     "test:vendor-module-purity": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/vendor-module-purity/vendor-module-purity.test.mjs",
     "test:workflow-callers": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 distribution/render-workflow-callers.test.mjs distribution/caller-conditions.test.mjs"
   },

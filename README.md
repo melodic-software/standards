@@ -86,6 +86,8 @@ This repository is public, so `pr-require-checks.yml` jobs run on GitHub-hosted 
 
 The shared checks read the policy ratchets and static-analysis rules (`biome`, `ruff`, `golangci`, `ast-grep`, `ty`, `hadolint`, `yamllint`) live from `main`. A pull request that changes them runs [`check-callers.ts`](.github/capabilities/ci-tools/check-callers.ts), which clones each public repository that calls `run-checks.yml` and fails when one gets more blocking findings than with the base rules. The log is public, so private repositories are not read.
 
+A pull request that changes `components/`, `distribution/` or `harness/` also runs the tests of `ci-workflows` that read this repository ([`check-caller-tests.ts`](.github/capabilities/ci-tools/check-caller-tests.ts)). It fails when one of them passes with the base and fails with the change.
+
 Scheduled maintenance workflows fail on drift without opening issues, with these exceptions:
 
 - `maintenance-audit-fleet.yml` opens one issue per repository that fails its zizmor, action-pin ([fleet sweep](components/zizmor/README.md#fleet-sweep)) or [Dependabot policy](components/dependabot-policy/README.md) check. The findings of a private repository stand only in its own issue; the public log shows counts.

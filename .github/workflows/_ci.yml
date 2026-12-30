@@ -271,6 +271,8 @@ jobs:
               .github/workflows/_pr-policy-checks.yml
               .node-version
               components/shared-files/**
+              components/worktree-reap/**
+              harness/shell/run-tests.sh
               harness/shell/with-test-git-settings.sh
             policy:
               .github/**

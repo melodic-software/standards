@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Where an architecture decision record (ADR) lives, what qualifies as one, what it contains, how it is confirmed and approved, and what its presence means. Mechanical rules below (filename, unique/non-reused numbers, heading structure, forbidden metadata/dates, relative links, word ceiling) are enforced in CI and preflight by [`components/adr-policy/`](https://github.com/melodic-software/standards/blob/main/components/adr-policy/README.md). Creating, rewriting, or retiring a record is Tier 3 ([autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)); the [`/architecture:adr` skill](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/adr/SKILL.md) guides drafting and review.
+Where an architecture decision record (ADR) lives, what qualifies as one, what it contains, how it is confirmed and approved, and what its presence means. Mechanical rules below (filename, unique/non-reused numbers, heading structure, forbidden metadata/dates, relative links, word ceiling) are enforced in CI and preflight by [`components/adr-policy/`](https://github.com/melodic-software/standards/blob/main/components/adr-policy/README.md). Creating, rewriting, or retiring a record is Tier 3 ([autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)).
 
 ## Qualification
 

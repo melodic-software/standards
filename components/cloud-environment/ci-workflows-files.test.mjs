@@ -4,7 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { ciWorkflows, scratch } from "../../docs/conventions/ecosystem-test-helpers/checkouts.mjs";
+import { ciWorkflows, scratch } from "#harness/checkouts.mjs";
 
 const SETUP = "components/cloud-environment/setup.sh";
 const THIS_TEST = "components/cloud-environment/ci-workflows-files.test.mjs";

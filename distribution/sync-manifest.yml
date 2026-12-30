@@ -13,12 +13,6 @@ components:
   command-label-caller:
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
-  comment-hygiene:
-    files:
-      components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
-  configuration-switches:
-    files:
-      components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
@@ -43,9 +37,6 @@ components:
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
-  go-analysis:
-    files:
-      .golangci.yml: .golangci.yml
   issue-forms:
     files:
       components/issue-body-contract/forms/agent-ready.yml: .github/ISSUE_TEMPLATE/agent-ready.yml
@@ -70,24 +61,12 @@ components:
   lychee-online-tools:
     files:
       components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online-tools.yml
-  markdownlint-home:
-    files:
-      components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
-  model-levels:
-    files:
-      components/model-routing/levels.json: .github/actions/run-automation-core/levels.json
   node-runtime:
     files:
       .node-version: .node-version
   npm-config:
     files:
       .npmrc: .npmrc
-  pages-publish:
-    files:
-      components/cloud-environment/pages-publish: .local/bin/pages-publish
-  path-detection:
-    files:
-      components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
@@ -126,15 +105,9 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
-  stateful-verify-caller:
-    files:
-      components/stateful-verify/pr-verify-stateful.yml: .github/workflows/pr-verify-stateful.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  trusted-actors:
-    files:
-      components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -180,7 +153,6 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -200,14 +172,12 @@ targets:
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config-extras
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - stateful-verify-caller
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
@@ -220,19 +190,15 @@ targets:
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - pr-check-contract-hosted-caller
       - pr-review-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - vendor-module-purity
     dest-overrides:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
-      vendor-module-purity:
-        components/vendor-module-purity/vendor-module-purity.mjs: src/lanes-token-broker/test/vendor-module-purity.mjs
     locally-owned:
       pr-unblock-caller:
         reason: >-
@@ -242,26 +208,18 @@ targets:
     managed:
       - check-defaults
       - command-label-caller
-      - comment-hygiene
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config-extras
-      - model-levels
-      - node-runtime
       - npm-config
-      - path-detection
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
       - tsconfig
       - vendor-module-purity
     dest-overrides:
-      comment-hygiene:
-        components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
       lefthook-config-extras:
         components/lefthook/lefthook-extras.yaml: lefthook.yml
-      path-detection:
-        components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
@@ -271,6 +229,9 @@ targets:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
           maintenance-scan-codeql-caller.yml.
+      node-runtime:
+        reason: >-
+          Its actions install this version for every repository, so it moves the version itself.
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
@@ -287,18 +248,19 @@ targets:
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
+      work-implement-caller:
+        reason: >-
+          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -308,9 +270,6 @@ targets:
       - telemetry-schedule-caller
       - work-admission-caller
       - work-implement-caller
-    dest-overrides:
-      configuration-switches:
-        components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
@@ -322,7 +281,6 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - telemetry-schedule-caller
     dest-overrides:
@@ -342,6 +300,9 @@ targets:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd test program, which no other repository has.
       work-admission-caller:
         reason: >-
           Triggers workflow_run on its local On Pull Request Merge workflow and validates runs
@@ -369,19 +330,14 @@ targets:
       - ad-hoc-agent-caller
       - command-label-caller
       - editorconfig
-      - go-analysis
       - issue-triage-caller
       - lefthook-config
-      - markdownlint-home
-      - node-runtime
       - npm-config
-      - pages-publish
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
-      - repository-text
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
@@ -389,21 +345,23 @@ targets:
       - work-admission-caller
       - work-implement-caller
     dest-overrides:
-      markdownlint-home:
-        components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
-      pages-publish:
-        components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
+    locally-owned:
+      node-runtime:
+        reason: >-
+          Each machine installs this version. A bump also moves its mise lock file.
+      repository-text:
+        reason: >-
+          Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.
   melodic-software/game-studio:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
       - editorconfig
       - lychee-online-game-studio
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
@@ -434,11 +392,9 @@ targets:
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller
-      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - lefthook-config
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -446,10 +402,7 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - trusted-actors
     dest-overrides:
-      configuration-switches:
-        components/configuration-switches/switches.json: .github/governance-verify/switches.json
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       pr-review-version-bump-caller:
@@ -523,7 +476,6 @@ targets:
       - command-label-caller
       - editorconfig
       - issue-triage-caller
-      - node-runtime
       - npm-config
       - pr-check-contract-hosted-caller
       - pr-review-version-bump-caller
@@ -564,13 +516,11 @@ targets:
       - command-label-caller
       - gardening-schedule-caller
       - lychee-online-tools
-      - node-runtime
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
-      - stateful-verify-caller
       - tsconfig
       - work-implement-caller
     dest-overrides:
