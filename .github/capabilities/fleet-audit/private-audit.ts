@@ -4,20 +4,20 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { callGhApi, failRun, OWNER, report } from "../shared/github.ts";
-import { renderBugBody } from "../shared/issue-body.ts";
+import { loadIssueBodyContract } from "#components/issue-body-contract/issue-body.mts";
+
+import { callGhApi, failRun, report } from "../shared/github.ts";
 import { trackPrivateRepositories } from "../shared/private-repositories.ts";
 import type { BatchAuditReport } from "./fleet-plan.ts";
+import {
+  FLEET_AUDIT_ISSUE_MARKER,
+  FLEET_AUDIT_ISSUE_TITLE,
+  localCommand,
+  renderFleetAuditIssueBody,
+} from "./report-format.ts";
 
 const BATCH_ID = "private";
-const ISSUE_TITLE = "Daily fleet audit fails on the default branch";
-const ISSUE_MARKER = "<!-- melodic-software/standards maintenance-audit-action-pins -->";
-const DOCS = `https://github.com/${OWNER}/standards/blob/main/components`;
 const MAX_FINDINGS_LENGTH = 50_000;
-
-function localCommand(name: string): string {
-  return `BATCH_REPOSITORIES='[{"repository":"${name}"}]' ZIZMOR=zizmor node .github/capabilities/fleet-audit/audit-fleet.ts run-batch`;
-}
 
 function formatFindings(output: string, cloneDir: string): string {
   const text = output
@@ -26,35 +26,12 @@ function formatFindings(output: string, cloneDir: string): string {
     .replaceAll(/^::error::/gmu, "")
     .replaceAll(/^(\s*)`{3,}/gmu, "$1'''")
     .trim();
-  return text.length > MAX_FINDINGS_LENGTH
-    ? `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under the steps to reproduce prints the rest]`
-    : text;
-}
-
-export function renderIssueBody(
-  name: string,
-  failedChecks: readonly string[],
-  findings: string,
-  runUrl: string,
-): string {
-  return renderBugBody(ISSUE_MARKER, {
-    goal: `The default branch of this repository passes the fleet audit, so that no gap is left in workflow security, action pinning or dependency updates.`,
-    "acceptance-criteria": `- The default branch passes the fleet audit, with no check failing. Proof: the next daily audit passes and closes this issue.`,
-    constraints: `Correct every finding on the default branch. Where a Dependabot finding names its own fix, make the change in the file it names, which can be the policy in \`${OWNER}/standards\`.
-
-Not a fix: a \`# zizmor: ignore\` comment, deleting \`.github/dependabot.yml\` or one of its \`updates\` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails.`,
-    "expected-behavior": `The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
-    "actual-behavior": `[This run](${runUrl}) found findings in: ${failedChecks.join(", ")}. The public log of the run shows only counts, so the findings are here. The daily audit rewrites this list.
-
-\`\`\`text
-${findings}
-\`\`\``,
-    "steps-to-reproduce": `Run this in a clone of \`${OWNER}/standards\` after \`npm run install:deps\`:
-
-\`\`\`sh
-${localCommand(name)}
-\`\`\``,
-  });
+  if (text.length <= MAX_FINDINGS_LENGTH) {
+    return text;
+  }
+  const stepsHeading =
+    loadIssueBodyContract().sections["steps-to-reproduce"]?.heading ?? "Steps to reproduce";
+  return `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under ${stepsHeading} prints the rest]`;
 }
 
 function inspectRepository(name: string, script: string, token: string, runUrl: string) {
@@ -81,7 +58,15 @@ function inspectRepository(name: string, script: string, token: string, runUrl: 
     const findings = formatFindings(stdout, path.join(scratch, "repos", name));
     return {
       issueBody:
-        failedChecks.length > 0 ? renderIssueBody(name, failedChecks, findings, runUrl) : undefined,
+        failedChecks.length > 0
+          ? renderFleetAuditIssueBody({
+              visibility: "private",
+              repository: name,
+              failedChecks,
+              findings,
+              runUrl,
+            })
+          : undefined,
     };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -104,8 +89,8 @@ export function runPrivateAudit(script: string): void {
       repositories,
       tracker: {
         author: ISSUE_AUTHOR,
-        marker: ISSUE_MARKER,
-        title: ISSUE_TITLE,
+        marker: FLEET_AUDIT_ISSUE_MARKER,
+        title: FLEET_AUDIT_ISSUE_TITLE,
         recovered: "The default branch passes the fleet audit",
       },
       runUrl,
@@ -124,7 +109,7 @@ export function runPrivateAudit(script: string): void {
   report(`${lines.join("\n")}\n`);
   if (failing > 0) {
     failRun(
-      `${String(failing)} private repositories have findings. Fix: correct the findings that the open issue "${ISSUE_TITLE}" lists in each of them. Leaving the repository out is not a fix.`,
+      `${String(failing)} private repositories have findings. Fix: correct the findings that the open issue "${FLEET_AUDIT_ISSUE_TITLE}" lists in each of them. Leaving the repository out is not a fix.`,
     );
   }
   if (problems.length > 0) {

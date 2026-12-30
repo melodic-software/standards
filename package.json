@@ -2,12 +2,14 @@
   "name": "standards",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "license": "UNLICENSED",
   "description": "Normative, tested repository-quality components and conventions.",
   "engines": {
     "node": ">=24 <25"
   },
   "imports": {
+    "#components/*": "./components/*",
     "#harness/*": "./harness/*"
   },
   "devDependencies": {
@@ -70,7 +72,7 @@
     "test:global-agent-settings": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-settings/render.test.mjs",
     "test:global-agent-instructions": "node --import ./harness/use-test-git-settings.mjs --test components/global-agent-instructions/instructions.test.mjs",
     "test:issue-fields": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-fields/fields.test.mjs",
-    "test:issue-templates": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-body-contract/issue-templates.test.mjs",
+    "test:issue-templates": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/issue-body-contract/issue-templates.test.mjs components/issue-body-contract/issue-body.test.mts",
     "test:literal-ban-policy": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 \"components/literal-ban-policy/*.test.mjs\"",
     "test:markdown-existence": "node --import ./harness/use-test-git-settings.mjs --test components/markdown-existence/check-markdown-existence.test.mjs",
     "test:max-file-lines": "node --import ./harness/use-test-git-settings.mjs --test --test-concurrency=4 components/max-file-lines/check-max-file-lines.test.mjs",
