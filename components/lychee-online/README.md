@@ -43,6 +43,7 @@ same hosts at once.
 
 | Target | Cron (UTC) | Source |
 | --- | --- | --- |
+| `claude-code-plugins` | `37 11 * * 2` (Tuesday 11:37) | `targets/claude-code-plugins.yml` |
 | `tools` | `13 11 * * 3` (Wednesday 11:13) | `targets/tools.yml` |
 | `game-studio` | `13 11 * * 4` (Thursday 11:13) | `targets/game-studio.yml` |
 
@@ -50,7 +51,8 @@ same hosts at once.
 
 The caller references the first-party reusable at `@v1`, and
 `components/runner-policy/policy.json` carries its path-keyed
-`approvedReusableWorkflowContracts` entry. When the reusable's `workflow_call` inputs, secrets or
+`approvedReusableWorkflowContracts` entry, since `claude-code-plugins` runs the
+runner-policy gate. When the reusable's `workflow_call` inputs, secrets or
 permissions change on ci-workflows `main`, update that contract's
 `allowedInputs`, `allowedSecrets` and `minimumCallerPermissions` and run
 `npm run test:runner-policy`.

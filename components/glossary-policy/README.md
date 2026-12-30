@@ -25,39 +25,13 @@ With `--ref`, the file list, glossaries, term uses and repository config come fr
 - Symlinks and submodules are skipped.
 - A partial clone is not fetched. A missing blob fails the run and names the path and object ID. This relies on `GIT_NO_LAZY_FETCH`, which older Git releases ignore.
 
-## Default-on rules
-
-These rules are on by default. A repository can turn one off in `.github/glossary-policy.json`.
-
-- `forbidAlsoCalledMarkers`: flags `Also called:` lines (rule `also-called-marker`).
-- `forbidUnreferencedTerms`: flags terms with no use outside the glossaries and map (rule `unreferenced-term`).
-- `requireReadmePointer`: with a root glossary or a glossary map, `README.md` must link one of them (rule `missing-readme-glossary-pointer`). A link in another file, such as `AGENTS.md`, does not count.
-
-## Staging glossaries for review
-
-[`stageGlossaries`](lib/stage-budget.mjs) picks the glossaries that fit the byte budgets for a set of changed files, and reports what it left out and why. It reads only through the port it is given. A canonical `GLOSSARY.md` is staged when a changed file sits in its directory; an `additionalGlossaryPaths` page only when it changed itself.
-
-## Configuration cascade
-
-[`loadConfig`](lib/config.mjs) applies these layers in order.
-
-1. Component defaults in [`policy.json`](policy.json).
-2. Optional `docs/conventions/domain-driven-design.yaml` (`glossary_file` and `glossary_map_file`).
-3. Optional `.github/glossary-policy.json` (repo-local overrides matching [`policy.schema.json`](policy.schema.json)).
-4. Explicit `--config <file>` CLI override.
-
-## Byte budgets
-
-Review tools can read `maxBytes`, `mapMaxBytes` and `maxTotalBytes` directly from [`policy.json`](policy.json) or call [`await loadDefaultPolicy()`](lib/config.mjs) for validated defaults. For a repository's effective settings, use [`checkRepository`](check-glossaries.mjs) and read the returned `config`.
-
-See the [schema](policy.schema.json) for each budget's scope and the [boundary tests](byte-budgets.test.mjs) for examples.
-
 ## Checked rules
 
-- [File discovery](lib/discovery.mjs), [map size and staged total](lib/validate.mjs)
-- [Term format and individual glossary size](lib/parse-glossary.mjs)
-- [Unreferenced terms](lib/term-usage.mjs) (`unreferenced-term`, enabled by default through `forbidUnreferencedTerms`). Each entry needs a use in a text file outside the glossaries and map. The check skips ignored directories and matches whole words case-insensitively, splitting `camelCase`, `PascalCase` and `snake_case`. A multiword term matches consecutive words in one file. For example, `nextBillingCycle` counts for “Billing cycle”. With `--files-stdin`, the checker searches the full tree for terms from in-scope glossaries.
-- [Map coverage and shared terms](lib/validate-map.mjs)
+Configuration layers resolve in order: [`policy.json`](policy.json) (schema: [`policy.schema.json`](policy.schema.json)), optional `docs/conventions/domain-driven-design.yaml` (`glossary_file`, `glossary_map_file`), optional `.github/glossary-policy.json`, and explicit `--config`.
+
+- `forbidUnreferencedTerms` (`unreferenced-term`, on by default): requires every term to appear outside the glossaries and map, matching whole words case-insensitively and splitting `camelCase`, `PascalCase`, and `snake_case` (multiword terms match consecutive words in one file; `--files-stdin` searches the full tree for terms from in-scope glossaries).
+- `requireReadmePointer`: requires `README.md` (not `AGENTS.md`) to link the root glossary or glossary map when present.
+- `forbidAlsoCalledMarkers`, file discovery, heading-only term format, byte budgets, and `GLOSSARY-MAP.md` coverage live under `lib/`.
 
 [Lychee](../lychee/README.md) checks the links and anchors of these files, as of every other Markdown file.
 

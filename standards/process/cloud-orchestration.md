@@ -9,6 +9,8 @@ Organization runbook for operating a local session as a thin human-in-the-loop o
 
 ## Local vs cloud boundary
 
+Where the full test suite of a change runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle). For other work:
+
 - **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, and GPU- or host-bound hardware tasks.
 - **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell (`mode: readonly`). Pass `runTests: true` to `start_readonly_cloud_run` (`mode: verify`) for safe report-only test runs in the cloud sandbox with no repository writes or pull request.
 - **Offload to cloud, web research:** put the question into an issue and add `needs-research`. The [research agent](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0014-give-research-the-open-web-and-nothing-worth-stealing.md) has the open web and posts its report on the issue. The label starts nothing where `WORKFLOWS_DISABLED` is `true` or `automation.json` turns the research stage off. In a private repository the agent sees no code, and only issues and comments that people wrote and edited. Its searches can reveal what the issue says, so leave out secrets and private details that the question does not need.
@@ -25,13 +27,13 @@ Skip whichever harness is already driving the active session, and fan out indepe
 - **Read-only and draft pull request runs:** start them without asking, from any harness, on public and private repositories, within the limits below.
 - **Every other workflow start:** ask a person first, and only from Claude Code. This covers `dispatch_cloud_workflow`, `gh preflight dispatch` in any mode because it does not check the limits below, and a `delegate_cloud_issue` call that names a workflow or a trigger label.
 - **Cloud pull request limit:** the workflow refuses a draft pull request run while too many pull requests from cloud runs of the same capability are open ([limits](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/ad-hoc/ad-hoc-context.ts)). Pull requests of people and local agents do not count.
-- **Monthly budget:** while the [budget failover](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/reconcile-ci-budget-failover/action.yml) is active, work on private repositories stays local.
+- **Private repositories:** work stays local unless `gh preflight facts` reports `usageAllowance` as `available`.
 - **Public repositories:** never put private text into a run. Its instructions and results are public, and no tool checks the text for you.
 
 ## Step 1: Probe headroom, peers, and targets
 
 1. Check local host headroom and peer overlap (`gh preflight peers -R <owner>/<repo>`) before queuing heavy local work.
-2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the budget.
+2. Call `list_cloud_targets` for the allowlisted repositories, then `describe_cloud_target` for each target. It says whether the repository can take each kind of run now, and why not; with [`gh preflight facts`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts) configured as its facts command, that includes the usage allowance.
 3. On a [refusal](https://github.com/melodic-software/tools/blob/main/servers/cloud-delegate/README.md#refusals), distinguish transient capacity limits from permanent policy refusals:
    - **Transient capacity refusals:** on `RUN_LIMIT_REACHED`, wait via `await_cloud_event` on the returned `activeRunIds` and retry once a slot opens; on `API_RESERVE_REACHED`, wait until `retryAt` and retry. Do not fall back to local work just because cloud slots are full.
    - **Permanent policy refusals or missing tools** (`CHANGES_NOT_ALLOWED`, `NOT_INSTALLED`, `USAGE_ALLOWANCE_EXHAUSTED`, `NOT_ENABLED`, or an unavailable tool): work locally and report the reason verbatim. Never widen an allowlist or start the run another way.

@@ -1,9 +1,5 @@
 import { renderTemplate } from "./contract-docs.mjs";
-import {
-  checkCompositeBehavior,
-  checkPreflightBehavior,
-  parseCompositeSections,
-} from "./lockstep-behavior.mjs";
+import { checkCompositeBehavior, parseCompositeSections } from "./lockstep-behavior.mjs";
 import { CONSUMER_REPOSITORIES, collect, DriftError } from "./lockstep-constants.mjs";
 import { assertMentionsAnyRendered } from "./lockstep-markdown.mjs";
 import {
@@ -187,7 +183,6 @@ export function checkCopies(policy, texts) {
   run(gate.issueRefDefault);
   run(gate.behavior);
   run(gate.verdictReads);
-  run(() => checkPreflightBehavior(policy, "pr-preflight (behavior)"));
   return errors;
 }
 

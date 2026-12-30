@@ -94,6 +94,16 @@ test("an old finding passes in a renamed file until the file has one more", (t) 
   assert.match(runHook(rootDir, "é[1].ps1").stderr, /^é\[1\]\.ps1: .* 1 before, 2 now\.$/mu);
 });
 
+test("a file that moves out of a skipped folder brings its findings as new", (t) => {
+  const { rootDir } = useRepository(t);
+  const rest = "$one = 1\n$two = 2\n$three = 3\n";
+  commitFiles(rootDir, { "tests/run.ps1": `Wait-Process -Timeout 30\n${rest}`, "src/a.ps1": rest });
+  git(rootDir, "mv", "tests/run.ps1", "src/run.ps1");
+  const run = runHook(rootDir, "src/run.ps1");
+  assertPasses(run);
+  assert.match(run.stdout, /\[UnnamedTimeout\] 0 before, 1 now\./u);
+});
+
 test("a syntax error and a suppressed finding do not fail here", (t) => {
   const { rootDir } = useRepository(t);
   const suppression = `[Diagnostics.CodeAnalysis.SuppressMessageAttribute('${RULE}', '')]\nparam()\n`;

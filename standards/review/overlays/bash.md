@@ -117,6 +117,9 @@ contract. This overlay owns only what a shell script should do itself.
   top-level behavior invokes it as a subprocess. Sourcing it runs that
   top-level code inside the test shell, which causes false passes and side
   effects. Important.
+- **Print the working directory with `printf` in fixtures**: a test fixture uses
+  `printf '%s\n' "$PWD"` instead of bare `pwd`, which secret scanners
+  (GitGuardian) misread.
 
 [1]: https://github.com/melodic-software/standards/tree/main/components/shellcheck
 [3]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html

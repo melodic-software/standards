@@ -44,6 +44,17 @@ writeFiles(TEST_RULES_DIR, {
     "  pattern: $EXPR === true",
     "",
   ].join("\n"),
+  "rules/test-scoped-ts.yaml": [
+    "id: scoped-comparison",
+    "language: TypeScript",
+    "severity: error",
+    "metadata: { gate: new-only }",
+    "message: Drop the comparison.",
+    'files: ["src/**"]',
+    "rule:",
+    "  pattern: $EXPR !== true",
+    "",
+  ].join("\n"),
   "rules/test-error-go.yaml": [
     "id: positive-condition-first-go",
     "language: Go",
@@ -146,6 +157,33 @@ test("an old banned comparison passes in an edited, moved or unchanged file", (t
   assertPasses(runHook(rootDir, "src/switches.ts"));
 });
 
+const SCOPED = "export const off = value !== true;\n";
+const REST = "export const one = 1;\nexport const two = 2;\nexport const three = 3;\n";
+
+test("a rule that reads only some folders knows the old findings there", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { [FILE]: SCOPED });
+  stage(rootDir, { [FILE]: SCOPED + REST });
+  assertPasses(runHook(rootDir, FILE));
+  stage(rootDir, { [FILE]: SCOPED + SCOPED.replace("off", "alsoOff") });
+  const run = runHook(rootDir, FILE);
+  assertFailsOnlyOn(run, "scoped-comparison");
+  assert.match(run.stderr, /1 before, 2 now\.\n$/u);
+});
+
+const SILENT = "try {\n  run();\n} catch {}\n";
+for (const [from, run, finding, rule] of [
+  ["tools/flags.ts", runHook, SCOPED, "scoped-comparison"],
+  ["src/fixtures/flags.ts", runOrgHook, SILENT, "silent-catch-typescript"],
+]) {
+  test(`a file that moves out of ${from}, where ${rule} does not look, brings its findings as new`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [from]: finding + REST, "src/one.ts": "export {};\n" });
+    git(rootDir, "mv", from, FILE);
+    assertFailsOnlyOn(run(rootDir, FILE), rule);
+  });
+}
+
 const STEP_FILE = ".github/workflows/a.yml";
 const stepsOf = (...commands) =>
   `jobs:\n  a:\n    steps:\n${commands.map((command) => `      - run: ${command}\n`).join("")}`;
@@ -166,14 +204,6 @@ for (const [file, textOf] of [
     assert.match(run.stderr, /1 before, 2 now\.\n$/u);
   });
 }
-
-test("a file that moves into the folders of a rule brings its findings as new", (t) => {
-  const { rootDir } = useRepository(t);
-  commitFiles(rootDir, { "tools/a.sh": scriptOf(FORCED, "echo one", "echo two", "echo three") });
-  fs.mkdirSync(path.join(rootDir, "scripts"));
-  git(rootDir, "mv", "tools/a.sh", "scripts/a.sh");
-  assertFailsOnlyOn(runOrgHook(rootDir, "scripts/a.sh"), "raw-git-push-force");
-});
 
 test("one more banned comparison beside an old one fails until the old count is back", (t) => {
   const { rootDir } = useRepository(t);

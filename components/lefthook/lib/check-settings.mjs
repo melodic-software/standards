@@ -5,9 +5,10 @@ import {
   CONFIG_PROBE_ORDER,
   DEFAULT_CONFIG_PATH,
 } from "../../literal-ban-policy/lib/repository-paths.mjs";
-import { readFileAt } from "../../max-file-lines/git-changes.mjs";
+import { readFilesAt } from "../../max-file-lines/git-changes.mjs";
 
 const INDEX = "";
+const COMMIT = "HEAD";
 const EMPTY_CONFIG = { file: DEFAULT_CONFIG_PATH, text: "{}" };
 
 const toCamelCase = (check) => check.replace(/-(\w)/gu, (_, letter) => letter.toUpperCase());
@@ -20,7 +21,18 @@ function findConfig(readText) {
   return null;
 }
 
-const findConfigAt = (ref) => findConfig((file) => readFileAt(".", ref, file));
+function loadConfigs() {
+  const versions = [INDEX, COMMIT].flatMap((ref) =>
+    CONFIG_PROBE_ORDER.map((file) => ({ ref, file })),
+  );
+  const texts = readFilesAt(".", versions);
+  const findAt = (ref) =>
+    findConfig((file) => texts[versions.findIndex((it) => it.ref === ref && it.file === file)]);
+  return { staged: findAt(INDEX), committed: findAt(COMMIT) };
+}
+
+let configs;
+const readConfigs = () => (configs ??= loadConfigs());
 
 function parseChecks({ file, text }) {
   try {
@@ -33,23 +45,21 @@ function parseChecks({ file, text }) {
 }
 
 function readCommittedChecks() {
-  const config = findConfigAt("HEAD");
-  if (config === null) return null;
+  const { committed } = readConfigs();
+  if (committed === null) return null;
   try {
-    return parseChecks(config);
+    return parseChecks(committed);
   } catch {
     return null;
   }
 }
 
 export function hasSettings() {
-  return CONFIG_PROBE_ORDER.some(
-    (file) => existsSync(file) || readFileAt(".", "HEAD", file) !== null,
-  );
+  return CONFIG_PROBE_ORDER.some((file) => existsSync(file)) || readConfigs().committed !== null;
 }
 
 export function readChecks() {
-  const stagedConfig = findConfigAt(INDEX) ?? EMPTY_CONFIG;
+  const stagedConfig = readConfigs().staged ?? EMPTY_CONFIG;
   return {
     committed: readCommittedChecks(),
     staged: parseChecks(stagedConfig),

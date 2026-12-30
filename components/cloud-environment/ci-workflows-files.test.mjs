@@ -16,6 +16,7 @@ while [[ "$1" != --output ]]; do shift; done
 printf '#!/bin/sh\\necho "%s"\\n' "$url" >"$2"
 `,
   sha256sum: `#!/usr/bin/env bash
+cat >/dev/null
 echo "\${SHA256:-} -"
 `,
   tar: `#!/usr/bin/env bash
