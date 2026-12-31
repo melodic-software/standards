@@ -14,3 +14,5 @@ test("comment only", () => { /* placeholder */ }); // finding
 test("subtest parent", async (t: { test: typeof test }) => {
   await t.test("empty subtest", () => {}); // finding
 });
+test("empty", { skip: false }, () => {}); // finding
+test("empty", { todo: false }, () => {}); // finding

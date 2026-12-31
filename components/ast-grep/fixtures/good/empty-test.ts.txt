@@ -14,6 +14,7 @@ declare namespace it {
 test("verifies sum", () => {
   assert.strictEqual(1 + 2, 3);
 });
+test("works", () => { /* arrange */ assert.strictEqual(actual, expected); /* done */ });
 it("verifies async result", async () => {
   assert.strictEqual(await Promise.resolve(2), 2);
 });

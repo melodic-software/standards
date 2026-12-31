@@ -10,6 +10,7 @@ test("renders badge", () => {
   const el = <span>ok</span>;
   assert.ok(el);
 });
+test("works", () => { /* arrange */ assert.strictEqual(actual, expected); /* done */ });
 test.skip("deferred view", () => {});
 test.todo("planned view");
 const skip = true;

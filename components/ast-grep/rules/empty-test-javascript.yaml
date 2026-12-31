@@ -25,7 +25,13 @@ rule:
           has:
             field: body
             kind: statement_block
-            regex: '^\{(?:[\s;]|//[^\n]*|/\*[\s\S]*?\*/)*\}$'
+            not:
+              has:
+                not:
+                  any:
+                    - kind: comment
+                    - kind: empty_statement
+                    - regex: "^[{}]$"
   not:
     any:
       - matches: generated-source
@@ -37,5 +43,13 @@ rule:
               any:
                 - kind: pair
                   has: { field: key, regex: "^(?:skip|todo)$" }
+                  not:
+                    has:
+                      field: value
+                      any:
+                        - kind: "false"
+                        - kind: "null"
+                        - kind: "undefined"
+                        - regex: '^(?:0|''''|""|``)$'
                 - kind: shorthand_property_identifier
                   regex: "^(?:skip|todo)$"

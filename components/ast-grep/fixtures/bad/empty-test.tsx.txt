@@ -4,3 +4,5 @@ declare function it(name: string, fn: () => void): void;
 test("renders badge", () => {}); // finding
 it("renders async view", async () => {}); // finding
 test("comment only view", () => { /* placeholder */ }); // finding
+test("empty", { skip: false }, () => {}); // finding
+test("empty", { todo: false }, () => {}); // finding
