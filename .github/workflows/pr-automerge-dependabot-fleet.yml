@@ -17,7 +17,8 @@ on:
       review-repository:
         description: >-
           Name of the public repository, without its owner, in which one
-          waiting review starts again. Nothing else then runs.
+          waiting review starts again. Nothing else then runs, and dry-run
+          has no effect.
         type: string
         default: ""
       review-number:
