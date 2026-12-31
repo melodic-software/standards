@@ -1,7 +1,7 @@
 export const FIRST_TRIES = 5;
-export const RETEST_TRIES = 12;
-const RETEST_FALL = 3;
-const LOSS_FALL = 6;
+export const RETEST_TRIES = 30;
+const RETEST_FALL = 2;
+const LOSS_FALL = 10;
 const MARGIN_POINTS = -2;
 const ONE_SIDED_95 = 1.6449;
 
