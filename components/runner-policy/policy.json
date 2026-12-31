@@ -567,6 +567,7 @@
       "allowedInputs": ["cli-version"],
       "allowedOutputs": ["cli-path", "cli-version"]
     },
+    "melodic-software/ci-workflows/.github/actions/install-golangci-lint": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
       "allowedInputs": ["install-bwrap", "remove-sudo"]
