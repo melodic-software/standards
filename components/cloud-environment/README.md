@@ -38,7 +38,7 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 - **Versions** are read from their owners at build time, so there is no list to maintain here. `gitleaks`, `shellcheck`, `shfmt`, `editorconfig-checker`, `typos`, `actionlint` and `zizmor` use the version, asset and SHA-256 in the [`ci-workflows`](https://github.com/melodic-software/ci-workflows) action of the same name, installed by its `install-release.sh`. `sqruff` and `hadolint` use the installers of the `check-static-analysis` action there. `golangci-lint` uses the version, SHA-256 and installer of the `install-golangci-lint` action there. `ruff`, `ty`, `yamllint`, `tombi`, `gdtoolkit` (`gdlint`, `gdformat`), `ast-grep` and `biome` use the versions that `ci-workflows` pins. If `ci-workflows` has a `<tool>-requirements.txt` beside the file that pins `ruff`, `ty`, `yamllint`, `tombi` or `gdtoolkit`, the tool is installed from it with [hash checking](https://docs.astral.sh/uv/reference/cli/#uv-pip-install--require-hashes). `lefthook` and `markdownlint-cli2` come from this repository's [`package-lock.json`](../../package-lock.json), and `pygments` from the hashes in [`requirements.txt`](../lefthook/comment-lint/requirements.txt). `PSScriptAnalyzer` uses the version of the `ci-workflows` action of the same name. `gawk` and `systemd-analyze` are Ubuntu packages, installed only where the image lacks them. A repository's own `node_modules` copy of Biome or markdownlint-cli2 still comes first.
 - **A tool that a new hook requires** must be installed here too: `setup.test.sh` fails until `setup.sh` installs it or the test says where it comes from.
 - **A failed install** prints one line and never stops the session. The hook that needs the missing tool then says how to install it. Without lefthook no hook runs at all, so that line names the command that installs it.
-- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, PowerShell and PSScriptAnalyzer, which the runner image has.
+- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, PowerShell and PSScriptAnalyzer, which the runner image has. With `gh-preflight` as second argument it installs only that extension.
 - **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
 
 ## Global agent instructions
@@ -83,7 +83,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 
 ## Pins, network prerequisite, and verification stamp
 
-- **Pinned release assets (amd64, SHA-256 verified):**
+- **Pinned release assets (amd64, `gh-preflight` also arm64, SHA-256 verified):**
   - `gh` **2.108.0** (keep in lockstep with `dotfiles` mise and `setup.test.sh`)
   - `github/gh-stack` **0.3.0**
   - `github/gh-actions-lock` **0.5.1**
