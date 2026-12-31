@@ -18,7 +18,7 @@ on:
         type: string
         default: main
       cases:
-        description: Empty runs the cases that can tell texts apart, `all` runs every case, or give comma-separated case ids
+        description: Comma-separated case ids, or `all`. Empty compares texts on the cases that can tell them apart; check-grader needs a value
         type: string
         default: ""
       tries:

@@ -15,7 +15,8 @@ const { values } = parseArgs({
     workers: { type: "string", default: "2" },
   },
 });
-const jobs = pickCases(loadCases(), values.cases ?? "").flatMap((entry) => [
+if (!values.cases) throw new Error("Give --cases: all, or comma-separated case ids.");
+const jobs = pickCases(loadCases(), values.cases).flatMap((entry) => [
   { entry, answer: "good", expected: "pass" },
   { entry, answer: "bad", expected: "fail" },
 ]);

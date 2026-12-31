@@ -41,7 +41,6 @@ async function readServedModel(ask) {
 }
 
 function chooseCases(all, tested) {
-  if (values.cases === "all") return all;
   if (!values.cases) return selectCases(all, readHistory(), tested);
   return pickCases(all, values.cases);
 }
