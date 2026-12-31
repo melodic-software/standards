@@ -5,7 +5,7 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 
 import { createAgent, createGrader } from "./agents.mjs";
-import { loadCases } from "./cases.mjs";
+import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
 import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
@@ -43,10 +43,7 @@ async function readServedModel(ask) {
 function chooseCases(all, tested) {
   if (values.cases === "all") return all;
   if (!values.cases) return selectCases(all, readHistory(), tested);
-  const wanted = new Set(values.cases.split(","));
-  const chosen = all.filter(({ id }) => wanted.has(id));
-  if (chosen.length !== wanted.size) throw new Error("--cases names a case that does not exist.");
-  return chosen;
+  return pickCases(all, values.cases);
 }
 
 function openRun(directory, inputs) {
@@ -119,7 +116,7 @@ const run = openRun(values.out, {
   graderModel: values["grader-model"] ?? "default",
   tries: Number(values.tries),
   texts: Object.values(texts).map((text) => createHash("sha256").update(text).digest("hex")),
-  cases: cases.map(({ id }) => id),
+  cases: cases.map((entry) => `${entry.id} ${fingerprint(entry)}`),
 });
 const resultsFile = path.join(values.out, "results.jsonl");
 const rows = readJsonLines(resultsFile);

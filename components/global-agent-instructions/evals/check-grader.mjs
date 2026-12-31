@@ -4,7 +4,7 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 
 import { createGrader } from "./agents.mjs";
-import { loadCases } from "./cases.mjs";
+import { loadCases, pickCases } from "./cases.mjs";
 import { grade, runJobs } from "./runner.mjs";
 
 const { values } = parseArgs({
@@ -15,13 +15,10 @@ const { values } = parseArgs({
     workers: { type: "string", default: "2" },
   },
 });
-const wanted = new Set(values.cases.split(","));
-const jobs = loadCases()
-  .filter(({ id }) => wanted.has(id))
-  .flatMap((entry) => [
-    { entry, answer: "good", expected: "pass" },
-    { entry, answer: "bad", expected: "fail" },
-  ]);
+const jobs = pickCases(loadCases(), values.cases ?? "").flatMap((entry) => [
+  { entry, answer: "good", expected: "pass" },
+  { entry, answer: "bad", expected: "fail" },
+]);
 const ask = createGrader(values["grader-model"]);
 const wrong = [];
 let graded = 0;

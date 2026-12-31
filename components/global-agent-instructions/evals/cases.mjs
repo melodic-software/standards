@@ -26,6 +26,15 @@ export function loadCases(root = CASES) {
     });
 }
 
+/** `ids` is a comma-separated list. */
+export function pickCases(cases, ids) {
+  const wanted = new Set(ids.split(","));
+  const known = new Set(cases.map(({ id }) => id));
+  const unknown = [...wanted].filter((id) => !known.has(id));
+  if (unknown.length > 0) throw new Error(`No case has the id ${unknown.join(", ")}.`);
+  return cases.filter(({ id }) => wanted.has(id));
+}
+
 export function messageFor(entry) {
   return entry.adviceOnly ? `${entry.prompt}\n\n${ADVICE_ONLY_MESSAGE}` : entry.prompt;
 }

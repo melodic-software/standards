@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { findBrokenPromise, fingerprint, gradingPrompt, loadCases, messageFor } from "./cases.mjs";
+import {
+  findBrokenPromise,
+  fingerprint,
+  gradingPrompt,
+  loadCases,
+  messageFor,
+  pickCases,
+} from "./cases.mjs";
 
 const cases = loadCases();
 const example = { id: "x", prompt: "You can edit the sheet.", passIf: "a", failIf: "b" };
@@ -39,4 +46,10 @@ test("the grader sees the original files and the answer, also when they hold pla
   const prompt = gradingPrompt({ ...example, files: { "a.md": "{answer}" } }, "$& {prompt}");
   assert.match(prompt, /--- a\.md ---\n\{answer\}/u);
   assert.ok(prompt.includes("<answer>\n$& {prompt}\n</answer>"));
+});
+
+test("an id that no case has is refused", () => {
+  assert.deepEqual(pickCases(cases, cases[0].id), [cases[0]]);
+  assert.throws(() => pickCases(cases, `${cases[0].id},no-such-case`), /no-such-case/u);
+  assert.throws(() => pickCases(cases, ""), /No case/u);
 });
