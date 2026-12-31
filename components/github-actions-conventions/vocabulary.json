@@ -123,6 +123,10 @@
       },
       { "name": "run-review-evals" },
       {
+        "name": "run-rule-evals",
+        "purpose": "Compare a proposed text of the global agent rules with the current one on a fixed set of tasks."
+      },
+      {
         "name": "scan-codeql",
         "purpose": "Run nightly activity-delta and budget-gated CodeQL code scanning."
       },
