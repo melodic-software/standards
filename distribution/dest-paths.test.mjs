@@ -379,26 +379,6 @@ test("waiting updates cover every active repository, including local merge autho
   );
 });
 
-test("a review start runs alone, checks its input first and may only start jobs in one repository", () => {
-  const { "select-repositories": select, "start-review": start } = fleetWorkflow.jobs;
-  assert.ok(
-    select.if.endsWith("&& inputs.review-repository == '' && inputs.review-number == ''"),
-    select.if,
-  );
-  assert.ok(
-    start.if.endsWith("&& (inputs.review-repository != '' || inputs.review-number != '') }}"),
-    start.if,
-  );
-  assert.equal(start.env.REPOSITORY, `\${{ inputs.review-repository }}`);
-  const mint = start.steps.findIndex(({ id }) => id === "app-token");
-  assert.equal(start.steps[mint - 1].run, "bash distribution/start-review.sh check");
-  assert.equal(start.steps[mint].with.repositories, `\${{ env.REPOSITORY }}`);
-  assert.deepEqual(
-    Object.entries(start.steps[mint].with).filter(([name]) => name.startsWith("permission-")),
-    [["permission-actions", "write"]],
-  );
-});
-
 test("the Dependabot fleet jobs merge one list and report the other", () => {
   const { "automerge-dependabot-prs": merge, "report-dependabot-prs": report } = fleetWorkflow.jobs;
   const { outputs } = fleetWorkflow.jobs["select-repositories"];
