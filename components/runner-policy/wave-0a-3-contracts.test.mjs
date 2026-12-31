@@ -195,7 +195,7 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   },
 ];
 
-test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
+test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
   for (const spec of SINGLE_ROLE_AI_CAPABILITIES) {
     const prefix = prefixOf(spec.role);
     for (const secrets of [

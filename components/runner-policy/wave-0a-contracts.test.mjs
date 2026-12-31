@@ -78,7 +78,7 @@ test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows
   }
 });
 
-test("all 16 capability contracts, policy metadata, sorted keys, and run-checks inputs are valid", () => {
+test("all capability contracts, policy metadata, sorted keys, and run-checks inputs are valid", () => {
   assert.equal(BASE_POLICY.$schema, "./policy.schema.json");
   assert.equal(BASE_POLICY.schemaVersion, 7);
   assert.equal(validateSchema(BASE_POLICY), true, ajv.errorsText(validateSchema.errors));
