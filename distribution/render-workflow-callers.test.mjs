@@ -597,7 +597,8 @@ test("a closed issue starts the next item of the queue and never the closed one"
   };
   const issue = { number: 7 };
   const person = { login: "maintainer", id: 1 };
-  const syncApp = { login: "melodic-standards-sync[bot]", id: 2 };
+  const lanesApp = { login: "melodic-automation-lanes[bot]", id: 2 };
+  const syncApp = { login: "melodic-standards-sync[bot]", id: 4 };
   const otherApp = { login: "other[bot]", id: 3 };
   const queue = { starts: true, issue: "", group: "on-work-implement-allocate", bots: "" };
   const item = { starts: true, issue: "7", group: "on-work-implement-7", bots: "" };
@@ -605,10 +606,12 @@ test("a closed issue starts the next item of the queue and never the closed one"
   const labeled = { action: "labeled", issue, label: { name: "run:implement" } };
 
   assert.deepEqual(startOf("issues", { ...closed, sender: person }), queue);
-  assert.deepEqual(startOf("issues", { ...closed, sender: otherApp }), queue);
-  assert.deepEqual(startOf("issues", { ...closed, sender: syncApp }), { ...queue, bots: "2" });
+  for (const app of [syncApp, otherApp]) {
+    assert.deepEqual(startOf("issues", { ...closed, sender: app }), queue);
+  }
+  assert.deepEqual(startOf("issues", { ...closed, sender: lanesApp }), { ...queue, bots: "2" });
+  assert.deepEqual(startOf("issues", { ...labeled, sender: lanesApp }), item);
   assert.deepEqual(startOf("issues", { ...labeled, sender: person }), item);
-  assert.deepEqual(startOf("issues", { ...labeled, sender: syncApp }), item);
   assert.equal(startOf("issues", { ...labeled, label: { name: "bug" } }).starts, false);
   assert.deepEqual(startOf("workflow_run", { action: "completed" }), queue);
   assert.deepEqual(startOf("workflow_dispatch", {}, { "issue-number": "7" }), item);

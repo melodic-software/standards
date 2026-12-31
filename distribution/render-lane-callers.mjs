@@ -288,7 +288,7 @@ jobs:
       issues: read
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}
     with:
-      options-json: \${{ format('{{"app-label":"${IMPLEMENT_LABEL}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json","bot-sender-ids":{0}}}', toJSON(github.event.action == 'closed' && github.event.sender.login == 'melodic-standards-sync[bot]' && format('{0}', github.event.sender.id) || '')) }}
+      options-json: \${{ format('{{"app-label":"${IMPLEMENT_LABEL}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json","bot-sender-ids":{0}}}', toJSON(github.event.action == 'closed' && github.event.sender.login == 'melodic-automation-lanes[bot]' && format('{0}', github.event.sender.id) || '')) }}
       run-when-disabled: false
 
   implement-work-item:
