@@ -576,6 +576,7 @@ test("triage starts each investigation by its own result and both by the result 
 });
 
 test("a closed issue starts the next item of the queue and never the closed one", () => {
+  assert.deepEqual(workflows[WORK_IMPLEMENT_CALLER].on.issues, { types: ["labeled", "closed"] });
   const { "verify-trigger": verify, "implement-work-item": implement } = jobsOf(
     "components/work-implement/on-work-implement.yml",
   );
