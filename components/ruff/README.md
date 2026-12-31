@@ -49,6 +49,11 @@ excludes. The shared file must sit at the repository root: Ruff resolves a
 `per-file-ignores` pattern against the folder of the file that declares it, so
 from a subfolder `**/tests/**` does not match the repository's tests.
 
+`skip-magic-trailing-comma` is on, so code has one layout, however it was laid out before:
+a trailing comma does not keep a list split that fits on a line. Ruff then warns unless
+`split-on-trailing-comma` is off, which does the same for imports. `line-length` is
+Ruff's default, so a Ruff run without this file breaks lines at the same width.
+
 `fixtures/` and `ruff.test.sh` prove lint, format, banned-API, and timezone-aware
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.
@@ -104,7 +109,7 @@ needs: remove the comment.
 
 Code that no other file uses is left to review on purpose. Ruff sees one file at a
 time, and no tool that finds the rest is chosen. `vulture` 2.16 gave 90 findings in the
-repositories on 2026-12-29, 19 of them outside tests (`claude-code-plugins` not counted).
+repositories on 2026-12-29, 19 of them outside tests.
 At most 2 of 30 that were checked by hand were real: the others are called by name or by
 a framework, a limit that the
 [vulture README](https://github.com/jendrikseipp/vulture#readme) names itself.

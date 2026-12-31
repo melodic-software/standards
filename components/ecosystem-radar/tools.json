@@ -52,14 +52,6 @@
   ],
   "tools": [
     {
-      "id": "csharpier",
-      "label": "CSharpier",
-      "repo": "belav/csharpier",
-      "pinnedVersion": "1.4.3",
-      "tier": "third-party",
-      "scorecardCheck": true
-    },
-    {
       "id": "ast-grep",
       "label": "ast-grep",
       "repo": "ast-grep/ast-grep",

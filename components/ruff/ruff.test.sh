@@ -250,6 +250,15 @@ check_ruff_script_floor() {
   assert_not_contains "$config config: ruff.sh formats except for >=3.14" "$(<"$consumer/caught.py")" '(OSError, ValueError)'
 }
 
+check_one_layout() {
+  printf 'from math import ceil, floor\n\nSTEPS = max(ceil(1.2), floor(2.8))\n' >"$consumer/joined.py"
+  printf 'from math import (\n    ceil,\n    floor,\n)\n\nSTEPS = max(\n    ceil(1.2),\n    floor(2.8),\n)\n' >"$consumer/split.py"
+  run_ruff_script format -- joined.py split.py
+  assert_not_contains "$config config: ruff.sh formats without a warning about conflicting settings" "$out" 'warning'
+  assert_eq "$config config: ruff.sh gives the same code one layout, however it was laid out before" \
+    "$(<"$consumer/joined.py")" "$(<"$consumer/split.py")"
+}
+
 check_ruff_script_refuses_a_subfolder() {
   mkdir -p "$consumer/sub"
   printf 'print("ready")\n' >"$consumer/sub/ready.py"
@@ -269,6 +278,7 @@ for config in shared own; do
   check_stated_format_fix
   check_python_floor
   check_ruff_script_floor
+  check_one_layout
   check_ruff_script_refuses_a_subfolder
 done
 
