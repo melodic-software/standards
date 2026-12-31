@@ -47,9 +47,6 @@ components:
   lefthook-config:
     files:
       lefthook.yml: lefthook.yml
-  lychee-online-claude-code-plugins:
-    files:
-      components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
   lychee-online-game-studio:
     files:
       components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online-game-studio.yml
@@ -88,9 +85,6 @@ components:
       - editorconfig
     files:
       .gitattributes: .gitattributes
-  ruff:
-    files:
-      ruff.toml: ruff.toml
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
@@ -137,6 +131,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/asset-library:
     managed:
+      - dependabot-github-actions
       - editorconfig
       - lefthook-config
       - pr-check-contract-caller
@@ -231,46 +226,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - telemetry-schedule-caller
-  melodic-software/claude-code-plugins:
-    managed:
-      - ad-hoc-agent-caller
-      - codeql-scan
-      - command-label-caller
-      - editorconfig
-      - lychee-online-claude-code-plugins
-      - npm-config
-      - pr-check-contract-caller
-      - red-main-recovery-caller
-      - ruff
-      - telemetry-schedule-caller
-    dest-overrides:
-      ruff:
-        ruff.toml: .ruff-standards.toml
-    locally-owned:
-      issue-triage-caller:
-        reason: >-
-          Filters verify-trigger on main and non-hold labels, keeps handoff artifacts enabled on
-          triage-work-item, and routes investigation to its own on-triage-explore.yml instead of
-          inline explore and research jobs.
-      pr-review-caller:
-        reason: >-
-          Its CI Status job in PR Require Checks needs a passing AI review, so the review must start
-          with the pull request. The shared caller starts it only after PR Require Checks has passed.
-      pr-unblock-caller:
-        reason: >-
-          Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
-          merge-queue escalation jobs.
-      repository-text:
-        reason: >-
-          Its own file adds the CRLF rule for its .cmd test program, which no other repository has.
-      work-admission-caller:
-        reason: >-
-          Triggers workflow_run on its local On Pull Request Merge workflow and validates runs
-          through verify-trigger.yml instead of the shared admit-work-items-reactive job.
-      work-implement-caller:
-        reason: >-
-          Triggers workflow_run on its local On Pull Request Merge workflow (trusted job Merge Pull
-          Request) instead of PR Require Checks and CI Status.
   melodic-software/control-hub:
     managed:
       - ad-hoc-agent-caller
