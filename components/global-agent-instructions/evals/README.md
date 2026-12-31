@@ -17,7 +17,7 @@ Write the hypothesis, the threshold and the stop rule down before the first run,
 - Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
 - A text ships only when the lower one-sided 95 % bound of the difference is above -2 points, measured on all cases.
 - A single case that falls by 3 or more of 5 gets 12 new tries for each text. A fall of 6 or more counts as a loss, and the text does not ship.
-- Simulated: an identical text passes in 93 % of the runs, a text that is 2 points worse in 6 %.
+- Simulated: an identical text passes in 93 % of the runs with the pass rates of the last three runs, and in 87 % with those of all earlier runs. A text that is 2 points worse passes in 4 to 6 %.
 
 [`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation. A case that did not run counts as no difference.
 
