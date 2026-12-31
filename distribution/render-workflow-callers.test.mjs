@@ -42,7 +42,9 @@ const STATUS_CALLER = "components/pr-review/on-pull-request-review-status.yml";
 const SYNCED_REVIEW_CALLERS = ["components/pr-review/on-pull-request-review.yml", STATUS_CALLER];
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
 const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
-const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
+const OWN_REVIEW_CALLER = ".github/workflows/on-pull-request-review.yml";
+const STATUS_CALLERS = [STATUS_CALLER, OWN_REVIEW_CALLER];
+const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, OWN_REVIEW_CALLER];
 
 test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
@@ -114,7 +116,7 @@ test("review callers pass the resolved pull request and head to the review job",
     const types = ["unlabeled", "ready_for_review", "edited"];
     assert.deepEqual(
       on.pull_request,
-      { types: source === STATUS_CALLER ? ["labeled", ...types] : types },
+      { types: STATUS_CALLERS.includes(source) ? ["labeled", ...types] : types },
       source,
     );
     assert.equal(
@@ -355,7 +357,7 @@ test("only the status variant reports the review, also for a hold label and a me
   const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
   assert.deepEqual(
     reporting.map(({ source }) => source),
-    [STATUS_CALLER],
+    STATUS_CALLERS,
   );
   const starts = (workflowRun, outcome = "", label = undefined) =>
     evaluateWorkflowValue(reporting[0].job.if, {
@@ -381,7 +383,7 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
       ],
-      ...(source !== STATUS_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
+      ...(!STATUS_CALLERS.includes(source) && { "branches-ignore": ["gh-readonly-queue/**"] }),
       types: ["completed"],
     });
   });

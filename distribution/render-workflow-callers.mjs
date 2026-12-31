@@ -407,6 +407,7 @@ export function renderAllCallers() {
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
   const prReview = renderPrReview();
+  const prReviewWithStatus = renderPrReview({ reportsStatus: true });
   const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
@@ -423,10 +424,8 @@ export function renderAllCallers() {
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-review/on-pull-request-review.yml": prReview,
-    "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
-      reportsStatus: true,
-    }),
-    ".github/workflows/on-pull-request-review.yml": prReview,
+    "components/pr-review/on-pull-request-review-status.yml": prReviewWithStatus,
+    ".github/workflows/on-pull-request-review.yml": prReviewWithStatus,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
