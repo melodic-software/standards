@@ -86,14 +86,15 @@ write_function_with_branches 7 "$tmp/branches_14.py"
 write_function_with_branches 8 "$tmp/branches_16.py"
 write_function_with_nesting 6 "$tmp/nesting_6.py"
 write_function_with_nesting 7 "$tmp/nesting_7.py"
-printf 'LIMIT = 4  # TODO(#12): read the limit from the service\n' >"$tmp/tracked_todo.py"
+printf 'LIMIT = 4  # Lists each TODO in the file\n' >"$tmp/mentioned_todo.py"
+printf 'LIMIT = 4  # TODO(#12): read the limit from the service\n' >"$tmp/todo_issue.py"
 for marker in FIXME HACK XXX; do
   printf 'LIMIT = 4  # %s: read the limit from the service\n' "$marker" >"$tmp/marker_$marker.py"
 done
-printf 'LIMIT = 4  # TODO: read the limit, see https://example.com\n' >"$tmp/untracked_link.py"
-printf 'LIMIT = 4  # type: ignore[misc]  # TODO read the limit\n' >"$tmp/untracked_directive.py"
-printf 'LIMIT = 4  # TODO(sam): read the limit from the service\n' >"$tmp/untracked_name.py"
-cp "$tmp"/{many_args,below_limit,above_limit,tracked_todo}.py "$tmp"/{branches,nesting,marker,untracked}_*.py "$tmp/unconfigured/"
+printf 'LIMIT = 4  # TODO: read the limit, see https://example.com\n' >"$tmp/todo_link.py"
+printf 'LIMIT = 4  # type: ignore[misc]  # TODO read the limit\n' >"$tmp/todo_directive.py"
+printf 'LIMIT = 4  # TODO(sam): read the limit from the service\n' >"$tmp/todo_name.py"
+cp "$tmp"/{many_args,below_limit,above_limit,mentioned_todo}.py "$tmp"/{branches,nesting,marker,todo}_*.py "$tmp/unconfigured/"
 call="$tmp/unconfigured/call.py"
 printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >"$call"
 for copy in tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py; do
@@ -119,16 +120,16 @@ for consumer in unconfigured synced extending; do
   assert_contains "$consumer hook says what is not a fix" \
     "$(sh "$hook" above_limit.py 2>&1)" 'For C901, PLR0912, PLR0913 and PLR1702, raising a limit'
 
-  sh "$hook" branches_14.py nesting_6.py tracked_todo.py >/dev/null 2>&1
-  assert_exit "$consumer hook accepts 14 branches, 6 nested blocks and a TODO that names its issue" 0 "$?"
+  sh "$hook" branches_14.py nesting_6.py mentioned_todo.py >/dev/null 2>&1
+  assert_exit "$consumer hook accepts 14 branches, 6 nested blocks and a comment that mentions a TODO" 0 "$?"
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" branches_16.py nesting_7.py marker_*.py 2>/dev/null)"
   for code in PLR0912 PLR1702 FIX001 FIX003 FIX004; do
     assert_contains "$consumer hook reports $code" "$out" "\"$code\""
   done
-  for untracked in link:TD002 directive:TD002 name:TD003; do
-    out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" "untracked_${untracked%:*}.py" 2>&1)"
-    assert_contains "$consumer hook reports a TODO without an issue (${untracked%:*})" "$out" "\"${untracked#*:}\""
-    assert_contains "$consumer hook names the fix for a TODO without an issue (${untracked%:*})" "$out" 'such as TODO(#12)'
+  for todo in issue link directive name; do
+    out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" "todo_$todo.py" 2>&1)"
+    assert_contains "$consumer hook reports a TODO ($todo)" "$out" '"FIX002"'
+    assert_contains "$consumer hook names the fix for a TODO ($todo)" "$out" 'put it in an issue, and delete the comment. An issue number'
   done
 
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" call.py 2>/dev/null)"

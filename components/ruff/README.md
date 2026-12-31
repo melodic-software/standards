@@ -92,9 +92,9 @@ table, and `PLR1702` by returning early or moving the inner block out. The
 statement limit (`PLR0915`) stays off: on that date 27 functions were over Ruff's
 default of 50, the longest with 163 statements.
 
-`FIX002` is off because it also blocks `TODO(#12)`, the form that names its issue.
-`TD002` and `TD003` block a `TODO` without brackets or without an issue. Ruff
-still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
+The `FIX` rules block a comment that starts with `TODO`, `FIXME`, `HACK` or `XXX`, with
+or without an issue: by the [comment rule](../../standards/engineering/code-comments.md),
+open work lives in an issue or a pull request.
 
 `S603` is off in test files only, because tests run commands that they
 choose themselves. `RUF100` reports a `# noqa: S603` that a test file no longer
