@@ -65,15 +65,35 @@ function followAdvice(repo, { remediation }) {
 }
 
 const hasGhPreflight = spawnSync("gh", ["preflight", "version"]).status === 0;
+const NEEDS_GH_PREFLIGHT = {
+  skip: !process.env.CI && !hasGhPreflight && "not installed: gh preflight",
+};
+const CHECKS_OF_OTHER_TOOLS = ["typos", "yamllint"];
+const SKIP_ADVICE =
+  /: (gh preflight check --skip [\w-]+)\.?(?: Every other check that reports ([\w-]+) belongs in the same --skip, joined by commas\.)?$/u;
 
-function leaveOut(repo, { remediation }) {
-  const command = remediation.slice(remediation.lastIndexOf(": ") + 2);
-  const { status, stdout } = spawnSync("bash", ["-c", command], {
-    cwd: repo,
-    env: GIT_ENV,
-    encoding: "utf8",
-  });
-  return { command, status, stdout };
+function useOwnChecks(t, repo) {
+  const settings = path.join(makeFolder(t), "gh-preflight");
+  mkdirSync(settings);
+  const providerManifests = [path.join(import.meta.dirname, "manifest.json")];
+  writeFileSync(path.join(settings, "config.json"), JSON.stringify({ providerManifests }));
+  const disabledChecks = CHECKS_OF_OTHER_TOOLS;
+  writeFileSync(path.join(repo, ".preflight.json"), JSON.stringify({ disabledChecks }));
+  const env = { ...GIT_ENV, XDG_CONFIG_HOME: path.dirname(settings), GH_PREFLIGHT_PROVIDERS: "" };
+  return (command) => spawnSync("bash", ["-c", command], { cwd: repo, env, encoding: "utf8" });
+}
+
+function readProblems({ stdout, stderr }) {
+  assert.match(stdout, /^\{/u, stderr);
+  const findings = JSON.parse(stdout).results.flatMap((result) => result.diagnostics);
+  return findings.filter((item) => item.severity === "error");
+}
+
+function makeSkipCommand({ checkId, remediation }, problems) {
+  const [, command, sharedRule] = SKIP_ADVICE.exec(remediation) ?? [];
+  assert.equal(command, `gh preflight check --skip ${checkId}`, remediation);
+  const named = problems.filter((item) => item.checkId === checkId || item.rule === sharedRule);
+  return `gh preflight check --skip ${named.map((item) => item.checkId).join(",")}`;
 }
 
 const NO_BASE_CASES = {
@@ -209,14 +229,6 @@ for (const checkId of CHECKS) {
       assert.equal(/run: (git .+?)\. /u.exec(problem.remediation)?.[1], advice);
       if (advice) followAdvice(repo, problem);
       assert.equal(notRun(await run()).length, isRepaired ? 0 : 1);
-
-      if (!hasGhPreflight)
-        return t.diagnostic("gh preflight is missing, so its command was not run");
-      const { command, status, stdout } = leaveOut(repo, problem);
-      assert.equal(command, `gh preflight check --skip ${checkId}`);
-      assert.equal(status, 0, stdout);
-      assert.match(stdout, /^gh-preflight check: ok/u);
-      assert.ok(!stdout.includes(checkId), stdout);
     });
   }
 
@@ -263,6 +275,32 @@ for (const checkId of CHECKS) {
     );
     const [problem] = notRun(await runCheck({ checkId, repoRoot: repo, files: ["app.js"], env }));
     assert.match(problem?.message ?? "", /SIGKILL/u);
+  });
+}
+
+for (const [name, { make, advice, isRepaired = false }] of Object.entries(NO_BASE_CASES)) {
+  test(`one command leaves out every check without a base in ${name}`, NEEDS_GH_PREFLIGHT, (t) => {
+    const repo = make(t);
+    const run = useOwnChecks(t, repo);
+    const findProblems = () => readProblems(run("gh preflight check --json"));
+    const leaveOut = (problems) => {
+      const reported = problems.map((item) => item.checkId);
+      for (const checkId of CHECKS) assert.ok(reported.includes(checkId), reported.join());
+      const commands = new Set(problems.map((problem) => makeSkipCommand(problem, problems)));
+      for (const command of commands) {
+        const { status, stdout } = run(command);
+        assert.equal(status, 0, stdout);
+        assert.match(stdout, /^gh-preflight check: ok/u);
+        for (const checkId of reported) assert.ok(!stdout.includes(checkId), stdout);
+      }
+    };
+
+    const problems = findProblems();
+    leaveOut(problems);
+    if (!advice) return;
+    followAdvice(repo, problems[0]);
+    if (isRepaired) assert.deepEqual(findProblems(), []);
+    else leaveOut(findProblems());
   });
 }
 
@@ -429,7 +467,11 @@ test(
         findings.map((item) => [item.rule, item.file]),
         [["comment-policy", place]],
       );
-      assert.match(findings[0].message, /comment outside the necessary posture/u);
+      assert.match(
+        findings[0].message,
+        /comment outside the necessary posture: .*clearer name, type or structure, .*a test or a check .*an issue; .*the link to it/u,
+      );
+      assert.equal(findings[0].remediation, undefined);
     }
   },
 );

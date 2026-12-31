@@ -60,6 +60,8 @@ with_golangci_lint="$work/with-only-golangci-lint"
 add_fake_tool "$with_golangci_lint" golangci-lint
 with_ty="$work/with-only-ty"
 add_fake_tool "$with_ty" ty
+with_complexipy="$work/with-only-complexipy"
+add_fake_tool "$with_complexipy" complexipy
 with_yamllint="$work/with-only-yamllint"
 add_fake_tool "$with_yamllint" yamllint
 with_hadolint="$work/with-only-hadolint"
@@ -170,6 +172,8 @@ check_missing go node main.go "$plain" "$basics:$with_golangci_lint:$with_go"
 check_missing lint-toml tombi app.toml
 check_missing lint-toml node app.toml "$plain" "$basics:$with_tombi"
 check_missing lua stylua app.lua
+check_missing complexipy complexipy app.py
+check_missing complexipy node app.py "$plain" "$basics:$with_complexipy"
 check_missing ty ty app.py
 check_missing ty node app.py "$plain" "$basics:$with_ty"
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
@@ -215,6 +219,7 @@ check_stated_install format-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-gdscript gdlint app.gd "$basics:$with_node"
 check_stated_install lint-sql sqruff app.sql "$basics:$with_node"
 check_stated_install go golangci-lint main.go "$basics:$with_node:$with_go"
+check_stated_install complexipy complexipy app.py "$basics:$with_node"
 check_stated_install ty ty app.py "$basics:$with_node"
 check_stated_install lint-toml tombi app.toml "$basics:$with_node"
 check_stated_install lint-jq jq filter.jq "$basics:$with_node"

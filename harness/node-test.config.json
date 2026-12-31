@@ -1,0 +1,10 @@
+{
+  "$schema": "https://nodejs.org/dist/latest-v24.x/docs/node-config-schema.json",
+  "nodeOptions": {
+    "import": ["./harness/use-test-git-settings.mjs"]
+  },
+  "test": {
+    "test-concurrency": 4,
+    "test-reporter": ["./harness/test-reporter.mjs"]
+  }
+}

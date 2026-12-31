@@ -205,7 +205,7 @@ test("comment-lint skips cleanly when disabled in automation.json", async () => 
   }
 });
 
-test("lychee-offline detects broken local markdown links and parses JSON output", async () => {
+test("lychee-offline detects broken local markdown links and parses JSON output", async (t) => {
   const parsed = parseLycheeJsonOutput(
     JSON.stringify({
       fail_map: {
@@ -230,10 +230,11 @@ test("lychee-offline detects broken local markdown links and parses JSON output"
     });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "lychee-offline");
-    assert.ok(
-      findings[0].rule === "broken-local-link" || findings[0].rule === "tool-unavailable",
-      `unexpected rule: ${findings[0].rule}`,
-    );
+    if (findings[0].rule === "tool-unavailable") {
+      t.skip("lychee not installed");
+      return;
+    }
+    assert.equal(findings[0].rule, "broken-local-link");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -255,7 +256,7 @@ test("lychee-offline reads a report larger than Node's default output limit", as
   }
 });
 
-test("ty parses concise output, respects automation.json toggles, and detects type errors", async () => {
+test("ty parses concise output, respects automation.json toggles, and detects type errors", async (t) => {
   const parsed = parseTyConciseOutput(
     'src/demo.py:3:8: error[invalid-assignment] Object of type `Literal["oops"]` is not assignable to `int`\n',
     "/tmp/repo",
@@ -274,13 +275,14 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
     const findings = await runTyCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "ty");
-    assert.ok(
-      findings[0].rule === "invalid-assignment" || findings[0].rule === "tool-unavailable",
-      `unexpected rule: ${findings[0].rule}`,
-    );
-
     const viaProvider = await runCheck({ checkId: "exec-bit", repoRoot: repo, files: ["bad.py"] });
     assert.deepEqual(viaProvider, []);
+
+    if (findings[0].rule === "tool-unavailable") {
+      t.skip("ty not installed");
+      return;
+    }
+    assert.equal(findings[0].rule, "invalid-assignment");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -374,7 +376,7 @@ test("automation-schema validates automation.json against schema and reports vio
   }
 });
 
-test("the ruff parser produces normalized diagnostics", async () => {
+test("the ruff parser produces normalized diagnostics", async (t) => {
   const ruffDiags = parseRuffJsonOutput(
     JSON.stringify([
       {
@@ -397,7 +399,11 @@ test("the ruff parser produces normalized diagnostics", async () => {
   try {
     const ruffLive = await runRuffCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(ruffLive.length >= 1);
-    assert.ok(ruffLive[0].rule === "F401" || ruffLive[0].rule === "tool-unavailable");
+    if (ruffLive[0].rule === "tool-unavailable") {
+      t.skip("ruff not installed");
+      return;
+    }
+    assert.equal(ruffLive[0].rule, "F401");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

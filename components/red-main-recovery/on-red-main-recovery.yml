@@ -47,6 +47,9 @@ jobs:
 
   recover-red-main:
     name: Recover Red Main
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()

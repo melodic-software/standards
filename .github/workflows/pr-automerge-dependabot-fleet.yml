@@ -49,8 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INCLUDE_PRIVATE_REPOSITORIES: "false"
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
-          LOCAL_MERGE_AUTHORITIES: >-
-            {"melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
+          LOCAL_MERGE_AUTHORITIES: "{}"
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
         run: bash distribution/select-dependabot-fleet.sh
 

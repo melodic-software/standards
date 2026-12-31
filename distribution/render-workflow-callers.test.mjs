@@ -194,9 +194,9 @@ test("review options forward the resolver's traceparent or an empty string", () 
   }
 });
 
-test("the synced review callers fit the 100-line limit that a consumer sets for workflow callers", () => {
-  for (const source of SYNCED_REVIEW_CALLERS) {
-    const lines = outputs[source].trimEnd().split("\n").length;
+test("every caller fits the 100-line limit that a consumer sets for workflow callers", () => {
+  for (const [source, output] of Object.entries(outputs)) {
+    const lines = output.trimEnd().split("\n").length;
     assert.ok(lines <= 100, `${source}: ${lines} lines`);
   }
 });
@@ -212,14 +212,6 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
-    [
-      "run-automations",
-      [
-        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
-        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
-      ],
-    ],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -252,7 +244,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
-    ["run-automations", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -281,10 +272,6 @@ test("each lane checks both switches locally or through a shared workflow", () =
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
       continue;
     }
-    if (id === "run-automations") {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automations.yml@v1`, source);
-      continue;
-    }
     if (id === "resolve-review-trigger") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@v1`, source);
       continue;
@@ -298,7 +285,7 @@ test("each lane checks both switches locally or through a shared workflow", () =
 test("a caller refuses the triggers it cannot trust", () => {
   const onDefaultBranch =
     "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)";
-  const agentReady = "github.event.issue_field_value.option.name == 'agent-ready'";
+  const implementLabel = "github.event.label.name == 'run:implement'";
   const runSucceeded = "github.event.workflow_run.conclusion == 'success'";
   const guardsByJob = {
     [`${AD_HOC_CALLER}#run-ad-hoc-agent`]: [onDefaultBranch],
@@ -310,9 +297,9 @@ test("a caller refuses the triggers it cannot trust", () => {
       "github.event.workflow_run.head_repository.full_name == github.repository",
       "contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))",
     ],
-    "components/work-implement/on-work-implement.yml#implement-work-item": [agentReady],
+    "components/work-implement/on-work-implement.yml#implement-work-item": [implementLabel],
     "components/work-implement/on-work-implement.yml#verify-trigger": [
-      agentReady,
+      implementLabel,
       runSucceeded,
       "github.event.workflow_run.event != 'pull_request'",
     ],
@@ -341,18 +328,26 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
-test("the status variant draws its two long calls as one box each and keeps their job names", () => {
-  const collapsed = callerJobs.filter(({ job }) => job.strategy !== undefined);
-  assert.deepEqual(
-    collapsed.map(({ source, id }) => [source, id]),
-    [
-      [STATUS_CALLER, "review-pull-request"],
-      [STATUS_CALLER, "report-review-status"],
-    ],
-  );
-  for (const { job } of collapsed) {
-    assert.deepEqual(job.strategy, { matrix: { group: [""] } });
-    assert.doesNotMatch(job.name, /matrix\./u);
+test("every long call is drawn as one box and keeps its job names", () => {
+  const longCalls = [
+    "ad-hoc-agent",
+    "explore",
+    "implement-work-item",
+    "pr-review-report-status",
+    "recover-red-main",
+    "research",
+    "review-pull-request",
+    "triage-work-item",
+    "unblock-pull-request",
+  ];
+  const calledBy = ({ uses }) => /workflows\/([^/]+)\.yml@/u.exec(uses ?? "")?.[1];
+  const drawnAsOneBox = callerJobs.filter(({ job }) => job.strategy !== undefined);
+  assert.deepEqual(new Set(drawnAsOneBox.map(({ job }) => calledBy(job))), new Set(longCalls));
+  for (const { id, job, source } of callerJobs) {
+    if (longCalls.includes(calledBy(job))) {
+      assert.deepEqual(job.strategy, { matrix: { group: [""] } }, `${source} ${id}`);
+      assert.doesNotMatch(job.name, /matrix\./u);
+    }
   }
 });
 
@@ -392,12 +387,11 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
   });
 }
 
-test("standards uses the synced automation caller and enables both switches", async () => {
-  const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
-  assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
-  assert.equal(config.stages["pull-request-unblocking"].enabled, true);
-  const sharedCaller = "components/automation-event/on-automation-event.yml";
-  assert.equal(outputs[".github/workflows/on-automation-event.yml"], outputs[sharedCaller]);
+test("standards uses the synced automation callers", () => {
+  for (const name of ["command-label", "issue-triage"]) {
+    const template = outputs[`components/${name}/on-${name}.yml`];
+    assert.equal(outputs[`.github/workflows/on-${name}.yml`], template);
+  }
 });
 
 test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
@@ -570,53 +564,109 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
   }
 });
 
-const TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN = {
-  "gardening-schedule": {
-    schedule: [1, 2, 3, 4, 5].map((weekday) => ({ cron: `17 6 * * ${weekday}` })),
-    workflow_dispatch: { inputs: { capability: {}, mode: {}, base_branch: {} } },
-  },
-};
-
-test("the automation event caller receives every event and input of the automations it can start", () => {
-  const WORKFLOW_REPLACED_BY_THIS_CALLER = "On Issue Triage";
-  const { on } = workflows["components/automation-event/on-automation-event.yml"];
-  const { automation, ...inputs } = on.workflow_dispatch.inputs;
-  const triggers = automation.options.map((name) => {
-    const folder = name.replace("pull-request-unblock", "pr-unblock");
-    const caller = workflows[`components/${folder}/on-${name}.yml`];
-    return TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN[name] ?? caller.on;
-  });
-  const collect = (read) => new Set(triggers.flatMap((trigger) => read(trigger) ?? []));
-  const cronsOf = (trigger) => trigger.schedule?.map(({ cron }) => cron);
-  assert.deepEqual(new Set(cronsOf(on)), collect(cronsOf));
-  assert.deepEqual(
-    new Set(on.issues.types),
-    collect(({ issues }) => issues?.types),
-  );
-  assert.ok(!on.workflow_run.workflows.includes(WORKFLOW_REPLACED_BY_THIS_CALLER));
-  assert.deepEqual(
-    new Set([...on.workflow_run.workflows, WORKFLOW_REPLACED_BY_THIS_CALLER]),
-    collect((trigger) => trigger.workflow_run?.workflows),
-  );
-  assert.deepEqual(
-    new Set(Object.keys(inputs)),
-    collect((trigger) => Object.keys(trigger.workflow_dispatch.inputs)),
-  );
+test("triage starts each investigation by its own result and both by the result for all", () => {
+  const jobs = jobsOf("components/issue-triage/on-issue-triage.yml");
+  const startedBy = (result) =>
+    ["explore", "research"].filter((id) =>
+      jobs[id].if.includes(`outputs.investigation-command == '${result}'`),
+    );
+  assert.deepEqual(startedBy("needs-exploration"), ["explore"]);
+  assert.deepEqual(startedBy("needs-research"), ["research"]);
+  assert.deepEqual(startedBy("all"), ["explore", "research"]);
 });
 
-test("a manual gardening start is read-only unless the operator chooses otherwise", () => {
-  const { on } = workflows["components/automation-event/on-automation-event.yml"];
-  const { capability, mode } = on.workflow_dispatch.inputs;
-  assert.deepEqual([capability.default, mode.default], ["simplify-code", "readonly"]);
-  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
-  assert.deepEqual(capability.options, [
-    "simplify-code",
-    "tidy-code",
-    "perf-hill-climb",
-    "retro-audit",
-    "doc-ablation",
-    "scan-architecture",
-  ]);
+test("a repair that follows a check started by hand counts as an automatic start", () => {
+  const options = jobsOf(UNBLOCK_CALLER)["unblock-pull-request"].with["options-json"];
+  const triggerEvent = /toJSON\((github\.event\.workflow_run\.event != [^)]+)\)/u.exec(options)[1];
+  const eventOf = (name, checkStartedBy) => {
+    const event = checkStartedBy ? { workflow_run: { event: checkStartedBy } } : {};
+    return evaluateExpression(triggerEvent, { github: { event_name: name, event } });
+  };
+  assert.equal(eventOf("workflow_run", "pull_request"), "pull_request");
+  assert.equal(eventOf("workflow_run", "workflow_dispatch"), "workflow_run");
+  assert.equal(eventOf("workflow_dispatch"), "workflow_dispatch");
+});
+
+const WORK_IMPLEMENT_CALLER = "components/work-implement/on-work-implement.yml";
+
+for (const source of [
+  WORK_IMPLEMENT_CALLER,
+  "components/red-main-recovery/on-red-main-recovery.yml",
+]) {
+  test(`${source} starts after a finished check only for PR Require Checks runs on main`, () => {
+    assert.deepEqual(workflows[source].on.workflow_run, {
+      workflows: ["PR Require Checks"],
+      branches: ["main"],
+      types: ["completed"],
+    });
+  });
+}
+
+test("an implementation without an issue number waits in the allocation group, one with a number in the group of its issue", () => {
+  const { group } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
+  const groupFor = (event, inputs = {}) => evaluateGroup(group, { github: { event }, inputs });
+  assert.equal(groupFor({}, { "issue-number": "" }), "on-work-implement-allocate");
+  assert.equal(groupFor({ workflow_run: {} }), "on-work-implement-allocate");
+  assert.equal(groupFor({ issue: { number: 7 } }), "on-work-implement-7");
+  assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
+});
+
+test("an implementation starts only when verify-trigger answers that it may proceed", () => {
+  const condition = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].if;
+  const startsAfter = (proceed) =>
+    evaluateExpression(condition, {
+      github: { event_name: "issues", event: { label: { name: "run:implement" } } },
+      needs: { "verify-trigger": { outputs: { proceed } } },
+    });
+  assert.equal(startsAfter("true"), true);
+  assert.equal(startsAfter("false"), false);
+});
+
+test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {
+  const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
+  assert.equal(
+    JSON.parse(jobs["verify-trigger"].with["options-json"])["app-label"],
+    "run:implement",
+  );
+  const issueNumber = evaluateWorkflowValue(jobs["implement-work-item"].with["issue-number"], {
+    github: { event: { issue: { number: 7 } } },
+    inputs: {},
+  });
+  assert.equal(issueNumber, "7");
+});
+
+test("triage starts no investigation when it says that none should be invoked", () => {
+  const jobs = jobsOf("components/issue-triage/on-issue-triage.yml");
+  for (const id of ["explore", "research"]) {
+    const startsAfter = (invoke) =>
+      evaluateExpression(jobs[id].if, {
+        cancelled: () => false,
+        needs: {
+          "triage-work-item": {
+            outputs: { "should-invoke-investigation": invoke, "investigation-command": "all" },
+          },
+        },
+      });
+    assert.equal(startsAfter("true"), true, id);
+    assert.equal(startsAfter("false"), false, id);
+  }
+});
+
+test("a command label starts no investigation that verify-trigger refused", () => {
+  const jobs = jobsOf("components/command-label/on-command-label.yml");
+  for (const [id, name] of [
+    ["explore", "needs-exploration"],
+    ["research", "needs-research"],
+  ]) {
+    const startsAfter = (proceed) =>
+      evaluateExpression(jobs[id].if, {
+        github: { event: { label: { name } } },
+        inputs: {},
+        needs: { "verify-trigger": { outputs: { proceed } } },
+      });
+    assert.equal(startsAfter("true"), true, id);
+    assert.equal(startsAfter("false"), false, id);
+  }
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

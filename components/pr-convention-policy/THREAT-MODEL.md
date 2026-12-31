@@ -3,7 +3,7 @@
 ## Assets
 
 - `policy.json`: canonical allowed title types, required body sections, and
-  closing-keyword rules.
+  closing-keyword rules, and the patterns that find evidence in a wrong place.
 
 ## Trust boundaries
 
@@ -16,6 +16,8 @@
 ## Guarantees
 
 - A test validates `policy.json` against `policy.schema.json` before a change merges.
+- A pull request body cannot stall the check through a pattern: `gh preflight` runs them with Go's
+  [`regexp`](https://pkg.go.dev/regexp), which takes time linear in the size of the text.
 
 ## Residual risks
 
@@ -24,6 +26,8 @@
   component.
 - Title/body validation does not prove linked issues exist, only that the
   markers are present.
+- The patterns find known forms of a wrong place in a body. They read no comment and no review, and
+  they do not recognize evidence on a branch.
 
 ## Review triggers
 

@@ -58,7 +58,7 @@ const CONDITIONS_WITH_SWITCHES = [
   {
     sources: ["components/work-implement/on-work-implement.yml"],
     conditions: {
-      [VERIFY_TRIGGER]: `${BOTH_SWITCHES_ON} && (github.event_name == 'workflow_dispatch' || github.event.issue_field_value.option.name == 'agent-ready' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))`,
+      [VERIFY_TRIGGER]: `${BOTH_SWITCHES_ON} && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:implement' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))`,
     },
   },
   {
@@ -76,13 +76,13 @@ const SWITCH_VALUES = [ABSENT, "true", "false"];
 const POSSIBLE_VALUES = {
   "cancelled()": [false, true],
   "github.event.action": [ABSENT, "labeled", "unlabeled", "ready_for_review"],
-  "github.event.issue_field_value.option.name": [ABSENT, "agent-ready", OTHER],
   "github.event.label.name": [
     ABSENT,
     "needs-human",
     "do-not-merge",
     "needs-exploration",
     "needs-research",
+    "run:implement",
     OTHER,
   ],
   "github.event.repository.default_branch": ["main"],

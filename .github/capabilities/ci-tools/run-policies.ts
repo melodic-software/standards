@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 
 export interface ParallelCommandTask {
   readonly label: string;
@@ -134,8 +135,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:bidi-unicode",
     "test:repo-contracts",
     "lint:repo-contracts",
-    "test:no-magic-ids",
-    "lint:no-magic-ids",
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
@@ -204,7 +203,7 @@ function runRepoHygieneTests(): void {
   ]);
 }
 
-function runCloudTests(): void {
+function runCloudLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/cloud-environment/setup.test.sh",
@@ -244,24 +243,15 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+  run("node", [
+    ...NODE_TEST,
     "distribution/compute-sync-targets.test.mjs",
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
-    "components/trusted-actors/trusted-actors.test.mjs",
-  ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+  run("node", [...NODE_TEST, "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", [
+    ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
     "components/command-timing/compare-times.test.mjs",
@@ -320,11 +310,9 @@ function runLefthookLane(): void {
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
   run(
-    "bash",
+    "node",
     [
-      TEST_GIT_SETTINGS,
-      "node",
-      "--test",
+      ...NODE_TEST,
       "components/lefthook/lib/ast-grep-staged.test.mjs",
       "components/lefthook/lib/policy-ratchets-staged.test.mjs",
     ],
@@ -369,6 +357,10 @@ const PYTHON_TOOL_PINS = {
     file: ".github/actions/ruff/action.yml",
     version: /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu,
   },
+  complexipy: {
+    file: ".github/actions/check-static-analysis/tools/complexipy.mjs",
+    version: /^const PINNED_COMPLEXIPY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
+  },
   ty: {
     file: ".github/actions/check-static-analysis/tools/ty.mjs",
     version: /^const PINNED_TY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
@@ -390,13 +382,24 @@ export function readPythonToolVersion(
   );
 }
 
-function runPythonLane(): void {
+function installPythonTools(tools: ReadonlyArray<keyof typeof PYTHON_TOOL_PINS>): string {
   const homeBin = path.join(os.homedir(), ".local", "bin");
-  for (const tool of ["ruff", "ty"] as const) {
+  for (const tool of tools) {
     const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
     run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
     run(path.join(homeBin, tool), ["--version"]);
   }
+  return homeBin;
+}
+
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  installPythonTools(["ruff", "ty"]);
+}
+
+function runPythonLane(): void {
+  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [
     "pip",
@@ -415,8 +418,7 @@ function runPythonLane(): void {
       TEST_GIT_SETTINGS,
       "python3",
       "-B",
-      "-m",
-      "unittest",
+      "harness/run-unittest.py",
       "discover",
       "-s",
       "components/lefthook/comment-lint",
@@ -430,6 +432,7 @@ function runPythonLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/ruff/ruff.test.sh",
+      "components/complexipy/complexipy.test.sh",
       "components/ty/ty-hook.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-reads.test.sh",
@@ -443,11 +446,28 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  run("bash", [
-    "harness/shell/run-tests.sh",
-    "components/dotnet-analysis/dotnet-analysis.test.sh",
-    "components/csharpier/csharpier.test.sh",
+  const { tools } = JSON.parse(
+    fs.readFileSync("components/csharpier/dotnet-tools.json", "utf8"),
+  ) as { tools: { csharpier: { version: string } } };
+  const toolDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "csharpier-"));
+  run("dotnet", [
+    "tool",
+    "install",
+    "csharpier",
+    "--version",
+    tools.csharpier.version,
+    "--tool-path",
+    toolDirectory,
   ]);
+  run(
+    "bash",
+    [
+      "harness/shell/run-tests.sh",
+      "components/dotnet-analysis/dotnet-analysis.test.sh",
+      "components/csharpier/csharpier.test.sh",
+    ],
+    { PATH: `${toolDirectory}:${process.env.PATH || ""}` },
+  );
 }
 
 async function runGoLane(): Promise<void> {
@@ -495,6 +515,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     await installPolicyDeps();
   } else if (subcommand === "validate-automation-schema") {
     await runValidateAutomationSchema();
+  } else if (subcommand === "install-suite-tools") {
+    installPolicySuiteTools();
   } else if (subcommand === "run-suites") {
     await runPolicySuites();
   } else if (subcommand === "max-file-lines") {
@@ -508,7 +530,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } else if (subcommand === "repo-hygiene") {
     runRepoHygieneTests();
   } else if (subcommand === "cloud") {
-    runCloudTests();
+    runCloudLane();
   } else if (subcommand === "commit-convention") {
     runCommitConventionTests();
   } else if (subcommand === "github-actions") {

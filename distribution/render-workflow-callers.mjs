@@ -12,7 +12,7 @@ import {
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
-import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
@@ -164,7 +164,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
-    name: Unblock Pull Request
+    name: Unblock Pull Request${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -184,7 +184,7 @@ ${VERIFY_TRIGGER_JOB}
     with:
       verify-proceed: ${VERIFY_PROCEED}
       pr-number: \${{ format('{0}', inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number) }}
-      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5},"budget-tier":{6}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id || '')), toJSON(github.event.workflow_run.head_sha || ''), toJSON(vars.CI_BUDGET_ACTIVE_TIER || '')) }}
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5},"budget-tier":{6}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.workflow_run.event != 'workflow_dispatch' && github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id || '')), toJSON(github.event.workflow_run.head_sha || ''), toJSON(vars.CI_BUDGET_ACTIVE_TIER || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -206,15 +206,9 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-// Why: the run graph draws a matrix as one box; an empty value stays out of the job names.
-const COLLAPSED_CALL = `
-    strategy:
-      matrix:
-        group: [""]`;
-
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status${COLLAPSED_CALL}
+    name: Report Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -271,7 +265,7 @@ jobs:
 ${RESOLVE_JOB}
 
   review-pull-request:
-    name: Review Pull Request${reportsStatus ? COLLAPSED_CALL : ""}
+    name: Review Pull Request${ONE_BOX_CALL}
     needs: [resolve-review-trigger]
     concurrency:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
@@ -376,7 +370,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
-    name: Recover Red Main
+    name: Recover Red Main${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -407,10 +401,6 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
-  const automationEvent = renderAutomationEvent(ciUses, {
-    gateName: GATE_NAME,
-    reviewName: REVIEW_NAME,
-  });
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
@@ -422,12 +412,12 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/automation-event/on-automation-event.yml": automationEvent,
-    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
+    ".github/workflows/on-command-label.yml": commandLabel,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
+    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),

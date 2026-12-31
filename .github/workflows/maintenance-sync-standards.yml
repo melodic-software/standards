@@ -103,6 +103,9 @@ jobs:
 
   maintenance-sync-standards:
     name: Maintenance Sync Standards
+    strategy:
+      matrix:
+        group: [""]
     needs: select-targets
     if: ${{ needs.select-targets.outputs.run == 'true' }}
     cache-mode: none

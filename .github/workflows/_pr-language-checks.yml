@@ -93,6 +93,7 @@ jobs:
           path: .work/ci-workflows
           sparse-checkout: |
             .github/actions/ruff
+            .github/actions/check-static-analysis/tools/complexipy.mjs
             .github/actions/check-static-analysis/tools/ty.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -114,6 +115,11 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
             with:
               install-only: "true"
+          - name: Install typos
+            if: ${{ !cancelled() && inputs.run-lefthook }}
+            uses: melodic-software/ci-workflows/.github/actions/typos@main
+            with:
+              options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
       - parallel:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}
