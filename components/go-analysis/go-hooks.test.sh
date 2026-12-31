@@ -55,7 +55,7 @@ expect_tests_pass() {
 job=standards-go
 assert_contains "$job says to change the code" "$(stated_text standards-go)" 'Change the code at each file:line above'
 write_sums 'a + b' $'os.Remove(name)\n\treturn nil'
-expect_job_fails 'a dropped error' "$staged:10:11: Error return value" "$job" "$staged"
+expect_job_fails 'a dropped error' "$staged:10: [errcheck] Error return value" "$job" "$staged"
 write_sums 'a + b' 'return os.Remove(name)'
 expect_stated_fix_passes 'a returned error' "$job" "$staged"
 exec 8>"${TMPDIR:-/tmp}/golangci-lint.lock"
@@ -66,6 +66,41 @@ exec 8>&-
 
 printf '\nfunc New() int {\n\treturn 1\n}\n' >>"$module/old/old.go"
 expect_stated_fix_passes 'a finding that the last commit holds already' "$job" tools/app/old/old.go
+printf 'package old\n' >"$module/old/more.go"
+expect_stated_fix_passes 'a new file beside a finding that the last commit holds' "$job" tools/app/old/more.go
+mkdir "$module/fresh"
+printf 'package fresh\n\nimport "os"\n\nfunc Fresh(name string) {\n\tos.Remove(name)\n}\n' >"$module/fresh/fresh.go"
+expect_job_fails 'a dropped error in a new package' 'tools/app/fresh/fresh.go:6: [errcheck] Error return value' "$job" tools/app/fresh/fresh.go
+printf 'package fresh\n\nfunc helper() int {\n\treturn 1\n}\n' >"$module/fresh/helper.go"
+printf 'package fresh\n\nfunc Fresh() int {\n\treturn helper()\n}\n' >"$module/fresh/fresh.go"
+git -C "$consumer" add tools/app/fresh
+git -C "$consumer" commit -q -m 'a function that another file calls' tools/app/fresh
+printf 'package fresh\n\nfunc Fresh() int {\n\treturn 1\n}\n' >"$module/fresh/fresh.go"
+expect_job_fails 'a function in another file that lost its last call' 'tools/app/fresh/helper.go:3: [unused] func helper is unused' "$job" tools/app/fresh/fresh.go
+
+deep=tools/app/deep/deep.go
+mkdir "$module/deep"
+write_deep() {
+  printf 'package deep\n\nfunc Deep(a int) int {\n%b%b\treturn a\n}\n' \
+    '\tif a > 1 {\n\t\tif a > 2 {\n\t\t\tif a > 3 {\n\t\t\t\tif a > 4 {\n\t\t\t\t\tif a > 5 {\n\t\t\t\t\t\treturn 1\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n' "$1" >"$consumer/$deep"
+}
+commit_deep() {
+  git -C "$consumer" add "$deep"
+  git -C "$consumer" commit -q -m "$1" "$deep"
+}
+one_more='\tif a == -1 {\n\t\treturn 2\n\t}\n'
+two_more="$one_more"'\tif a == -2 {\n\t\treturn 3\n\t}\n'
+write_deep ''
+commit_deep 'a function at the limit'
+write_deep "$one_more"
+expect_job_fails 'a line that brings a function over the limit' "$deep:3: [gocognit] cognitive complexity 16 of func" "$job" "$deep"
+commit_deep 'a function over the limit'
+write_deep "$two_more"
+expect_job_fails 'a function over the limit that grows' "$deep: [gocognit] 16 before, 17 now." "$job" "$deep"
+write_deep ''
+expect_stated_fix_passes 'a function that shrinks to the limit' "$job" "$deep"
+write_deep "${one_more/return 2/return 4}"
+expect_stated_fix_passes 'a function over the limit that does not grow' "$job" "$deep"
 
 write_sums 'a - b' 'return os.Remove(name)'
 expect_stated_fix_passes 'a failing test, which only a push runs' "$job" "$staged"

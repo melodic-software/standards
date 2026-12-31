@@ -3,85 +3,110 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
+import {
+  checkOutTree,
+  listChanges,
+  readBlobs,
+  resolveCommit,
+} from "../../max-file-lines/git-changes.mjs";
 import { openScope } from "./static-analysis-scope.mjs";
 
-const groupKey = ({ file, rule }) => `${rule}\0${file}`;
+const groupKey = ({ file, rule, subject = "" }) => `${rule}\0${file}\0${subject}`;
 
-function listChangesByParent() {
+function listParents() {
   const parents = ["HEAD", "MERGE_HEAD"].filter((ref) => resolveCommit(".", ref) !== null);
-  return parents.map((ref) => listChanges(".", ref, { staged: true }));
+  return parents.map((ref) => ({ ref, changes: listChanges(".", ref, { staged: true }) }));
 }
 
-const scanAsPosix = (scan, files, root) =>
-  scan(files, root).map((finding) => ({
+const scanAsPosix = async (scan, files, root) =>
+  (await scan(files, root)).map((finding) => ({
     ...finding,
     file: finding.file.replaceAll(path.sep, "/"),
   }));
 
 // Why: a rule that names folders finds an old text only below the path that it had.
-function scanFilesBefore(scan, changes) {
+function writeFilesBefore(folder, { changes }) {
   const contents = readBlobs(
     ".",
     changes.map(({ baseBlob }) => baseBlob),
   );
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "staged-ratchet-"));
+  for (const { baseFile, baseBlob } of changes) {
+    const copy = path.join(folder, baseFile);
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    fs.writeFileSync(copy, contents.get(baseBlob));
+  }
+}
+
+const writeTreeBefore = (folder, { ref }) => checkOutTree(".", ref, folder);
+
+async function scanBefore({ scan, readsPackages }, { ref, changes }) {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "staged-ratchet-")));
   try {
-    for (const { baseFile, baseBlob } of changes) {
-      const copy = path.join(folder, baseFile);
-      fs.mkdirSync(path.dirname(copy), { recursive: true });
-      fs.writeFileSync(copy, contents.get(baseBlob));
-    }
+    const write = readsPackages ? writeTreeBefore : writeFilesBefore;
+    write(folder, { ref, changes });
     const fileByBase = new Map(changes.map(({ file, baseFile }) => [baseFile, file]));
-    return scanAsPosix(scan, [...fileByBase.keys()], folder).map((finding) => ({
+    // Why: a file that is new in a package is compared with the package as it was without the file.
+    const files = new Set([...fileByBase.keys(), ...(readsPackages ? fileByBase.values() : [])]);
+    const findings = await scanAsPosix(scan, [...files], folder);
+    return findings.map((finding) => ({
       ...finding,
-      file: fileByBase.get(finding.file),
+      file: fileByBase.get(finding.file) ?? finding.file,
     }));
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
 }
 
-function countBefore(scan, changes, files) {
-  const known = changes.filter(({ file, baseBlob }) => baseBlob !== null && files.has(file));
-  const findings = known.length === 0 ? [] : scanFilesBefore(scan, known);
-  return new Map([...Map.groupBy(findings, groupKey)].map(([key, group]) => [key, group.length]));
+async function groupBefore(check, { ref, changes }, files) {
+  const known = changes.filter(
+    ({ file, baseBlob }) => files.has(file) && (check.readsPackages || baseBlob !== null),
+  );
+  const findings = known.length === 0 ? [] : await scanBefore(check, { ref, changes: known });
+  return Map.groupBy(findings, groupKey);
 }
 
-function findRisenGroups(stagedFiles, { tool, scan }) {
+// Why: a finding with a measure, such as the complexity of one function, can grow without a second finding.
+const sizeOf = (group) =>
+  group[0]?.measure === undefined ? group.length : Math.max(...group.map(({ measure }) => measure));
+
+async function findRisenGroups(stagedFiles, { tool, ...check }) {
   const { selectFiles, isKept } = openScope(tool);
   const selected = selectFiles(stagedFiles);
   if (selected.length === 0) return [];
-  const changesByParent = listChangesByParent();
+  const parents = listParents();
   const files = selected.filter((file) =>
-    changesByParent.every((changes) => changes.some((change) => change.file === file)),
+    parents.every(({ changes }) => changes.some((change) => change.file === file)),
   );
   if (files.length === 0) return [];
-  const now = scanAsPosix(scan, files, ".").filter(isKept);
-  const filesWithFindings = new Set(now.map(({ file }) => file));
-  const countsByParent = changesByParent.map((changes) =>
-    countBefore(scan, changes, filesWithFindings),
+  const now = (await scanAsPosix(check.scan, files, ".")).filter(isKept);
+  if (now.length === 0) return [];
+  // Why: a changed file can cause a finding in another file of its package.
+  const compared = new Set(check.readsPackages ? files : now.map(({ file }) => file));
+  const groupsByParent = await Promise.all(
+    parents.map((parent) => groupBefore(check, parent, compared)),
   );
   return [...Map.groupBy(now, groupKey)]
     .map(([key, group]) => ({
       group,
-      allowed: Math.max(0, ...countsByParent.map((counts) => counts.get(key) ?? 0)),
+      size: sizeOf(group),
+      allowed: Math.max(0, ...groupsByParent.map((groups) => sizeOf(groups.get(key) ?? []))),
     }))
-    .filter(({ group, allowed }) => group.length > allowed);
+    .filter(({ size, allowed }) => size > allowed);
 }
 
-function explain({ group, allowed }) {
-  const [{ file, rule }] = group;
+function explain({ group, size, allowed }) {
+  const [{ file, rule, measure }] = group;
   const findings = group.map(
     ({ line, message }) => `${file}:${String(line)}: [${rule}] ${message}`,
   );
-  const count = `${file}: [${rule}] ${String(allowed)} before, ${String(group.length)} now.`;
+  const before = measure !== undefined && allowed === 0 ? "within the limit" : String(allowed);
+  const count = `${file}: [${rule}] ${before} before, ${String(size)} now.`;
   return `${[...findings, count].join("\n")}\n`;
 }
 
-export function refuseRisenFindings(tool, scan) {
+export async function refuseRisenFindings(tool, scan, { readsPackages = false } = {}) {
   try {
-    const risen = findRisenGroups(process.argv.slice(2), { tool, scan });
+    const risen = await findRisenGroups(process.argv.slice(2), { tool, scan, readsPackages });
     for (const entry of risen) {
       if (entry.group[0].gate === "report") {
         process.stdout.write(explain(entry));
