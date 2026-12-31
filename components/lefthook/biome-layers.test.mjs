@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
 import test from "node:test";
 
 import { RULE_GROUPS } from "./lib/biome-layers.mjs";
 
+const LAYERS_SCRIPT = path.join(import.meta.dirname, "lib", "biome-layers.mjs");
 const NOT_GROUPS = new Set(["preset", "recommended"]);
 
 test("the list of rule groups holds each group of the pinned Biome", () => {
@@ -16,3 +21,31 @@ test("the list of rule groups holds each group of the pinned Biome", () => {
 
   assert.deepEqual(new Set(RULE_GROUPS), new Set(groups));
 });
+
+function writeLayers(t, repositoryFiles) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "biome-layers-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of repositoryFiles) fs.writeFileSync(path.join(root, name), "{}\n");
+  const configPath = path.join(root, "layers.json");
+  const { status, stderr } = spawnSync(process.execPath, [LAYERS_SCRIPT, configPath], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  const layers = fs.existsSync(configPath)
+    ? JSON.parse(fs.readFileSync(configPath, "utf8")).extends.map((file) => path.basename(file))
+    : [];
+  return { status, stderr, ownLayers: layers.slice(1) };
+}
+
+test("biome.json and biome.jsonc in one root stop the check, because Biome ignores the second", (t) => {
+  const { status, stderr, ownLayers } = writeLayers(t, ["biome.json", "biome.jsonc"]);
+  assert.equal(status, 1);
+  assert.match(stderr, /^This repository has both biome\.json and biome\.jsonc in its root\./u);
+  assert.deepEqual(ownLayers, []);
+});
+
+for (const name of ["biome.json", "biome.jsonc"]) {
+  test(`${name} alone is the repository's own layer`, (t) => {
+    assert.deepEqual(writeLayers(t, [name]), { status: 0, stderr: "", ownLayers: [name] });
+  });
+}

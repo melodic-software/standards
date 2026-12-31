@@ -28,20 +28,26 @@ const withSlashes = (file) => file.replaceAll(path.sep, "/");
 
 const sharedFile = (name) => withSlashes(path.join(COMPONENTS, "biome", name));
 
-export function findRepositoryFile(repositoryRoot) {
-  return ["biome.json", "biome.jsonc"]
-    .map((name) => path.join(repositoryRoot, name))
-    .find((file) => fs.existsSync(file));
-}
+export class RepositoryFileError extends Error {}
 
-export class AllowlistError extends Error {}
+export function findRepositoryFile(repositoryRoot) {
+  const [file, ignored] = ["biome.json", "biome.jsonc"]
+    .map((name) => path.join(repositoryRoot, name))
+    .filter((candidate) => fs.existsSync(candidate));
+  if (ignored) {
+    throw new RepositoryFileError(
+      "This repository has both biome.json and biome.jsonc in its root. Biome reads only biome.json, so no setting in biome.jsonc applies. Fix: move every setting that must apply into one of them, and delete the other. Not a fix: turning Biome off.",
+    );
+  }
+  return file;
+}
 
 function refuseAllowlist(repositoryFile, includes) {
   const chosen = includes
     .filter((pattern) => typeof pattern === "string")
     .filter((pattern) => !pattern.startsWith("!") && !WHOLE_REPOSITORY.has(pattern));
   if (chosen.length === 0) return;
-  throw new AllowlistError(
+  throw new RepositoryFileError(
     `${path.basename(repositoryFile)}: files.includes lists what to check (${chosen.join(", ")}), so Biome skips a new file anywhere else without a word. Fix: start the list with "${CATCH_ALL}" and add an exclusion such as "!dist" for each path that must stay unchecked, with its reason. An override may still name its files. Not a fix: turning Biome off.`,
   );
 }
@@ -124,7 +130,7 @@ if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
       withLintRules: extraLayer !== WITHOUT_LINT_RULES,
     });
   } catch (error) {
-    if (!(error instanceof AllowlistError)) throw error;
+    if (!(error instanceof RepositoryFileError)) throw error;
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   }
