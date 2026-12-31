@@ -2,7 +2,7 @@ name: On Automation Event
 
 on:
   issues:
-    types: [opened, reopened, labeled, field_added]
+    types: [opened, reopened, labeled]
   workflow_run:
     workflows: [PR Require Checks, On Pull Request Review]
     branches-ignore: ["gh-readonly-queue/**"]
