@@ -7,7 +7,7 @@ on:
     branches-ignore: ["gh-readonly-queue/**"]
     types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [unlabeled, ready_for_review, edited]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -33,7 +33,7 @@ jobs:
     name: Resolve Review Trigger
     if: >-
       ${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || contains(' needs-human do-not-merge ', format(' {0} ', github.event.label.name))) }}
     permissions:
       actions: read
       pull-requests: read
