@@ -49,6 +49,7 @@ const CASES = [
     [
       "if command -v tool >/dev/null 2>&1; then\n  tool\nfi\n",
       "if command -v tool; then\n  if x; then\n    a\n  else\n    b\n  fi\nfi\n",
+      "if command -v a; then\n  if command -v b; then\n    b\n  fi\nelse\n  skip_case 'a not installed'\nfi\n",
     ],
     "if command -v tool; then\n  tool\nelse\n  skip_case 'tool not installed'\nfi\nif ! command -v tool; then\n  skip_suite 'tool not installed'\nfi\n",
   ],

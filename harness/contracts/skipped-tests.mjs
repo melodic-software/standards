@@ -15,7 +15,7 @@ const COMMANDS = [
   ":(exclude,glob)**/*.test.*",
   `:(exclude)${TESTS_OF_ANOTHER_REPOSITORY}`,
 ];
-const TOOL_GUARD_RE = /^( *)if (?!!)[^\n]*\bcommand -v\b[^\n]*\bthen\n([\s\S]*?)^\1fi$/gmu;
+const TOOL_GUARD_RE = /^( *)if (?!!)[^\n]*\bcommand -v\b[^\n]*\bthen\n(?=([\s\S]*?)^\1fi$)/gmu;
 
 function findAll(pattern) {
   return (text) => [...text.matchAll(pattern)];
