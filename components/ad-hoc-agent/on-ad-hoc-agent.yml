@@ -8,13 +8,15 @@ on:
         required: false
         type: choice
         options:
-          - simplify-code
-          - tidy-code
-          - scan-architecture
-          - doc-ablation
-          - retro-audit
-          - perf-hill-climb
-          - custom
+          [
+            simplify-code,
+            tidy-code,
+            scan-architecture,
+            doc-ablation,
+            retro-audit,
+            perf-hill-climb,
+            custom,
+          ]
       mode:
         description: Execution mode (readonly emits artifacts only; verify runs sandboxed tests and emits artifacts only; draft-pr opens a draft PR; pr opens a ready PR on verified diff).
         required: false

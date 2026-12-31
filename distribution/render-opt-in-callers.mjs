@@ -17,14 +17,7 @@ on:
         description: Canonical capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, perf-hill-climb, or custom).
         required: false
         type: choice
-        options:
-          - simplify-code
-          - tidy-code
-          - scan-architecture
-          - doc-ablation
-          - retro-audit
-          - perf-hill-climb
-          - custom
+        options: [simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, perf-hill-climb, custom]
       mode:
         description: Execution mode (${READONLY_MODE} emits artifacts only; ${VERIFY_MODE} runs sandboxed tests and emits artifacts only; ${DRAFT_PR_MODE} opens a draft PR; ${PR_MODE} opens a ready PR on verified diff).
         required: false
