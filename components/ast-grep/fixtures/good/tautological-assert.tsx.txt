@@ -11,3 +11,7 @@ export function checkView(label: string, render: (s: string) => unknown) {
   expect(node).toEqual(<span>ready</span>);
   expect(render(label)).toEqual(render(label));
 }
+
+export function* checkYield(): Generator<number, void, number> {
+  assert.equal(yield 1, yield 1);
+}

@@ -5,9 +5,12 @@ import (
   "testing"
 )
 
-func check(t *testing.T, actual, expected int, value float64, compute func(int) int) {
+func check(t *testing.T, actual, expected int, value float64, compute func(int) int, ch <-chan int) {
   assert.Equal(t, expected, actual)
   require.Equal(t, compute(actual), compute(actual))
+  assert.Equal(t, <-ch, <-ch)
+  require.Equal(t, <-ch, <-ch)
+  assert.Equal(t, (<-ch)+1, (<-ch)+1)
   assert.NotEqual(t, value, value)
   if value != value {
     t.Log("NaN check")

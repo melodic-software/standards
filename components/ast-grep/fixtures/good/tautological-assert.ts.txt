@@ -26,3 +26,8 @@ export async function check(
   let index = 0;
   assert.equal(index++, index++);
 }
+
+export function* checkYield(): Generator<number, void, number> {
+  assert.equal(yield 1, yield 1);
+  assert.strictEqual((yield 2) + 1, (yield 2) + 1);
+}

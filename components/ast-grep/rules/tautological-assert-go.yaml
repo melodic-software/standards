@@ -31,6 +31,13 @@ constraints:
     not:
       any:
         - kind: call_expression
+        - all:
+            - kind: unary_expression
+            - regex: "^<-"
         - has:
             stopBy: end
-            kind: call_expression
+            any:
+              - kind: call_expression
+              - all:
+                  - kind: unary_expression
+                  - regex: "^<-"

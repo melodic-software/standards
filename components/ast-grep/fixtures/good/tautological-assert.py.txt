@@ -7,3 +7,8 @@ def check(self, actual, expected, value, compute, stream):
     self.assertEqual(actual, expected)
     self.assertEqual(compute(actual), compute(actual))
     self.assertNotEqual(value, value)
+
+
+def check_yield():
+    assert (yield 1) == (yield 1)
+    assert ((yield 2) + 1) == ((yield 2) + 1)

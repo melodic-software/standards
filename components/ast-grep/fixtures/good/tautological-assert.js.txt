@@ -11,3 +11,8 @@ export async function check(actual, expected, value, compute, next, expect) {
   assert.deepEqual(compute(actual), compute(actual));
   expect(await next()).toBe(await next());
 }
+
+export function* checkYield() {
+  assert.equal(yield 1, yield 1);
+  assert.strictEqual((yield 2) + 1, (yield 2) + 1);
+}

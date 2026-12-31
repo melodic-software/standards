@@ -21,6 +21,13 @@ test.skip("deferred until upstream fix", () => {});
 it.skip("skipped case", () => {});
 test.todo("planned behavior");
 it.todo("planned behavior");
+const skip = true;
+const todo = true;
 test("platform skip via options", { skip: true }, () => {});
 test("todo via options", { todo: true }, () => {});
+test("shorthand skip", { skip }, () => {});
+test("shorthand todo", { todo }, () => {});
+test("shorthand subtest skip", async (t: { test: typeof test }) => {
+  await t.test("skipped subtest", { skip }, () => {});
+});
 export const matches = /^ok$/u.test("ok");

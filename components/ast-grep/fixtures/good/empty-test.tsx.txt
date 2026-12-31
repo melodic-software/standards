@@ -12,4 +12,8 @@ test("renders badge", () => {
 });
 test.skip("deferred view", () => {});
 test.todo("planned view");
+const skip = true;
+const todo = true;
 test("todo via options", { todo: true }, () => {});
+test("shorthand skip", { skip }, () => {});
+test("shorthand todo", { todo }, () => {});

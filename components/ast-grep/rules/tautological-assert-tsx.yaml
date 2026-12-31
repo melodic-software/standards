@@ -46,6 +46,7 @@ constraints:
         - kind: call_expression
         - kind: new_expression
         - kind: await_expression
+        - kind: yield_expression
         - kind: update_expression
         - kind: assignment_expression
         - has:
@@ -54,5 +55,6 @@ constraints:
               - kind: call_expression
               - kind: new_expression
               - kind: await_expression
+              - kind: yield_expression
               - kind: update_expression
               - kind: assignment_expression

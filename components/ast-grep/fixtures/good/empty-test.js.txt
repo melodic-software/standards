@@ -8,6 +8,13 @@ it("verifies async", async () => {
 });
 test.skip("skipped", () => {});
 test.todo("planned");
+const skip = true;
+const todo = true;
 test("skipped via options", { skip: "windows only" }, () => {});
 test("todo via options", { todo: true }, () => {});
+test("shorthand skip", { skip }, () => {});
+test("shorthand todo", { todo }, () => {});
+test("shorthand subtest skip", async (t) => {
+  await t.test("skipped subtest", { skip }, () => {});
+});
 export const matches = /^ok$/u.test("ok");

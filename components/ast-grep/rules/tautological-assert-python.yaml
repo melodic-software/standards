@@ -32,10 +32,12 @@ constraints:
       any:
         - kind: call
         - kind: await
+        - kind: yield
         - kind: named_expression
         - has:
             stopBy: end
             any:
               - kind: call
               - kind: await
+              - kind: yield
               - kind: named_expression
