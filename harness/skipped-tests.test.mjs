@@ -44,6 +44,9 @@ ${body}`,
       "a decorator":
         '    @unittest.skipUnless(False, "sample is not installed")\n    def test_planted(self):\n        self.fail()\n',
       "a call": '    def test_planted(self):\n        self.skipTest("sample is not installed")\n',
+      setUpClass:
+        '    @classmethod\n    def setUpClass(cls):\n        raise unittest.SkipTest("sample is not installed")\n',
+      setUpModule: '\ndef setUpModule():\n    raise unittest.SkipTest("sample is not installed")\n',
     },
   },
 };
@@ -82,3 +85,13 @@ for (const [name, { file, command, suite, passing, failing, left }] of Object.en
     assert.equal(run(t, failing, "").status, 1);
   });
 }
+
+test("unittest: a run that finds no test fails", () => {
+  const { status, stderr } = spawnSync(
+    "python3",
+    ["-B", "harness/run-unittest.py", "discover", "-s", "harness", "-p", "no-such-test.py"],
+    { cwd: REPOSITORY, encoding: "utf8", env: { ...process.env, CI: "" } },
+  );
+  assert.match(stderr, /Ran 0 tests/u);
+  assert.equal(status, 1, stderr);
+});

@@ -8,7 +8,9 @@ import sys
 import unittest
 
 result = unittest.main(module=None, exit=False).result
-passed = result.wasSuccessful() and result.testsRun > 0
+# Why: a skip in setUpModule or setUpClass leaves testsRun at 0.
+found = result.testsRun > 0 or result.skipped
+passed = result.wasSuccessful() and found
 if os.environ.get("CI") == "true" and result.skipped:
     passed = False
     print(

@@ -64,6 +64,8 @@ jobs:
               lefthook.yml
               .lefthook/**
               components/ast-grep/**
+              components/check-defaults/**
+              components/commit-convention/**
               components/lefthook/**
               components/lefthook-*/**
               components/lua/**
@@ -103,6 +105,7 @@ jobs:
               harness/shell/**
               .editorconfig
               .gitattributes
+              components/csharpier/**
               components/dotnet-analysis/**
               Directory.Build.*
               Directory.Packages.props
@@ -136,6 +139,7 @@ jobs:
               .lefthook/pre-commit/standards-lua.sh
               components/lefthook/lib/**
               components/lefthook/lua.yaml
+              components/policy-ratchets/lib/**
               components/lua/**
             hook-budget:
               .github/workflows/_pr-language-checks.yml
@@ -175,8 +179,10 @@ jobs:
               .github/workflows/_ci.yml
               .github/workflows/_pr-policy-checks.yml
               .github/capabilities/ci-tools/**
+              harness/*
               harness/shell/**
               .shellcheckrc
+              components/lefthook/pipeline.yaml
               components/shellcheck/**
               components/worktree-reap/**
               **/*.sh
@@ -199,6 +205,7 @@ jobs:
               ruff.toml
               .gitignore
               .gitattributes
+              components/commit-convention/**
               components/comment-policy/**
               components/preflight-providers/**
               components/ruff/**
@@ -209,6 +216,7 @@ jobs:
               **/*.ipynb
               **/pyproject.toml
               .editorconfig
+              components/csharpier/**
               components/dotnet-analysis/**
               Directory.Build.*
               Directory.Packages.props
@@ -249,6 +257,7 @@ jobs:
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
+              components/policy-ratchets/lib/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**
             powershell:
@@ -256,6 +265,7 @@ jobs:
               .github/workflows/_ci.yml
               .github/workflows/_pr-policy-checks.yml
               .github/capabilities/ci-tools/**
+              harness/*
               harness/shell/**
               PSScriptAnalyzerSettings.psd1
               .lefthook/pre-commit/standards-psscriptanalyzer.sh
