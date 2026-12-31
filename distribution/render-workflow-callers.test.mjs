@@ -341,18 +341,26 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
-test("the status variant draws its two long calls as one box each and keeps their job names", () => {
-  const collapsed = callerJobs.filter(({ job }) => job.strategy !== undefined);
-  assert.deepEqual(
-    collapsed.map(({ source, id }) => [source, id]),
-    [
-      [STATUS_CALLER, "review-pull-request"],
-      [STATUS_CALLER, "report-review-status"],
-    ],
-  );
-  for (const { job } of collapsed) {
-    assert.deepEqual(job.strategy, { matrix: { group: [""] } });
-    assert.doesNotMatch(job.name, /matrix\./u);
+test("every long call is drawn as one box and keeps its job names", () => {
+  const longCalls = [
+    "ad-hoc-agent",
+    "explore",
+    "implement-work-item",
+    "pr-review-report-status",
+    "recover-red-main",
+    "research",
+    "review-pull-request",
+    "triage-work-item",
+    "unblock-pull-request",
+  ];
+  const calledBy = ({ uses }) => /workflows\/([^/]+)\.yml@/u.exec(uses ?? "")?.[1];
+  const drawnAsOneBox = callerJobs.filter(({ job }) => job.strategy !== undefined);
+  assert.deepEqual(new Set(drawnAsOneBox.map(({ job }) => calledBy(job))), new Set(longCalls));
+  for (const { id, job, source } of callerJobs) {
+    if (longCalls.includes(calledBy(job))) {
+      assert.deepEqual(job.strategy, { matrix: { group: [""] } }, `${source} ${id}`);
+      assert.doesNotMatch(job.name, /matrix\./u);
+    }
   }
 });
 

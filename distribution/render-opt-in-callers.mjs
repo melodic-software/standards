@@ -1,4 +1,5 @@
 import { NEEDS_HUMAN_LABEL } from "./caller-labels.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 
 const READONLY_MODE = "readonly";
 const VERIFY_MODE = "verify";
@@ -80,7 +81,7 @@ permissions: {}
 
 jobs:
   run-ad-hoc-agent:
-    name: Run Ad Hoc Agent
+    name: Run Ad Hoc Agent${ONE_BOX_CALL}
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&

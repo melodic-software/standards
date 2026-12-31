@@ -12,6 +12,7 @@ import {
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
 import {
   renderCommandLabel,
@@ -164,7 +165,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
-    name: Unblock Pull Request
+    name: Unblock Pull Request${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -206,15 +207,9 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-// Why: the run graph draws a matrix as one box; an empty value stays out of the job names.
-const COLLAPSED_CALL = `
-    strategy:
-      matrix:
-        group: [""]`;
-
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status${COLLAPSED_CALL}
+    name: Report Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -271,7 +266,7 @@ jobs:
 ${RESOLVE_JOB}
 
   review-pull-request:
-    name: Review Pull Request${reportsStatus ? COLLAPSED_CALL : ""}
+    name: Review Pull Request${ONE_BOX_CALL}
     needs: [resolve-review-trigger]
     concurrency:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
@@ -376,7 +371,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
-    name: Recover Red Main
+    name: Recover Red Main${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
