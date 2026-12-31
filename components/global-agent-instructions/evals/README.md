@@ -23,6 +23,14 @@ Write the hypothesis, the threshold and the stop rule down before the first run,
 
 ## Run it
 
+In the cloud, on the subscription of the evals. The text of a branch runs against the text on `main`, or on the branch given as `current-ref`:
+
+```sh
+gh workflow run maintenance-run-rule-evals.yml -f proposed-ref=my-branch
+```
+
+The input `task` also starts `check-grader.mjs` or `compare-graders.mjs` there.
+
 On a computer, with the login of Claude Code:
 
 ```sh
@@ -41,7 +49,7 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 <!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
 
-An unfinished run counts no failures. Start it again with the same `--out`, and it goes on where it stopped. Read some answers in `results.jsonl` before you trust a result.
+An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `results.jsonl` before you trust a result.
 
 ## Cases
 

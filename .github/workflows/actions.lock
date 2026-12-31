@@ -35,6 +35,11 @@ workflows:
         - 'actions/checkout@v7'
         - 'actions/create-github-app-token@v3'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/maintenance-run-rule-evals.yml':
+        - 'actions/checkout@v7'
+        - 'actions/setup-node@v7'
+        - 'actions/upload-artifact@v7'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-scan-codeql.yml': []
     '.github/workflows/maintenance-sync-standards.yml':
         - 'actions/checkout@v7'
