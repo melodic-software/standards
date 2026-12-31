@@ -304,6 +304,11 @@ jobs:
       - name: Install verified hadolint for caller checks
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-hadolint == 'true' }}
         run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
+      - name: Install verified zizmor for caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-zizmor == 'true' }}
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        with:
+          install-only: "true"
       - name: Install gitleaks
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main

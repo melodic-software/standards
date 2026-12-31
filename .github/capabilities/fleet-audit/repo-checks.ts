@@ -107,21 +107,29 @@ export function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged
   return merged;
 }
 
-interface ZizmorFinding {
+export interface ZizmorFinding {
   ident?: string;
   desc?: string;
+  ignored?: boolean;
+  determinations?: { severity?: string };
   locations?: {
     symbolic?: { kind?: string; key?: { Local?: { verbatim_path?: string } } };
     concrete?: { location?: { start_point?: { row?: number } } };
   }[];
 }
 
-function describePlace({ locations = [] }: ZizmorFinding): string {
+export function findPlace({ locations = [] }: ZizmorFinding): { file?: string; line?: number } {
   const primary = locations.find(({ symbolic }) => symbolic?.kind === "Primary");
   const file = primary?.symbolic?.key?.Local?.verbatim_path;
   const row = primary?.concrete?.location?.start_point?.row;
+  if (file === undefined) return {};
+  return row === undefined ? { file } : { file, line: row + 1 };
+}
+
+function describePlace(finding: ZizmorFinding): string {
+  const { file, line } = findPlace(finding);
   if (file === undefined) return "";
-  return row === undefined ? ` (${file})` : ` (${file}:${String(row + 1)})`;
+  return line === undefined ? ` (${file})` : ` (${file}:${String(line)})`;
 }
 
 export function runZizmorOnTarget(
