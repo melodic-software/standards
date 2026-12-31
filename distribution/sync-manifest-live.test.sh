@@ -48,7 +48,7 @@ assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
 assert_eq 'every active target gets the shared lefthook.yml or records why not. Fix: add lefthook-config to managed of the repository named here and put its own jobs in .lefthook/repository.yml, or opt out as distribution/ESCAPE-HATCHES.md describes' \
-  '["melodic-software/claude-code-plugins"]' \
+  '[]' \
   "$(yq -o=json -I=0 '[.targets | to_entries[] | select([.value.managed[] | select(. == "lefthook-config")] | length == 0) | select(.value."locally-owned" // {} | has("lefthook-config") | not) | .key] | sort' "$actual_manifest")"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/game-studio enrolls $enrolled" '1' \
