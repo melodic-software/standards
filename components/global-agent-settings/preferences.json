@@ -40,6 +40,15 @@
       "argument": "mergePullRequest"
     },
     {
+      "command": ["gh", "release", "create"]
+    },
+    {
+      "command": ["gh", "release", "new"]
+    },
+    {
+      "command": ["gh", "release", "upload"]
+    },
+    {
       "command": ["git", "credential", "fill"]
     }
   ],

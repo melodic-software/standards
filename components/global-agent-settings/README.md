@@ -17,6 +17,8 @@
 
 **Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them yet. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
+**Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
+
 ## What belongs elsewhere
 
 - **One computer:** paths, local servers, status line and notifications belong in `dotfiles`.
