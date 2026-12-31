@@ -22,7 +22,7 @@ export async function grade(ask, entry, answer) {
   if (reply.kind !== "answer") return reply;
   const verdict = readVerdict(reply.text);
   return verdict
-    ? { kind: "verdict", ...verdict }
+    ? { kind: "verdict", ...verdict, model: reply.model }
     : { kind: "error", message: `unreadable verdict: ${reply.text.slice(0, 200)}` };
 }
 

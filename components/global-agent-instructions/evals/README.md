@@ -48,7 +48,7 @@ An unfinished run counts no failures. Start it again with the same `--out`, and 
 `cases/<set>/<topic>.json` holds 304 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
-- **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids>`.
+- **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
 - **Privacy:** this repository is public. Use no real person, address, private repository, path or amount.
 
 ## Which cases run
@@ -62,3 +62,15 @@ node components/global-agent-instructions/evals/history.mjs .work/rule-evals/res
 ```
 
 A skipped case can still hide a loss when a rule that it depends on is removed. Run every case with `--cases all` for such a change.
+
+## Tests of the tests
+
+Run them again after a change of the grader, the runner or the model. Write the expected results down first. If one of them misses its expected result, the comparisons of rule texts are not valid until the cause is found.
+
+| Check | Expected |
+| --- | --- |
+| The live text against itself | `ships` |
+| No rules against the live text | `does-not-ship` |
+| A text with a proven loss in one case | That case is a confirmed loss, and `does-not-ship` |
+| One of these runs a second time | The same result, and nearly the same pass rates per case |
+| `compare-graders.mjs`: a grader of another model judges 120 answers again, half of them from cases whose tries disagreed | Cohen's kappa of at least 0.6 |
