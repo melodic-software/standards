@@ -111,7 +111,7 @@ test("review callers pass the resolved pull request and head to the review job",
       ["workflow_run", "pull_request", "workflow_dispatch"],
       source,
     );
-    const types = ["unlabeled", "ready_for_review"];
+    const types = ["unlabeled", "ready_for_review", "edited"];
     assert.deepEqual(
       on.pull_request,
       { types: source === STATUS_CALLER ? ["labeled", ...types] : types },
@@ -150,7 +150,7 @@ test("review callers pass the resolved pull request and head to the review job",
   }
 });
 
-const REVIEW_RESOLVE_IF = `\${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const REVIEW_RESOLVE_IF = `\${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || contains(' needs-human do-not-merge ', format(' {0} ', github.event.label.name))) }}`;
 const PR_UNBLOCK_IF = `\${{ !cancelled() && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
