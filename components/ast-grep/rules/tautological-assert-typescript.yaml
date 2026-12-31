@@ -49,6 +49,7 @@ constraints:
         - kind: yield_expression
         - kind: update_expression
         - kind: assignment_expression
+        - kind: augmented_assignment_expression
         - has:
             stopBy: end
             any:
@@ -58,3 +59,4 @@ constraints:
               - kind: yield_expression
               - kind: update_expression
               - kind: assignment_expression
+              - kind: augmented_assignment_expression

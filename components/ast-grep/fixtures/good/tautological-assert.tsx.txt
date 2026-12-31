@@ -10,6 +10,9 @@ export function checkView(label: string, render: (s: string) => unknown) {
   assert.strictEqual(label, "ready");
   expect(node).toEqual(<span>ready</span>);
   expect(render(label)).toEqual(render(label));
+  let x = 0;
+  assert.equal(x += 1, x += 1);
+  assert.strictEqual((x += 1) + 1, (x += 1) + 1);
 }
 
 export function* checkYield(): Generator<number, void, number> {

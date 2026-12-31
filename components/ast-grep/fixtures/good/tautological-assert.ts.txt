@@ -25,6 +25,9 @@ export async function check(
   expect(await fetchNext()).toBe(await fetchNext());
   let index = 0;
   assert.equal(index++, index++);
+  let x = 0;
+  assert.equal(x += 1, x += 1);
+  assert.strictEqual((x += 1) + 1, (x += 1) + 1);
 }
 
 export function* checkYield(): Generator<number, void, number> {

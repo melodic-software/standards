@@ -4,7 +4,8 @@ severity: error
 metadata: { gate: new-only }
 message: >-
   This assertion compares an expression against itself, so it cannot fail on wrong behavior.
-  Fix: compare the computed result against an independent expected value.
+  Fix: compare the computed result against an independent expected value; for equality reflexivity
+  tests, use `x.__eq__(x) is True` or compare two separately constructed equal instances.
   Not a fix: aliasing the same value into another variable, or an `ast-grep-ignore` comment.
 ignores:
   - "**/{fixture,fixtures,__fixtures__,testdata}/**"

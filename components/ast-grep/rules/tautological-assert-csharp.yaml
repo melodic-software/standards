@@ -4,7 +4,9 @@ severity: error
 metadata: { gate: new-only }
 message: >-
   This assertion compares an expression against itself, so it cannot fail on wrong behavior.
-  Fix: compare the computed result against an independent expected value.
+  Fix: compare the computed result against an independent expected value; for equality reflexivity
+  tests, use `Assert.True(x.Equals(x))`, pass a custom comparer to `Assert.Equal(x, x, comparer)`,
+  or compare two separately constructed equal instances.
   Not a fix: aliasing the same value into another variable, or an `ast-grep-ignore` comment.
 ignores:
   - "**/{fixture,fixtures,__fixtures__,testdata}/**"
@@ -17,6 +19,7 @@ rule:
         field: function
         regex: '(?:^Assert\.(?:Equal|StrictEqual|Same|AreEqual|AreSame|Equivalent|That)|\.Should\(\)\.(?:Be|BeEquivalentTo)|\.ShouldBe)$'
     - any:
+        - pattern: Assert.Equal($X, $X)
         - pattern: Assert.$FN($X, $X)
         - pattern: Assert.$FN($X, $X, $$$)
         - pattern: Assert.That($X, Is.EqualTo($X))
@@ -27,7 +30,7 @@ rule:
         - pattern: $X.ShouldBe($X, $$$)
   not: { matches: generated-source }
 constraints:
-  FN: { regex: "^(?:Equal|StrictEqual|Same|AreEqual|AreSame|Equivalent)$" }
+  FN: { regex: "^(?:StrictEqual|Same|AreEqual|AreSame|Equivalent)$" }
   FLUENT: { regex: "^(?:Be|BeEquivalentTo)$" }
   X:
     not:

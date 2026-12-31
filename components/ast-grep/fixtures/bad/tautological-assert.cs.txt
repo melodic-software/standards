@@ -1,9 +1,8 @@
 public class SampleTests
 {
-    public void Check(int count, string name, object comparer)
+    public void Check(int count, string name)
     {
         Assert.Equal(count, count); // finding
-        Assert.Equal(count, count, comparer); // finding
         Assert.Equal(-1, -1); // finding
         Assert.StrictEqual(name, name); // finding
         Assert.Same(name, name); // finding

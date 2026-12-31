@@ -38,7 +38,7 @@ Apply property-based testing (PBT) proportionally to input space and defect blas
 
 ### Deterministic seed policy
 
-1. **Fixed seed in CI:** every property-based test run in blocking hooks or CI MUST pass an explicit, fixed PRNG seed so results are reproducible across machines and retries.
+1. **Fixed seed in blocking runs:** every property-based test in a blocking git hook or pull-request check MUST pass an explicit, fixed PRNG seed so results are reproducible across machines and retries.
 2. **Actionable counterexample on failure:** a failing run MUST report the seed and shrunk counterexample needed to replay the exact failure locally.
 3. **Lock regressions as examples:** once a shrunk counterexample reveals a bug, add it as a permanent example-based regression test alongside the property.
 4. **Exploratory fuzzing stays non-blocking:** randomized or time-seeded sweeps belong in scheduled or local exploratory runs, never in blocking pull-request gates.
@@ -47,9 +47,7 @@ Apply property-based testing (PBT) proportionally to input space and defect blas
 
 Unmistakable test theater is blocked deterministically at Layer 2 rather than left to code review:
 
-- **`ast-grep` anti-tautology rules** ([anti-tautology and empty tests](https://github.com/melodic-software/standards/blob/main/components/ast-grep/README.md#anti-tautology-and-empty-tests), `gate: new-only`):
-  - `tautological-assert-{javascript,typescript,tsx,python,go,csharp}` blocks identical-operand self-comparisons (`assert.equal(x, x)`, `expect(x).toBe(x)`, `assert x == x`, `assert.Equal(t, x, x)`, `Assert.Equal(x, x)` and strict or deep variants), while allowing `NaN` inequality checks (`x !== x`, `x != x`) and call or constructor expressions used to test determinism.
-  - `empty-test-{javascript,typescript,tsx}` blocks empty `test(...)` and `it(...)` callbacks (including comment-only or empty-statement bodies), while allowing explicit `skip` and `todo` markers.
+- **`ast-grep` anti-tautology rules** (`gate: new-only`): `ast-grep` blocks self-comparing assertions and empty JavaScript/TypeScript test bodies; see [anti-tautology and empty tests](https://github.com/melodic-software/standards/blob/main/components/ast-grep/README.md#anti-tautology-and-empty-tests) for the authoritative rule set, matched forms, and exclusions.
 - **`policy-ratchets` `cant-fail-test`** ([policy ratchets](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md#rules)): complements the AST rules with test-file hygiene checks for conditional assertions, early returns, mock-only oracles, focused tests, and retry masking.
 
 ## Sources
