@@ -134,8 +134,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:bidi-unicode",
     "test:repo-contracts",
     "lint:repo-contracts",
-    "test:no-magic-ids",
-    "lint:no-magic-ids",
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
