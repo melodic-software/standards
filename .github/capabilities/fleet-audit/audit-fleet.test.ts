@@ -147,6 +147,9 @@ test("audit-fleet.ts resolve-zizmor-config merges through a symlinked ci-workflo
   assert.ok(merged["dangerous-triggers"].ignore.includes("on-command-label.yml"));
 });
 
+// Why: every repository reads the shared ignores at once, but deletes a retired caller only when its sync pull request merges.
+const RETIRED_CALLERS_STILL_IN_USE = ["on-automation-event.yml"];
+
 test("the shared dangerous-triggers ignores name exactly the workflow_run callers the sync delivers", () => {
   const manifest = parseYaml(
     fs.readFileSync(path.join(REPO_ROOT, "distribution", "sync-manifest.yml"), "utf8"),
@@ -164,6 +167,10 @@ test("the shared dangerous-triggers ignores name exactly the workflow_run caller
         if (Object.hasOwn(workflow.on, "workflow_run")) delivered.add(path.basename(destination));
       }
     }
+  }
+  for (const name of RETIRED_CALLERS_STILL_IN_USE) {
+    assert.ok(!delivered.has(name), `${name} is delivered, so it is not retired`);
+    delivered.add(name);
   }
   const ignored: string[] = readSharedZizmorRules()["dangerous-triggers"].ignore;
   assert.deepEqual(
