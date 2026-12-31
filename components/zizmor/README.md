@@ -85,6 +85,10 @@ The ignore matches by file name, so it covers every file with a name from the ta
 in any repository. Recheck the table before adding a trigger to any of these files or
 relaxing a condition.
 
+To retire a caller, keep its ignore entry: a repository has the file until its sync pull request merges.
+Once the fleet audit reports that no sync target has it, delete the entry and its name under
+`retiredWorkflowRunCallers` in [`dest-paths.json`](../../distribution/dest-paths.json).
+
 ## Discovery
 
 zizmor reads the file without a `--config` flag: per its

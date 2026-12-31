@@ -32,11 +32,19 @@ export function readPublicRepositories(gh: GhApi): Repository[] {
     );
 }
 
-export function readSyncTargets(): string[] {
-  const index = JSON.parse(fs.readFileSync("distribution/dest-paths.json", "utf8")) as {
+function readDestPaths() {
+  return JSON.parse(fs.readFileSync("distribution/dest-paths.json", "utf8")) as {
     targets: Record<string, unknown>;
+    retiredWorkflowRunCallers: string[];
   };
-  return Object.keys(index.targets);
+}
+
+export function readSyncTargets(): string[] {
+  return Object.keys(readDestPaths().targets);
+}
+
+export function readRetiredWorkflowRunCallers(): string[] {
+  return readDestPaths().retiredWorkflowRunCallers;
 }
 
 export function listPrivateRepositories(gh: GhApi, syncTargets: readonly string[]): string[] {
