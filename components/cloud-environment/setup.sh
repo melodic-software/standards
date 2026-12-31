@@ -30,6 +30,7 @@ SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
 fetch_printing_status() { curl -fsSL --write-out '%{http_code}' --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" 2>>"$LOG"; }
 fetch_to() { fetch_printing_status "$@" >/dev/null; }
+fetch_standards_file() { fetch_to "$STANDARDS_RAW/$1" "$2"; }
 download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
@@ -384,8 +385,8 @@ link_npm_hook_tool() {
 }
 install_locked_npm_hook_tools() {
   mkdir -p "$HOOK_NPM_DIR" 2>>"$LOG" &&
-    fetch_to "$STANDARDS_RAW/package.json" "$HOOK_NPM_DIR/package.json" &&
-    fetch_to "$STANDARDS_RAW/package-lock.json" "$HOOK_NPM_DIR/package-lock.json" &&
+    fetch_standards_file package.json "$HOOK_NPM_DIR/package.json" &&
+    fetch_standards_file package-lock.json "$HOOK_NPM_DIR/package-lock.json" &&
     run_npm_for_hooks ci
 }
 install_npm_hook_tools() {
@@ -426,7 +427,7 @@ install_check_jsonschema() {
     install_hashed_python_tool check-jsonschema "$1"
 }
 install_pygments() {
-  fetch_to "$STANDARDS_RAW/components/lefthook/comment-lint/requirements.txt" "$1" || return 1
+  fetch_standards_file components/lefthook/comment-lint/requirements.txt "$1" || return 1
   PIP_BREAK_SYSTEM_PACKAGES=1 timeout "$(hook_tool_seconds_left)" python3 -I -m pip install --ignore-installed --require-hashes \
     --requirement "$1" >>"$LOG" 2>&1
 }
