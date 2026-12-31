@@ -76,11 +76,11 @@ test("a text that is 2 points worse ships in about 4 % of the runs", () => {
   }
 });
 
-test("a case that always passed and then loses half is firstCaseCaught in about 80 % of the runs", () => {
+test("a case that always passed and then loses half is caught in about 80 % of the runs", () => {
   assert.ok(isAbout(simulate([1, ...RATES], [0.5, ...RATES]).firstCaseCaught, 0.8));
 });
 
-test("a case that always passed and then always fails is always firstCaseCaught", () => {
+test("a case that always passed and then always fails is always caught", () => {
   const { ships: shipped, firstCaseCaught } = simulate([1, ...RATES], [0, ...RATES]);
   assert.equal(firstCaseCaught, 1);
   assert.equal(shipped, 0);
