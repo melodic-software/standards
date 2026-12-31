@@ -87,6 +87,6 @@ test("own jobs and exceptions for other shared jobs pass", async (t) => {
 });
 
 test("a repository whose lefthook.yml the sync does not manage records its reason in the manifest", async (t) => {
-  const closed = { PREFLIGHT_REPOSITORY: "melodic-software/claude-code-plugins" };
+  const closed = { PREFLIGHT_REPOSITORY: "melodic-software/not-in-the-manifest" };
   assert.deepEqual(await findingsOf(t, inHook("skip: true"), { env: closed }), []);
 });
