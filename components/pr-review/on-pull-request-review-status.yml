@@ -45,6 +45,9 @@ jobs:
 
   review-pull-request:
     name: Review Pull Request
+    strategy:
+      matrix:
+        group: [""]
     needs: [resolve-review-trigger]
     concurrency:
       group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
@@ -69,6 +72,9 @@ jobs:
 
   report-review-status:
     name: Report Review Status
+    strategy:
+      matrix:
+        group: [""]
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       ${{ !cancelled()

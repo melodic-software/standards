@@ -206,9 +206,15 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
+// Why: the run graph draws a matrix as one box; an empty value stays out of the job names.
+const COLLAPSED_CALL = `
+    strategy:
+      matrix:
+        group: [""]`;
+
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status
+    name: Report Review Status${COLLAPSED_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -265,7 +271,7 @@ jobs:
 ${RESOLVE_JOB}
 
   review-pull-request:
-    name: Review Pull Request
+    name: Review Pull Request${reportsStatus ? COLLAPSED_CALL : ""}
     needs: [resolve-review-trigger]
     concurrency:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
