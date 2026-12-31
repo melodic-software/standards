@@ -32,7 +32,7 @@ const RUN_INSTALLERS_WITH_LISTED_DOWNLOADS = `
 MELODIC_SETUP_LIBONLY=1 source "$1"
 LOG="$2/setup.log" HOOK_NPM_DIR="$2/npm" HOOK_BIN_DIR="$2/bin" CI_WORKFLOWS="$3" PATH="$4:$PATH" LIST_STARTED_SCRIPT="$5"
 exec 3>&1
-for reader in action_default action_env quoted_pin; do
+for reader in action_default action_env quoted_pin json_pin; do
   eval "original_$(declare -f "$reader")" || exit
   eval "$reader() { list_read original_$reader \\"\\$@\\"; }"
 done
@@ -68,6 +68,7 @@ timeout() {
   return "$status"
 }
 ln() { :; }
+install_gh() { :; }
 report_hook_tool() { :; }
 install_ci_release_tools && install_registry_hook_tools && install_psscriptanalyzer
 `;
@@ -120,9 +121,10 @@ function hasContent(file) {
 }
 
 function holdsPinOf(tool, { file, pins }) {
-  const isActionOfTool = path.basename(path.dirname(file)) === tool;
+  const isActionOfTool = [tool, `install-${tool}`].includes(path.basename(path.dirname(file)));
   return (
     isActionOfTool ||
+    path.basename(file) === `${tool}-pin.json` ||
     pins.some(({ name }) => name === `${tool}-version` || name.toLowerCase() === `${tool}_version`)
   );
 }

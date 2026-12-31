@@ -376,8 +376,11 @@ assert_eq 'stylua installs with the pin and shared installer of CI' \
 assert_eq 'selene installs with the pin and shared installer of CI' \
   'https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-light-0.33.0-linux.zip selene-pin selene' \
   "$(cat "$HOOK_BIN_DIR/selene")"
+assert_eq 'gh installs with its pin and the shared installer of CI' \
+  "https://github.com/cli/cli/releases/download/v$gh_pin/gh_${gh_pin}_linux_amd64.tar.gz $(setup_value GH_SHA256) gh_${gh_pin}_linux_amd64/bin/gh" \
+  "$(cat "$HOOK_BIN_DIR/gh")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
-  "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
+  "$(printf '%s\n' "${ci_release_tools[@]}" lychee osv-scanner | sort)" \
   "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"
 
 hook_line="$(report_hook_tool sample 1 2>&1)"
@@ -388,14 +391,12 @@ assert_eq 'an installed tool prints nothing' '' "$(report_hook_tool sample 0 2>&
 
 HOOK_BIN_DIR="$hook_tmp/linked"
 HOOK_NPM_DIR="$hook_tmp/npm"
-mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/npm-work" "$hook_tmp/registry-bin"
+mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/registry-bin"
 cat >"$hook_tmp/registry-bin/curl" <<'SH'
 #!/bin/bash
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */standards/main/*) cp "$TEST_STANDARDS_ROOT/${url##*/standards/main/}" "$destination" ;;
-  */biome.mjs) echo 'const PINNED_BIOME_VERSION = "7.7.7";' >"$destination" ;;
-  */ast-grep.mjs) echo 'const PINNED_AST_GREP_VERSION = "8.8.8";' >"$destination" ;;
   *) exit 1 ;;
 esac
 SH
@@ -405,30 +406,26 @@ echo "$*" >>"$TEST_NPM_CALLS"
 [[ "$1" != "$TEST_NPM_FAILS_ON" ]] || exit 1
 bin="$TEST_NPM_DIR/node_modules/.bin"
 mkdir -p "$bin"
-for tool in lefthook markdownlint-cli2 biome ast-grep; do
+for tool in lefthook markdownlint-cli2 biome ast-grep knip; do
   install -m 0755 /dev/null "$bin/$tool"
 done
 SH
 chmod 0755 "$hook_tmp/registry-bin/"*
 npm_hook_output() {
   PATH="$hook_tmp/registry-bin:$PATH" TEST_STANDARDS_ROOT="$root" TEST_NPM_DIR="$HOOK_NPM_DIR" \
-    TEST_NPM_CALLS="$hook_tmp/npm-calls" TEST_NPM_FAILS_ON="$1" install_npm_hook_tools "$hook_tmp/npm-work" 2>&1
+    TEST_NPM_CALLS="$hook_tmp/npm-calls" TEST_NPM_FAILS_ON="$1" install_npm_hook_tools 2>&1
 }
 assert_eq 'an npm install that works prints nothing' '' "$(npm_hook_output none)"
 npm_calls="$(cat "$hook_tmp/npm-calls")"
-assert_contains 'lefthook and markdownlint-cli2 install from the lock file' "$npm_calls" 'ci --prefix '
-assert_contains 'biome and ast-grep install at the versions that CI pins' "$npm_calls" '@biomejs/biome@7.7.7 @ast-grep/cli@8.8.8'
-for tool in lefthook markdownlint-cli2 biome ast-grep; do
+assert_eq 'every npm tool installs from the lock file' "ci --prefix $HOOK_NPM_DIR --ignore-scripts --no-audit --no-fund" "$npm_calls"
+for tool in lefthook markdownlint-cli2 biome ast-grep knip; do
   assert_file_exists "$tool is linked into the bin directory" "$HOOK_BIN_DIR/$tool"
 done
-hook_line="$(npm_hook_output install)"
-assert_eq 'a failed CI-pinned install reports biome and ast-grep only' $'biome\nast-grep' \
-  "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line")"
 hook_line="$(npm_hook_output ci)"
 lefthook_pin="$(jq -r '.devDependencies.lefthook' "$root/package.json")"
 assert_contains 'a missing lefthook says that no hook runs and which command installs it' "$hook_line" \
   "lefthook was not installed, so no git hook runs. Fix: run 'npm install --global lefthook@$lefthook_pin', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
-assert_eq 'a failed lock-file install reports every npm tool' 4 "$(grep -c 'was not installed' <<<"$hook_line")"
+assert_eq 'a failed lock-file install reports every npm tool' 5 "$(grep -c 'was not installed' <<<"$hook_line")"
 
 HOOK_PYTHON_DIR="$hook_tmp/python"
 mkdir -p "$hook_tmp/python-bin"
@@ -467,6 +464,9 @@ uv_calls="$(cat "$hook_tmp/uv-calls")"
 assert_contains 'its install checks the hashes of that file' "$uv_calls" "--require-hashes --requirement $hook_tmp/sample-pin"
 assert_not_contains 'its install does not use the version constant' "$uv_calls" 'sample==1.0.0'
 assert_eq 'its command is linked into the bin directory' "$HOOK_PYTHON_DIR/sample/bin/sample" "$(readlink "$HOOK_BIN_DIR/sample")"
+PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
+  install_uv_hook_tool sample 'https://example.test/hashed/pin.mjs' quoted_pin PINNED_SAMPLE_VERSION "$hook_tmp/sample-pin" samplelint
+assert_eq 'a command with another name than its package is linked' "$HOOK_PYTHON_DIR/sample/bin/samplelint" "$(readlink "$HOOK_BIN_DIR/samplelint")"
 python_tool_install hashed 'pip install'
 rc=$?
 assert_nonzero 'a failed hash check fails the install' "$rc"
@@ -536,7 +536,6 @@ declare -A other_source=(
   [go]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
-  [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
   [node]='setup.sh installs it with nvm'
   [pwsh]='command of the powershell package that setup.sh installs'
   [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
