@@ -51,14 +51,14 @@ Calls of functions and options that a library marks `@deprecated` are left to re
 purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
 [`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
 in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
-(`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
+(`game-studio` not counted). It would also need ESLint and
 [TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
 
 Type casts and state at module level are left to review on purpose. A check here needs
 at least 9 useful findings in 10, the
 [limit that Google sets for a new check](https://abseil.io/resources/swe-book/html/ch20.html).
 In a trial on 2026-12-30 one agent judged random samples of the findings outside tests,
-and nobody repeated its judgment (`claude-code-plugins` not counted):
+and nobody repeated its judgment:
 
 | Left to review | Findings | Real | Why, and when to try again |
 |---|---|---|---|
