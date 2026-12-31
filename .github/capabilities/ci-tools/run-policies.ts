@@ -203,7 +203,7 @@ function runRepoHygieneTests(): void {
   ]);
 }
 
-function runCloudTests(): void {
+function runCloudLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/cloud-environment/setup.test.sh",
@@ -530,7 +530,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } else if (subcommand === "repo-hygiene") {
     runRepoHygieneTests();
   } else if (subcommand === "cloud") {
-    runCloudTests();
+    runCloudLane();
   } else if (subcommand === "commit-convention") {
     runCommitConventionTests();
   } else if (subcommand === "github-actions") {
