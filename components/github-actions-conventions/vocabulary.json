@@ -172,6 +172,10 @@
       "purpose": "Execute an autonomous implementation capability to produce or update a pull request."
     },
     {
+      "name": "investigate",
+      "purpose": "Answer the open questions of an issue with evidence, without a person."
+    },
+    {
       "name": "merge-pull-request",
       "purpose": "Merge an approved pull request once gate checks and merge policy pass."
     },
@@ -267,6 +271,7 @@
     "generate",
     "implement",
     "install",
+    "investigate",
     "label",
     "lint",
     "log",
