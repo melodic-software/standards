@@ -536,7 +536,6 @@ declare -A other_source=(
   [go]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
-  [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
   [node]='setup.sh installs it with nvm'
   [pwsh]='command of the powershell package that setup.sh installs'
   [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
