@@ -100,6 +100,9 @@ async function main() {
   const ask = createGrader(values["grader-model"]);
   const pairs = [];
   const chosen = chooseAnswers(rows, Number(values.count));
+  if (chosen.length < Number(values.count)) {
+    throw new Error(`Only ${chosen.length} of ${values.count} answers are there to judge again.`);
+  }
   const stopped = await runJobs(
     chosen,
     async (row) => {
