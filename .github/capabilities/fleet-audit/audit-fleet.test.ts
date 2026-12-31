@@ -184,7 +184,7 @@ function ignoreProblems(ignored: string[], delivered: string[], retired: string[
       .filter((name) => !delivered.includes(name) && !retired.includes(name))
       .map(
         (name) =>
-          `${name}: .github/zizmor.yaml ignores it, but the sync neither delivers it as a workflow_run caller nor retired it as one. Fix: delete the ignore entry.`,
+          `${name}: .github/zizmor.yaml ignores it, but the sync neither delivers it as a workflow_run caller nor retired it as one. Fix: delete the ignore entry. If the sync still delivers the file, but without workflow_run, delete it only after every sync pull request has merged.`,
       ),
     ...delivered
       .filter((name) => !ignored.includes(name))
@@ -248,8 +248,15 @@ test("a retired workflow_run caller keeps its ignore entry until its retirement 
 
   assert.match(
     ignoreProblems(["on-event.yml", "on-unknown.yml"], delivered, retired).join(),
-    /^on-unknown\.yml: .+Fix: delete the ignore entry\.$/u,
+    /^on-unknown\.yml: .+Fix: delete the ignore entry\./u,
   );
+
+  const addedByHand = [...retired, "on-made-up.yml"];
+  const checked = await buildDestPathsIndex(root, {
+    ...after,
+    retiredWorkflowRunCallers: addedByHand,
+  });
+  assert.deepEqual(checked.retiredWorkflowRunCallers, retired);
 
   const closed = await buildDestPathsIndex(root, { ...after, retiredWorkflowRunCallers: [] });
   assert.deepEqual(closed.retiredWorkflowRunCallers, []);

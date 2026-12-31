@@ -107,8 +107,11 @@ function buildRetired(sourceRoot, validated, targets, previous, parseYaml) {
     }
   }
   const delivered = new Set(Object.values(targets).flat());
-  const retiredWorkflowRunCallers = [...callers]
-    .filter((name) => !delivered.has(`.github/workflows/${name}`))
+  const retiredWorkflowRunCallers = Object.values(retired)
+    .flatMap((left) => Object.keys(left))
+    .filter((destination) => !delivered.has(destination))
+    .map((destination) => path.posix.basename(destination))
+    .filter((name, index, names) => callers.has(name) && names.indexOf(name) === index)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { retired, retiredVersions: sortedByKey(versions), retiredWorkflowRunCallers };
 }

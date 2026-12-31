@@ -15,10 +15,6 @@ function hasFile(gh: GhApi, target: string, file: string): boolean {
   return data.repository.object !== null;
 }
 
-/**
- * Asks each sync target for each retired `workflow_run` caller. A target that cannot be read leaves
- * the caller unknown, never gone. The result names no target, because some are private.
- */
 export function findGoneCallers(
   callers: readonly string[],
   targets: readonly string[],
