@@ -153,7 +153,6 @@ interface DestPaths {
   retiredWorkflowRunCallers: string[];
 }
 
-/** Loads an untyped module of this repository. */
 function load<T>(rel: string): Promise<T> {
   return import(path.join(REPO_ROOT, rel)) as Promise<T>;
 }
@@ -243,7 +242,6 @@ test("a retired workflow_run caller keeps its ignore entry until its retirement 
   assert.deepEqual(retired, ["on-event.yml"]);
   assert.deepEqual(ignoreProblems(["on-event.yml"], delivered, retired), []);
 
-  // #2318: the change that retired the caller also dropped its ignore entry.
   const dropped = ignoreProblems([], delivered, retired);
   assert.equal(dropped.length, 1);
   assert.match(dropped[0] ?? "", /^on-event\.yml: retired, but its ignore entry is gone\..+Fix: /u);

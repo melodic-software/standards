@@ -105,7 +105,6 @@ export function runPrivateAudit(script: string): void {
     (name) => inspectRepository(name, script, GH_TOKEN, runUrl),
   );
   const failing = inspections.filter(({ issueBody }) => issueBody !== undefined).length;
-  // This job runs daily and holds a token for the private targets and one for the public ones.
   const callers = findGoneCallers(
     readRetiredWorkflowRunCallers(),
     readSyncTargets(),
