@@ -13,6 +13,7 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
@@ -24,6 +25,7 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
@@ -43,6 +45,7 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
@@ -85,6 +88,7 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
@@ -246,6 +250,7 @@
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -266,6 +271,7 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/PULL_REQUEST_TEMPLATE.md": "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/agent-prompts": {
@@ -278,6 +284,7 @@
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/asset-library": {
@@ -297,6 +304,7 @@
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/azure-iac": {
@@ -348,6 +356,7 @@
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/control-hub": {
@@ -499,7 +508,8 @@
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/tools.yml",
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
-      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml"
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml"
     }
   },
   "sourceModes": {
