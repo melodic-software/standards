@@ -29,6 +29,7 @@
     ],
     "melodic-software/asset-library": [
       ".editorconfig",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
@@ -281,6 +282,7 @@
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/asset-library": {
+      ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
