@@ -52,7 +52,7 @@ Review these, which no rule reads:
 
 ## Silent catch
 
-The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. It covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
+The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. The [comment rule](../../standards/engineering/code-comments.md) decides what a comment there may say, so only one that links an outside source stays. The rule covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
 
 ## Anti-tautology and empty tests
 

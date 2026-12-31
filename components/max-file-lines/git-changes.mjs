@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, statSync, utimesSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -187,6 +187,30 @@ export function listWorktreeChanges(root, ref) {
     }));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export function exportTree(root, ref, folder) {
+  const scratch = mkdtempSync(path.join(tmpdir(), "tree-index-"));
+  try {
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") };
+    git(root, ["read-tree", ref], { env });
+    git(root, ["checkout-index", "--all", `--prefix=${folder}/`], { env });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export function copyIgnoredFiles(root, pathspec, folder) {
+  const ignored = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"];
+  const files = git(root, [...ignored, "--", pathspec])
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean);
+  for (const file of files) {
+    const copy = path.join(folder, file);
+    mkdirSync(path.dirname(copy), { recursive: true });
+    copyFileSync(path.join(root, file), copy);
   }
 }
 

@@ -48,6 +48,8 @@ if command -v hadolint >/dev/null 2>&1; then
   assert_nonzero 'hadolint rejects unpinned FROM (DL3006)' "$?"
   assert_contains 'hadolint reports DL3006 on untagged FROM' "$lint_out" 'DL3006'
   assert_not_contains 'hadolint ignores DL3008 apt-get version pinning' "$lint_out" 'DL3008'
+else
+  skip_case 'hadolint not installed'
 fi
 
 [[ $FAILED -eq 0 ]] || exit 1

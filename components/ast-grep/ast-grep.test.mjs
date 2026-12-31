@@ -273,12 +273,25 @@ test("turning off the Go error-check rule allows the error case first and nothin
   assert.equal(rule.severity, "warning");
 });
 
-const SILENT_CATCH = ["silent-catch", "block as an error and no block that gives a reason"];
+const SILENT_CATCH = ["silent-catch", "block as an error and no block that links a source"];
 const TAUTOLOGICAL_ASSERT = [
   "tautological-assert",
   "self-comparison as an error and no independent or NaN comparison",
 ];
 const EMPTY_TEST = ["empty-test", "empty test as an error and no real, skipped, or todo test"];
+
+test("silent-catch offers no comment without a link as a fix", async () => {
+  for (const extension of ["js", "ts", "tsx"]) {
+    const { parsed } = await scanFixture("bad", extension, { topic: "silent-catch" });
+    for (const { message } of parsed) {
+      assert.match(
+        message,
+        /link that source in the block\..*Not a fix: a comment without such a link/u,
+      );
+      assert.doesNotMatch(message, /Why:/u);
+    }
+  }
+});
 
 test("silent-catch skips a source that a header marks as generated", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));

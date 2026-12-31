@@ -40,19 +40,10 @@ assert_exit 'lowercase marker is flagged' 1 "$?"
 shopt -q nocasematch
 assert_exit 'nocasematch does not leak from the scan' 1 "$?"
 
-tracked_out="$(chp::scan_text "$(printf '%s\n' '# TODO(#12): later' '// TODO(owner-name/repo#7) later')")"
-assert_exit 'TODO(#n) and TODO(owner/repo#n) are not flagged' 0 "$?"
-assert_eq 'TODO(#n) prints no row' '' "$tracked_out"
-chp::scan_text '# TODO(#12) and TODO later' >/dev/null
-assert_exit 'a bare TODO beside a tracked one is flagged' 1 "$?"
-chp::scan_text '# todo(#12): later' >/dev/null
-assert_exit 'lowercase todo(#n) is flagged' 1 "$?"
-chp::scan_text '# TODO(#): later' >/dev/null
-assert_exit 'TODO with no issue number is flagged' 1 "$?"
-chp::scan_text '# TODO(example.com/page#2): later' >/dev/null
-assert_exit 'TODO naming a dotted owner is flagged' 1 "$?"
-chp::scan_text '# TODO(#12) fixes #12' >/dev/null
-assert_exit 'a tracker reference beside a tracked TODO is flagged' 1 "$?"
+with_issue=('# TODO(#12): later' '// TODO(owner-name/repo#7) later' '/* TODO(#12) */' '<!-- TODO(#12): later -->' '# todo(#12): later')
+with_issue_out="$(chp::scan_text "$(printf '%s\n' "${with_issue[@]}")")"
+assert_exit 'a TODO that names its issue is flagged' 1 "$?"
+assert_row_count 'every TODO that names its issue is flagged' "$with_issue_out" "${#with_issue[@]}" ':warning-marker:TODO$'
 
 mentions=(
   '# TD003 flags a TODO that names none'
@@ -68,10 +59,16 @@ markers=(
   '# https://example.com/TODO TODO drop this'
   '# a TODO TODO drop this'
   '# https://example.com/a TODO: drop this'
+  '# TODO(#12): drop this'
+  '# the TODO(owner-name/repo#7) drop this'
+  '# TODO(#12) and TODO later'
+  '# TODO(#): later'
+  '# TODO(example.com/page#2): later'
+  '# TODO(#12) fixes #12'
 )
 comment_lint_flags() {
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=components/lefthook/comment-lint python3 -c \
-    'import sys, todo_comments; sys.exit(not todo_comments.names_no_issue(sys.argv[1]))' "$1"
+    'import sys, todo_comments; sys.exit(not todo_comments.holds_todo(sys.argv[1]))' "$1"
 }
 for text in "${mentions[@]}"; do
   chp::scan_text "$text" >/dev/null
@@ -146,7 +143,7 @@ scan_one_by_one() {
 
 files=("$files_dir"/* "$files_dir"/nested/* "$files_dir/missing.sh")
 one_by_one="$(scan_one_by_one "${files[@]}")"
-assert_row_count 'the planted files hold every kind of violation' "$one_by_one" 17 '.'
+assert_row_count 'the planted files hold every kind of violation' "$one_by_one" 19 '.'
 together="$(chp::scan_files "${files[@]}" 2>/dev/null)"
 assert_exit 'scan_files flags violations' 1 "$?"
 assert_eq 'scan_files finds what scan_text finds in each file' "$one_by_one" "$together"

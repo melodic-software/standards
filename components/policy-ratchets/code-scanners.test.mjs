@@ -587,10 +587,7 @@ for (const [name, evaluate, file] of [
   [
     "bidi, bytes",
     evaluateBidiUnicode,
-    {
-      path: "data.npz",
-      bytes: Buffer.from(ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS)),
-    },
+    { path: "data.npz", bytes: Buffer.from(ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS)) },
   ],
   [
     "cant-fail",

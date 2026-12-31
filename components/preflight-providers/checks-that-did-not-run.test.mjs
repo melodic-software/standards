@@ -467,7 +467,11 @@ test(
         findings.map((item) => [item.rule, item.file]),
         [["comment-policy", place]],
       );
-      assert.match(findings[0].message, /comment outside the necessary posture/u);
+      assert.match(
+        findings[0].message,
+        /comment outside the necessary posture: .*clearer name, type or structure, .*a test or a check .*an issue; .*the link to it/u,
+      );
+      assert.equal(findings[0].remediation, undefined);
     }
   },
 );

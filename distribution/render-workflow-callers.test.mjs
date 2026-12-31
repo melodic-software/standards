@@ -625,6 +625,88 @@ test("a repair that follows a check started by hand counts as an automatic start
   assert.equal(eventOf("workflow_dispatch"), "workflow_dispatch");
 });
 
+const WORK_IMPLEMENT_CALLER = "components/work-implement/on-work-implement.yml";
+
+for (const source of [
+  WORK_IMPLEMENT_CALLER,
+  "components/red-main-recovery/on-red-main-recovery.yml",
+]) {
+  test(`${source} starts after a finished check only for PR Require Checks runs on main`, () => {
+    assert.deepEqual(workflows[source].on.workflow_run, {
+      workflows: ["PR Require Checks"],
+      branches: ["main"],
+      types: ["completed"],
+    });
+  });
+}
+
+test("an implementation without an issue number waits in the allocation group, one with a number in the group of its issue", () => {
+  const { group } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
+  const groupFor = (event, inputs = {}) => evaluateGroup(group, { github: { event }, inputs });
+  assert.equal(groupFor({}, { "issue-number": "" }), "on-work-implement-allocate");
+  assert.equal(groupFor({ workflow_run: {} }), "on-work-implement-allocate");
+  assert.equal(groupFor({ issue: { number: 7 } }), "on-work-implement-7");
+  assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
+});
+
+test("an implementation starts only when verify-trigger answers that it may proceed", () => {
+  const condition = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].if;
+  const startsAfter = (proceed) =>
+    evaluateExpression(condition, {
+      github: { event_name: "issues", event: { label: { name: "run:implement" } } },
+      needs: { "verify-trigger": { outputs: { proceed } } },
+    });
+  assert.equal(startsAfter("true"), true);
+  assert.equal(startsAfter("false"), false);
+});
+
+test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {
+  const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
+  assert.equal(
+    JSON.parse(jobs["verify-trigger"].with["options-json"])["app-label"],
+    "run:implement",
+  );
+  const issueNumber = evaluateWorkflowValue(jobs["implement-work-item"].with["issue-number"], {
+    github: { event: { issue: { number: 7 } } },
+    inputs: {},
+  });
+  assert.equal(issueNumber, "7");
+});
+
+test("triage starts no investigation when it says that none should be invoked", () => {
+  const jobs = jobsOf("components/issue-triage/on-issue-triage.yml");
+  for (const id of ["explore", "research"]) {
+    const startsAfter = (invoke) =>
+      evaluateExpression(jobs[id].if, {
+        cancelled: () => false,
+        needs: {
+          "triage-work-item": {
+            outputs: { "should-invoke-investigation": invoke, "investigation-command": "all" },
+          },
+        },
+      });
+    assert.equal(startsAfter("true"), true, id);
+    assert.equal(startsAfter("false"), false, id);
+  }
+});
+
+test("a command label starts no investigation that verify-trigger refused", () => {
+  const jobs = jobsOf("components/command-label/on-command-label.yml");
+  for (const [id, name] of [
+    ["explore", "needs-exploration"],
+    ["research", "needs-research"],
+  ]) {
+    const startsAfter = (proceed) =>
+      evaluateExpression(jobs[id].if, {
+        github: { event: { label: { name } } },
+        inputs: {},
+        needs: { "verify-trigger": { outputs: { proceed } } },
+      });
+    assert.equal(startsAfter("true"), true, id);
+    assert.equal(startsAfter("false"), false, id);
+  }
+});
+
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
   try {
