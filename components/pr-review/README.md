@@ -9,7 +9,7 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 | Manifest component | Source |
 | --- | --- |
 | `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` |
-| *(repo-local)* | `.github/workflows/on-pull-request-review.yml` |
+| *(repo-local, the status variant)* | `.github/workflows/on-pull-request-review.yml` |
 | `pr-review-status-caller` | `components/pr-review/on-pull-request-review-status.yml` |
 
 - Every review caller lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the status variant map it there via `dest-overrides`.
