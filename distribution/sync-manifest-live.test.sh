@@ -42,7 +42,7 @@ assert_eq 'dependabot-github-actions covers the pure github-actions repositories
   '["melodic-software/.github","melodic-software/asset-library","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
 assert_eq 'automation-event-caller goes only to repositories that have switched to it' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
+  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/tools"]' \
   "$(managing_targets automation-event-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
