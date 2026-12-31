@@ -66,10 +66,11 @@ const MONDAY_SCHEDULE = "17 6 * * 1";
 const SYNC_ISSUES =
   "repos/melodic-software/standards/issues?state=open&labels=standards-sync&per_page=100";
 
-function runNightly(
+function runScript(
   t,
   responses,
   {
+    args = [],
     schedule = DAILY_SCHEDULE,
     targets = ["alpha", "vault"],
     privateTargetsPaused = "",
@@ -93,7 +94,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
     path.join(temp, "distribution", "dest-paths.json"),
     JSON.stringify({
       schemaVersion: 1,
-      targets: {},
+      targets: { "melodic-software/alpha": ["base.txt"] },
       retired: { "melodic-software/alpha": { "old-base.txt": "old-base.txt" } },
       retiredVersions: { "old-base.txt": [RETIRED_BLOB] },
     }),
@@ -102,7 +103,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   writeFileSync(path.join(temp, "base.txt"), "v2\n");
   git(["init", "-q", "-b", "main"]);
   commit(["base.txt", "distribution", "lychee.toml"], "initial");
-  for (const [endpoint, response] of Object.entries({ [SYNC_ISSUES]: [], ...responses })) {
+  for (const [endpoint, response] of Object.entries(responses)) {
     if (response === undefined) continue;
     writeFileSync(path.join(temp, endpoint.replaceAll("/", "_")), JSON.stringify(response));
   }
@@ -113,7 +114,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   );
   const outputFile = path.join(temp, "github-output.txt");
   writeFileSync(outputFile, "");
-  const result = spawnSync(process.execPath, [SCRIPT_PATH], {
+  const result = spawnSync(process.execPath, [SCRIPT_PATH, ...args], {
     cwd: temp,
     encoding: "utf8",
     env: {
@@ -128,6 +129,8 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   });
   return { ...result, output: readFileSync(outputFile, "utf8") };
 }
+
+const runNightly = runScript;
 
 const ALPHA_PULLS =
   "repos/melodic-software/alpha/pulls?state=open&head=melodic-software:chore/standards-sync";
@@ -261,7 +264,7 @@ test("the nightly run checks a root shared-files.json even when managed files ma
     [alphaTree("abc123")]: withList("shared-files.json"),
   });
   assert.equal(failing.status, 0, failing.stderr);
-  assert.match(failing.output, /^run=true\ntargets=melodic-software\/vault\nissue-updates=/u);
+  assert.equal(failing.output, "run=true\ntargets=melodic-software/vault\n");
 });
 
 test("the Monday run syncs an up-to-date public target too, so that its lock advances", (t) => {
@@ -324,13 +327,10 @@ test("the nightly run skips only the public target whose sync pull request fails
   };
   const nightly = runNightly(t, responses, { targets: ["alpha", "beta", "vault"] });
   assert.equal(nightly.status, 0, nightly.stderr);
-  assert.match(
-    nightly.output,
-    /^run=true\ntargets=melodic-software\/beta,melodic-software\/vault\n/u,
-  );
+  assert.equal(nightly.output, "run=true\ntargets=melodic-software/beta,melodic-software/vault\n");
   assert.match(
     nightly.stdout,
-    /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
+    /^::warning::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. /mu,
   );
 });
 
@@ -341,111 +341,224 @@ test("the Monday run skips no target, because a newer action in its lock may be 
     { schedule: MONDAY_SCHEDULE },
   );
   assert.equal(monday.status, 0, monday.stderr);
-  assert.match(
-    monday.output,
-    /^run=true\ntargets=melodic-software\/alpha,melodic-software\/vault\n/u,
-  );
+  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
 });
 
-function readIssueUpdates({ status, stderr, output }) {
-  assert.equal(status, 0, stderr);
-  return JSON.parse(/^issue-updates=(.*)$/mu.exec(output)?.[1] ?? "[]");
-}
-
-const ALPHA_ISSUE = { body: "<!-- report-failure-issue: stuck-sync melodic-software/alpha -->" };
-
-test("a failing sync pull request with older files is synced again, and gets an issue in case the newer files do not fix it", (t) => {
-  const responses = { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE };
+test("the nightly run syncs a failing sync pull request with older files again", (t) => {
   for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
-    for (const openIssues of [[], [ALPHA_ISSUE]]) {
-      const nightly = runNightly(t, { ...responses, [SYNC_ISSUES]: openIssues }, { schedule });
-      assert.match(
-        nightly.output,
-        /^run=true\ntargets=melodic-software\/alpha,melodic-software\/vault\n/u,
-      );
-      assert.equal(readIssueUpdates(nightly).length, 1 - openIssues.length);
-    }
+    const nightly = runNightly(
+      t,
+      { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE },
+      { schedule },
+    );
+    assert.equal(nightly.status, 0, nightly.stderr);
+    assert.equal(
+      nightly.output,
+      "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n",
+    );
   }
 });
 
-test("a sync pull request that passes but that nothing merges for a day gets an issue", (t) => {
-  const nightlyWith = (pull, openIssues = [], targetOptions = "") =>
-    readIssueUpdates(
-      runNightly(
-        t,
-        {
-          [ALPHA_PULLS]: [{ ...ALPHA_PULL, ...pull }],
-          [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
-          [alphaTree("abc123")]: CURRENT_TREE,
-          [SYNC_ISSUES]: openIssues,
-        },
-        { targetOptions },
-      ),
+const ALPHA_ACTIONS = "https://github.com/melodic-software/alpha/actions/runs";
+const ALPHA_COMMENTS = "repos/melodic-software/standards/issues/9/comments?per_page=100";
+
+function alphaRun(id, conclusion, overrides = {}) {
+  return {
+    id,
+    workflow_id: 1,
+    run_number: id,
+    name: "PR Require Checks",
+    html_url: `${ALPHA_ACTIONS}/${id}`,
+    conclusion,
+    ...overrides,
+  };
+}
+
+function alphaJobs(id, conclusions) {
+  const jobs = Object.entries(conclusions).map(([name, conclusion], index) => ({
+    name,
+    conclusion,
+    html_url: `${ALPHA_ACTIONS}/${id}/job/${index + 1}`,
+  }));
+  return { [`repos/melodic-software/alpha/actions/runs/${id}/jobs?per_page=100`]: { jobs } };
+}
+
+function alphaPullWith(runs, pull = {}) {
+  return { [ALPHA_PULLS]: [{ ...ALPHA_PULL, ...pull }], [ALPHA_RUNS]: { workflow_runs: runs } };
+}
+
+function alphaFailsIn(id) {
+  return {
+    ...alphaPullWith([
+      alphaRun(id, "failure"),
+      alphaRun(id + 1, null, { workflow_id: 2, name: "PR Check Contract" }),
+    ]),
+    ...alphaJobs(id, { "CI / Lint": "success", "CI / Test": "failure", "CI / Docs": "skipped" }),
+  };
+}
+
+function readReport(t, responses, options = {}) {
+  const report = runScript(
+    t,
+    { [SYNC_ISSUES]: [], ...responses },
+    { args: ["report"], ...options },
+  );
+  assert.equal(report.status, 0, report.stderr);
+  if (report.output === "") return [];
+  return JSON.parse(/^issue-updates=(.*)\n$/u.exec(report.output)[1]);
+}
+
+function openIssueWith({ marker, body }, comments = []) {
+  return {
+    [SYNC_ISSUES]: [
+      { number: 9, body: `## Summary\n\n${body}\n\n<!-- report-failure-issue: ${marker} -->` },
+    ],
+    [ALPHA_COMMENTS]: comments.map((comment) => ({ body: comment })),
+  };
+}
+
+test("the report names the failed check, links it, and tells the two ways to repair it apart", (t) => {
+  const [opened, ...others] = readReport(t, alphaFailsIn(41));
+
+  assert.deepEqual(others, []);
+  assert.equal(opened.target, "melodic-software/alpha");
+  assert.equal(opened.marker, "stuck-sync melodic-software/alpha");
+  assert.equal(opened.failed, true);
+  assert.match(opened.body, /https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\b/u);
+  assert.ok(opened.body.includes(`[CI / Test](${ALPHA_ACTIONS}/41/job/2)`));
+  assert.doesNotMatch(opened.body, /CI \/ Lint|CI \/ Docs|PR Check Contract/u);
+  assert.match(opened.body, /^- .*`base\.txt`.* repair it in this repository/imu);
+  assert.match(opened.body, /^- .*melodic-software\/alpha owns it/mu);
+  assert.doesNotMatch(opened.body, /Auto-merge is off/u);
+});
+
+test("a run that failed without a failed job is reported itself", (t) => {
+  const [opened] = readReport(t, {
+    ...alphaPullWith([alphaRun(41, "startup_failure")]),
+    ...alphaJobs(41, {}),
+  });
+
+  assert.ok(opened.body.includes(`[PR Require Checks](${ALPHA_ACTIONS}/41)`));
+});
+
+test("the report waits while the checks of a sync pull request still run", (t) => {
+  const isFirstRun = alphaPullWith([alphaRun(41, null)]);
+  assert.deepEqual(readReport(t, isFirstRun), []);
+
+  const isRerunning = alphaPullWith([alphaRun(41, "failure"), alphaRun(42, null)]);
+  const issue = openIssueWith({ marker: "stuck-sync melodic-software/alpha", body: "" });
+  assert.deepEqual(readReport(t, { ...isRerunning, ...issue }), []);
+});
+
+test("the same failure is reported once, and a new failure updates the issue", (t) => {
+  const [first] = readReport(t, alphaFailsIn(41));
+  assert.deepEqual(readReport(t, { ...alphaFailsIn(41), ...openIssueWith(first) }), []);
+
+  const [second, ...others] = readReport(t, { ...alphaFailsIn(51), ...openIssueWith(first) });
+  assert.deepEqual(others, []);
+  assert.equal(second.marker, first.marker);
+  assert.ok(second.body.includes(`${ALPHA_ACTIONS}/51/job/2`));
+
+  const isUpdated = openIssueWith(first, [second.body]);
+  assert.deepEqual(readReport(t, { ...alphaFailsIn(51), ...isUpdated }), []);
+});
+
+test("the issue closes once the sync pull request passes or is gone", (t) => {
+  const marker = "stuck-sync melodic-software/alpha";
+  const issue = openIssueWith({ marker, body: "" });
+  const passes = alphaPullWith([alphaRun(41, "failure"), alphaRun(42, "success")]);
+  assert.deepEqual(readReport(t, passes), []);
+
+  for (const responses of [passes, { [ALPHA_PULLS]: [] }]) {
+    const [closed, ...others] = readReport(t, { ...responses, ...issue });
+    assert.deepEqual(others, []);
+    assert.equal(closed.marker, marker);
+    assert.equal(closed.failed, false);
+  }
+});
+
+test("the report leaves private targets out, whether they are paused or not", (t) => {
+  const vault = "repos/melodic-software/vault";
+  const vaultFails = {
+    [`${vault}/pulls?state=open&head=melodic-software:chore/standards-sync`]: [ALPHA_PULL],
+    [`${vault}/actions/runs?head_sha=abc123&per_page=100`]: {
+      workflow_runs: [alphaRun(41, "failure")],
+    },
+    [`${vault}/actions/runs/41/jobs?per_page=100`]: { jobs: [] },
+  };
+  for (const privateTargetsPaused of ["true", ""]) {
+    const updates = readReport(t, { ...alphaFailsIn(41), ...vaultFails }, { privateTargetsPaused });
+    assert.deepEqual(
+      updates.map(({ target }) => target),
+      ["melodic-software/alpha"],
+    );
+  }
+});
+
+test("a sync pull request that passes but that nothing merges for a day gets one issue", (t) => {
+  const reportWith = (pull, responses = {}, targetOptions = "") =>
+    readReport(
+      t,
+      { ...alphaPullWith([alphaRun(41, "success")], pull), ...responses },
+      { targetOptions },
     );
   const isRemovedFromQueue = { auto_merge: null };
 
-  const [opened] = nightlyWith(isRemovedFromQueue);
+  const [opened] = reportWith(isRemovedFromQueue);
   assert.equal(opened.failed, true);
   assert.match(opened.body, /alpha\/pull\/7\. .* turn auto-merge on again/u);
-  assert.deepEqual(nightlyWith(isRemovedFromQueue, [ALPHA_ISSUE]), []);
+  const issue = openIssueWith(opened);
+  assert.deepEqual(reportWith(isRemovedFromQueue, issue), []);
   const isYoung = { ...isRemovedFromQueue, created_at: new Date().toISOString() };
-  assert.deepEqual(nightlyWith(isYoung), []);
-  assert.deepEqual(nightlyWith(isYoung, [ALPHA_ISSUE]), []);
-  assert.deepEqual(nightlyWith(isRemovedFromQueue, [], "    automerge: false\n"), []);
-  assert.equal(nightlyWith({}, [ALPHA_ISSUE])[0].failed, false);
-});
+  assert.deepEqual(reportWith(isYoung), []);
+  assert.deepEqual(reportWith(isYoung, issue), []);
+  assert.deepEqual(reportWith(isRemovedFromQueue, {}, "    automerge: false\n"), []);
+  assert.equal(reportWith({}, issue)[0].failed, false);
 
-test("the nightly run still syncs when the open issues cannot be read", (t) => {
-  const nightly = runNightly(t, {
-    [ALPHA_PULLS]: [],
-    [alphaTree("HEAD")]: OUTDATED_TREE,
-    [SYNC_ISSUES]: undefined,
-  });
-  assert.equal(nightly.status, 0, nightly.stderr);
-  assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
-  assert.match(nightly.stdout, /^::warning::The sync goes on, .*HTTP 404/mu);
-});
-
-test("a failing sync pull request gets one issue, which closes once it passes", (t) => {
-  const readUpdates = (responses) =>
-    readIssueUpdates(runNightly(t, { [alphaTree("abc123")]: CURRENT_TREE, ...responses }));
-  const passes = { [ALPHA_PULLS]: [ALPHA_PULL], [ALPHA_RUNS]: ALPHA_PASSING_RUNS };
-
-  const [opened, ...others] = readUpdates(ALPHA_FAILS);
-  assert.deepEqual(others, []);
-  assert.equal(opened.target, "melodic-software/alpha");
-  assert.equal(opened.failed, true);
-  assert.match(opened.body, /melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /u);
-
-  const issue = { body: `## Summary\n\n<!-- report-failure-issue: ${opened.marker} -->` };
-  assert.deepEqual(readUpdates({ ...ALPHA_FAILS, [SYNC_ISSUES]: [issue] }), []);
-  assert.doesNotMatch(opened.body, /turn it on again/u);
-  const [withoutAutoMerge] = readUpdates({
-    ...ALPHA_FAILS,
+  const [failing] = readReport(t, {
+    ...alphaFailsIn(41),
     [ALPHA_PULLS]: [{ ...ALPHA_PULL, auto_merge: null }],
   });
-  assert.match(withoutAutoMerge.body, /Fix the cause\. .* turn it on again\./u);
-  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [{ body: null }] }), []);
-  const closed = [{ ...opened, failed: false, body: "" }];
-  const isRerunning = {
-    ...passes,
-    [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 2, conclusion: null }] },
-  };
-  const isMerged = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE };
-  assert.deepEqual(readUpdates({ ...isRerunning, [SYNC_ISSUES]: [issue] }), []);
-  assert.deepEqual(readUpdates({ ...passes, [SYNC_ISSUES]: [issue] }), closed);
-  assert.deepEqual(readUpdates({ ...isMerged, [SYNC_ISSUES]: [issue] }), closed);
+  assert.match(failing.body, /Auto-merge is off too/u);
 });
 
-test("only the job that reports stuck pull requests may write issues, and the sync does not wait for it", () => {
-  const { jobs, permissions } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
-  const { "report-stuck-pull-requests": report, ...others } = jobs;
+test("the report fails when GitHub cannot be read, instead of reporting nothing", (t) => {
+  const unread = runScript(t, { [ALPHA_PULLS]: [] }, { args: ["report"] });
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.stderr, /HTTP 404/u);
+  assert.equal(unread.output, "");
+});
 
+test("the hourly fleet run reports stuck pull requests, and its merges do not wait for that", () => {
+  const { jobs } = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
+  const {
+    "select-stuck-pull-requests": select,
+    "report-stuck-pull-requests": report,
+    ...others
+  } = jobs;
+
+  assert.equal(select.needs, undefined);
+  assert.match(select.if, /&& !inputs\.dry-run/u);
+  assert.deepEqual(select.permissions, { contents: "read", issues: "read" });
+  assert.equal(
+    select.steps.find(({ id }) => id === "select").run,
+    "node distribution/compute-sync-targets.mjs report",
+  );
+  assert.equal(report.needs, "select-stuck-pull-requests");
   assert.deepEqual(report.permissions, { issues: "write" });
-  for (const scope of [permissions, ...Object.values(others).map((job) => job.permissions)]) {
-    assert.notEqual(scope?.issues, "write");
+  for (const job of Object.values(others)) {
+    assert.notEqual(job.permissions?.issues, "write");
+    assert.doesNotMatch(String(job.needs), /stuck/u);
   }
-  assert.equal(others["maintenance-sync-standards"].needs, "select-targets");
+});
+
+test("the nightly run writes no issue, so that only one workflow does", () => {
+  const { jobs, permissions } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+
+  assert.deepEqual(Object.keys(jobs), ["select-targets", "maintenance-sync-standards"]);
+  for (const scope of [permissions, ...Object.values(jobs).map((job) => job.permissions)]) {
+    assert.equal(scope?.issues, undefined);
+  }
 });
 
 test("the nightly run syncs nothing when GitHub cannot be read", (t) => {
