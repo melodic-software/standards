@@ -11,7 +11,7 @@ import {
   DEFAULT_BRANCH_REF,
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
-import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { HOLD_LABELS } from "./caller-labels.mjs";
 import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import {
   renderCommandLabel,
@@ -195,7 +195,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     if: >-
       \${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || ${changedLabelIsOneOf(HOLD_LABELS)}) }}
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || contains(' ${HOLD_LABELS.join(" ")} ', format(' {0} ', github.event.label.name))) }}
     permissions:
       actions: read
       pull-requests: read
@@ -240,7 +240,7 @@ on:
     workflows: [${GATE_NAME}]
 ${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
   pull_request:
-    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review]
+    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review, edited]
   workflow_dispatch:
     inputs:
       pr-number:

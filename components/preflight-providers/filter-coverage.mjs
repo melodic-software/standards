@@ -5,6 +5,7 @@ import process from "node:process";
 
 import { parse } from "yaml";
 
+import { flatSteps } from "../runner-policy/slices/action-calls.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveBase } from "./git-base.mjs";
@@ -45,8 +46,8 @@ function coverageSteps(repoRoot) {
       return [];
     }
     return Object.values(parse(text)?.jobs ?? {})
-      .flatMap((job) => job?.steps ?? [])
-      .filter((step) => ACTION_REFERENCE.test(step?.uses ?? ""))
+      .flatMap((job) => flatSteps(job?.steps))
+      .filter((step) => ACTION_REFERENCE.test(step.uses ?? ""))
       .map((step) => ({ caller: `${WORKFLOWS_DIR}/${name}`, inputs: step.with ?? {} }));
   });
 }

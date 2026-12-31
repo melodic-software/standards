@@ -31,7 +31,7 @@ const CONDITIONS_WITH_SWITCHES = [
       ".github/workflows/on-pull-request-review.yml",
     ],
     conditions: {
-      "resolve-review-trigger": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge')`,
+      "resolve-review-trigger": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge')`,
     },
   },
   {
@@ -76,6 +76,7 @@ const SWITCH_VALUES = [ABSENT, "true", "false"];
 const POSSIBLE_VALUES = {
   "cancelled()": [false, true],
   "github.event.action": [ABSENT, "labeled", "unlabeled", "ready_for_review"],
+  "github.event.changes.base": [false, true],
   "github.event.label.name": [
     ABSENT,
     "needs-human",
