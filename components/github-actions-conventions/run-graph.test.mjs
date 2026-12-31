@@ -19,7 +19,7 @@ const chain = (length) =>
     job(`check-${index}`, index ? [`check-${index - 1}`] : []),
   ).join("");
 
-async function columnsReported(t, files, { repository = "owner/repo", recorded = {} } = {}) {
+async function repositoryWith(t, files) {
   const root = await mkdtemp(path.join(tmpdir(), "run-graph-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = path.join(root, ".github", "workflows");
@@ -28,6 +28,11 @@ async function columnsReported(t, files, { repository = "owner/repo", recorded =
     const on = name.startsWith("on-") || name.startsWith("pr-") ? "push" : "workflow_call";
     await writeFile(path.join(directory, name), `on: ${on}\njobs:\n${jobs}`);
   }
+  return root;
+}
+
+async function columnsReported(t, files, { repository = "owner/repo", recorded = {} } = {}) {
+  const root = await repositoryWith(t, files);
   const vocabulary = { ...(await loadFixtureVocabulary()), calledWorkflowColumns: recorded };
   const findings = await lintRepository({ root, vocabulary, repository, mode: "enforcing" });
   return findings
@@ -92,6 +97,24 @@ test("ci-workflows learns when the record of a shared workflow is outdated", asy
     "run-graph-record review.yml 4",
   ]);
   assert.deepEqual(await columnsReported(t, files), []);
+});
+
+test("the record of a workflow with one column, or of a deleted one, has to go", async (t) => {
+  const root = await repositoryWith(t, { "review.yml": chain(1) });
+  const vocabulary = {
+    ...(await loadFixtureVocabulary()),
+    calledWorkflowColumns: { deleted: 3, review: 4 },
+  };
+  const findings = await lintRepository({
+    root,
+    vocabulary,
+    repository: "melodic-software/ci-workflows",
+    mode: "enforcing",
+  });
+  const fixes = findings
+    .filter(({ rule }) => rule === "run-graph-record")
+    .map(({ message }) => /Fix: (.+) in /u.exec(message)[1]);
+  assert.deepEqual(fixes, ['remove `"deleted"`', 'remove `"review"`']);
 });
 
 test("workflows that call each other end the search", async (t) => {

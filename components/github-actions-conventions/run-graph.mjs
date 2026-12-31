@@ -76,35 +76,44 @@ function columnFinding({ file, lineCounter, contents }, columns, limit) {
   };
 }
 
-function recordFinding({ file, lineCounter, contents }, name, columns, recorded) {
-  return {
-    level: "warning",
-    rule: "run-graph-record",
-    file,
-    line: lineOf(lineCounter, contents.get("jobs", true)),
-    message: `callers draw ${columns} column(s) for this workflow, but \`calledWorkflowColumns\` in the vocabulary of standards says ${recorded}. Fix: set \`"${name}": ${columns}\` there${columns === 1 ? ", or remove the entry" : ""}`,
-  };
+function recordFindings(workflows, columnsOf, recordedColumns) {
+  const shared = new Map(
+    workflows
+      .filter(
+        ({ stem, triggerInfo }) =>
+          triggerInfo?.triggers.includes("workflow_call") && !stem.startsWith("_"),
+      )
+      .map((workflow) => [workflow.stem, workflow]),
+  );
+  return [...new Set([...shared.keys(), ...Object.keys(recordedColumns)])].flatMap((name) => {
+    const workflow = shared.get(name);
+    const columns = workflow === undefined ? 1 : columnsOf(workflow.file);
+    const recorded = recordedColumns[name] ?? 1;
+    if (columns === recorded) {
+      return [];
+    }
+    const fix = columns === 1 ? `remove \`"${name}"\`` : `set \`"${name}": ${columns}\``;
+    return [
+      {
+        level: "warning",
+        rule: "run-graph-record",
+        file: workflow?.file ?? `.github/workflows/${name}.yml`,
+        line: 1,
+        message: `${workflow === undefined ? "the workflow is gone" : `callers draw ${columns} column(s) for this workflow`}, but the vocabulary of standards says ${recorded}. Fix: ${fix} in \`calledWorkflowColumns\` there`,
+      },
+    ];
+  });
 }
 
 export function checkRunGraph(workflows, { recordedColumns = {}, repository, hasReason }) {
   const columnsOf = createColumnCounter(workflows, recordedColumns);
-  return workflows.flatMap((workflow) => {
-    const { contents, file, stem, triggerInfo } = workflow;
-    if (!isMap(contents?.get("jobs", true))) {
-      return [];
-    }
-    const columns = columnsOf(file);
-    const events = triggerInfo?.triggers ?? [];
-    const startsOnItsOwn = events.some((event) => event !== "workflow_call");
+  const tooWide = workflows.flatMap((workflow) => {
+    const startsOnItsOwn = workflow.triggerInfo?.triggers.some((name) => name !== "workflow_call");
     const limit = hasReason(workflow) ? MAX_COLUMNS_WITH_REASON : MAX_COLUMNS;
-    const recorded = recordedColumns[stem] ?? 1;
-    const isShared =
-      repository === SHARED_REPOSITORY && events.includes("workflow_call") && !stem.startsWith("_");
-    return [
-      ...(startsOnItsOwn && columns > limit ? [columnFinding(workflow, columns, limit)] : []),
-      ...(isShared && columns !== recorded
-        ? [recordFinding(workflow, stem, columns, recorded)]
-        : []),
-    ];
+    const columns = columnsOf(workflow.file);
+    return startsOnItsOwn && columns > limit ? [columnFinding(workflow, columns, limit)] : [];
   });
+  return repository === SHARED_REPOSITORY
+    ? [...tooWide, ...recordFindings(workflows, columnsOf, recordedColumns)]
+    : tooWide;
 }
