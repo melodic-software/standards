@@ -24,13 +24,14 @@
     },
     {
       "name": "DEPENDABOT_REVIEW_ENABLED",
-      "scope": "repository",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
       "kind": "capability-opt-in",
       "polarity": "enabled",
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "description": "Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review."
+      "description": "Opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review, so the update waits."
     },
     {
       "name": "QUEUE_REUSE_ENABLED",
