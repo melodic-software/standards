@@ -8,11 +8,9 @@ import { createAgent, createGrader } from "./agents.mjs";
 import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
-import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
+import { createTrial, firstTries, runBothTexts, withoutExampleKeys } from "./runner.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
-
-const AWS_DOCUMENTATION_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
 
 const { values } = parseArgs({
   options: {
@@ -133,7 +131,7 @@ const trial = createTrial({
   addRow(row, { answer, reason }) {
     rows.push(row);
     const { id, arm, try: number } = row;
-    const text = answer.replaceAll(AWS_DOCUMENTATION_KEYS, "[example key]");
+    const text = withoutExampleKeys(answer);
     const kept = { run, id, arm, try: number, reason, answer: text };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
