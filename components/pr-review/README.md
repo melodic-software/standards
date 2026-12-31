@@ -40,7 +40,7 @@ A review that a usage limit refuses ends with `outcome=waiting`. [`PR Review Rer
 - A review without its own result 60 minutes after its start counts as refused again. A result of any review that started after the last refusal ends the wait before the reset.
 - [`settings.json`](../../.github/capabilities/refused-reviews/settings.json) holds the timers, the waits for an unknown reset and the size of a group. The size, `reviewsAtOnce` 4, is an assumption and was not measured: a larger group ends sooner, but costs more refused starts if the limit is not over. Each timer is an environment of `standards` with a wait timer of the same length.
 - It reports a review that it cannot start as a warning of its run and goes on with the others. After 10 attempts, or 30 days after the run was created, a person starts the review or pushes a commit; GitHub [repeats a run at most 50 times and for 30 days](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
-- Its summary names the open pull requests and repositories that it read. The run fails if it read none, if the search returned fewer pull requests than it counted, or if GitHub did not answer for a refused review. The other reviews still start.
+- Its summary names the open pull requests and repositories that it read. The run fails and starts nothing if it read none, or if the search returned fewer pull requests than it counted. It also fails if GitHub did not answer for a refused review, but the other reviews still start.
 - After a login was replaced, start the workflow by hand with `start-now`.
 - It does not read private repositories. There, start `On Pull Request Review` by hand or push a commit.
 
