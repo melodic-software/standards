@@ -747,7 +747,7 @@
       "allowedOutputs": ["existing-count", "existing-targets", "missing-count", "missing-urns-json"]
     },
     "melodic-software/ci-workflows/.github/actions/zizmor": {
-      "allowedInputs": ["options-json", "paths", "token"],
+      "allowedInputs": ["install-only", "options-json", "paths", "token"],
       "allowedOutputs": ["zizmor-path"]
     }
   },
