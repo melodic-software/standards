@@ -97,9 +97,13 @@ none was a mistake (Biome 2.6.12). `window.print` stays allowed.
 non-test helpers such as `fit(...)` are not falsely flagged. `noGlobalDirnameFilename`
 is scoped through `overrides` to `**/*.mjs`, `**/*.mts`, `**/*.ts`, and `**/*.tsx` so
 valid CommonJS `.cjs` and `.js` files are not broken while ESM and TypeScript enforce
-`import.meta.dirname` and `import.meta.filename`. `javascript.globals` declares Node 24
-explicit resource management globals (`AsyncDisposableStack`, `DisposableStack`, and
-`SuppressedError`) for `noUndeclaredVariables`.
+`import.meta.dirname` and `import.meta.filename`. Because Biome evaluates `overrides`
+after top-level rules, a repository that needs to adjust either rule must do so inside
+a matching `overrides` entry rather than at the top level of its `biome.json`.
+`javascript.globals` declares Node 24 explicit resource management globals
+(`AsyncDisposableStack`, `DisposableStack`, and `SuppressedError`) for
+`noUndeclaredVariables`. `noEvolvingTypes` requires explicit type annotations on empty
+arrays and uninitialized `let` bindings so their types do not silently evolve.
 
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
