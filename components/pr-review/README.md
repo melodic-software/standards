@@ -4,20 +4,18 @@ These sync-managed callers delegate trigger resolution and pull-request review t
 
 ## Ownership and delivery
 
-Three files rendered from `renderPrReview` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
+Two files rendered from `renderPrReview` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
 
 | Manifest component | Source |
 | --- | --- |
 | `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` |
-| *(repo-local, the status variant)* | `.github/workflows/on-pull-request-review.yml` |
-| `pr-review-status-caller` | `components/pr-review/on-pull-request-review-status.yml` |
+| *(repo-local)* | `.github/workflows/on-pull-request-review.yml` |
 
-- Every review caller lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the status variant map it there via `dest-overrides`.
-- The status variant is for a repository whose ruleset requires the review. It is separate because its extra job uses Actions minutes and proves nothing where no ruleset asks for it.
+Every repository gets the same file. Where no ruleset requires the status, it only informs, and its job costs a short run on a light runner.
 
 ## Contract
 
-- Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `branches-ignore: ['gh-readonly-queue/**']`, `types: [completed]`). The [branch filter](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#limiting-your-workflow-to-run-based-on-branches) keeps `main` eligible so pull requests from a fork's `main` branch can trigger review. The resolver filters out non-PR completions.
+- Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `types: [completed]`) without a branch filter: `main` stays eligible, so pull requests from a fork's `main` branch can trigger review, and a merge group gets its status. The resolver filters out non-PR completions.
 - Also triggers on `pull_request` (`unlabeled`, so removing an exclusion label can trigger review, `ready_for_review`, so marking a draft ready starts review, and `edited`, so a pull request that moves to the default branch gets its review; each only when the checks have passed) and on `workflow_dispatch` (`pr-number` required, `head-sha` optional defaulting to `""`, `stage` choice defaulting to `all`).
 - A single read-only job, `resolve-review-trigger`, calls [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) with `require-checks-for-ready: "true"`. For `pull_request`, only `ready_for_review`, a changed base branch and removal of `needs-human` or `do-not-merge` start the resolver.
 - The caller requires the four-job resolver, which checks both lane switches. Each job handles a different trigger.
@@ -28,9 +26,9 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 - Both `workflow_run` jobs and the gates for `pull_request` read workflow runs to require passing `PR Require Checks` and skip already-reviewed head SHAs.
 - `review-pull-request` depends only on `resolve-review-trigger` and calls `review-pull-request.yml` when the resolver returns `proceed: "true"`. Job-level concurrency starts after trigger filtering so unrelated events never cancel active reviews.
 - The review job passes the resolver's `traceparent` in `options-json` and uses `toJSON(... || '')` so missing values serialize as `""`. It forwards `CLAUDE_CODE_OAUTH_TOKEN` and `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`.
-- In the status variant, `report-review-status` calls [`pr-review-report-status.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-report-status.yml), which writes the `Pull Request Review` commit status as the lanes App. A repository whose ruleset requires that status merges only after it. Its trigger has no `branches-ignore`, because GitHub asks for a required status on the commit of a merge group again: there the job repeats the status of the queued head commit, and no review starts. It also starts when `needs-human` is added or removed: the status is pending while the label is set, and a review that already passed counts again after the label is gone. Adding the label starts no review.
+- `report-review-status` calls [`pr-review-report-status.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-report-status.yml), which writes the `Pull Request Review` commit status as the lanes App. A repository whose ruleset requires that status merges only after it. Its trigger has no `branches-ignore`, because GitHub asks for a required status on the commit of a merge group again: there the job repeats the status of the queued head commit, and no review starts. It also starts when `needs-human` is added or removed: the status is pending while the label is set, and a review that already passed counts again after the label is gone. Adding the label starts no review.
 - Each call of a long workflow has a matrix with one empty entry, so that the run graph draws the called workflow as one box. The jobs keep their names, permissions and results.
-- The status variant names the environment `merge-approval` in `options-json`. Where the repository has it with a required reviewer and its rules require the status, a hold that a person may release adds no label. The job `Approve Merge` of the status workflow waits in that environment for [the approval of a reviewer](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments), and the answer becomes the `Pull Request Review` status. The next review of the pull request withdraws a waiting request. The label holds the pull request instead if the environment or its reviewer is missing, if the commit already passed, or if its statuses cannot be read.
+- The caller names the environment `merge-approval` in `options-json`. Where the repository has it with a required reviewer and its rules require the status, a hold that a person may release adds no label. The job `Approve Merge` of the status workflow waits in that environment for [the approval of a reviewer](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments), and the answer becomes the `Pull Request Review` status. The next review of the pull request withdraws a waiting request. The label holds the pull request instead if the environment or its reviewer is missing, if the commit already passed, or if its statuses cannot be read.
 
 ## After a usage limit
 

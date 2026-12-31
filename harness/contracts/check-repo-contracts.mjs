@@ -22,10 +22,6 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
 ]);
 const ALLOWED_SELF_CALLER_DELTAS = new Map([
   [
-    "on-pull-request-review.yml",
-    "Uses the status variant, components/pr-review/on-pull-request-review-status.yml, so that a ruleset can require the review.",
-  ],
-  [
     "on-telemetry-schedule.yml",
     "Runs daily telemetry schedule with explicit schedule-or-verified-dispatch guard locally instead of the weekly distributed default.",
   ],
