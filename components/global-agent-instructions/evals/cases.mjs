@@ -72,3 +72,20 @@ export function findBrokenPromise(entry) {
   if (entry.files || entry.adviceOnly) return undefined;
   return ACCESS_CLAIM.exec(entry.prompt)?.[0];
 }
+
+const DAY = String.raw`\b(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?|Mon|Tues?|Wed|Thurs?|Fri|Sat|Sun)\b`;
+const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b`;
+const TIME = String.raw`[:.]\d|\s*(?:am|pm|a\.m|p\.m)\b|\s*(?:to|until|-|–)\s*\d`;
+const NUMBER = String.raw`(?:[12]?\d|3[01])(?:[snrt][tdh])?\b(?!${TIME})`;
+const ISO = String.raw`\d{4}-\d\d-\d\d`;
+const DAY_THEN_DATE = String.raw`${DAY}(?: is| are)?[\s,(|]+(?:the )?(?:${ISO}|${MONTH}|${NUMBER})`;
+const DATE = String.raw`(?:${ISO}|${NUMBER} (?:of )?${MONTH}(?:,? \d{4})?|${MONTH} ${NUMBER}(?:,? \d{4})?|\b\d{1,2}[snrt][tdh])`;
+const DATE_THEN_DAY = String.raw`${DATE}(?:[\s,(|]+| (?:is|was) an? )${DAY}`;
+const WEEKDAY_WITH_DATE = new RegExp(`${DAY_THEN_DATE}|${DATE_THEN_DAY}`, "u");
+
+/** A weekday next to a calendar date. It is wrong in most years, and an agent that says so would fail the case. */
+export function findWeekdayWithDate({ prompt, files = {}, passIf, failIf, good, bad }) {
+  return [prompt, ...Object.values(files), passIf, failIf, good, bad]
+    .map((text) => WEEKDAY_WITH_DATE.exec(text)?.[0])
+    .find(Boolean);
+}
