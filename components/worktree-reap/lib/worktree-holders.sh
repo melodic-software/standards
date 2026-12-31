@@ -54,7 +54,6 @@ HOLDERS_WIN_QUERY='$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = 
 holders_win_listing() {
   local line listing
   listing="$("$@" powershell.exe -NoProfile -NonInteractive -Command "$HOLDERS_WIN_QUERY" 2>/dev/null)" || return 1
-  # Why: Git Bash blocks for ever on a here-string of 65536 bytes, a usual size for this listing.
   printf '%s\n' "$listing" | while IFS= read -r line; do
     line="${line%$'\r'}"
     [[ -n "$line" ]] || continue

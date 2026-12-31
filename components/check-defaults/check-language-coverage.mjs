@@ -68,7 +68,6 @@ function indexExclude(exclude, registryPath) {
   });
 }
 
-// Why: matchesGlob lets no wildcard match a leading dot, but Biome does.
 const withoutDots = (text) => text.replaceAll(".", ":");
 
 function isLeftOutByBiome(file, pattern) {

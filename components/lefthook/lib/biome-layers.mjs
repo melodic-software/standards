@@ -85,7 +85,6 @@ function excludeNeighboringWorktrees(repositoryRoot) {
     .map((worktree) => `!!**/${worktree.slice(mainWorktree.length + 1)}`);
 }
 
-// Why: Biome scans the whole project when a rule needs it, even with --linter-enabled=false.
 const NO_LINT_RULES = { rules: Object.fromEntries(RULE_GROUPS.map((group) => [group, "off"])) };
 
 export function writeLayeredConfig({

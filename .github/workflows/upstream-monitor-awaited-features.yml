@@ -23,7 +23,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Why: the pull request that adopts a feature removes its entry. An entry that stays reopens the issue each week.
         include:
           - feature: GitHub scoped secrets
             issue: github/roadmap/issues/1269

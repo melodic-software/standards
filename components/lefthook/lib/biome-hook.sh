@@ -24,7 +24,6 @@ refuse_missing_biome() {
   checks_missing_tool biome 'npm ci if package.json lists @biomejs/biome, otherwise https://biomejs.dev/guides/getting-started/'
 }
 
-# Why: only the organization's rules and the version check need Node, so a repository with its own Biome rules works without it.
 run_biome_without_node() {
   ! command -v node >/dev/null 2>&1 || return 0
   [ "$2" != command ] || [ ! -f package.json ] || return 0

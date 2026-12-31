@@ -13,7 +13,6 @@ const SHELL_FILE_RE = /\.(?:sh|bash|bats|zsh)$/u;
 const GO_TEST_FILE_RE = TEST_FILE_PATTERNS.go;
 const SHELL_GLOBAL_VALUE_FLAGS = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace"]);
 const SHELL_SEPARATORS = new Set([";", "&", "|", "(", "`"]);
-// Why: in code a "git commit" string is data, so only a quoted commit argument is a call.
 const CODE_GIT_LINE_RE = /git/iu;
 const CODE_COMMIT_ARGUMENT_RE = /["'`]commit["'`]/u;
 const SIGNING_OFF_OR_ISOLATED_CONFIG_RES = Object.freeze([
@@ -118,14 +117,11 @@ export function referencedPaths(filePath, content, candidates) {
     const joined = posix.join(dir, specifier);
     return [joined, joined.replace(JS_TO_TS_EXTENSION_RE, ".$1ts")];
   });
-  // Why: ShellCheck resolves source= from the working directory, yet scripts here also
-  // write it relative to themselves.
   const shellPaths = [...content.matchAll(SHELLCHECK_SOURCE_RE)].flatMap(([, specifier]) => [
     posix.join(dir, specifier),
     posix.normalize(specifier),
   ]);
   const resolved = [...jsPaths, ...shellPaths];
-  // Why: Go test files of one package share helpers without importing them.
   const goSiblings = GO_TEST_FILE_RE.test(filePath)
     ? [...candidates.keys()].filter(
         (path) => GO_TEST_FILE_RE.test(path) && posix.dirname(path) === dir,

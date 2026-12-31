@@ -49,7 +49,6 @@ function check(change: Readonly<Record<string, string>>, tests: Readonly<Record<
     ...tests,
   });
   const script = path.join(import.meta.dirname, "check-caller-tests.ts");
-  // Why: with NODE_TEST_CONTEXT of this test, a nested `node --test` reports no failure.
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
   return spawnSync(process.execPath, [script], {
     cwd: standards,
@@ -67,6 +66,13 @@ test("a change that breaks a test of ci-workflows fails and names the test and i
   assert.match(stdout, /want old\n::error title=Callers::This change breaks a\.test\.sh in/u);
   assert.match(stdout, /^::error title=Callers::This change breaks b\.test\.mjs in/mu);
   assert.doesNotMatch(stdout, /c\.test\.sh/u);
+});
+
+test("a test that looks at the remote sees the address of standards, not the path of a copy", () => {
+  const readsRemote = `[ "$(git -C "$REAL_STANDARDS_ROOT" remote get-url origin)" = https://github.com/octo/standards ]\n`;
+  const { status, stdout, stderr } = check({ [LABEL]: "new" }, { "a.test.sh": readsRemote });
+  assert.equal(status, 0, stderr);
+  assert.equal(stdout, "a.test.sh: passes\n");
 });
 
 test("a test that fails without the change too only warns", () => {

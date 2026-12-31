@@ -56,7 +56,6 @@ for (const [name, { file, command, suite, passing, failing, left }] of Object.en
     const folder = mkdtempSync(path.join(os.tmpdir(), "skipped-tests-"));
     t.after(() => rmSync(folder, { recursive: true, force: true }));
     writeFileSync(path.join(folder, file), suite(body));
-    // Why: with NODE_TEST_CONTEXT of this test, a nested `node --test` reports no failure.
     const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
     const [program, ...args] = command(folder);
     const options = { cwd: REPOSITORY, encoding: "utf8", env: { ...env, CI } };

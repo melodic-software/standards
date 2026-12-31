@@ -52,7 +52,6 @@ function startHyperfine({ command, trees, prepare }, options, stdout) {
 
 function measure(timing, pairs) {
   const rounds = Array.from({ length: pairs }, (_, index) => index + 1).join(",");
-  // Why: the parameter named first changes fastest, so base and change run in turn.
   const inTurn = ["--parameter-list", "round", rounds];
   const { hasFailed, output } = startHyperfine(
     timing,
