@@ -16,8 +16,8 @@ on:
         default: ""
       review-repository:
         description: >-
-          Name of the repository, without its owner, in which one waiting
-          review starts again. Nothing else then runs.
+          Name of the public repository, without its owner, in which one
+          waiting review starts again. Nothing else then runs.
         type: string
         default: ""
       review-number:
@@ -33,11 +33,12 @@ permissions: {}
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   select-repositories:
     name: Select Repositories
-    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && inputs.review-repository == ''
+    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && inputs.review-repository == '' && inputs.review-number == ''
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
@@ -95,7 +96,7 @@ jobs:
 
   start-review:
     name: Start Review
-    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && inputs.review-repository != '' }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && (inputs.review-repository != '' || inputs.review-number != '') }}
     permissions:
       contents: read
     environment:

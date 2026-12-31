@@ -48,6 +48,11 @@ for newest in '' '{"id": 43, "status": "completed", "conclusion": "failure"}' '{
   assert_not_contains "nothing starts after '$newest'" "$log" "-X POST"
 done
 
+run NUMBER=8 MOCK_RUNS="$passed" MOCK_JOBS="$jobs"
+assert_eq "a pull request that cannot be read is an error" 1 "$status"
+assert_contains "the error names the limit of the token" "$output" "works for public repositories"
+assert_not_contains "nothing starts without the pull request" "$log" "-X POST"
+
 run MOCK_RUNS="$passed" MOCK_JOBS='[{"id": 1, "name": "CI / Check"}]'
 assert_eq "a run without that job is an error" 1 "$status"
 assert_not_contains "nothing starts without that job" "$log" "-X POST"

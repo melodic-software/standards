@@ -9,7 +9,10 @@ fi
 [[ ${1:-} != check ]] || exit 0
 
 route="repos/melodic-software/$REPOSITORY"
-head="$(gh api "$route/pulls/$NUMBER" --jq .head.sha)"
+if ! head="$(gh api "$route/pulls/$NUMBER" --jq .head.sha)"; then
+  echo "::error::$REPOSITORY#$NUMBER cannot be read. The App token may only start checks, so this works for public repositories. Fix: check the name and the number; for a private repository, start its review workflow by hand."
+  exit 1
+fi
 run="$(gh api "$route/actions/workflows/pr-require-checks.yml/runs?event=pull_request&head_sha=$head&per_page=1" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id')"
 if [[ -z $run ]]; then
   echo "::error::The newest run of PR Require Checks for the newest commit of $REPOSITORY#$NUMBER has not passed. A review starts only after such a run. Fix: let the checks pass."
