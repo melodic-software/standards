@@ -194,9 +194,9 @@ test("review options forward the resolver's traceparent or an empty string", () 
   }
 });
 
-test("the synced review callers fit the 100-line limit that a consumer sets for workflow callers", () => {
-  for (const source of SYNCED_REVIEW_CALLERS) {
-    const lines = outputs[source].trimEnd().split("\n").length;
+test("every caller fits the 100-line limit that a consumer sets for workflow callers", () => {
+  for (const [source, output] of Object.entries(outputs)) {
+    const lines = output.trimEnd().split("\n").length;
     assert.ok(lines <= 100, `${source}: ${lines} lines`);
   }
 });
