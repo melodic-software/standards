@@ -53,14 +53,16 @@ from a subfolder `**/tests/**` does not match the repository's tests.
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.
 
-`ruff.toml` sets the complexity (`C901`), argument-count (`PLR0913`),
+`ruff.toml` sets the argument-count (`PLR0913`),
 boolean-expression (`PLR0916`, max 3), and magic-value (`PLR2004`, exempting
 `tests/**`, `test_*.py`, `*_test.py`, `constants.py`, and `constants/**`)
-thresholds, without selecting those four rules in the base file so a plain
+thresholds, without selecting those three rules in the base file so a plain
 `ruff check` does not break legacy baselines. The shared static-analysis check
 in `ci-workflows` reads [`ruff-complexity.toml`](ruff-complexity.toml) (which
-selects `C901` and `PLR0913` only so existing consumer numeric ceilings stay
-stable), and `standards-lint-python` selects `C901` and `PLR0913`.
+selects `PLR0913` only so existing consumer numeric ceilings stay
+stable), and `standards-lint-python` selects `PLR0913`.
+Ruff has no rule for cognitive complexity;
+[complexipy](../complexipy/complexipy.toml) limits it instead of `C901`.
 A repository that wants the other two adds
 `"PLR0916", "PLR2004"` to `extend-select` under `[lint]` in its root `ruff.toml`,
 in the same list as its other codes. An `extend-select` outside `[lint]` is
@@ -76,7 +78,7 @@ Python repositories using pytest should
 additionally add `"PT"` to that same `[lint]` list
 (repositories using stdlib `unittest` omit `PT`).
 
-Fix a `C901` or `PLR0916`
+Fix a `PLR0916`
 finding by moving a cohesive step or predicate into its own named function or
 returning early; fix `PLR0913` by grouping arguments that travel together into
 a typed dataclass or parameter object per
@@ -92,9 +94,9 @@ table, and `PLR1702` by returning early or moving the inner block out. The
 statement limit (`PLR0915`) stays off: on that date 27 functions were over Ruff's
 default of 50, the longest with 163 statements.
 
-`FIX002` is off because it also blocks `TODO(#12)`, the form that names its issue.
-`TD002` and `TD003` block a `TODO` without brackets or without an issue. Ruff
-still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
+The `FIX` rules block a comment that starts with `TODO`, `FIXME`, `HACK` or `XXX`, with
+or without an issue: by the [comment rule](../../standards/engineering/code-comments.md),
+open work lives in an issue or a pull request.
 
 `S603` is off in test files only, because tests run commands that they
 choose themselves. `RUF100` reports a `# noqa: S603` that a test file no longer

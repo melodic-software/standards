@@ -2,7 +2,7 @@ export function readSettings(text: string) {
   try {
     return JSON.parse(text);
   } catch {
-    // Why: a broken settings file must not stop the start; the defaults apply.
+    // Throws for any invalid text: https://tc39.es/ecma262/#sec-json.parse
   }
   return null;
 }
