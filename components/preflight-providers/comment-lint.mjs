@@ -28,8 +28,6 @@ const LEVEL_UNAVAILABLE = "unavailable";
 const LEVEL_ERROR = "error";
 
 const FINDING_SEPARATOR_RE = /:(\d+): /gu;
-const REMEDIATION =
-  "Delete unnecessary or restating comments, or reshape the code so it needs no comment.";
 
 function buildScriptEnv(env) {
   return { ...process.env, ...env, STANDARDS_DIR: STANDARDS_ROOT };
@@ -104,7 +102,6 @@ export function parseCommentLintStderr(stderrText, severity) {
         rule: "comment-policy",
         severity,
         ...splitFinding(line, FINDING_SEPARATOR_RE),
-        remediation: REMEDIATION,
       }),
     );
   }

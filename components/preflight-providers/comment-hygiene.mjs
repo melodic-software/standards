@@ -24,7 +24,7 @@ shift
 chp::scan_files "$@"
 `;
 const REMEDIATION =
-  "Remove temporary markers (FIXME/HACK/XXX/bare TODO) and tracker/PR references from comments, or use TODO(#N) with an issue number.";
+  "Do the work now, or put it in an issue, and delete the TODO, FIXME, HACK or XXX, also one that names an issue. Move a reference to an issue or a pull request into the commit message or the pull request.";
 
 function collectCandidateFiles(repoRoot, files, excludeGlobs) {
   if (!Array.isArray(files)) {
