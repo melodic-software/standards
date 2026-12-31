@@ -52,6 +52,7 @@ function useHookCheckout(t) {
         encoding: "utf8",
         env: {
           ...process.env,
+          CI_WORKFLOWS_DIR: "",
           PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows,
           GH_PREFLIGHT_CONFIGURED_PROVIDER_DIR: configuredDir,
           ...env,

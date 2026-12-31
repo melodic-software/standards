@@ -47,6 +47,7 @@
               "osv-scanner",
               "biome",
               "ruff",
+              "complexipy",
               "golangci",
               "knip",
               "ast-grep",
@@ -95,6 +96,7 @@
         "biome",
         "biomeIncludePlugins",
         "ruff",
+        "complexipy",
         "golangci",
         "knip",
         "astGrep",
@@ -166,6 +168,9 @@
           "type": "boolean"
         },
         "ruff": {
+          "type": "boolean"
+        },
+        "complexipy": {
           "type": "boolean"
         },
         "golangci": {

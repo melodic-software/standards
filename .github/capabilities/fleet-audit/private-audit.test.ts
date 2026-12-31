@@ -44,6 +44,7 @@ function runAudit(
     '  printf "%s" "$DEPENDABOT_TEXT" >"$4/.github/dependabot.yml"; exit',
     "fi",
     'case "$*" in',
+    `  *graphql*) echo '{"data":{"repository":{"object":{"oid":"1"}}}}' ;;`,
     '  *"--method POST"*) cat >"$SCRATCH/issue"; echo "{}" ;;',
     "  *) echo '[[]]' ;;",
     "esac",

@@ -1,5 +1,5 @@
 ---
-# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.
+# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json and components/pr-convention-policy/policy.json.
 name: Feature
 about: Something new for a user.
 title: ""
@@ -20,7 +20,7 @@ type: Feature
 
 ## Acceptance criteria
 
-<!-- Required before work starts. One result per item with its proof: "Result. Proof: how it is checked." -->
+<!-- Required before work starts. One result per item with its proof: "Result. Proof: how it is checked." Images, videos, reports and long logs belong in an issue artifact, added after filing: `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`. A single image may also be attached to the text itself: `gh issue edit <number> --attach ./image.png`. -->
 
 ## Constraints
 

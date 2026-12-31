@@ -4,9 +4,6 @@ components:
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
-  automation-event-caller:
-    files:
-      components/automation-event/on-automation-event.yml: .github/workflows/on-automation-event.yml
   check-defaults:
     files:
       components/check-defaults/check-defaults.json: .github/actions/resolve-run-checks-options/check-defaults.json
@@ -108,27 +105,43 @@ targets:
   melodic-software/.github:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
       - codeql-scan
+      - command-label-caller
       - dependabot-github-actions
       - editorconfig
       - issue-templates
+      - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-template
       - telemetry-schedule-caller
+    locally-owned:
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/agent-prompts:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - telemetry-schedule-caller
+    locally-owned:
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/asset-library:
     managed:
       - dependabot-github-actions
@@ -158,14 +171,22 @@ targets:
   melodic-software/automation-console:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - telemetry-schedule-caller
+    locally-owned:
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/azure-iac:
     managed:
       - ad-hoc-agent-caller
@@ -188,8 +209,8 @@ targets:
           A session fixes a failed check here.
   melodic-software/ci-workflows:
     managed:
-      - automation-event-caller
       - check-defaults
+      - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config
@@ -211,21 +232,35 @@ targets:
       pr-review-caller:
         reason: >-
           Hosts verify-trigger.yml and review-pull-request.yml itself and calls them with `$/`.
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
       - codeql-scan
+      - command-label-caller
       - dotnet-analysis
       - editorconfig
+      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - telemetry-schedule-caller
+    locally-owned:
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/control-hub:
     managed:
       - ad-hoc-agent-caller
@@ -286,12 +321,19 @@ targets:
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
+      - work-implement-caller
+    locally-owned:
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller
@@ -394,7 +436,7 @@ targets:
   melodic-software/tools:
     managed:
       - ad-hoc-agent-caller
-      - automation-event-caller
+      - command-label-caller
       - editorconfig
       - lefthook-config
       - lychee-online-tools
@@ -404,3 +446,10 @@ targets:
     dest-overrides:
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml
+    locally-owned:
+      pr-unblock-caller:
+        reason: >-
+          The repair agent is not switched on here (melodic-software/control-hub#283).
+      red-main-recovery-caller:
+        reason: >-
+          This automation is not switched on here. A session fixes a failed check on main.

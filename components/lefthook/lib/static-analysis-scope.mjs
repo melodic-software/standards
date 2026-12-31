@@ -23,6 +23,7 @@ const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
   "biome",
+  "complexipy",
   "gdscript",
   "hadolint",
   "jq",

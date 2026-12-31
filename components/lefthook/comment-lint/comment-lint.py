@@ -31,8 +31,8 @@ grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
-allowed shape only as one of a nested pair. A line with a TODO that names no issue fails whatever
-else it holds, except in text a program prints (todo_comments.py). When the installed pygments is not the version
+allowed shape only as one of a nested pair. A line with a TODO fails whatever else it holds,
+an issue number included, except in text a program prints (todo_comments.py). When the installed pygments is not the version
 requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
@@ -71,13 +71,15 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 
 MESSAGES = {
     "necessary": (
-        "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
-        "a test, or state a concise local invariant (Why: / Invariant:) or cite the outside "
-        "source that forces this code in at most {max_lines} comment lines"
+        "comment outside the necessary posture: delete it and hold its rule in a clearer name, "
+        "type or structure, or in a test or a check that fails when somebody breaks it; put open "
+        "work in an issue; only where an outside source forces this code, keep the link to it, in "
+        "at most {max_lines} comment lines"
     ),
     "none": (
-        "comment outside the none posture: delete it and hold its rule in a name, a type or a "
-        "test"
+        "comment outside the none posture: delete it and hold its rule in a clearer name, type or "
+        "structure, or in a test or a check that fails when somebody breaks it; put open work in "
+        "an issue"
     ),
 }
 
@@ -139,10 +141,6 @@ PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
 LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
-LOCAL_RATIONALE = re.compile(
-    r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:why|invariant|safety|constraint):\s*\S",
-    re.IGNORECASE,
-)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
@@ -333,7 +331,7 @@ def _own_shape(n: int, line: _Line) -> bool:
         or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
-        or bool(DIRECTIVE.search(text) or _TODO.TRACKED.search(text))
+        or bool(DIRECTIVE.search(text))
     )
 
 
@@ -384,20 +382,13 @@ class _FileLayout(_LayoutParts):
     def linked(self) -> set[int]:
         found: set[int] = set()
         for run in _groups(self.run_of):
-            if not any(
-                LINK.search(self.lines[n].comment)
-                or LOCAL_RATIONALE.match(self.lines[n].comment)
-                for n in run
-            ):
+            if not any(LINK.search(self.lines[n].comment) for n in run):
                 continue
             linked = [
                 n
                 for paragraph in self._paragraphs_of(run)
                 if len(paragraph) <= self.max_lines
-                and (
-                    any(LINK.search(self.lines[m].comment) for m in paragraph)
-                    or bool(LOCAL_RATIONALE.match(self.lines[paragraph[0]].comment))
-                )
+                and any(LINK.search(self.lines[m].comment) for m in paragraph)
                 for n in paragraph
             ]
             found.update(linked)
@@ -505,14 +496,9 @@ def _passes_necessary(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     )
 
 
-def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -> bool:
-    lines = layout.lines
-    ln = lines[n]
-    if (
-        _own_shape(n, ln)
-        or n in layout.docs.passing
-        or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
-    ):
+def _passes_self(n: int, src: str, layout: _FileLayout) -> bool:
+    ln = layout.lines[n]
+    if _own_shape(n, ln) or n in layout.docs.passing:
         return True
     return bool(
         ln.code
@@ -524,26 +510,25 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     )
 
 
-def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
+def _has_todo(n: int, layout: _FileLayout) -> bool:
     line = layout.lines[n]
     printed = n in layout.docs.printed
     if printed and layout.lexer_name != "Python":
         return False
-    return _TODO.names_no_issue(
+    return _TODO.holds_todo(
         line.unquoted if printed else line.comment
-    ) or _TODO.opens_without_issue(line.unquoted)
+    ) or _TODO.opens_with_todo(line.unquoted)
 
 
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     lines = layout.lines
-    run = layout.run_of.get(n, [n])
-    if _has_untracked_todo(n, layout):
+    if _has_todo(n, layout):
         return False
     if n in layout.licensed:
         return True
     src = layout.source_line(n)
     if (
-        _passes_self_or_run(n, run, src, layout)
+        _passes_self(n, src, layout)
         or _passes_language(n, layout)
         or _passes_necessary(n, layout, policy)
     ):
@@ -857,7 +842,7 @@ def _messages(
     blocks: set[int] = set()
     for n in failing:
         doc = layout.docs.findings.get(n)
-        if _has_untracked_todo(n, layout):
+        if _has_todo(n, layout):
             rows.append((n, _TODO.MESSAGE))
         elif doc is None:
             fix = REGION_FIX if n in layout.regions.markers else ""

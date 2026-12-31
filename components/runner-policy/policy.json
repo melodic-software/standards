@@ -362,22 +362,6 @@
         "pull-requests": "write"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/run-automations.yml": {
-      "allowedInputs": ["allowlist"],
-      "allowedSecrets": {
-        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
-      "allowedCallerPermissions": {
-        "actions": "read",
-        "checks": "read",
-        "contents": "read",
-        "id-token": "write",
-        "issues": "write",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "allowedInputs": [
         "runner-role",
@@ -577,6 +561,7 @@
       "allowedInputs": ["cli-version"],
       "allowedOutputs": ["cli-path", "cli-version"]
     },
+    "melodic-software/ci-workflows/.github/actions/install-golangci-lint": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
       "allowedInputs": ["install-bwrap", "remove-sudo"]

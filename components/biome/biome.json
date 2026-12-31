@@ -84,6 +84,7 @@
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
         "noConstantBinaryExpressions": "error",
         "noDuplicateDependencies": "error",
+        "noEvolvingTypes": "error",
         "noExplicitAny": "error",
         "noImportCycles": "error",
         "noSkippedTests": "error",

@@ -83,6 +83,9 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: "true"
+      - name: Install gh-preflight
+        if: ${{ !cancelled() }}
+        run: bash components/cloud-environment/install-git-hook-tools.sh "$RUNNER_TEMP/git-hook-tools" gh-preflight
       - name: Set up uv for tombi schema tests
         if: ${{ !cancelled() }}
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -94,6 +97,11 @@ jobs:
         run: |
           version=$(sed -nE 's/^const PINNED_TOMBI_VERSION = "([0-9][0-9.]*)";$/\1/p' .work/ci-workflows/.github/actions/check-static-analysis/tools/tombi.mjs)
           uv tool install "tombi==${version:?missing PINNED_TOMBI_VERSION}"
+      - name: Install the other tools that the suites run
+        if: ${{ !cancelled() }}
+        env:
+          CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+        run: node .github/capabilities/ci-tools/run-policies.ts install-suite-tools
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -104,6 +112,7 @@ jobs:
             if: ${{ !cancelled() }}
             env:
               CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               GITHUB_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
           - name: Test and enforce max-file-lines policy
@@ -125,7 +134,7 @@ jobs:
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-            run: bash harness/shell/with-test-git-settings.sh node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
+            run: node --test --config-file=harness/node-test.config.json docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
     name: Check Distribution And PR Convention
@@ -229,13 +238,13 @@ jobs:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: |
               node .github/capabilities/ci-tools/run-policies.ts cloud
-              bash harness/shell/with-test-git-settings.sh node --test components/cloud-environment/ci-workflows-files.test.mjs
+              node --test --config-file=harness/node-test.config.json components/cloud-environment/ci-workflows-files.test.mjs
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
+            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
@@ -336,7 +345,21 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Check out the hadolint installer of ci-workflows
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: |
+            .github/actions/check-static-analysis/install-hadolint.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - parallel:
+          - name: Install hadolint
+            if: ${{ !cancelled() }}
+            run: bash .work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh
           - name: Install pinned dependencies
             if: ${{ !cancelled() }}
             run: npm ci --no-audit --no-fund
@@ -389,7 +412,7 @@ jobs:
             run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
           - name: Run the PSScriptAnalyzer hook test
             if: ${{ !cancelled() && inputs.run-powershell }}
-            run: bash harness/shell/with-test-git-settings.sh node --test components/lefthook/lib/psscriptanalyzer-staged.test.mjs
+            run: node --test --config-file=harness/node-test.config.json components/lefthook/lib/psscriptanalyzer-staged.test.mjs
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
@@ -416,7 +439,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Test the shared files tool
-        run: bash harness/shell/with-test-git-settings.sh node --test components/shared-files/*.test.mjs
+        run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
       - name: Test the worktree reaper against Windows processes
         if: ${{ runner.os == 'Windows' }}
         run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh

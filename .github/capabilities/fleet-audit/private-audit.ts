@@ -7,7 +7,11 @@ import process from "node:process";
 import { loadIssueBodyContract } from "#components/issue-body-contract/issue-body.mts";
 
 import { callGhApi, failRun, report } from "../shared/github.ts";
-import { trackPrivateRepositories } from "../shared/private-repositories.ts";
+import {
+  readRetiredWorkflowRunCallers,
+  readSyncTargets,
+  trackPrivateRepositories,
+} from "../shared/private-repositories.ts";
 import type { BatchAuditReport } from "./fleet-plan.ts";
 import {
   FLEET_AUDIT_ISSUE_MARKER,
@@ -15,6 +19,7 @@ import {
   localCommand,
   renderFleetAuditIssueBody,
 } from "./report-format.ts";
+import { findGoneCallers } from "./retired-callers.ts";
 
 const BATCH_ID = "private";
 const MAX_FINDINGS_LENGTH = 50_000;
@@ -80,6 +85,7 @@ export function runPrivateAudit(script: string): void {
     GITHUB_RUN_ID = "",
     ISSUE_AUTHOR = "",
     PRIVATE_REPOSITORIES = "",
+    PUBLIC_TOKEN = "",
   } = process.env;
   const repositories = PRIVATE_REPOSITORIES.split(",");
   const runUrl = `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
@@ -99,12 +105,18 @@ export function runPrivateAudit(script: string): void {
     (name) => inspectRepository(name, script, GH_TOKEN, runUrl),
   );
   const failing = inspections.filter(({ issueBody }) => issueBody !== undefined).length;
+  const callers = findGoneCallers(
+    readRetiredWorkflowRunCallers(),
+    readSyncTargets(),
+    (isPrivate) => (args) => callGhApi(args, undefined, isPrivate ? GH_TOKEN : PUBLIC_TOKEN),
+    repositories,
+  );
   const lines = [
     "## Fleet audit of private repositories",
     "",
     `- repositories audited: ${String(inspections.length)} of ${String(repositories.length)}`,
     `- with findings: ${String(failing)}`,
-    ...problems.map((problem) => `- ${problem}`),
+    ...[...problems, ...callers.problems, ...callers.gone].map((line) => `- ${line}`),
   ];
   report(`${lines.join("\n")}\n`);
   if (failing > 0) {
@@ -115,4 +127,5 @@ export function runPrivateAudit(script: string): void {
   if (problems.length > 0) {
     failRun(`The audit of the private repositories is incomplete. ${problems.join(" ")}`);
   }
+  for (const line of [...callers.problems, ...callers.gone]) failRun(line);
 }
