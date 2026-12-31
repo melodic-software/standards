@@ -69,4 +69,8 @@ ignore-hidden = false
 extend-exclude = [
   ".git",
   "*.min.*",
+  # outside-limit: vendored files and prompts synced from their publisher keep the spelling of their authors:
+  # https://github.com/crate-ci/typos/blob/master/docs/reference.md#filesextend-exclude
+  "**/vendor/",
+  "**/prompts/upstream/",
 ]

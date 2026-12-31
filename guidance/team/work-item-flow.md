@@ -7,7 +7,7 @@
 ## Plan
 
 - Work agile: pick one item and iterate, deferring hardening until it is needed. Follow roughly interview, specs, work items, implementation, review, retro, without requiring that exact order. Fully integrate and close each unit of a large body before starting the next.
-- Fix in the same change what the change introduced, except in an emergency, along with small problems in the lines it touches. File a nearby problem you cannot finish now as an issue assigned to yourself, after a duplicate check, rather than deferring it silently. A time-gated follow-up becomes one work item carrying its baselines, and related findings go into one consolidated or parent item.
+- Fix in the same change what the change introduced, except in an emergency, along with small problems in the lines it touches. File a nearby problem you cannot finish now as an issue, after a duplicate check, rather than deferring it silently. A time-gated follow-up becomes one work item carrying its baselines, and related findings go into one consolidated or parent item.
 - Order queues by value per unit of time, as team.work-planning says; use age, blockers, scope, size, status, priority and type to break ties and to cap how long an item waits.
 
 ## Plan and operate

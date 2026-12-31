@@ -40,11 +40,7 @@ const HEALTHY_TOOL_ROUTES = [
 ];
 
 function mockResponse(body, status = 200) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: async () => body,
-  };
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
 function fetchRoutes(routes) {
@@ -167,10 +163,7 @@ test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable t
   assert.deepEqual(signalsOf(report), ["biome:tool-major-jump", "dotnet:runtime-cycle-missing"]);
   assert.equal(report.errors[0].source, "github-release-tag");
 
-  const failingFetch = await scan({
-    ...watched,
-    fetchFn: async () => mockResponse({}, 503),
-  });
+  const failingFetch = await scan({ ...watched, fetchFn: async () => mockResponse({}, 503) });
   assert.equal(failingFetch.hasFindings, false);
   assert.equal(failingFetch.hasErrors, true);
   assert.match(failingFetch.summaryMarkdown, /Scan incomplete/u);

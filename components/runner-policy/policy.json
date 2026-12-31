@@ -80,11 +80,16 @@
           "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
         }
       ],
-      "allowedCallerPermissions": {
-        "contents": "read",
-        "issues": "write",
-        "pull-requests": "read"
-      }
+      "allowedCallerPermissions": [
+        { "contents": "read", "issues": "write", "pull-requests": "read" },
+        {
+          "contents": "read",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "read"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2027-01-31"
     },
     "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
       "allowedInputs": ["timeout-minutes", "opt-in-property", "config", "extra-args", "globs"],
@@ -174,15 +179,6 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
-      "allowedInputs": ["package-auto-merge", "review-only-dependencies", "publisher-allowlist"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "read",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
       "allowedInputs": ["repositories", "dry-run", "environment", "session-pull-requests"],
       "allowedSecrets": {
@@ -234,22 +230,22 @@
         "pull-requests": "read"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
+      "allowedInputs": ["review-outcome", "approval-environment", "head-sha"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "pull-requests": "read",
+        "statuses": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml": {
       "allowedInputs": ["head-sha", "pr-number", "require-checks-for-ready"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "pull-requests": "read" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
-      "allowedInputs": [
-        "working-directory",
-        "solution",
-        "project",
-        "dotnet-version",
-        "since-target",
-        "fail-on-threshold"
-      ],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
       "allowedInputs": ["config", "working-directory", "go-version-file"],
@@ -347,6 +343,22 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         }
       ],
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/run-automations.yml": {
+      "allowedInputs": ["allowlist"],
+      "allowedSecrets": {
+        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
       "allowedCallerPermissions": {
         "actions": "read",
         "checks": "read",

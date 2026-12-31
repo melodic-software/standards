@@ -110,14 +110,25 @@ const REMEDIES = [
     fixed: workflow("      - run: echo hi"),
   },
   {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments above a command",
+    violation: workflow(
+      "      - run: |",
+      "          # ast-grep-ignore: raw-git-push-force -- false-positive: a sample",
+      "          echo hi",
+    ),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments behind a command",
+    violation: workflow("      - run: |", "          echo hi ## ast-grep-ignored"),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
     rule: "max-workflow-lines",
     violation: workflow(...Array.from({ length: 500 }, () => "      - run: echo hi")),
     fixed: workflow("      - uses: ./.github/actions/greet"),
-  },
-  {
-    rule: "require-job-timeout",
-    violation: { path: WORKFLOW, content: "jobs:\n  build:\n    steps: []\n" },
-    fixed: { path: WORKFLOW, content: "jobs:\n  build:\n    timeout-minutes: 5\n    steps: []\n" },
   },
   {
     rule: "require-sha-pins",
@@ -151,14 +162,6 @@ const REMEDIES = [
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
     fixed: { path: ".github/scripts/report.ts", content: "export {};\n" },
-  },
-  {
-    rule: "max-params",
-    violation: {
-      path: "src/draw.js",
-      content: "function draw(x, y, width, height, color, label) {}\n",
-    },
-    fixed: { path: "src/draw.js", content: "function draw({ x, y, width, height }, style) {}\n" },
   },
   {
     rule: "no-deep-parent-traversal",
@@ -380,6 +383,11 @@ const REMEDIES = [
     name: "pytest.reruns",
     violation: { path: "pytest.ini", content: "[pytest]\naddopts = --reruns 2\n" },
     fixed: { path: "pytest.ini", content: "[pytest]\naddopts = --strict-markers\n" },
+  },
+  {
+    rule: "ban-gdtoolkit-config",
+    violation: { path: ".gdlintrc", content: "max-line-length: 120\n" },
+    fixed: { path: "scripts/player.gd", content: "var speed: float = 1.0\n" },
   },
 ];
 

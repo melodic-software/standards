@@ -60,21 +60,6 @@ jobs:
             package-lock.json
             components/*/package-lock.json
             distribution/package-lock.json
-      - name: Check out the engineering-guidance plugin and what checks the ecosystem records
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
-        with:
-          repository: melodic-software/claude-code-plugins
-          ref: main
-          path: .engineering-guidance
-          sparse-checkout: |
-            lib
-            plugins/code-metrics/scripts
-            plugins/engineering-guidance
-            plugins/toolchain/scripts
-            plugins/toolchain/skills/check/scripts
-            schemas/ecosystem-commands
-          persist-credentials: false
       - name: Check out the ci-workflows actions
         if: ${{ !cancelled() }}
         uses: actions/checkout@v7
@@ -98,6 +83,17 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: "true"
+      - name: Set up uv for tombi schema tests
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install pinned tombi for schema tests
+        if: ${{ !cancelled() }}
+        run: |
+          version=$(sed -nE 's/^const PINNED_TOMBI_VERSION = "([0-9][0-9.]*)";$/\1/p' .work/ci-workflows/.github/actions/check-static-analysis/tools/tombi.mjs)
+          uv tool install "tombi==${version:?missing PINNED_TOMBI_VERSION}"
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -125,14 +121,10 @@ jobs:
             env:
               BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
             run: node .github/capabilities/ci-tools/run-policies.ts policy-ratchets
-          - name: Check the guidance index and topic files
-            if: ${{ !cancelled() }}
-            run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
           - name: Test the ecosystem command records
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
             run: bash harness/shell/with-test-git-settings.sh node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
@@ -164,17 +156,13 @@ jobs:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Install yq and gawk
+          - name: Install yq
             if: ${{ !cancelled() }}
-            run: |
-              node .github/capabilities/ci-tools/install-tool.ts yq
-              node .github/capabilities/ci-tools/install-tool.ts gawk
+            run: node .github/capabilities/ci-tools/install-tool.ts yq
       - parallel:
-          - name: Test PR convention lockstep and commit convention
+          - name: Test commit convention
             if: ${{ !cancelled() }}
-            env:
-              GITHUB_TOKEN: ${{ github.token }}
-            run: node .github/capabilities/ci-tools/run-policies.ts pr-convention
+            run: node .github/capabilities/ci-tools/run-policies.ts commit-convention
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
@@ -247,7 +235,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
@@ -307,6 +295,11 @@ jobs:
       - name: Install verified hadolint for caller checks
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-hadolint == 'true' }}
         run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
+      - name: Install gitleaks
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        with:
+          install-only: "true"
       - name: Compare the findings in the public callers with the base rules
         if: ${{ !cancelled() }}
         env:

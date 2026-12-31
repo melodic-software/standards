@@ -72,15 +72,9 @@ test("the live policy floats first-party ci-workflows contracts on @v1 only with
     ["main", ["runner-target-contract"]],
     [SHA, ["runner-target-contract"]],
   ]) {
-    const root = await repository({
-      workflows: { "ci.yml": caller(ref) },
-    });
+    const root = await repository({ workflows: { "ci.yml": caller(ref) } });
     assert.deepEqual(
-      (
-        await auditRepository({
-          root,
-        })
-      ).map(({ rule }) => rule),
+      (await auditRepository({ root })).map(({ rule }) => rule),
       expected,
       ref,
     );
@@ -172,12 +166,7 @@ test("only ci-workflows reusables float on @v1; another melodic-software reposit
 
 test("a policy contract key carrying an @ref is rejected", async () => {
   const root = await repository({
-    contracts: {
-      [`${REUSABLE_PATH}@${SHA}`]: {
-        allowedInputs: [],
-        allowedSecrets: {},
-      },
-    },
+    contracts: { [`${REUSABLE_PATH}@${SHA}`]: { allowedInputs: [], allowedSecrets: {} } },
   });
   await assert.rejects(
     () => audit(root),
@@ -221,10 +210,7 @@ test("a reusable call without an @ref is refused, and the ref the finding names 
     [REUSABLE_PATH, "v1"],
     [thirdParty, SHA],
   ]) {
-    const missing = await repository({
-      contracts,
-      workflows: { "ci.yml": reusableCaller(path) },
-    });
+    const missing = await repository({ contracts, workflows: { "ci.yml": reusableCaller(path) } });
     assert.deepEqual(
       (await audit(missing)).map(({ rule, message }) => ({ rule, message })),
       [

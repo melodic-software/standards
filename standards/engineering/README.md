@@ -24,6 +24,7 @@ Agent-agnostic engineering standards that no linter can decide for you: the auth
 | [documentation-and-citations.md](documentation-and-citations.md) | citing upstream authorities |
 | [source-authority-tiers.md](source-authority-tiers.md) | how much a source is worth; how many sources a claim needs |
 | [check-placement.md](check-placement.md) | where an automated check runs: session hook, git hook, or CI |
+| [testing-strategy.md](testing-strategy.md) | constraint layering, test-level placement, property-based testing tiers, deterministic seeds, and Layer-2 anti-tautology enforcement |
 | [deterministic-artifact-scaffolding.md](deterministic-artifact-scaffolding.md) | which artifact structure a tool writes, and which slots stay with a person or agent |
 | [deterministic-work-execution.md](deterministic-work-execution.md) | which sub-work a tool does during a session, and what stays judgment |
 | [bulk-mutation.md](bulk-mutation.md) | bounding a many-object create, delete, or change before it runs |
@@ -32,5 +33,6 @@ Agent-agnostic engineering standards that no linter can decide for you: the auth
 | [secrets-lifecycle.md](secrets-lifecycle.md) | rotation, expiry, revocation, and store choice |
 | [container-supply-chain.md](container-supply-chain.md) | assurance boundaries for container builds, images, and runtime |
 | [github-actions-workflows.md](github-actions-workflows.md) | authoring GitHub Actions workflows |
+| [github-api-rate-limits.md](github-api-rate-limits.md) | spending, waiting for and recovering the GitHub API limits that a person's tools share |
 | [legacy-and-migration-debt.md](legacy-and-migration-debt.md) | describing the current form, and classifying old paths |
 | [enforceability-tiers.md](enforceability-tiers.md) | what a tool decides and what needs judgment; why this directory exists |

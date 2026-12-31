@@ -134,6 +134,19 @@ class Report(CensusFolder):
         text = self.cli(".", "--layer", "pygments", "--baseline", "base.json")[1]
         self.assertIn("delta vs baseline", text)
 
+    def test_top_list_shows_one_of_each_content_and_ends_at_the_limit(self):
+        for top, want in (("1", ["a.sh"]), ("9", ["a.sh", "copy1.py"])):
+            with self.subTest(top=top):
+                text = self.cli(".", "--layer", "pygments", "--top", top)[1]
+                shown = text.partition("(deduplicated)\n")[2].splitlines()
+                self.assertEqual([Path(row.split("\t")[2]).name for row in shown], want)
+
+    def test_a_file_that_no_layer_reads_is_named_in_a_note(self):
+        self.write({"x.md.tmpl": "x\n"})
+        self.assertEqual(self.report()["deduped"]["unread_files"], 1)
+        text = self.cli(".", "--layer", "pygments")[1]
+        self.assertIn("NOTE: 1 file(s) no analyzer could read", text)
+
     def test_missing_path_is_a_usage_error(self):
         self.assertEqual(self.cli("no-such-path")[0], census.EXIT_USAGE)
 

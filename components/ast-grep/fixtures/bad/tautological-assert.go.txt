@@ -1,0 +1,17 @@
+package sample
+
+import (
+  "reflect"
+  "testing"
+)
+
+func check(t *testing.T, count int, result struct{ Code int }) {
+  assert.Equal(t, count, count) // finding
+  assert.Equal(t, count, count, "same count") // finding
+  assert.EqualValues(t, result.Code, result.Code) // finding
+  require.Equal(t, result, result) // finding
+  require.Same(t, &result, &result) // finding
+  _ = reflect.DeepEqual(result, result) // finding
+  _ = cmp.Equal(result, result) // finding
+  _ = cmp.Diff(count, count) // finding
+}

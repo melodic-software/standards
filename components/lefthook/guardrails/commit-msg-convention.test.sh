@@ -107,6 +107,10 @@ expect "commit.cleanup=strip: # lines are comments though no editor ran" 0 "$(no
 git -C "$REPO" config commit.cleanup verbatim
 expect "commit.cleanup=verbatim: a # line is the subject though an editor ran" 1 "$(msg "$REPO" $'#123 note\nABC-9: real subject')"
 git -C "$REPO" config --unset commit.cleanup
+git -C "$REPO" config commit.cleanup strip
+git -C "$REPO" config core.commentChar ' '
+expect "core.commentChar: a line that starts with the configured space is skipped" 0 "$(msg "$REPO" $' junk comment\nABC-1: subject')"
+git -C "$REPO" config --unset commit.cleanup
 git -C "$REPO" config core.commentChar ';'
 expect "core.commentChar lines are skipped" 0 "$(msg "$REPO" $'; junk comment\nABC-1: subject')"
 expect "core.commentChar: a # line is the subject" 1 "$(msg "$REPO" $'# not a comment now\nABC-1: subject')"
@@ -434,9 +438,6 @@ done
 err="$( (cd "$REPO" && printf 'feat: x\n' >"$WORK/msg" && PATH="$no_reader" "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
 expect "a jq that fails to run is named, the consequence comes first and the fix is not cut" "yes|yes|no" \
   "$(says "$err" 'enforcement disabled: automation.json was not read, because the jq on PATH failed to run')|$(says "$err" 'Fix: install a working jq')|$(says "$err" '(cut at ')"
-
-expect "the sentinel marker stays on line 2 of the source" yes \
-  "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"
 
 standalone="$WORK/standalone-rcp"
 mkdir -p "$standalone"

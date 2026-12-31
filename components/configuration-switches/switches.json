@@ -24,13 +24,14 @@
     },
     {
       "name": "DEPENDABOT_REVIEW_ENABLED",
-      "scope": "repository",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
       "kind": "capability-opt-in",
       "polarity": "enabled",
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "description": "Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review."
+      "description": "Opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review, so the update waits."
     },
     {
       "name": "QUEUE_REUSE_ENABLED",
@@ -63,6 +64,17 @@
       "unsetState": "enabled",
       "activationValue": "true",
       "description": "Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on."
+    },
+    {
+      "name": "PR_TESTS_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Leaves out the tests, which are the checks that execute the code, in pull request runs. Static analysis still runs, the merge queue runs the tests before the merge, and a run that a person starts by hand runs them too. Meant for private repositories, where each run costs minutes. Unset runs the tests in pull requests."
     },
     {
       "name": "PR_REVIEW_DISABLED",

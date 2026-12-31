@@ -1,15 +1,10 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
 comment_posture: necessary
 comment_lint: block
 doc_scope: public
-doc_max_lines: 5
 comment_lint_allow:
-  # reader: the /testing:audit cant-fail scan reads the exemption:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk
+  # reader: policy-ratchets cant-fail-test reads the exemption:
+  # https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md
   - "^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]"
-  # reader: guardrails recognizes its installed commit-msg hook by this line:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/guardrails/retirements.yaml
-  - "^#[[:space:]]*guardrails-commit-msg-convention v[0-9]+$"
   # reader: the cloud setup installs or replaces pages-publish only when the file holds this line:
   # https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh
   - "^# melodic-software/standards cloud-environment pages-publish$"

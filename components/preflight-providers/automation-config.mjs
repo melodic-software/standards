@@ -1,25 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
-const CHECK_DEFAULTS_PATH = path.join(
-  STANDARDS_ROOT,
-  "components/check-defaults/check-defaults.json",
-);
-const AUTOMATION_CANDIDATES = ["automation.json", ".github/automation.json"];
+import checkDefaults from "../check-defaults/check-defaults.json" with { type: "json" };
 
-let cachedDefaults = null;
+const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
+const AUTOMATION_CANDIDATES = ["automation.json", ".github/automation.json"];
 
 export function getStandardsRoot() {
   return STANDARDS_ROOT;
-}
-
-function loadCheckDefaults() {
-  if (cachedDefaults !== null) {
-    return cachedDefaults;
-  }
-  cachedDefaults = JSON.parse(readFileSync(CHECK_DEFAULTS_PATH, "utf8"));
-  return cachedDefaults;
 }
 
 export function loadRepoAutomation(repoRoot) {
@@ -40,7 +28,6 @@ function toCamelCase(name) {
 }
 
 export function isRunCheckEnabled(automation, checkName) {
-  const defaults = loadCheckDefaults();
   const camel = toCamelCase(checkName);
   const checks = automation?.data?.checks ?? {};
   const runToggle = checks.runChecks?.[camel];
@@ -58,7 +45,7 @@ export function isRunCheckEnabled(automation, checkName) {
   if (typeof legacyToggle === "boolean") {
     return legacyToggle;
   }
-  const defaultValue = defaults.runChecks?.[camel];
+  const defaultValue = checkDefaults.runChecks?.[camel];
   return typeof defaultValue === "boolean" ? defaultValue : true;
 }
 
@@ -89,6 +76,18 @@ export function getToolExcludeGlobs(automation, toolName) {
   }
   return globs;
 }
+
+function isRegularFile(file) {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    if (error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
+export const keepRegularFiles = (repoRoot, files) =>
+  files.filter((file) => isRegularFile(path.join(repoRoot, file)));
 
 export function filterExcludedFiles(files, excludeGlobs) {
   if (!Array.isArray(excludeGlobs) || excludeGlobs.length === 0) {

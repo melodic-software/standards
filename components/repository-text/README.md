@@ -10,8 +10,8 @@ copies.
 
 | Component | File | Enroll a repository in it |
 | --- | --- | --- |
-| `repository-text` | `.gitattributes` | By default. It requires `editorconfig`, so the repository gets both files. |
-| `editorconfig` | `.editorconfig` | Alone, when the repository needs Git attributes of its own, such as Git LFS filters. |
+| `repository-text` | `.gitattributes` | Only while it has an earlier version of the file. A repository with the current version keeps it as a file of its own, and a new repository starts with that version. |
+| `editorconfig` | `.editorconfig` | By default. `repository-text` requires it, so a repository that still gets `.gitattributes` from the sync lists both. |
 
 EditorConfig validation is a separate capability in
 [`editorconfig-checker`](../editorconfig-checker/). Git index normalization is

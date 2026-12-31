@@ -310,7 +310,7 @@ test("guidance index contract enforces bidirectional completeness and unique ent
   });
 });
 
-test("ADR format contract validates filename, unique numbering, H1, and required/forbidden headings", async () => {
+test("ADR format contract validates filename, unique numbering, H1, and forbidden headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
@@ -331,10 +331,6 @@ test("ADR format contract validates filename, unique numbering, H1, and required
       "No heading.\n\n## Considered options\n\n- Option A.\n",
     );
     await writeFile(
-      path.join(adrDir, "0004-missing-options.md"),
-      "# Missing considered options\n\n## Consequences\n\n- None.\n",
-    );
-    await writeFile(
       path.join(adrDir, "0005-forbidden-status.md"),
       "# Has status heading\n\n## Status\n\nAccepted.\n\n## Considered options\n\n- Option A.\n",
     );
@@ -349,19 +345,18 @@ test("ADR format contract validates filename, unique numbering, H1, and required
       "adr-filename",
       "adr-forbidden-status-heading",
       "adr-h1-repeats-number",
-      "adr-missing-considered-options",
       "adr-missing-h1",
     ]);
   });
 });
 
-test("ADR format contract accepts number gaps, optional Consequences, and fenced example headings", async () => {
+test("ADR format contract accepts number gaps, a record without sections, and fenced example headings", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
     await writeFile(
-      path.join(adrDir, "0002-no-consequences.md"),
-      "# No consequences\n\n## Considered options\n\n- Option A.\n",
+      path.join(adrDir, "0002-no-sections.md"),
+      "# Use one queue\n\nTwo queues lost messages, so we use one.\n",
     );
     await writeFile(
       path.join(adrDir, "0009-with-fence.md"),
@@ -531,6 +526,49 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   }
 });
 
+const LOADED_PROGRAMS = {
+  ".sh": /(?:standards_root|\*\})\/(components\/[\w./-]+\.(?:mjs|sh))/g,
+  ".mjs": /\b(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g,
+};
+
+const CHECKS_OF_LANE = { go: ["components/preflight-providers/go-test.mjs"] };
+
+async function listLoadedFiles(programs) {
+  const files = new Set(programs);
+  for (const file of files) {
+    const pattern = LOADED_PROGRAMS[path.extname(file)];
+    if (!pattern) continue;
+    const text = await readFile(path.join(REPO_ROOT, file), "utf8");
+    for (const [, target] of text.matchAll(pattern)) {
+      const folder = target.startsWith(".") ? path.posix.dirname(file) : "";
+      files.add(path.posix.join(folder, target));
+    }
+  }
+  return [...files];
+}
+
+test("a lane starts when a file changes that its shared hooks or its push checks load", async () => {
+  const jobs = await readWorkflowJobs("_ci.yml");
+  const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
+  const groups = Object.entries(readFilterGroups(detectStep.with.filters));
+  const missing = [];
+  for (const [group, patterns] of groups) {
+    const hooks = patterns.filter((pattern) =>
+      /^\.lefthook\/pre-commit\/[\w-]+\.sh$/.test(pattern),
+    );
+    const loaded = await listLoadedFiles([...hooks, ...(CHECKS_OF_LANE[group] ?? [])]);
+    if (hooks.includes(".lefthook/pre-commit/standards-go.sh")) {
+      assert.ok(
+        loaded.includes("components/max-file-lines/git-changes.mjs"),
+        "imports are followed",
+      );
+    }
+    const uncovered = loaded.filter((file) => !patterns.some((it) => coversPattern(it, file)));
+    missing.push(...uncovered.map((file) => `${group}: ${file}`));
+  }
+  assert.deepEqual(missing, [], "Fix: add the component of each file to that filter in _ci.yml.");
+});
+
 test("a skipped policy job or step means that no path of its filter group changed", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
@@ -589,7 +627,7 @@ test("self workflow caller parity flags undocumented drift and stale allowlist e
         "name: On Pull Request Review\n# standards delta\n",
     });
 
-    const allowed = new Map([["on-pull-request-review.yml", "Adds standards version-bump job."]]);
+    const allowed = new Map([["on-pull-request-review.yml", "Adds a standards job."]]);
     assert.deepEqual(await checkSelfWorkflowCallerParity(dir, { allowedDeltas: allowed }), []);
 
     await writeFile(

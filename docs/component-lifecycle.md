@@ -29,10 +29,34 @@ evidence means the component remains a consumer-local experiment.
 - **Delivery boundary**: choose the delivery by the order in
   [ADR 0012](adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
   Explain why the selected boundary preserves one source of truth.
-- **Alternatives and overlap**: compare the platform's official facility and
-  credible maintained alternatives against the requirement. Identify overlap
-  with existing components and explain why composition will not duplicate
-  findings or create competing configuration authorities.
+- **Alternatives and overlap**: compare at least the **top three** credible
+  maintained candidates (including the platform's official facility where one
+  exists) against the requirement using an explicit **8-criterion scoring
+  rubric** recorded with the admission evidence:
+  1. **Rule coverage and strictness ceiling**: formatting, linting, complexity,
+     dead code, import hygiene, type safety, and structural checks.
+  2. **Active maintenance and governance**: release cadence, maintainer health,
+     issue response, and absence of archival or abandonment signals.
+  3. **Authority and adoption**: official or ecosystem-standard status, with
+     documented adoption as corroborating evidence.
+  4. **Security and supply-chain safety**: SPDX license, verifiable artifact
+     provenance and integrity, offline operation, zero telemetry, and advisory
+     posture.
+  5. **Speed and hook-budget fit**: changed-file runtime measured against the
+     default 3-second pre-commit hook budget across supported operating systems
+     and CI; whole-workspace checks that cannot meet the budget belong in
+     pre-push or CI.
+  6. **Agent-facing developer experience and auto-fix**: deterministic
+     `file:line` output, stable rule identifiers, actionable root-cause
+     remediation messages, and safe auto-fix where applicable.
+  7. **Configurability and signal accuracy**: declarative shared configuration,
+     low false-positive rate, and preferring one unified open-source tool when
+     it covers at least 90% of the need cleanly—adding a second tool only for a
+     distinct missing capability.
+  8. **Cross-platform and delivery fit**: pinned, deterministic installation
+     across supported operating systems, architectures, `mise`, and CI.
+  Identify overlap with existing components and explain why composition will not
+  duplicate findings or create competing configuration authorities.
 - **Operational fit**: exercise the real consumer and report signal quality,
   false positives, runtime, resource use, supported operating systems and
   architectures, required privileges, data or credential access, and failure
@@ -81,8 +105,10 @@ aligned with the supported release line. Re-run the admission assessment when:
 - the abandonment signals in the
   [security criteria](../standards/review/security.md) appear;
 - the delivery mechanism, privilege, credential, network, or data boundary
-  changes; or
-- the recurring review owned by the component comes due.
+  changes;
+- six months have elapsed since the previous assessment (semi-annual recurring
+  review); or
+- an earlier recurring review owned by the component comes due.
 
 The re-audit records current evidence and a decision to retain, replace,
 restrict, or retire. It does not copy upstream release catalogs into this

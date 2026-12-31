@@ -7,9 +7,6 @@ on:
 
 permissions: {}
 
-env:
-  ISSUE_ASSIGNEE: kyle-sexton
-
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -9,6 +9,7 @@ import {
   getToolExcludeGlobs,
   isLanguageEnabled,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
@@ -56,15 +57,7 @@ function filterExistingPythonFiles(repoRoot, files, excludeGlobs) {
   }
   const pyFiles = files.filter((relPath) => PYTHON_EXT_RE.test(relPath));
   const included = filterExcludedFiles(pyFiles, excludeGlobs);
-  const existing = [];
-  for (const relPath of included) {
-    try {
-      if (lstatSync(path.join(repoRoot, relPath)).isFile()) {
-        existing.push(relPath);
-      }
-    } catch {}
-  }
-  return existing;
+  return keepRegularFiles(repoRoot, included);
 }
 
 export function parseTyConciseOutput(outputText, repoRoot) {
@@ -155,11 +148,11 @@ function runTy({ repoRoot, targets, env, packagesFolder }) {
   ];
 }
 
-async function checkWithPins({ repoRoot, targets, env, pinFile }) {
+async function checkWithPins({ repoRoot, targets, env, pinFile, usePackages }) {
   if (pinFile === undefined) {
     return runTy({ repoRoot, targets, env });
   }
-  return withPinnedPackages({ repoRoot, pinFile, env }, (installed) => {
+  return usePackages({ repoRoot, pinFile, env }, (installed) => {
     const findings = runTy({ repoRoot, targets, env, packagesFolder: installed.folder });
     return installed.problem === undefined
       ? findings
@@ -167,6 +160,15 @@ async function checkWithPins({ repoRoot, targets, env, pinFile }) {
           isPackageImport(finding) ? asNotChecked(finding, pinFile, installed) : finding,
         );
   });
+}
+
+export async function typeCheckFiles({ repoRoot, files, env, usePackages = withPinnedPackages }) {
+  const filesByPins = Map.groupBy(files, (file) => findPinFile(repoRoot, file));
+  const findings = [];
+  for (const [pinFile, targets] of filesByPins) {
+    findings.push(...(await checkWithPins({ repoRoot, targets, env, pinFile, usePackages })));
+  }
+  return findings;
 }
 
 export async function runTyCheck({ repoRoot, files, env }) {
@@ -177,13 +179,7 @@ export async function runTyCheck({ repoRoot, files, env }) {
 
   const excludeGlobs = getToolExcludeGlobs(automation, "ty");
   const targets = filterExistingPythonFiles(repoRoot, files, excludeGlobs);
-  if (targets === null) {
-    return runTy({ repoRoot, targets, env });
-  }
-  const targetsByPins = Map.groupBy(targets, (file) => findPinFile(repoRoot, file));
-  const findings = [];
-  for (const [pinFile, group] of targetsByPins) {
-    findings.push(...(await checkWithPins({ repoRoot, targets: group, env, pinFile })));
-  }
-  return findings;
+  return targets === null
+    ? runTy({ repoRoot, targets, env })
+    : typeCheckFiles({ repoRoot, files: targets, env });
 }

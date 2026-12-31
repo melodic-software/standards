@@ -48,12 +48,17 @@ test("reports a new top-level file that no filter covers", { skip: noCheckout },
   assert.match(found[0].message, /_typos\.toml.*Fix:/u);
 });
 
+test("reports the same file in a repository without a base", { skip: noCheckout }, async (t) => {
+  const { root, commit } = repositoryWith(t, covered);
+  commit({ [NEW_ROOT_FILE]: "" });
+  git(root, "branch", "-D", "main");
+  const [finding] = await runFilterCoverage({ repoRoot: root, files: [NEW_ROOT_FILE] });
+  assert.equal(finding?.rule, "uncovered-path");
+});
+
 test("passes once the filter names the new file", { skip: noCheckout }, async (t) => {
   const { root, commit } = repositoryWith(t, covered);
-  commit({
-    [NEW_ROOT_FILE]: "",
-    [WORKFLOW]: workflow([".github/**", "src/**", NEW_ROOT_FILE]),
-  });
+  commit({ [NEW_ROOT_FILE]: "", [WORKFLOW]: workflow([".github/**", "src/**", NEW_ROOT_FILE]) });
   const files = [NEW_ROOT_FILE, WORKFLOW];
   assert.deepEqual(await runFilterCoverage({ repoRoot: root, files }), []);
 });
@@ -66,10 +71,7 @@ test("reports a workflow edit that drops a pattern", { skip: noCheckout }, async
 });
 
 test("does nothing when the change cannot affect coverage", async (t) => {
-  const { root, commit } = repositoryWith(t, {
-    ...covered,
-    [WORKFLOW]: workflow([".github/**"]),
-  });
+  const { root, commit } = repositoryWith(t, { ...covered, [WORKFLOW]: workflow([".github/**"]) });
   commit({ "src/b": "" });
   assert.deepEqual(await runFilterCoverage({ repoRoot: root, files: ["src/b"] }), []);
 });

@@ -93,7 +93,6 @@
     ],
     "maintenance": [
       { "name": "audit-fleet" },
-      { "name": "audit-pr-convention-pins" },
       { "name": "audit-scheduled-workflows" },
       {
         "name": "audit-ssot",
@@ -122,7 +121,6 @@
         "name": "repin-actions-lock",
         "purpose": "Advance .github/workflows/actions.lock on a weekly schedule so pinned first-party and official action commits do not freeze stale."
       },
-      { "name": "run-mutation-dotnet" },
       { "name": "run-review-evals" },
       {
         "name": "scan-codeql",
@@ -146,6 +144,10 @@
       {
         "name": "apply-changelog",
         "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
+      },
+      {
+        "name": "monitor-awaited-features",
+        "purpose": "Open an issue when an upstream feature that we wait for has shipped."
       }
     ]
   },
@@ -189,6 +191,10 @@
     {
       "name": "review-pull-request",
       "purpose": "Run multi-engine pull request code and security review lanes."
+    },
+    {
+      "name": "run-automations",
+      "purpose": "Start the automations that belong to an event and are on the allowlist of the calling repository."
     },
     {
       "name": "run-checks",

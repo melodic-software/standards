@@ -66,10 +66,10 @@ function readKey(cursor, first) {
     const isQuoted = /^["']/u.test(token.text);
     const names =
       isQuoted || cursor.separator === ":" ? [unquote(token.text)] : token.text.split(".");
-    segments.push(...names.filter(Boolean));
+    segments.push(names.filter(Boolean));
     token = nextToken(cursor);
   }
-  return segments;
+  return segments.flat();
 }
 
 function readMembers(cursor, path, close, listItemLine) {
@@ -106,11 +106,11 @@ function readTomlTable(cursor) {
   while (cursor.at < cursor.tokens.length && cursor.tokens[cursor.at].text !== NEWLINE) {
     const { text } = cursor.tokens[cursor.at];
     if (!/^[[\]]$/u.test(text)) {
-      names.push(...(/^["']/u.test(text) ? [unquote(text)] : text.split(".").filter(Boolean)));
+      names.push(/^["']/u.test(text) ? [unquote(text)] : text.split(".").filter(Boolean));
     }
     cursor.at += 1;
   }
-  return names;
+  return names.flat();
 }
 
 function readTomlEntries(text) {
@@ -305,11 +305,7 @@ function selectRuff({ path: keys, value }) {
   const [setting, pattern] = keys[0] === "lint" ? keys.slice(1) : keys;
   if (/^(?:extend-)?per-file-ignores$/u.test(setting)) {
     return [
-      {
-        tool: "ruff per-file-ignores",
-        ...readRuffSelector(value),
-        scope: scopeOfPattern(pattern),
-      },
+      { tool: "ruff per-file-ignores", ...readRuffSelector(value), scope: scopeOfPattern(pattern) },
     ];
   }
   if (/^(?:extend-)?ignore$/u.test(setting)) {

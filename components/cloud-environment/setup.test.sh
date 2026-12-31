@@ -195,6 +195,43 @@ rc=$?
 assert_nonzero 'a page that is not the agent instructions is refused' "$rc"
 assert_same_bytes 'a refused download keeps the last agent instructions' "$ai_src" "$ai_dest"
 
+as_src="$root/components/global-agent-settings/rendered/claude-code.json"
+assert_eq 'setup.sh fetches the agent settings from their published path' \
+  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json' \
+  "$(setup_value AGENT_SETTINGS_URL)"
+as_tmp="$(mktemp -d "$TEST_TMPDIR/as_tmp.XXXXXX")" || exit 2
+as_dest="$as_tmp/home/.claude/settings.json"
+as_install() (
+  as_answer="$1"
+  LOG="$as_tmp/setup.log"
+  # shellcheck disable=SC2329 # false-positive: install_agent_settings in the sourced setup.sh calls it
+  fetch_to() { [[ -n "$as_answer" ]] && cp "$as_answer" "$2"; }
+  install_agent_settings "$as_dest"
+)
+as_install ''
+rc=$?
+assert_nonzero 'a failed download of the agent settings is reported' "$rc"
+assert_file_absent 'a failed download writes no settings' "$as_dest"
+as_install "$as_src"
+rc=$?
+assert_exit 'the agent settings install' 0 "$rc"
+assert_eq 'without earlier settings, the file holds the shared ones' "$(jq -S . "$as_src")" "$(jq -S . "$as_dest")"
+printf '%s\n' '{"hooks":{"Stop":[]},"outputStyle":"default","permissions":{"allow":["Bash(ls)"],"deny":["Read(/x)","RemoteTrigger"]}}' >"$as_dest"
+as_install "$as_src"
+as_install "$as_src"
+assert_eq 'the settings of the platform stay, and shared values win' '[{"Stop":[]},"Concise",["Bash(ls)"]]' \
+  "$(jq -c '[.hooks, .outputStyle, .permissions.allow]' "$as_dest")"
+assert_eq 'deny rules are combined, each once, also after a second build' \
+  "$(jq -c '["Read(/x)", "RemoteTrigger"] + (.permissions.deny - ["RemoteTrigger"])' "$as_src")" \
+  "$(jq -c '.permissions.deny' "$as_dest")"
+cp "$as_dest" "$as_tmp/before"
+printf '%s\n' '<html>not found</html>' >"$as_tmp/page"
+as_install "$as_tmp/page"
+rc=$?
+assert_nonzero 'a page that is not the agent settings is refused' "$rc"
+assert_same_bytes 'a refused download keeps the settings' "$as_tmp/before" "$as_dest"
+assert_eq 'no temporary file is left' 'settings.json' "$(ls "${as_dest%/*}")"
+
 ri_tmp="$(mktemp -d "$TEST_TMPDIR/ri_tmp.XXXXXX")" || exit 2
 LOG="$ri_tmp/setup.log"
 : >"$LOG"
@@ -206,6 +243,8 @@ assert_contains 'a set PAGES_PUBLISH_* names its replacement' "$ri_log" \
   'PAGES_PUBLISH_PRIVATE_ENDPOINT is set but ignored; pages-publish reads its config from Key Vault secret pages-publish-config'
 assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
+assert_eq 'every gh extension pin has a repository, a version, an asset and a checksum' '' \
+  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+\|[^| ]+\|[0-9a-f]{64}'$")"
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
@@ -282,13 +321,23 @@ cat >"$hook_tmp/release-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */_shared/install-release.sh)
-    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && echo "$URL $SHA256 $ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
+    echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && bash "${0%/*}/download-verified.sh" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
+    ;;
+  */_shared/download-verified.sh)
+    echo 'echo "$URL $SHA256 $ARCHIVE_MEMBER"'
     ;;
   */install-sqruff.sh)
     echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
     ;;
+  */install-golangci-lint/install-linux.sh)
+    echo 'actions="$(dirname "$0")/.." && URL="$GOLANGCI_LINT_VERSION" SHA256="$GOLANGCI_LINT_SHA256" ARCHIVE_MEMBER=golangci-lint bash "$actions/_shared/install-release.sh"'
+    ;;
+  */install-golangci-lint/action.yml) printf 'inputs:\n  version:\n    default: 1.2.3\n  sha256:\n    default: pin-of-ci\n' ;;
   */install-hadolint.sh)
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/hadolint" && echo "from CI" >"$RUNNER_TEMP/ci-workflows/hadolint/hadolint"'
+    ;;
+  */check-lua/action.yml)
+    printf '      env:\n        STYLUA_VERSION: 2.7.0\n        STYLUA_SHA256: stylua-pin\n        SELENE_VERSION: 0.33.0\n        SELENE_SHA256: selene-pin\n'
     ;;
   *) exit 1 ;;
 esac >"$destination"
@@ -297,7 +346,15 @@ chmod 0755 "$hook_tmp/release-bin/curl"
 hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
 assert_eq 'sqruff installs with the installer of CI and its shared part' \
   'release own-pin sqruff' "$(cat "$HOOK_BIN_DIR/sqruff")"
+assert_eq 'golangci-lint installs with the installer, the pin and the shared part of CI' \
+  '1.2.3 pin-of-ci golangci-lint' "$(cat "$HOOK_BIN_DIR/golangci-lint")"
 assert_eq 'hadolint installs with the installer of CI' 'from CI' "$(cat "$HOOK_BIN_DIR/hadolint")"
+assert_eq 'stylua installs with the pin and shared installer of CI' \
+  'https://github.com/JohnnyMorganz/StyLua/releases/download/v2.7.0/stylua-linux-x86_64.zip stylua-pin stylua' \
+  "$(cat "$HOOK_BIN_DIR/stylua")"
+assert_eq 'selene installs with the pin and shared installer of CI' \
+  'https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-light-0.33.0-linux.zip selene-pin selene' \
+  "$(cat "$HOOK_BIN_DIR/selene")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
   "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
   "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"
@@ -359,8 +416,9 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */tombi-requirements.txt | */gdtoolkit-requirements.txt) printf 404 && exit 22 ;;
+  */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
   */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
+  */ty.mjs) echo 'const PINNED_TY_VERSION = "5.4.3";' >"$destination" ;;
   */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
   */versioned/*) printf 404 && exit 22 ;;
@@ -405,8 +463,88 @@ done
 : >"$hook_tmp/uv-calls"
 PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
   install_registry_hook_tools >/dev/null 2>&1
-assert_eq 'tombi and gdtoolkit install at the versions that CI pins' \
-  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1' "$(sort "$hook_tmp/uv-calls")"
+assert_eq 'tombi, ty and gdtoolkit install at the versions that CI pins' \
+  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
+
+apt_bin="$hook_tmp/apt-bin"
+mkdir -p "$apt_bin"
+cat >"$apt_bin/apt-get" <<'SH'
+#!/bin/bash
+echo "$*" >>"$TEST_APT_CALLS"
+[[ "$1" != install ]] || printf '#!/bin/sh\n' >"${0%/*}/planted-command"
+[[ "$1" != install ]] || chmod 0755 "${0%/*}/planted-command"
+SH
+chmod 0755 "$apt_bin/apt-get"
+export TEST_APT_CALLS="$hook_tmp/apt-calls"
+install_planted() { PATH="$apt_bin:$PATH" install_missing_packages planted-command:planted-package bash 2>&1; }
+assert_eq 'a missing command is installed from its Ubuntu package and not reported' '' "$(install_planted)"
+assert_eq 'apt installs only the package of the missing command' \
+  $'update -y\ninstall -y --no-install-recommends planted-package' "$(cat "$TEST_APT_CALLS")"
+: >"$TEST_APT_CALLS"
+assert_eq 'apt does not run when every command is there' '' "$(install_planted)$(cat "$TEST_APT_CALLS")"
+rm "$apt_bin/planted-command"
+printf '#!/bin/sh\nexit 100\n' >"$apt_bin/apt-get"
+assert_contains 'a package that apt cannot install is reported' "$(install_planted)" 'planted-command was not installed.'
+
+cat >"$apt_bin/curl" <<'SH'
+#!/bin/bash
+[[ "${*: -3:1}" == */actions/psscriptanalyzer/action.yml ]] || exit 1
+printf 'inputs:\n  analyzer-version:\n    default: %s\n' "${TEST_VERSION:-9.8.7}" >"${*: -1}"
+SH
+printf '#!/bin/sh\nfor last; do :; done\necho "$last" >>"$TEST_APT_CALLS"\n' >"$apt_bin/pwsh"
+chmod 0755 "$apt_bin/curl" "$apt_bin/pwsh"
+assert_eq 'PSScriptAnalyzer is installed at the version of its CI action' \
+  'Install-PSResource PSScriptAnalyzer -Version 9.8.7 -Scope AllUsers -TrustRepository' \
+  "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1 && cat "$TEST_APT_CALLS")"
+: >"$TEST_APT_CALLS"
+assert_eq 'a value that is not a version does not reach PowerShell' '' \
+  "$(
+    TEST_VERSION='9.8.7;planted' PATH="$apt_bin:$PATH" install_psscriptanalyzer >/dev/null 2>&1
+    cat "$TEST_APT_CALLS"
+  )"
+printf '#!/bin/sh\nexit 1\n' >"$apt_bin/pwsh"
+assert_contains 'a failed PSScriptAnalyzer install is reported' \
+  "$(PATH="$apt_bin:$PATH" install_psscriptanalyzer 2>&1)" 'PSScriptAnalyzer was not installed.'
+
+declare -A other_source=(
+  [bash]='part of the image'
+  [gdformat]='command of gdtoolkit'
+  [gdlint]='command of gdtoolkit'
+  ["gh-preflight"]='extension of gh that setup.sh installs'
+  [go]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+  [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
+  [node]='setup.sh installs it with nvm'
+  [pwsh]='command of the powershell package that setup.sh installs'
+  [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
+)
+tools_of_hooks() {
+  grep -rhoE --include='*.sh' --exclude='*.test.sh' 'checks_(require|missing)_tool [A-Za-z][A-Za-z0-9-]*' "$@" |
+    cut -d' ' -f2 | sort -u
+}
+printf '#!/bin/sh\nexit 1\n' >"$apt_bin/curl"
+hook_log="$LOG"
+LOG="$hook_tmp/every-installer.log"
+for installer in install_ci_release_tools install_registry_hook_tools install_apt_hook_tools install_psscriptanalyzer; do
+  PATH="$apt_bin:$PATH" "$installer" 2>/dev/null
+done
+installed_tools="$(sed -nE 's/^[^ ]+ (WARN )?([^ ]+) (installed for the git hooks|was not installed).*/\2/p' "$LOG")"
+LOG="$hook_log"
+tools_without_source() {
+  local tool
+  for tool in $(tools_of_hooks "$@"); do
+    [[ -n "${other_source[$tool]:-}" ]] || grep -qxF -- "$tool" <<<"$installed_tools" || printf '%s\n' "$tool"
+  done
+}
+hook_folders=("$root/.lefthook" "$root/components/lefthook")
+assert_eq 'setup.sh installs each tool that a shared hook requires, or other_source above says where it comes from' '' \
+  "$(tools_without_source "${hook_folders[@]}")"
+assert_eq 'other_source names only tools that a shared hook requires' '' \
+  "$(comm -23 <(printf '%s\n' "${!other_source[@]}" | sort) <(tools_of_hooks "${hook_folders[@]}"))"
+mkdir -p "$hook_tmp/planted-hooks"
+printf 'checks_require_tool gawk x\nchecks_require_tool planted-tool x\n' >"$hook_tmp/planted-hooks/hook.sh"
+assert_eq 'a hook tool that nothing installs is found' planted-tool "$(tools_without_source "$hook_tmp/planted-hooks")"
 
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \
@@ -439,7 +577,7 @@ assert_eq 'a checkout adds no second line when lefthook itself is missing' '' \
   "$(PATH="$hook_tmp/bin:/usr/bin:/bin" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
 
 main_flow="${script_text##*MELODIC_SETUP_LIBONLY}"
-for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
+for step in install_ci_release_tools install_registry_hook_tools install_psscriptanalyzer install_apt_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
   assert_contains "the script runs $step" "$main_flow" "$step"
 done
 after_wait="${main_flow#*$'\nwait\n'}"

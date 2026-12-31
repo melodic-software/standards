@@ -44,6 +44,17 @@ writeFiles(TEST_RULES_DIR, {
     "  pattern: $EXPR === true",
     "",
   ].join("\n"),
+  "rules/test-scoped-ts.yaml": [
+    "id: scoped-comparison",
+    "language: TypeScript",
+    "severity: error",
+    "metadata: { gate: new-only }",
+    "message: Drop the comparison.",
+    'files: ["src/**"]',
+    "rule:",
+    "  pattern: $EXPR !== true",
+    "",
+  ].join("\n"),
   "rules/test-error-go.yaml": [
     "id: positive-condition-first-go",
     "language: Go",
@@ -145,6 +156,54 @@ test("an old banned comparison passes in an edited, moved or unchanged file", (t
   git(rootDir, "mv", FILE, "src/switches.ts");
   assertPasses(runHook(rootDir, "src/switches.ts"));
 });
+
+const SCOPED = "export const off = value !== true;\n";
+const REST = "export const one = 1;\nexport const two = 2;\nexport const three = 3;\n";
+
+test("a rule that reads only some folders knows the old findings there", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { [FILE]: SCOPED });
+  stage(rootDir, { [FILE]: SCOPED + REST });
+  assertPasses(runHook(rootDir, FILE));
+  stage(rootDir, { [FILE]: SCOPED + SCOPED.replace("off", "alsoOff") });
+  const run = runHook(rootDir, FILE);
+  assertFailsOnlyOn(run, "scoped-comparison");
+  assert.match(run.stderr, /1 before, 2 now\.\n$/u);
+});
+
+const SILENT = "try {\n  run();\n} catch {}\n";
+for (const [from, run, finding, rule] of [
+  ["tools/flags.ts", runHook, SCOPED, "scoped-comparison"],
+  ["src/fixtures/flags.ts", runOrgHook, SILENT, "silent-catch-typescript"],
+]) {
+  test(`a file that moves out of ${from}, where ${rule} does not look, brings its findings as new`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [from]: finding + REST, "src/one.ts": "export {};\n" });
+    git(rootDir, "mv", from, FILE);
+    assertFailsOnlyOn(run(rootDir, FILE), rule);
+  });
+}
+
+const STEP_FILE = ".github/workflows/a.yml";
+const stepsOf = (...commands) =>
+  `jobs:\n  a:\n    steps:\n${commands.map((command) => `      - run: ${command}\n`).join("")}`;
+const scriptOf = (...commands) => commands.map((command) => `${command}\n`).join("");
+const FORCED = "git push --force origin main";
+for (const [file, textOf] of [
+  [STEP_FILE, stepsOf],
+  ["scripts/a.sh", scriptOf],
+]) {
+  test(`a rule that reads only some folders knows the old findings of ${file}`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [file]: textOf(FORCED) });
+    stage(rootDir, { [file]: textOf("echo unrelated", FORCED) });
+    assertPasses(runOrgHook(rootDir, file));
+    stage(rootDir, { [file]: textOf(FORCED, FORCED) });
+    const run = runOrgHook(rootDir, file);
+    assertFailsOnlyOn(run, "raw-git-push-force");
+    assert.match(run.stderr, /1 before, 2 now\.\n$/u);
+  });
+}
 
 test("one more banned comparison beside an old one fails until the old count is back", (t) => {
   const { rootDir } = useRepository(t);
@@ -392,6 +451,13 @@ const NON_JS_RULES = [
     bad: '#!/usr/bin/env bash\nif [ "$a" != "b" ]; then\n  echo no\nelse\n  echo yes\nfi\n',
     good: '#!/usr/bin/env bash\nif [ "$a" = "b" ]; then\n  echo yes\nelse\n  echo no\nfi\n',
   },
+  {
+    name: "Lua (.lua)",
+    file: "src/check.lua",
+    rule: "positive-condition-first-lua",
+    bad: "local function pick(ok)\n  if not ok then\n    return 0\n  else\n    return 1\n  end\nend\n",
+    good: "local function pick(ok)\n  if ok then\n    return 1\n  else\n    return 0\n  end\nend\n",
+  },
 ];
 
 for (const { name, file, rule, bad, good } of NON_JS_RULES) {
@@ -446,7 +512,7 @@ test("ast-grep-staged entrypoint executes when invoked through a symlinked direc
   const symlinkDir = path.join(tempDir, "lib-link");
   fs.symlinkSync(path.dirname(COMMAND), symlinkDir);
   const symlinkCommand = path.join(symlinkDir, path.basename(COMMAND));
-  commitFiles(rootDir, { [FILE]: "export const on = true;\n" });
+  commitFiles(rootDir, { "notes.txt": "one\n" });
   stage(rootDir, { [FILE]: comparisons("a") });
   const run = spawnSync(process.execPath, [symlinkCommand, FILE], {
     cwd: rootDir,

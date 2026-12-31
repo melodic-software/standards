@@ -356,9 +356,7 @@ test("comment-lint runs folded comment-hygiene even when commentLint is false an
 
     writeFileSync(
       path.join(repo, "automation.json"),
-      JSON.stringify({
-        checks: { runChecks: { commentLint: false, commentHygiene: false } },
-      }),
+      JSON.stringify({ checks: { runChecks: { commentLint: false, commentHygiene: false } } }),
       "utf8",
     );
     const disabledIo = captureIo("src/demo.ts\n");
@@ -410,23 +408,17 @@ test("policy-ratchets runs cleanly on a clean git repo and skips with info on no
 test("policy-ratchets auto-resolves default base ref and blocks new monotonic violations under mode auto", async () => {
   const repo = initTempGitRepo({
     "automation.json": JSON.stringify({
-      checks: {
-        ratchets: {
-          mode: "auto",
-          maxParams: 3,
-        },
-      },
+      checks: { ratchets: { mode: "auto", maxWorkflowLines: 3 } },
     }),
-    "src/demo.mjs": "export function demo(a, b, c) {\n  return a + b + c;\n}\n",
+    ".github/workflows/demo.yml": "name: Demo\n\n\n",
   });
   try {
-    execFileSync("git", ["checkout", "-q", "-b", "feat/grow-params"], { cwd: repo, env: GIT_ENV });
-    writeFileSync(
-      path.join(repo, "src/demo.mjs"),
-      "export function demo(a, b, c, d, e) {\n  return a + b + c + d + e;\n}\n",
-      "utf8",
-    );
-    const io = captureIo("src/demo.mjs\n");
+    execFileSync("git", ["checkout", "-q", "-b", "feat/grow-workflow"], {
+      cwd: repo,
+      env: GIT_ENV,
+    });
+    writeFileSync(path.join(repo, ".github/workflows/demo.yml"), "name: Demo\n\n\n\n\n", "utf8");
+    const io = captureIo(".github/workflows/demo.yml\n");
     const code = await main(
       ["check", "--repo", repo, "--check", "policy-ratchets", "--files-stdin"],
       io.io,
@@ -436,7 +428,9 @@ test("policy-ratchets auto-resolves default base ref and blocks new monotonic vi
     assert.ok(
       payload.diagnostics.some(
         (d) =>
-          d.checkId === "policy-ratchets" && d.severity === "error" && d.file === "src/demo.mjs",
+          d.checkId === "policy-ratchets" &&
+          d.severity === "error" &&
+          d.file === ".github/workflows/demo.yml",
       ),
       JSON.stringify(payload.diagnostics),
     );
@@ -460,10 +454,7 @@ test("workflow-policies retains unchanged workflow findings when concurrency-pol
       "    steps:",
       "      - run: echo hi",
     ].join("\n"),
-    ".github/concurrency-policy.json": JSON.stringify({
-      schemaVersion: 1,
-      exceptions: {},
-    }),
+    ".github/concurrency-policy.json": JSON.stringify({ schemaVersion: 1, exceptions: {} }),
   });
   try {
     const io = captureIo(".github/concurrency-policy.json\n");

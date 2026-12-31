@@ -100,10 +100,7 @@ export async function auditEntries(entries, config) {
   });
 }
 
-export const exception = (entry, waiver) => ({
-  schemaVersion: 1,
-  exceptions: { [entry]: waiver },
-});
+export const exception = (entry, waiver) => ({ schemaVersion: 1, exceptions: { [entry]: waiver } });
 
 export const configurationError =
   (text = "") =>
@@ -190,7 +187,6 @@ export function minimalPolicy() {
   return {
     schemaVersion: 3,
     scheduleInterval: "weekly",
-    cooldownMinimumDays: 3,
     ...updateClasses(),
     maxOpenPullRequests: 5,
     requireGroups: true,
@@ -198,8 +194,6 @@ export function minimalPolicy() {
     autoMerge: {
       ecosystems: ["github-actions"],
       reviewOnly: [],
-      excludeSemverMajor: true,
-      requiredCheck: "CI Status",
     },
   };
 }

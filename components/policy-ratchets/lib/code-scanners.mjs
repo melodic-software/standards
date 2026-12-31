@@ -33,8 +33,6 @@ const BUDGET_REMEDY =
   "Fix: move detail to a file that is read on demand and link to it in one line. Not a fix: cutting rules, terse shorthand, or raising the budget.";
 const MUTANT_REMEDY =
   "Fix: add an assertion that fails when the code is changed this way. Not a fix: a test that runs the line without checking its result.";
-const OPEN_NEST = new Set(["(", "[", "{"]);
-const CLOSE_NEST = new Set([")", "]", "}"]);
 const DEEP_PARENT_TRAVERSAL_RE = /(?:\.\.[\\/]){3,}/gu;
 const SOURCE_OR_CONFIG_EXT_RE = /\.(?:[cm]?js|[cm]?ts|py|go|sh|bash|ps1|ya?ml|json)$/u;
 const SKIP_SCAN_FILE_RE =
@@ -192,29 +190,47 @@ function scanTextForBidiUnicode(text, filePath, severity = "error") {
   return Object.freeze(findings);
 }
 
+const MARK_BINARY = "; if it is binary, mark it binary in .gitattributes on the base branch first";
+const NOT_AN_EXCLUDE = "Not a fix: a bidiUnicodeExclude entry.";
+
+function describeNulByte(bytes, at, isKnownText) {
+  const linesBefore = decodeBidiCandidateBytes(bytes.subarray(0, at)).split("\n");
+  const line = linesBefore.length;
+  return {
+    line,
+    column: [...linesBefore.at(-1)].length + 1,
+    codePoint: "U+0000",
+    category: "nul-byte",
+    message: `file contains NUL bytes, the first at line ${String(line)}. Fix: delete them, or save UTF-16 text as UTF-8${isKnownText ? "" : MARK_BINARY}. ${NOT_AN_EXCLUDE}`,
+  };
+}
+
+function describeNotText(bytes, normalized) {
+  const isKnownText = isKnownTextPath(normalized);
+  const nulAt = bytes.indexOf(0);
+  if (nulAt >= 0) return describeNulByte(bytes, nulAt, isKnownText);
+  if (isKnownText || hasUtf16Bom(bytes) || isValidUtf8(bytes)) return null;
+  return {
+    line: 1,
+    column: 1,
+    codePoint: "non-UTF-8",
+    category: "unclassified-non-utf8",
+    message: `file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8${MARK_BINARY}. ${NOT_AN_EXCLUDE}`,
+  };
+}
+
 export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", gitBinaryPaths) {
   const normalized = normalizePath(filePath);
   if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
     return Object.freeze({ skipped: true, findings: Object.freeze([]) });
   }
-  const decoded = decodeBidiCandidateBytes(bytes);
-  const findings = [...scanTextForBidiUnicode(decoded, normalized, severity)];
-  if (!isKnownTextPath(normalized) && !hasUtf16Bom(bytes) && !isValidUtf8(bytes)) {
-    findings.push(
-      Object.freeze({
-        rule: "bidi-unicode",
-        severity,
-        file: normalized,
-        line: 1,
-        column: 1,
-        codePoint: "non-UTF-8",
-        category: "unclassified-non-utf8",
-        message:
-          "file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8; if it is binary, mark it binary in .gitattributes on the base branch first. Not a fix: a bidiUnicodeExclude entry.",
-      }),
-    );
+  const notText = describeNotText(bytes, normalized);
+  if (notText) {
+    const finding = Object.freeze({ rule: "bidi-unicode", severity, file: normalized, ...notText });
+    return Object.freeze({ skipped: false, findings: Object.freeze([finding]) });
   }
-  return Object.freeze({ skipped: false, findings: Object.freeze(findings) });
+  const findings = scanTextForBidiUnicode(decodeBidiCandidateBytes(bytes), normalized, severity);
+  return Object.freeze({ skipped: false, findings });
 }
 
 export function scanRepositoryEntriesForBidiUnicode(
@@ -224,11 +240,7 @@ export function scanRepositoryEntriesForBidiUnicode(
   excludePaths = DEFAULT_RATCHETS.bidiUnicodeExclude,
 ) {
   if (mode === "off") {
-    return Object.freeze({
-      findings: Object.freeze([]),
-      scannedCount: 0,
-      skippedBinaryCount: 0,
-    });
+    return Object.freeze({ findings: Object.freeze([]), scannedCount: 0, skippedBinaryCount: 0 });
   }
   const severity = resolveSeverity(mode);
   const excludeMatchers = excludePaths.map(globToRegExp);
@@ -245,7 +257,7 @@ export function scanRepositoryEntriesForBidiUnicode(
         skippedBinaryCount += 1;
       } else {
         scannedCount += 1;
-        findings.push(...result.findings);
+        findings.push(result.findings);
       }
       continue;
     }
@@ -254,11 +266,11 @@ export function scanRepositoryEntriesForBidiUnicode(
       continue;
     }
     scannedCount += 1;
-    findings.push(...scanTextForBidiUnicode(entry.content ?? "", normalized, severity));
+    findings.push(scanTextForBidiUnicode(entry.content ?? "", normalized, severity));
   }
 
   return Object.freeze({
-    findings: Object.freeze(findings),
+    findings: Object.freeze(findings.flat()),
     scannedCount,
     skippedBinaryCount,
   });
@@ -271,268 +283,6 @@ export function evaluateBidiUnicode(
   excludePaths = DEFAULT_RATCHETS.bidiUnicodeExclude,
 ) {
   return scanRepositoryEntriesForBidiUnicode(files, mode, gitBinaryPaths, excludePaths).findings;
-}
-
-function stepQuotedText(text, openIndex, quote) {
-  let chunk = quote;
-  for (let i = openIndex + 1; i < text.length; i += 1) {
-    const ch = text[i] ?? "";
-    chunk += ch;
-    if (ch === "\\" && i + 1 < text.length) {
-      i += 1;
-      chunk += text[i] ?? "";
-    } else if (ch === quote) {
-      return { chunk, endIndex: i };
-    }
-  }
-  return { chunk, endIndex: text.length - 1 };
-}
-
-function isDefaultValueAssign(trimmed, index) {
-  if (trimmed[index] !== "=") return false;
-  const next = trimmed[index + 1] ?? "";
-  if (next === "=" || next === ">") return false;
-  return !"=!<>&|+-*/%^".includes(trimmed[index - 1] ?? "");
-}
-
-function stepGenericProbeNest(ch, state) {
-  if (OPEN_NEST.has(ch)) {
-    state.nest += 1;
-    return "continue";
-  }
-  if (CLOSE_NEST.has(ch)) {
-    if (state.nest === 0) return "abort";
-    state.nest -= 1;
-    return "continue";
-  }
-  if (state.nest !== 0) return "continue";
-  if (ch === "<") {
-    state.angle += 1;
-    return "continue";
-  }
-  if (ch === ">") {
-    state.angle -= 1;
-    return state.angle === 0 ? "closed" : "continue";
-  }
-  return "continue";
-}
-
-function skipGenericProbeToken(trimmed, index) {
-  const ch = trimmed[index] ?? "";
-  if (ch === "'" || ch === '"' || ch === "`") return stepQuotedText(trimmed, index, ch).endIndex;
-  if (ch === "=" && trimmed[index + 1] === ">") return index + 1;
-  return -1;
-}
-
-function isDefaultValueGenericOpen(trimmed, openIndex) {
-  if (!/[A-Za-z0-9_$]/u.test(trimmed[openIndex - 1] ?? "")) return false;
-  const state = { angle: 1, nest: 0 };
-  for (let i = openIndex + 1; i < trimmed.length; i += 1) {
-    const skipped = skipGenericProbeToken(trimmed, i);
-    if (skipped >= 0) {
-      i = skipped;
-      continue;
-    }
-    const ch = trimmed[i] ?? "";
-    if (ch === "=" || ch === ";") return false;
-    const status = stepGenericProbeNest(ch, state);
-    if (status === "abort") return false;
-    if (status === "closed") {
-      return trimmed
-        .slice(i + 1)
-        .trimStart()
-        .startsWith("(");
-    }
-  }
-  return false;
-}
-
-function stepZeroDepthParamChar(trimmed, i, state, parts) {
-  const ch = trimmed[i] ?? "";
-  if (state.angleDepth === 0 && isDefaultValueAssign(trimmed, i)) {
-    state.inDefaultValue = true;
-    return false;
-  }
-  if (ch === "<" && (!state.inDefaultValue || isDefaultValueGenericOpen(trimmed, i))) {
-    state.angleDepth += 1;
-    return false;
-  }
-  if (ch === ">" && state.angleDepth > 0) {
-    state.angleDepth -= 1;
-    return false;
-  }
-  if (ch === "," && state.angleDepth === 0) {
-    if (state.current.trim() !== "") parts.push(state.current.trim());
-    state.current = "";
-    state.inDefaultValue = false;
-    return true;
-  }
-  return false;
-}
-
-function stepTopLevelParamChar(trimmed, i, state, parts) {
-  const ch = trimmed[i] ?? "";
-  if (ch === "'" || ch === '"' || ch === "`") {
-    const lit = stepQuotedText(trimmed, i, ch);
-    state.current += lit.chunk;
-    return lit.endIndex;
-  }
-  if (ch === "=" && trimmed[i + 1] === ">") {
-    state.current += "=>";
-    return i + 1;
-  }
-  if (OPEN_NEST.has(ch)) state.nestDepth += 1;
-  else if (CLOSE_NEST.has(ch)) state.nestDepth = Math.max(0, state.nestDepth - 1);
-  else if (state.nestDepth === 0 && stepZeroDepthParamChar(trimmed, i, state, parts)) {
-    return i;
-  }
-  state.current += ch;
-  return i;
-}
-
-function splitTopLevelParams(trimmed) {
-  const parts = [];
-  const state = { nestDepth: 0, angleDepth: 0, inDefaultValue: false, current: "" };
-  for (let i = 0; i < trimmed.length; i += 1) {
-    i = stepTopLevelParamChar(trimmed, i, state, parts);
-  }
-  if (state.current.trim() !== "") parts.push(state.current.trim());
-  return parts;
-}
-
-function countParameters(paramText, isPython) {
-  const trimmed = paramText.trim();
-  if (trimmed === "") return 0;
-  return splitTopLevelParams(trimmed).filter(
-    (p) => p !== "/" && p !== "*" && !(isPython && /^(?:self|cls)(?:\s*[:=].*)?$/u.test(p)),
-  ).length;
-}
-
-function advanceIgnoredParamSpan(line, col, state) {
-  const ch = line[col] ?? "";
-  const next = line[col + 1] ?? "";
-  if (state.inBlockComment) {
-    if (ch === "*" && next === "/") {
-      state.inBlockComment = false;
-      return col + 1;
-    }
-    return col;
-  }
-  if (state.quote !== "") {
-    state.collected += ch;
-    if (ch === "\\" && col + 1 < line.length) {
-      state.collected += line[col + 1] ?? "";
-      return col + 1;
-    }
-    if (ch === state.quote) state.quote = "";
-    return col;
-  }
-  return -1;
-}
-
-function stepUnquotedParamChar(ch, next, isPython, state) {
-  if ((isPython && ch === "#") || (!isPython && ch === "/" && next === "/")) return "line-end";
-  if (!isPython && ch === "/" && next === "*") {
-    state.inBlockComment = true;
-    return "block";
-  }
-  if (ch === "'" || ch === '"' || ch === "`") state.quote = ch;
-  else if (ch === "(") state.depth += 1;
-  else if (ch === ")") {
-    state.depth -= 1;
-    if (state.depth === 0) return "done";
-  }
-  state.collected += ch;
-  return "continue";
-}
-
-function scanParamLine(line, startCol, isPython, state) {
-  for (let col = startCol; col < line.length; col += 1) {
-    const skipped = advanceIgnoredParamSpan(line, col, state);
-    if (skipped >= 0) {
-      col = skipped;
-      continue;
-    }
-    const status = stepUnquotedParamChar(line[col] ?? "", line[col + 1] ?? "", isPython, state);
-    if (status === "done") return true;
-    if (status === "line-end") return false;
-    if (status === "block") col += 1;
-  }
-  return false;
-}
-
-function collectBalancedParamList(lines, startLineIndex, afterOpenIndex, isPython) {
-  const state = { depth: 1, quote: "", inBlockComment: false, collected: "" };
-  const lastLine = Math.min(lines.length - 1, startLineIndex + 40);
-  for (let lineIdx = startLineIndex; lineIdx <= lastLine; lineIdx += 1) {
-    if (lineIdx > startLineIndex) state.collected += "\n";
-    const startCol = lineIdx === startLineIndex ? afterOpenIndex : 0;
-    if (scanParamLine(lines[lineIdx] ?? "", startCol, isPython, state)) {
-      return { paramText: state.collected, endLineIndex: lineIdx };
-    }
-  }
-  return null;
-}
-
-function selectFunctionPattern(normalizedPath) {
-  if (/\.(?:[cm]?js|[cm]?ts)$/u.test(normalizedPath)) {
-    return {
-      isPy: false,
-      pattern:
-        /^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?function(?:[ \t]*\*[ \t]*|[ \t]+)([A-Za-z_$][A-Za-z0-9_$]*)(?:[ \t]*<[^>{}()]*>)?[ \t]*\(/u,
-    };
-  }
-  if (/\.py$/u.test(normalizedPath)) {
-    return {
-      isPy: true,
-      pattern: /^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(/u,
-    };
-  }
-  if (/\.go$/u.test(normalizedPath)) {
-    return {
-      isPy: false,
-      pattern:
-        /^[ \t]*func[ \t]+(?:\([^)]*\)[ \t]*)?([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?[ \t]*\(/u,
-    };
-  }
-  return null;
-}
-
-function scanFileFunctionParams(file, maxParams, findings) {
-  const normalized = normalizePath(file.path);
-  if (SKIPPED_PATH_RE.test(normalized)) return;
-  const target = selectFunctionPattern(normalized);
-  if (!target) return;
-  const lines = file.content.split(/\r?\n/u);
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = target.pattern.exec(lines[i] ?? "");
-    if (!match) continue;
-    const collected = collectBalancedParamList(lines, i, match[0].length, target.isPy);
-    if (!collected) continue;
-    const count = countParameters(collected.paramText, target.isPy);
-    if (count > maxParams) {
-      const fnName = match[1] ?? "anonymous";
-      findings.push(
-        Object.freeze({
-          rule: "max-params",
-          file: normalized,
-          line: i + 1,
-          name: fnName,
-          actual: count,
-          limit: maxParams,
-          message: `function "${fnName}" declares ${String(count)} parameters (max ${String(maxParams)}). Fix: group parameters that travel together into one object, or split the function. Not a fix: a rest parameter, or raising maxParams.`,
-        }),
-      );
-    }
-    i = collected.endLineIndex;
-  }
-}
-
-export function evaluateFunctionParams(files, maxParams = DEFAULT_RATCHETS.maxParams) {
-  if (maxParams <= 0) return Object.freeze([]);
-  const findings = [];
-  for (const file of files) scanFileFunctionParams(file, maxParams, findings);
-  return Object.freeze(findings);
 }
 
 export function evaluateDeepParentTraversals(files, mode = DEFAULT_RATCHETS.noDeepParentTraversal) {
@@ -663,6 +413,28 @@ function evaluatePerFileMutationReport(files, changedSet) {
     pushEntryMutantFindings(norm, entry, fileSurvived, findings);
   }
   return buildMutationReport({ detected, survived, total, scopedFiles, findings });
+}
+
+const BANNED_GDTOOLKIT_CONFIG_RE = /(?:^|\/)\.?gd(?:lint|format)rc$/iu;
+const GDTOOLKIT_CONFIG_REMEDY =
+  "Consumer gdtoolkit config file is disallowed because gdlint parses it with unsafe PyYAML yaml.Loader. Fix: delete the file and use the shared GDScript configuration. Not a fix: emptying the file, renaming it, or adding an exception.";
+
+export function evaluateBannedGdtoolkitConfigs(files) {
+  const findings = [];
+  for (const file of files) {
+    const normalized = normalizePath(file.path);
+    if (!BANNED_GDTOOLKIT_CONFIG_RE.test(normalized)) continue;
+    findings.push(
+      Object.freeze({
+        rule: "ban-gdtoolkit-config",
+        severity: "error",
+        file: normalized,
+        line: 1,
+        message: `${normalized}: ${GDTOOLKIT_CONFIG_REMEDY}`,
+      }),
+    );
+  }
+  return Object.freeze(findings);
 }
 
 export function evaluateDiffMutationReport({ mutationReport, changedFiles } = {}) {

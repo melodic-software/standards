@@ -1,3 +1,4 @@
+import { appendAll } from "./append-all.mjs";
 import { FILE_SCOPE, parseShellCommands, runTask } from "./shell-commands.mjs";
 import { kindOf } from "./suppression-scanner.mjs";
 
@@ -178,7 +179,7 @@ function programWords({ language, args }, command) {
   while (at < args.length && /^-./u.test(args[at].text)) {
     const { next, programs } = readOption({ language, args, at, command });
     if (programs) {
-      found.push(...programs);
+      appendAll(found, programs);
       hasProgram = true;
     }
     at = next;
@@ -273,7 +274,7 @@ function listValues(assignments, name, { scope }) {
       const extended = values.filter(
         (value) => value === latest || canReach(value, latest, assigned),
       );
-      for (const { words } of extended) words.push(...assigned.words);
+      for (const { words } of extended) appendAll(words, assigned.words);
     } else values.push({ ...assigned, words: [...assigned.words] });
   }
   return values;
@@ -292,7 +293,10 @@ function expandArrays(words, { assignments, keepLongest }) {
     const [, name] = ARRAY_REFERENCE_RE.exec(word.raw) ?? [];
     const [value, ...others] = name ? resolveVariable(assignments, name, word) : [];
     if (!value || languageOfVariable(word)) return [word];
-    alternatives.push(...others.map((other) => ({ word, words: other.words })));
+    appendAll(
+      alternatives,
+      others.map((other) => ({ word, words: other.words })),
+    );
     return value.words;
   });
   const replace = (alternative) =>

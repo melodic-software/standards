@@ -38,10 +38,8 @@ const evaluateWorkflowValue = (value, contexts) =>
     toJSON: JSON.stringify,
     ...contexts,
   });
-const SYNCED_REVIEW_CALLERS = [
-  "components/pr-review/on-pull-request-review.yml",
-  "components/pr-review/on-pull-request-review-version-bump.yml",
-];
+const STATUS_CALLER = "components/pr-review/on-pull-request-review-status.yml";
+const SYNCED_REVIEW_CALLERS = ["components/pr-review/on-pull-request-review.yml", STATUS_CALLER];
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
 const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
 const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
@@ -113,7 +111,12 @@ test("review callers pass the resolved pull request and head to the review job",
       ["workflow_run", "pull_request", "workflow_dispatch"],
       source,
     );
-    assert.deepEqual(on.pull_request, { types: ["unlabeled", "ready_for_review"] }, source);
+    const types = ["unlabeled", "ready_for_review"];
+    assert.deepEqual(
+      on.pull_request,
+      { types: source === STATUS_CALLER ? ["labeled", ...types] : types },
+      source,
+    );
     assert.equal(
       runName,
       `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}`,
@@ -209,7 +212,14 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
-    ["run-gardening-schedule", claudeSecrets],
+    [
+      "run-automations",
+      [
+        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
+        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
+      ],
+    ],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -236,13 +246,13 @@ test("each caller job holds only the write permissions it needs", () => {
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
     ["maintenance-scan-codeql", ["security-events"]],
-    ["pr-automerge-version-bump", ["contents", "pull-requests"]],
     ["pr-check-contract", ["pull-requests"]],
+    ["report-review-status", ["id-token"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
-    ["run-gardening-schedule", ["id-token"]],
+    ["run-automations", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -269,6 +279,10 @@ test("each lane checks both switches locally or through a shared workflow", () =
     }
     if (id === "admit-work-items-reactive") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
+      continue;
+    }
+    if (id === "run-automations") {
+      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automations.yml@v1`, source);
       continue;
     }
     if (id === "resolve-review-trigger") {
@@ -327,26 +341,26 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
-test("only the version-bump variants merge, and only their own app's version bumps", () => {
-  for (const [source, app] of [
-    ["components/pr-review/on-pull-request-review.yml", undefined],
-    ["components/pr-review/on-pull-request-review-version-bump.yml", "melodic-ai"],
-    [".github/workflows/on-pull-request-review.yml", "melodic-standards-sync"],
-  ]) {
-    const job = jobsOf(source)["pr-automerge-version-bump"];
-    assert.equal(job !== undefined, app !== undefined, source);
-    if (app) {
-      assert.deepEqual(job.needs, ["resolve-review-trigger", "review-pull-request"], source);
-      assert.equal(job.with["app-slug"], app, source);
-      for (const guard of [
-        "needs.review-pull-request.outputs.pipeline-outcome == 'pass'",
-        `needs.resolve-review-trigger.outputs.pr-author == '${app}[bot]'`,
-        "startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/')",
-      ]) {
-        assert.ok(job.if.includes(guard), `${source}: ${guard}`);
-      }
-    }
-  }
+test("only the status variant reports the review, also for a hold label and a merge group", () => {
+  const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
+  assert.deepEqual(
+    reporting.map(({ source }) => source),
+    [STATUS_CALLER],
+  );
+  const starts = (workflowRun, outcome = "", label = undefined) =>
+    evaluateWorkflowValue(reporting[0].job.if, {
+      cancelled: () => false,
+      endsWith: (text, end) => String(text ?? "").endsWith(end),
+      github: { event: { workflow_run: workflowRun, label } },
+      needs: { "review-pull-request": { outputs: { "pipeline-outcome": outcome } } },
+    });
+  assert.equal(starts(undefined, "", { name: "needs-human" }), true);
+  assert.equal(starts(undefined, "", { name: "documentation" }), false);
+  const person = { login: "maintainer" };
+  assert.equal(starts({ event: "pull_request", actor: person }), false);
+  assert.equal(starts({ event: "pull_request", actor: person }, "pass"), true);
+  assert.equal(starts({ event: "pull_request", actor: { login: "sync[bot]" } }), true);
+  assert.equal(starts({ event: "merge_group", actor: person }), true);
 });
 
 for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
@@ -357,18 +371,18 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
       ],
-      "branches-ignore": ["gh-readonly-queue/**"],
+      ...(source !== STATUS_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
       types: ["completed"],
     });
-    assert.equal(on.workflow_run["branches-ignore"].includes("main"), false);
   });
 }
 
-test("standards uses the synced unblock caller and enables both switches", async () => {
+test("standards uses the synced automation caller and enables both switches", async () => {
   const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
   assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
   assert.equal(config.stages["pull-request-unblocking"].enabled, true);
-  assert.equal(outputs[".github/workflows/on-pull-request-unblock.yml"], outputs[UNBLOCK_CALLER]);
+  const sharedCaller = "components/automation-event/on-automation-event.yml";
+  assert.equal(outputs[".github/workflows/on-automation-event.yml"], outputs[sharedCaller]);
 });
 
 test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
@@ -433,10 +447,7 @@ for (const { sources, id, automatic, refused } of [
     refused: [afterRunOf("push"), afterRunOf("pull_request", undefined, "7")],
   },
   {
-    sources: [
-      "components/red-main-recovery/on-red-main-recovery.yml",
-      ".github/workflows/on-red-main-recovery.yml",
-    ],
+    sources: ["components/red-main-recovery/on-red-main-recovery.yml"],
     id: "recover-red-main",
     automatic: [afterRunOf("push"), afterRunOf("schedule")],
     refused: [afterRunOf("pull_request"), afterRunOf("workflow_dispatch")],
@@ -463,99 +474,6 @@ for (const { sources, id, automatic, refused } of [
   }
 }
 
-const gardeningSource = "components/gardening-schedule/on-gardening-schedule.yml";
-const gardening = workflows[gardeningSource];
-const expectedGardeningRuns = [
-  { schedule: "17 6 * * 1", capability: "simplify-code", mode: "draft-pr" },
-  { schedule: "17 6 * * 2", capability: "tidy-code", mode: "draft-pr" },
-  { schedule: "17 6 * * 3", capability: "perf-hill-climb", mode: "readonly" },
-  { schedule: "17 6 * * 4", capability: "retro-audit", mode: "readonly" },
-  { schedule: "17 6 * * 5", capability: "doc-ablation", mode: "readonly" },
-];
-
-test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
-  assert.deepEqual(
-    gardening.on.schedule,
-    expectedGardeningRuns.map(({ schedule }) => ({ cron: schedule })),
-  );
-  assert.deepEqual(gardening.concurrency, {
-    group: `\${{ github.workflow }}`,
-    "cancel-in-progress": false,
-    queue: "max",
-  });
-  const { capability, mode } = gardening.on.workflow_dispatch.inputs;
-  assert.equal(capability.default, "simplify-code");
-  assert.deepEqual(capability.options, [
-    ...expectedGardeningRuns.map((run) => run.capability),
-    "scan-architecture",
-  ]);
-  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
-  assert.equal(mode.default, "readonly");
-  const job = gardening.jobs["run-gardening-schedule"];
-  assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@v1"));
-  assert.ok(
-    job.if.includes(
-      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
-    ),
-  );
-  assert.deepEqual(
-    evaluateWorkflowIfComplexity([
-      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[gardeningSource] },
-    ]),
-    [],
-  );
-});
-
-const gardeningInputsOf = ({ schedule, inputs = {} }) => {
-  const { with: values } = gardening.jobs["run-gardening-schedule"];
-  const contexts = {
-    github: { event: { schedule } },
-    inputs,
-    vars: { LANES_BROKER_URL: "https://broker.example", LANES_BROKER_AUDIENCE: "broker" },
-  };
-  const evaluate = (value) => evaluateWorkflowValue(value, contexts);
-  return {
-    capability: evaluate(values.capability),
-    mode: evaluate(values.mode),
-    options: JSON.parse(evaluate(values["options-json"])),
-  };
-};
-
-for (const { schedule, capability, mode } of expectedGardeningRuns) {
-  test(`the gardening schedule ${schedule} runs ${capability} in ${mode} mode with at most one open pull request`, () => {
-    assert.deepEqual(gardeningInputsOf({ schedule }), {
-      capability,
-      mode,
-      options: {
-        role: "automations",
-        "config-path": "automation.json",
-        "broker-url": "https://broker.example",
-        "broker-audience": "broker",
-        "max-open-prs": 1,
-      },
-    });
-  });
-}
-
-test("a manual gardening run keeps the operator's choices", () => {
-  const { inputs } = gardening.on.workflow_dispatch;
-  for (const capability of inputs.capability.options) {
-    for (const mode of inputs.mode.options) {
-      const run = gardeningInputsOf({ inputs: { capability, mode } });
-      assert.equal(run.capability, capability);
-      assert.equal(run.mode, mode);
-    }
-  }
-});
-
-test("a gardening run without a known schedule or a chosen mode stays readonly", () => {
-  for (const schedule of [undefined, "0 0 * * 0"]) {
-    const run = gardeningInputsOf({ schedule });
-    assert.equal(run.capability, "simplify-code");
-    assert.equal(run.mode, "readonly");
-  }
-});
-
 const adHocInputsOf = (inputs) => {
   const contexts = {
     inputs,
@@ -577,6 +495,7 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
     hold: true,
     task_instructions: "instructions",
     issue_artifact_ref: "#12",
+    closes_issue: "#7",
     exclude_paths: "docs/**",
     context_repos: '["owner/one","owner/two"]',
     context_repo_ids: "101,102",
@@ -601,6 +520,7 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
       "context-repo-ids": "101,102",
       "prefetch-urls": "https://docs.example/a\nhttps://docs.example/b",
       hold: true,
+      "closes-issue": "#7",
     },
   });
 });
@@ -629,9 +549,59 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
         "context-repo-ids": "",
         "prefetch-urls": "",
         hold: false,
+        "closes-issue": "",
       },
     });
   }
+});
+
+const TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN = {
+  "gardening-schedule": {
+    schedule: [1, 2, 3, 4, 5].map((weekday) => ({ cron: `17 6 * * ${weekday}` })),
+    workflow_dispatch: { inputs: { capability: {}, mode: {}, base_branch: {} } },
+  },
+};
+
+test("the automation event caller receives every event and input of the automations it can start", () => {
+  const WORKFLOW_REPLACED_BY_THIS_CALLER = "On Issue Triage";
+  const { on } = workflows["components/automation-event/on-automation-event.yml"];
+  const { automation, ...inputs } = on.workflow_dispatch.inputs;
+  const triggers = automation.options.map((name) => {
+    const folder = name.replace("pull-request-unblock", "pr-unblock");
+    const caller = workflows[`components/${folder}/on-${name}.yml`];
+    return TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN[name] ?? caller.on;
+  });
+  const collect = (read) => new Set(triggers.flatMap((trigger) => read(trigger) ?? []));
+  const cronsOf = (trigger) => trigger.schedule?.map(({ cron }) => cron);
+  assert.deepEqual(new Set(cronsOf(on)), collect(cronsOf));
+  assert.deepEqual(
+    new Set(on.issues.types),
+    collect(({ issues }) => issues?.types),
+  );
+  assert.ok(!on.workflow_run.workflows.includes(WORKFLOW_REPLACED_BY_THIS_CALLER));
+  assert.deepEqual(
+    new Set([...on.workflow_run.workflows, WORKFLOW_REPLACED_BY_THIS_CALLER]),
+    collect((trigger) => trigger.workflow_run?.workflows),
+  );
+  assert.deepEqual(
+    new Set(Object.keys(inputs)),
+    collect((trigger) => Object.keys(trigger.workflow_dispatch.inputs)),
+  );
+});
+
+test("a manual gardening start is read-only unless the operator chooses otherwise", () => {
+  const { on } = workflows["components/automation-event/on-automation-event.yml"];
+  const { capability, mode } = on.workflow_dispatch.inputs;
+  assert.deepEqual([capability.default, mode.default], ["simplify-code", "readonly"]);
+  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
+  assert.deepEqual(capability.options, [
+    "simplify-code",
+    "tidy-code",
+    "perf-hill-climb",
+    "retro-audit",
+    "doc-ablation",
+    "scan-architecture",
+  ]);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

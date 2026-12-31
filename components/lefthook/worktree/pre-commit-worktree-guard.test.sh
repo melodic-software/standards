@@ -44,6 +44,23 @@ out="$(run_guard "$REPO")"
 expect "blocks committing on main in main checkout" "1|yes|yes|no" \
   "${out%%|*}|$(says "$out" "Fix: create a dedicated linked worktree")|$(says "$out" "Not a fix:")|$(grep -qi 'no-verify' <<<"$out" && echo yes || echo no)"
 
+mkdir "$WORK/old-git"
+cat >"$WORK/old-git/git" <<EOF
+#!/bin/sh
+for arg; do
+  shift
+  case "\$arg" in
+    --path-format=*) set -- "\$@" --echoed ;;
+    *) set -- "\$@" "\$arg" ;;
+  esac
+done
+"$(command -v git)" "\$@" | sed 's/^--echoed\$/--path-format=absolute/'
+EOF
+chmod +x "$WORK/old-git/git"
+out="$(run_guard "$REPO" PATH="$WORK/old-git:$PATH")"
+expect "blocks main in the main checkout with a Git that prints --path-format back" "1|yes" \
+  "${out%%|*}|$(says "$out" "default branch main in main checkout")"
+
 WT="$WORK/wt-$n"
 git -C "$REPO" worktree add -q -b feat/sample "$WT" origin/main
 expect "passes in a linked worktree created per Fix guidance" "0|" "$(run_guard "$WT")"
@@ -93,7 +110,7 @@ if command -v lefthook >/dev/null 2>&1; then
   new_repo main yes
   REMOTE="$WORK/remote"
   mkdir -p "$REMOTE/components/lefthook" "$REMOTE/.lefthook/pre-commit"
-  cp -R "$PLUGIN"/{worktree,guardrails-hooks.yaml,guardrails.yaml} "$REMOTE/components/lefthook"
+  cp -R "$PLUGIN"/{lib,worktree,guardrails-hooks.yaml,guardrails.yaml} "$REMOTE/components/lefthook"
   cp "$ROOT/.lefthook/pre-commit/standards-pre-commit-worktree-guard.sh" "$REMOTE/.lefthook/pre-commit/"
   git init -q -b main "$REMOTE"
   git -C "$REMOTE" config user.name "Jane Doe"

@@ -94,7 +94,7 @@
     },
     {
       "id": "managed-files-guard",
-      "summary": "Blocks hand-edits to sync-managed files, foreign issue forms, and broken standards links",
+      "summary": "Blocks hand-edits to sync-managed files, foreign issue templates, and broken standards links",
       "surfaces": ["all"],
       "profile": "fast",
       "matchGlobs": ["**/*"],
@@ -112,7 +112,7 @@
     },
     {
       "id": "glossary-policy",
-      "summary": "Validates GLOSSARY.md and GLOSSARY-MAP.md naming, heading entries, links, byte budget, and shared-term relationships",
+      "summary": "Validates GLOSSARY.md and GLOSSARY-MAP.md naming, heading entries, links, and shared-term relationships",
       "surfaces": ["docs", "glossaries"],
       "profile": "fast",
       "matchGlobs": [
@@ -134,7 +134,7 @@
     },
     {
       "id": "adr-policy",
-      "summary": "Checks ADR filenames, number history, content, word counts, baselines, and local links",
+      "summary": "Checks ADR filenames, number history, content, baselines, and local links",
       "surfaces": ["docs", "adrs"],
       "profile": "fast",
       "matchGlobs": ["**/*"],
@@ -213,6 +213,17 @@
       "timeoutSeconds": 30
     },
     {
+      "id": "go-test",
+      "summary": "Runs the tests of the Go packages with a changed file",
+      "surfaces": ["go"],
+      "profile": "fast",
+      "matchGlobs": ["*.go", "**/*.go"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "go-test", "--files-stdin"],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "max-file-lines",
       "summary": "Enforces standards max-file-lines policy on changed files",
       "surfaces": ["code", "docs"],
@@ -250,12 +261,12 @@
     },
     {
       "id": "biome",
-      "summary": "Runs Biome lint and format checks on changed JS, TS, JSON, CSS, and HTML files",
-      "surfaces": ["javascript", "typescript", "json"],
+      "summary": "Runs Biome lint and format checks on changed JS, TS, JSON, CSS, HTML, and YAML files",
+      "surfaces": ["javascript", "typescript", "json", "yaml"],
       "profile": "fast",
       "matchGlobs": [
-        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}",
-        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}",
+        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
       ],
       "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
       "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],

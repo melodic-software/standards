@@ -268,9 +268,7 @@ test("the recorded exception is exact: neither the stem nor a Title Case form pa
     "Release Deployx",
   ]) {
     const root = await repository({
-      workflows: {
-        "release-deploy-oidc-negative-test.yml": workflow({ raw: name }, ["test"]),
-      },
+      workflows: { "release-deploy-oidc-negative-test.yml": workflow({ raw: name }, ["test"]) },
     });
     const findings = await lintExempting(root);
     assert.deepEqual(
@@ -564,6 +562,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
     "ci-status-needs.mjs",
     "origin-repository.mjs",
     "platform-boundary.mjs",
+    "queue-reuse.mjs",
     "vocabulary-validation.mjs",
     "workflow-guardrails.mjs",
     "workflows-switch.mjs",

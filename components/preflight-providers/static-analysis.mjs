@@ -8,7 +8,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase, resolveBase } from "./git-base.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -97,32 +97,34 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
 }
 
 function speedUpLaterRuns(repoRoot, env) {
-  const { status, stdout } = spawnSync("git", ["rev-parse", "--absolute-git-dir"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env,
-  });
+  const { status, stdout } = spawnSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+    { cwd: repoRoot, encoding: "utf8", env },
+  );
   if (status !== 0) return {};
-  const inGitFolder = (name) => path.join(stdout.trim(), name);
+  const [gitFolder, sharedGitFolder] = stdout.trim().split(/\r?\n/u);
+  const inGitFolder = (name) => path.join(gitFolder, name);
   return {
     NODE_COMPILE_CACHE: env.NODE_COMPILE_CACHE ?? inGitFolder("node-compile-cache"),
     AUTOMATION_SA_RESULTS_CACHE_DIR: inGitFolder("static-analysis-cache"),
+    AUTOMATION_SA_PACKAGES_CACHE_DIR: path.join(sharedGitFolder, "static-analysis-packages"),
     AUTOMATION_SA_TOOLS_CACHE_DIR:
       env.AUTOMATION_SA_TOOLS_CACHE_DIR ?? inGitFolder("static-analysis-tools"),
   };
 }
 
-function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir }) {
+function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir }) {
   const output = (name) => {
     const file = path.join(workDir, name);
     writeFileSync(file, "");
     return file;
   };
-  const defaultBranch = resolveDefaultBaseRef(repoRoot);
+  const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
-    BASE_REF: branchName(baseRef || defaultBranch),
+    BASE_REF: branchName(base),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
@@ -175,8 +177,8 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const resolver = findInCiWorkflows(RESOLVER, env);
-  const engine = findInCiWorkflows(ENGINE, env);
+  const resolver = findInCiWorkflows(RESOLVER, env, repoRoot);
+  const engine = findInCiWorkflows(ENGINE, env, repoRoot);
   if (!resolver || !engine) {
     return [
       makeNotCheckedDiagnostic({
@@ -186,9 +188,13 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
       }),
     ];
   }
+  const { base, problems } = findBase({ checkId, repoRoot, baseRef });
+  if (problems.length > 0) {
+    return problems;
+  }
   const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
   try {
-    return runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir });
+    return runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

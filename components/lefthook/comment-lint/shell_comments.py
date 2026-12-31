@@ -157,34 +157,42 @@ class ShellComments:
         return True
 
     def _step_word(self, close: str | None, state: _CmdState) -> None:
-        s = self.s
         if not state.in_word:
-            matched = self.WORD.match(s, self.i)
-            end = self.i if matched is None else matched.end()
-            word = (
-                s[self.i : end] if end >= self.n or s[end] in self.KEYWORD_END else None
-            )
-            if state.at_command and word == "[[":
-                state.cond = True
-            elif state.cond and word == "]]":
-                state.cond = False
-            elif state.cond and word == "=~":
+            end, word = self._unquoted_word()
+            if state.cond and word == "=~":
                 self.i, state.pattern_next = end, True
                 return
-            elif state.at_command and close == ")" and word == "case":
-                state.cases += 1
-            elif state.at_command and state.cases and word == "esac":
-                state.cases -= 1
+            self._track_keyword(word, close, state)
             state.at_command = state.at_command and (
-                word in self.PRE_COMMAND or bool(self.ASSIGNMENT.match(s, self.i))
+                word in self.PRE_COMMAND or bool(self.ASSIGNMENT.match(self.s, self.i))
             )
         self._word_part(quoted=False)
         state.in_word = True
 
+    def _unquoted_word(self) -> tuple[int, str | None]:
+        matched = self.WORD.match(self.s, self.i)
+        end = self.i if matched is None else matched.end()
+        whole = end >= self.n or self.s[end] in self.KEYWORD_END
+        return end, self.s[self.i : end] if whole else None
+
+    def _track_keyword(
+        self, word: str | None, close: str | None, state: _CmdState
+    ) -> None:
+        if word == "]]":
+            state.cond = False
+        elif not state.at_command:
+            return
+        elif word == "[[":
+            state.cond = True
+        elif word == "case" and close == ")":
+            state.cases += 1
+        elif word == "esac" and state.cases:
+            state.cases -= 1
+
     def _command(self, close: str | None, start: int) -> None:
-        s, state = self.s, _CmdState()
+        state = _CmdState()
         while self.i < self.n:
-            c = s[self.i]
+            c = self.s[self.i]
             if state.pattern_next and c not in self.BLANK:
                 state.pattern_next = False
                 if c not in "\n#":
@@ -194,27 +202,33 @@ class ShellComments:
             if c == close and (close == "`" or (state.depth == 0 and state.cases == 0)):
                 self.i += 1
                 return
-            if c == "\n":
-                self.i += 1
-                state.in_word, state.at_command = False, True
-                self._bodies()
-            elif c in self.BLANK:
-                self.i += 1
-                state.in_word = False
-            elif c == "#" and not state.in_word:
-                end = self._line_end(self.i)
-                if close == "`":
-                    tick = s.find("`", self.i, end)
-                    end = end if tick < 0 else tick
-                self.spans.append(("comment", self.i, end))
-                self.i = end
-            elif c == "\\":
-                state.in_word = state.in_word or s[self.i + 1 : self.i + 2] != "\n"
-                self._skip_escape()
-            elif not self._step_redirect_or_op(c, state):
-                self._step_word(close, state)
+            self._step(c, close, state)
         if close is not None:
             self._lose(start)
+
+    def _step(self, c: str, close: str | None, state: _CmdState) -> None:
+        if c == "\n":
+            self.i += 1
+            state.in_word, state.at_command = False, True
+            self._bodies()
+        elif c in self.BLANK:
+            self.i += 1
+            state.in_word = False
+        elif c == "#" and not state.in_word:
+            self._comment(close)
+        elif c == "\\":
+            state.in_word = state.in_word or self.s[self.i + 1 : self.i + 2] != "\n"
+            self._skip_escape()
+        elif not self._step_redirect_or_op(c, state):
+            self._step_word(close, state)
+
+    def _comment(self, close: str | None) -> None:
+        end = self._line_end(self.i)
+        if close == "`":
+            tick = self.s.find("`", self.i, end)
+            end = end if tick < 0 else tick
+        self.spans.append(("comment", self.i, end))
+        self.i = end
 
     def _pattern(self, start: int) -> None:
         depth = 0
@@ -309,31 +323,35 @@ class ShellComments:
             self.i += 1
         word = []
         while self.i < self.n and s[self.i] not in self.KEYWORD_END:
-            c = s[self.i]
-            if s.startswith('$"', self.i):
-                self.i += 1
-                continue
-            ansi = s.startswith("$'", self.i)
-            if ansi or c in "'\"":
-                opened = self.i + ansi + 1
-                end = self._close(start, opened, s[opened - 1], escapes=c != "'")
-                if end is None:
-                    return
-                body = s[opened : end - 1]
-                if ansi:
-                    body = self._ansi(body)
-                elif c == '"':
-                    body = self.DOUBLE_ESCAPE.sub(r"\1", body)
-                word.append(body)
-                self.i = end
-            elif c == "\\":
-                word.append(s[self.i + 1 : self.i + 2])
-                self._skip_escape()
-            else:
-                word.append(c)
-                self.i += 1
+            part = self._unquoted_delimiter_part(start)
+            if part is None:
+                return
+            word.append(part)
         if word:
             self.pending.append(("".join(word), strip))
+
+    def _unquoted_delimiter_part(self, start: int) -> str | None:
+        s = self.s
+        if s.startswith('$"', self.i):
+            self.i += 1
+        at = self.i
+        if s[at] == "\\":
+            self._skip_escape()
+            return s[at + 1 : at + 2]
+        ansi = s.startswith("$'", at)
+        if not ansi and s[at] not in "'\"":
+            self.i += 1
+            return s[at]
+        opened = at + ansi + 1
+        quote = s[opened - 1]
+        end = self._close(start, opened, quote, escapes=ansi or quote == '"')
+        if end is None:
+            return None
+        self.i = end
+        body = s[opened : end - 1]
+        if ansi:
+            return self._ansi(body)
+        return self.DOUBLE_ESCAPE.sub(r"\1", body) if quote == '"' else body
 
     def _ansi(self, body: str) -> str:
         def one(match: re.Match) -> str:

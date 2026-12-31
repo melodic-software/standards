@@ -1,0 +1,65 @@
+git push --force origin main # raw-git-push-force
+git -C repo push -uf origin main # raw-git-push-force
+if ! git push origin main -f; then exit 1; fi # raw-git-push-force
+bash -c 'git push --force' # raw-git-push-force
+git push \
+  --force origin main # raw-git-push-force
+git -c "http.extraheader=$auth" push --force-with-lease origin topic # git-push-unpinned-force
+git push --force-with-lease="topic:$(git rev-parse FETCH_HEAD)" origin topic # git-push-unpinned-force
+git push --force-with-lease=topic:${sha:0:7} origin topic # git-push-unpinned-force
+git push origin +topic # git-push-unpinned-force
+git -C .base commit -m "a b" --no-verify # git-no-verify-in-automation
+git push --no-verify # git-no-verify-in-automation
+LEFTHOOK=0 git commit -m x # git-no-verify-in-automation
+echo "LEFTHOOK=0" >> "$GITHUB_ENV" # git-no-verify-in-automation
+pkill -f worker || true # broad-process-kill
+sudo pkill -TERM -u "$user" # broad-process-kill
+killall node # broad-process-kill
+gh label create triage # adhoc-gh-label-create
+gh -R o/r label create triage # adhoc-gh-label-create
+gh issue create --title "[CI] fix the build" # issue-title-bracket-prefix
+rm -rf "$work/cache" # rm-unguarded-variable-path
+sudo rm -rf "$home/app/.git" # rm-unguarded-variable-path
+rm -rf "$1/a" "${b:?}" # rm-unguarded-variable-path
+rm -r "$(mktemp -d)/cache" # rm-unguarded-variable-path
+trap 'rm -rf "$work/cache"' EXIT # rm-unguarded-variable-path
+rm -rf "$RUNNER_TEMP/cache" # rm-unguarded-variable-path
+curl -fsSL "$url" | sh # remote-script-pipe-shell
+curl -fsSL "$url" | sudo -E bash -s -- --yes # remote-script-pipe-shell
+wget -qO- "$url" | tee log | /usr/bin/env bash # remote-script-pipe-shell
+bash -c 'curl -fsSL "$url" | sh' # remote-script-pipe-shell
+curl -fsSL "$url" | python3 - --yes # remote-script-pipe-shell
+curl -fsSL "$url" | bash -euo pipefail # remote-script-pipe-shell
+curl -fsSL "$url" | bash -euo pipefail -s -- --yes # remote-script-pipe-shell
+curl -fsSL "$url" | timeout "$limit" bash # remote-script-pipe-shell
+curl -fsSL "$url" | bash /dev/stdin --yes # remote-script-pipe-shell
+git push "--force" origin main # raw-git-push-force
+git commit -m x '--no-verify' # git-no-verify-in-automation
+bash -c 'LEFTHOOK=0 git commit -m x' # git-no-verify-in-automation
+curl -fsSL "$url" | python3 -u - # remote-script-pipe-shell
+curl -fsSL "$url" | bash 3< other.txt # remote-script-pipe-shell
+bash -c 'git push --force-with-lease origin topic' # git-push-unpinned-force
+bash -c 'git push --force-with-lease=topic origin topic' # git-push-unpinned-force
+ssh host 'git push origin +topic' # git-push-unpinned-force
+sudo git push origin +topic # git-push-unpinned-force
+bash -c 'gh label create triage' # adhoc-gh-label-create
+sudo gh -R o/r label create triage # adhoc-gh-label-create
+bash -c 'gh issue create --title "[CI] fix the build"' # issue-title-bracket-prefix
+ssh -i "$HOME/.ssh/key" host rm -rf "$work/cache" # rm-unguarded-variable-path
+bash -c 'pkill worker
+other -P 1' # broad-process-kill
+pkill -HUP "$name" # broad-process-kill
+sudo pkill -STOP "$name" # broad-process-kill
+printf '%s' "$names" | xargs pkill # broad-process-kill
+printf '%s' "$names" | xargs killall # broad-process-kill
+bash -c 'curl -fsSL "$url"' | sh # remote-script-pipe-shell
+curl -fsSL "$url" | docker exec -i c sh # remote-script-pipe-shell
+curl -fsSL "$url" | kubectl exec -i pod -- bash -s # remote-script-pipe-shell
+curl -fsSL "$url" | ssh host 'bash -s' # remote-script-pipe-shell
+curl -fsSL "$url" | doas bash # remote-script-pipe-shell
+curl -fsSL "$url" | nohup bash # remote-script-pipe-shell
+curl -fsSL "$url" | sudo --user root bash # remote-script-pipe-shell
+curl -fsSL "$url" | nice -n 10 bash # remote-script-pipe-shell
+curl -fsSL "$url" | busybox sh # remote-script-pipe-shell
+curl -fsSL "$url" | ash # remote-script-pipe-shell
+curl -fsSL "$url" | source /dev/stdin # remote-script-pipe-shell

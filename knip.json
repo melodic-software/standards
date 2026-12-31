@@ -3,9 +3,8 @@
   "workspaces": {
     ".": {
       "entry": [
-        "components/actions-lock/verify-actions-lock.mjs",
         "components/command-timing/compare-times.mjs",
-        "components/lefthook/lib/{automation-conventions-query,biome-run,policy-ratchets-staged}.mjs",
+        "components/lefthook/lib/{automation-conventions-query,biome-run,go-staged,policy-ratchets-staged,ty-staged}.mjs",
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",
         "components/shared-files/{fetch-shared-files,shared-files}.mjs",
@@ -23,13 +22,14 @@
   },
   "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
   "ignoreBinaries": [
-    "gawk",
+    "file",
     "go",
     "golangci-lint",
     "hyperfine",
     "lychee",
     "ruff",
     "sha256sum",
+    "tombi",
     "ty"
   ]
 }

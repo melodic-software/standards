@@ -46,7 +46,7 @@ const DIRECTIVES = [
   ["a.sh", "# shellcheck disable=SC2086 # reason", "shellcheck SC2086 in the whole file"],
   ["a.go", "f() //nolint:errcheck // reason", "golangci-lint errcheck"],
   ["a.go", "f() // #nosec G204", "gosec G204"],
-  ["a.go", "//gocyclo:ignore", "gocyclo -"],
+  ["a.go", "//gocognit:ignore", "gocognit -"],
   ["a.cs", "#pragma warning disable CA1822 // reason", "#pragma warning CA1822 in the whole file"],
   ["a.cs", '[SuppressMessage("Design", "CA1031:Name")]', "SuppressMessage CA1031"],
   [
@@ -65,6 +65,27 @@ const DIRECTIVES = [
   ["a.lua", "--[=[ stylua: ignore ]=]", "stylua -"],
   ["a.lua", "--[==[ stylua: ignore start ]==]", "stylua - in the whole file"],
   ["a.lua", "--[=[ selene: allow(unused_variable) ]=]", "selene unused_variable"],
+  ["a.gd", "# gdlint: ignore=max-line-length", "gdlint max-line-length"],
+  ["a.gd", "# gdlint: disable=unused-argument", "gdlint unused-argument in the whole file"],
+  ["a.gd", "# gdlint-ignore: function-name", "gdlint function-name"],
+  ["a.gd", "# gdformat: off", "gdformat - in the whole file"],
+  ["a.gd", "# fmt: off", "gdformat - in the whole file"],
+  ["a.gd", '@warning_ignore("unused_variable")', "gdscript unused_variable"],
+  [
+    "a.gd",
+    '@warning_ignore_start("shadowed_variable")',
+    "gdscript shadowed_variable in the whole file",
+  ],
+  ["a.sql", "SELECT 1 -- noqa: CP01", "sqruff CP01"],
+  ["a.sql", "SELECT 1 /* noqa: LT01 */", "sqruff LT01"],
+  ["a.sql", "-- noqa: disable=CP01", "sqruff CP01 in the whole file"],
+  ["a.sql", "-- noqa", "sqruff -"],
+  [
+    "a.wgsl",
+    "diagnostic(off, derivative_uniformity);",
+    "wgsl derivative_uniformity in the whole file",
+  ],
+  ["a.wgsl", "@diagnostic(off, derivative_uniformity) fn main() {}", "wgsl derivative_uniformity"],
   ["a.md", "<!-- markdownlint-disable-next-line MD013 -->", "markdownlint MD013"],
   ["a.md", "<!-- MARKDOWNLINT-DISABLE MD034 -->", "markdownlint MD034 in the whole file"],
   ["a.yml", "a: b # yamllint disable-line rule:line-length", "yamllint line-length"],
@@ -107,14 +128,32 @@ test("a literal-ban marker that the literal-ban check does not read is no suppre
   assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
 });
 
+test("GDScript, SQL, and WGSL ignore suppression text inside strings and ordinary comments", () => {
+  assert.deepEqual(inline("a.gd", 'var s = "# gdlint: ignore=max-line-length"'), []);
+  assert.deepEqual(inline("a.gd", 'var w = "@warning_ignore(\\"unused_variable\\")"'), []);
+  assert.deepEqual(inline("a.gd", "# regular comment about gdlint"), []);
+  assert.deepEqual(inline("a.sql", "SELECT '-- noqa: CP01' AS note;"), []);
+  assert.deepEqual(inline("a.sql", "-- ordinary SQL comment"), []);
+  assert.deepEqual(inline("a.wgsl", "// diagnostic(off, derivative_uniformity)"), []);
+  assert.deepEqual(inline("a.wgsl", "diagnostic(warning, derivative_uniformity);"), []);
+  assert.deepEqual(inline("a.sql", "-- noqa: disable=all"), ["1 sqruff - in the whole file"]);
+  assert.deepEqual(inline("a.wgsl", "diagnostic(", "  off,", "  derivative_uniformity,", ");"), [
+    "1 wgsl derivative_uniformity in the whole file",
+  ]);
+  assert.deepEqual(
+    inline("a.wgsl", "@diagnostic(", "  off,", "  derivative_uniformity", ")", "fn main() {}"),
+    ["1 wgsl derivative_uniformity"],
+  );
+});
+
 test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {
   const allow = ALLOW_MODEL.replace(/ model-version$/u, "");
   assert.deepEqual(
     inline("a.yaml", `fail_text: "Not a fix: a ${allow} comment without a reason."`),
     [],
   );
-  assert.deepEqual(inline("a.sh", `# ${allow} raw-git-push-force x`), [
-    "1 literal-ban raw-git-push-force",
+  assert.deepEqual(inline("a.sh", `# ${allow} actions-lock-narrow x`), [
+    "1 literal-ban actions-lock-narrow",
   ]);
 });
 
@@ -271,7 +310,7 @@ const NOT_A_DIRECTIVE = {
   "a Markdown fence": ["a.md", "```html", "<!-- markdownlint-disable MD013 -->", "```"],
   "prose about a directive": ["a.sh", "# a shellcheck disable=SC2086 would hide this"],
   "a spaced nolint, which golangci-lint ignores": ["a.go", "f() // nolint:errcheck"],
-  "a spaced directive, which gocyclo ignores": ["a.go", "// gocyclo:ignore"],
+  "a spaced directive, which gocognit ignores": ["a.go", "// gocognit:ignore"],
   "a Lua comment that a lower level does not close": [
     "a.lua",
     "--[=[ a ]]",
@@ -285,6 +324,11 @@ const NOT_A_DIRECTIVE = {
   ],
   "a cant-fail marker in a file that cant-fail-test does not read": ["a.ts", `// ${EXEMPT} x`],
   "words after a StyLua directive, which StyLua ignores": ["a.lua", "-- stylua: ignore this table"],
+  "re-enabling a sqruff rule": ["a.sql", "-- noqa: enable=CP01"],
+  "re-enabling all sqruff rules": ["a.sql", "-- noqa: enable=all"],
+  "re-enabling a sqruff rule in a block comment": ["a.sql", "/* noqa: enable=CP01 */"],
+  "a multiline SQL single-quoted string": ["a.sql", "SELECT '", "-- noqa: CP01", "';"],
+  "a multiline SQL double-quoted identifier": ["a.sql", 'SELECT "', "-- noqa: CP01", '";'],
 };
 for (const [name, lines] of Object.entries(NOT_A_DIRECTIVE)) {
   test(`${name} holds no suppression`, () => {
@@ -321,6 +365,8 @@ const AFTER_TRICKY_CODE = {
   ],
   "a closed shell string over lines": ["a.sh", 'echo "', 'x"', "# shellcheck disable=SC2086"],
   "an escaped quote in a shell string": ["a.sh", "x=$'it\\'s'", "# shellcheck disable=SC2086"],
+  "a SQL string ending in a backslash": ["a.sql", "SELECT 'C:\\' -- noqa: CP01"],
+  "a SQL quoted identifier ending in a backslash": ["a.sql", 'SELECT "col\\" -- noqa: CP01'],
 };
 for (const [name, [file, ...lines]] of Object.entries(AFTER_TRICKY_CODE)) {
   test(`${name} does not hide the suppression below it`, () => {

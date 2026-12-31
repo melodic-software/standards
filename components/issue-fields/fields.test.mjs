@@ -28,10 +28,7 @@ async function loadSchemaValidator() {
   ]);
   const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
   ajv.addSchema(JSON.parse(domainEnumsRaw));
-  return {
-    ajv,
-    validate: ajv.compile(JSON.parse(schemaRaw)),
-  };
+  return { ajv, validate: ajv.compile(JSON.parse(schemaRaw)) };
 }
 
 function withField(manifest, fieldName, edit) {
@@ -83,9 +80,7 @@ test("committed fields.json aligns with issue-body-contract nativeType values", 
   ]);
   const declaredTypes = new Set(manifest.issueTypes.map((entry) => entry.name));
   const contractNativeTypes = new Set(
-    Object.values(bodyContract.types)
-      .map((entry) => entry.nativeType)
-      .filter((value) => value !== null),
+    Object.values(bodyContract.types).map((entry) => entry.nativeType),
   );
   assert.deepEqual(contractNativeTypes, declaredTypes);
 });

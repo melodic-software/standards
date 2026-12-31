@@ -138,7 +138,7 @@ test("central policy admits install-claude-code and run-automation-core adapter 
     "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main",
     "  with:",
     "    command: invoke-agent-adapter",
-    "    stage: upstream-apply-changelog",
+    "    stage: pr-review",
     "    write-summary: 'false'",
     `- run: echo \${{ steps.install-cli.outputs.cli-path }} \${{ steps.install-cli.outputs.cli-version }} \${{ steps.run-adapter.outputs.outcome }} \${{ steps.run-adapter.outputs.execution-file }} \${{ steps.run-adapter.outputs.transcript-json-file }} \${{ steps.run-adapter.outputs.harness-problems }} \${{ steps.run-adapter.outputs.harness-problems-json }}`,
     "",

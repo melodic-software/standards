@@ -7,7 +7,7 @@ import { parse } from "yaml";
 
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { resolveBase } from "./git-base.mjs";
 
 const CHECK_ID = "filter-coverage";
 const ACTION_NAME = "check-filter-coverage";
@@ -20,7 +20,7 @@ const ERROR_COMMAND = /^::error[^:]*::(?:check-filter-coverage: )?(?<message>.*)
 const topLevelName = (file) => file.split("/", 1)[0];
 
 function addsTopLevelPath(repoRoot, files, baseRef) {
-  const base = baseRef || resolveDefaultBaseRef(repoRoot);
+  const base = resolveBase({ repoRoot, baseRef });
   const listing = spawnSync("git", ["-C", repoRoot, "ls-tree", "-z", "--name-only", base], {
     encoding: "utf8",
   });
@@ -93,7 +93,7 @@ export async function runFilterCoverage({ repoRoot, files, baseRef, env = proces
   if (steps.length === 0) {
     return [];
   }
-  const actionFile = findInCiWorkflows(`${ACTION_DIR}/action.yml`, env);
+  const actionFile = findInCiWorkflows(`${ACTION_DIR}/action.yml`, env, repoRoot);
   if (!actionFile) {
     return [
       makeNotCheckedDiagnostic({

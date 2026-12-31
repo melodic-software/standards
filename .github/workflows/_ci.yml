@@ -32,7 +32,6 @@ jobs:
           live-repositories: |
             melodic-software/.github
             melodic-software/ci-workflows
-            melodic-software/claude-code-plugins
           skippable-jobs: |
             CI / PR Run Checks Queue
             CI / Check Languages
@@ -77,11 +76,17 @@ jobs:
               ruff.toml
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-ty.sh
               .gitignore
               .gitattributes
+              components/check-defaults/**
               components/comment-policy/**
               components/lefthook/**
+              components/literal-ban-policy/**
+              components/max-file-lines/**
+              components/preflight-providers/**
               components/ruff/**
+              components/ty/**
               **/*.py
               **/*.pyi
               **/*.ipynb
@@ -111,7 +116,13 @@ jobs:
               .gitattributes
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-go.sh
+              components/check-defaults/**
               components/go-analysis/**
+              components/lefthook/**
+              components/literal-ban-policy/**
+              components/max-file-lines/**
+              components/preflight-providers/**
             lua:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml
@@ -145,12 +156,15 @@ jobs:
               components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
+              components/go-analysis/**
               components/lefthook/**
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
               components/policy-ratchets/**
+              components/preflight-providers/**
               components/psscriptanalyzer/**
+              components/ty/**
             shell:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml
@@ -180,7 +194,9 @@ jobs:
               .gitignore
               .gitattributes
               components/comment-policy/**
+              components/preflight-providers/**
               components/ruff/**
+              components/ty/**
               **/*.py
               **/*.pyi
               **/*.ipynb
@@ -196,6 +212,7 @@ jobs:
               .golangci.yml
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-go.sh
               components/go-analysis/**
               .lefthook/pre-commit/standards-lua.sh
               components/lefthook/lib/**
@@ -204,6 +221,7 @@ jobs:
               .github/capabilities/ci-tools/**
               .lefthook/pre-commit/standards-format-python.sh
               .lefthook/pre-commit/standards-lint-python.sh
+              .lefthook/pre-commit/standards-ty.sh
               .github/actionlint.yaml
               .editorconfig-checker.json
               .gitleaks.toml
@@ -235,6 +253,8 @@ jobs:
               .lefthook/pre-commit/standards-psscriptanalyzer.sh
               components/lefthook/lib/**
               components/lefthook/pipeline.yaml
+              components/literal-ban-policy/**
+              components/max-file-lines/**
               components/psscriptanalyzer/**
               **/*.ps1
               **/*.psm1

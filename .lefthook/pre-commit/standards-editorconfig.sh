@@ -1,12 +1,6 @@
 #!/bin/sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
-  *) exit 0 ;;
-esac
-standards_root=${src%/.lefthook/pre-commit/*}
-# shellcheck source=../../components/lefthook/lib/missing-tool.sh
-. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 ec_bin=""
 for candidate in editorconfig-checker ec ec-windows-amd64; do
   if command -v "$candidate" >/dev/null 2>&1; then

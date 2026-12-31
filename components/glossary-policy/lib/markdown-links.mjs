@@ -1,6 +1,6 @@
 import { analyzeMarkdownLines, INLINE_COMMENT_BOUNDARY } from "./markdown-mask.mjs";
 
-export const LINK_REF_DEF_RE =
+const LINK_REF_DEF_RE =
   /^[ ]{0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/u;
 const FULL_OR_COLLAPSED_REF_RE = /(!?)\[([^\]\n]+)\]\[([^\]\n]*)\]/gu;
 const SHORTCUT_REF_RE = /(!?)\[([^\]\n]+)\](?![\s]*[(:[])/gu;
@@ -133,10 +133,7 @@ function splitLinkTarget(target) {
   if (hashIdx === -1) {
     return { filePart: target, anchor: "" };
   }
-  return {
-    filePart: target.slice(0, hashIdx),
-    anchor: target.slice(hashIdx + 1),
-  };
+  return { filePart: target.slice(0, hashIdx), anchor: target.slice(hashIdx + 1) };
 }
 
 function normalizeRefLabel(label) {

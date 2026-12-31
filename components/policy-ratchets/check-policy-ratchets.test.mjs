@@ -16,10 +16,10 @@ import { evaluateIfFormatPacking } from "./lib/workflow-scanners.mjs";
 import {
   automation,
   commitFiles,
-  functionOf,
   git,
   runCommand,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "./test-repository.mjs";
 
@@ -81,12 +81,8 @@ test("ratchet-overrides.schema.json has 1:1 key parity with policy.schema.json a
     validate({
       banIfFormatPacking: true,
       requireShaPins: false,
-      contextBudgets: {
-        "AGENTS.md": { maxBytes: 4096, maxLines: 80 },
-      },
-      maxWorkflowInputsByFile: {
-        ".github/workflows/pr-check.yml": 10,
-      },
+      contextBudgets: { "AGENTS.md": { maxBytes: 4096, maxLines: 80 } },
+      maxWorkflowInputsByFile: { ".github/workflows/pr-check.yml": 10 },
     }),
     true,
     ajv.errorsText(validate.errors),
@@ -133,16 +129,13 @@ jobs:
       maxIfOperators: 1,
       maxWorkflowInputs: 3,
       zeroWorkflowComments: "error",
-      requireJobTimeout: "error",
       requireShaPins: "error",
       banEnvScripts: "error",
       banLegacyGithubJs: "error",
-      maxParams: 3,
+      maxWorkflowLines: 3,
       noDeepParentTraversal: "error",
       cantFailTests: "error",
-      contextBudgets: {
-        "AGENTS.md": { maxBytes: 20, maxLines: 2 },
-      },
+      contextBudgets: { "AGENTS.md": { maxBytes: 20, maxLines: 2 } },
     },
     baseFiles: [],
     files: [
@@ -150,16 +143,10 @@ jobs:
       { path: ".github/scripts/legacy.mjs", content: "export const x = 1;\n" },
       {
         path: "src/app.ts",
-        content: `import x from "${["..", "..", "..", "outside.ts"].join("/")}";\nexport function many(a: number, b: number, c: number, d: number) { return a + b + c + d; }\n`,
+        content: `import x from "${["..", "..", "..", "outside.ts"].join("/")}";\n`,
       },
-      {
-        path: "src/app.test.ts",
-        content: `test("empty", () => {\n  const x = 1;\n});\n`,
-      },
-      {
-        path: "AGENTS.md",
-        content: "line 1\nline 2\nline 3 exceeding byte cap\n",
-      },
+      { path: "src/app.test.ts", content: `test("empty", () => {\n  const x = 1;\n});\n` },
+      { path: "AGENTS.md", content: "line 1\nline 2\nline 3 exceeding byte cap\n" },
     ],
   });
 
@@ -171,10 +158,9 @@ jobs:
     "max-if-operators",
     "ban-if-fromjson",
     "zero-workflow-comments",
-    "require-job-timeout",
     "require-sha-pins",
     "ban-legacy-github-js",
-    "max-params",
+    "max-workflow-lines",
     "no-deep-parent-traversal",
     "cant-fail-test",
     "context-budget",
@@ -232,35 +218,35 @@ test("reads .gitattributes from --base-ref (--source) and scans .github/{workflo
 test("monotonic --base-ref ratcheting allows unchanged legacy debt, blocks regressions, and prevents config loosening", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, {
-    "automation.json": automation({ mode: "auto", maxParams: 3 }),
-    "src/legacy.js": functionOf(4),
+    "automation.json": automation({ mode: "auto", maxWorkflowLines: 3 }),
+    ".github/workflows/legacy.yml": workflowOf(4),
   });
 
   git(rootDir, "checkout", "-q", "-b", "feat");
-  commitFiles(rootDir, { "src/legacy.js": `${functionOf(4)}export const ok = 1;\n` });
+  commitFiles(rootDir, { ".github/workflows/legacy.yml": workflowOf(4, "Renamed") });
 
   const cleanResult = runPolicyRatchets({ rootDir, baseRef: "main" });
   assert.equal(cleanResult.ok, true);
   assert.equal(cleanResult.advisoryFindings.length, 1);
 
   commitFiles(rootDir, {
-    "automation.json": automation({ mode: "auto", maxParams: 10 }),
-    "src/legacy.js": functionOf(5),
+    "automation.json": automation({ mode: "auto", maxWorkflowLines: 10 }),
+    ".github/workflows/legacy.yml": workflowOf(5),
   });
 
   const regressed = runPolicyRatchets({ rootDir, baseRef: "main" });
-  assert.equal(regressed.ok, false, "base config prevents PR from loosening maxParams");
-  assert.ok(regressed.blockingFindings.some((f) => f.rule === "max-params"));
+  assert.equal(regressed.ok, false, "base config prevents PR from loosening maxWorkflowLines");
+  assert.ok(regressed.blockingFindings.some((f) => f.rule === "max-workflow-lines"));
 });
 
 test("CLI supports --root, --config, --mode, --files, --changed, and --json", (t) => {
   const { rootDir } = useRepository(t);
   const config = "custom/automation.json";
   commitFiles(rootDir, {
-    [config]: automation({ mode: "enforcing", maxParams: 2 }),
-    "good.js": functionOf(2),
+    [config]: automation({ mode: "enforcing", maxWorkflowLines: 2 }),
+    ".github/workflows/good.yml": workflowOf(2),
   });
-  writeFiles(rootDir, { "good.js": functionOf(3) });
+  writeFiles(rootDir, { ".github/workflows/good.yml": workflowOf(3) });
 
   const runJson = (...args) => runCommand("--root", rootDir, "--config", config, ...args, "--json");
 
@@ -268,9 +254,9 @@ test("CLI supports --root, --config, --mode, --files, --changed, and --json", (t
   assert.equal(jsonFail.status, 1, jsonFail.stderr);
   const parsedFail = JSON.parse(jsonFail.stdout);
   assert.equal(parsedFail.ok, false);
-  assert.equal(parsedFail.blockingFindings[0].rule, "max-params");
+  assert.equal(parsedFail.blockingFindings[0].rule, "max-workflow-lines");
 
-  const advisoryPass = runJson("--mode", "advisory", "--files", "good.js");
+  const advisoryPass = runJson("--mode", "advisory", "--files", ".github/workflows/good.yml");
   assert.equal(advisoryPass.status, 0, advisoryPass.stderr);
   assert.equal(JSON.parse(advisoryPass.stdout).ok, true);
 
@@ -310,9 +296,7 @@ test("cant-fail scanner parses Playwright destructured callback params and funct
 test("auto-mode context-budget compares growth strictly in the violated dimension", () => {
   const ratchets = {
     mode: "auto",
-    contextBudgets: {
-      "AGENTS.md": { maxBytes: 500, maxLines: 2 },
-    },
+    contextBudgets: { "AGENTS.md": { maxBytes: 500, maxLines: 2 } },
   };
   const baseFiles = [{ path: "AGENTS.md", content: "line 1\nline 2\nline 3\n" }];
 
@@ -679,10 +663,7 @@ jobs:
 
   assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "error");
   assert.equal(evaluateIfFormatPacking([packed]).length, 1);
-  const defaultResult = packingFindings({
-    mode: "enforcing",
-    files: [packed],
-  });
+  const defaultResult = packingFindings({ mode: "enforcing", files: [packed] });
   assert.equal(defaultResult.blocking.length, 1);
   const offResult = packingFindings({
     mode: "enforcing",

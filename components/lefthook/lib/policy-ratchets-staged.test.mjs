@@ -9,20 +9,20 @@ import { fileURLToPath } from "node:url";
 import {
   automation,
   commitFiles,
-  functionOf,
   GIT_ENV,
   git,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "../../policy-ratchets/test-repository.mjs";
 
 const STANDARDS = path.resolve(import.meta.dirname, "../../..");
 const REMOTE = ".git/info/lefthook-remotes/standards-main";
 const HOOK = `${REMOTE}/.lefthook/pre-commit/standards-policy-ratchets.sh`;
-const ON = { "automation.json": automation({ maxParams: 2 }) };
-const OFF = { "automation.json": automation({ maxParams: 2 }, { policyRatchets: false }) };
+const ON = { "automation.json": automation({ maxWorkflowLines: 2 }) };
+const OFF = { "automation.json": automation({ maxWorkflowLines: 2 }, { policyRatchets: false }) };
 const BROKEN = { "automation.json": "{" };
-const FINDING = /^\[error\] src\/a\.js:1: \[max-params\]/u;
+const FINDING = /^\[error\] \.github\/workflows\/a\.yml:1: \[max-workflow-lines\]/u;
 
 function useConsumer(t, files) {
   const { rootDir } = useRepository(t);
@@ -39,7 +39,7 @@ const run = (rootDir, ...command) =>
 const runHook = (rootDir) => run(rootDir, "sh", path.join(rootDir, HOOK));
 
 function runStaged(rootDir, files) {
-  writeFiles(rootDir, { "src/a.js": functionOf(3), ...files });
+  writeFiles(rootDir, { ".github/workflows/a.yml": workflowOf(3), ...files });
   git(rootDir, "add", "-A");
   return runHook(rootDir);
 }
@@ -89,7 +89,7 @@ const REPORTERS = {
 for (const [name, [settings, reporter, script = SCRIPT]] of Object.entries(REPORTERS)) {
   test(`${name}, only the ${reporter} hook reports a banned literal`, (t) => {
     const rootDir = useConsumer(t, settings);
-    writeFiles(rootDir, { [script]: "gh label create a\n" });
+    writeFiles(rootDir, { [script]: 'seal "$SCAN_SEAL_PUBLIC_KEY"\n' });
     git(rootDir, "add", "-A");
     const literalBan = [process.execPath, LITERAL_BAN, "--base", "HEAD", "--files", script];
     const reports = {
@@ -97,7 +97,7 @@ for (const [name, [settings, reporter, script = SCRIPT]] of Object.entries(REPOR
       "literal-ban": run(rootDir, ...literalBan).stderr,
     };
     const reporters = Object.keys(reports).filter((hook) =>
-      reports[hook].includes("adhoc-gh-label-create"),
+      reports[hook].includes("legacy-switch-alias"),
     );
     assert.deepEqual(reporters, [reporter]);
   });

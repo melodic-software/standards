@@ -10,9 +10,13 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export CLAUDECODE=1
 
+assert_contains 'pipeline.yaml includes standards-lua by default' "$(<"$root/components/lefthook/pipeline.yaml")" 'standards-lua'
 for slice in "$root"/components/lefthook/*.yaml; do
-  [[ "$slice" != */lua.yaml ]] || continue
-  assert_not_contains "${slice##*/} leaves Lua out, because lua.yaml is opt-in" "$(<"$slice")" 'lua'
+  case "${slice##*/}" in
+    lua.yaml | pipeline.yaml | default.yaml) continue ;;
+    *) ;;
+  esac
+  assert_not_contains "${slice##*/} leaves Lua out" "$(<"$slice")" 'lua'
 done
 
 remote_repo="$work/remote"
@@ -40,16 +44,18 @@ git -C "$consumer" commit -q -m 'use the slice'
 assert_exit 'lefthook install fetches lua.yaml' 0 "$?"
 
 check_place_in_pipeline() {
-  local both="$work/both" jobs
+  local both="$work/both" jobs lua_count
   make_repo "$both"
   sed 's|^\( *- components/lefthook/\)lua.yaml$|&\n\1default.yaml|' "$consumer/lefthook.yml" >"$both/lefthook.yml"
   (cd "$both" && lefthook install >/dev/null 2>&1)
   jobs="$(cd "$both" && lefthook dump --format json | jq -c '."pre-commit".jobs[] | select(.name == "standards-pipeline") | .group')"
   assert_eq 'beside default.yaml, the format group still ends before the lint group starts' \
     '[true,["standards-format","standards-lint"]]' "$(jq -c '[.piped, [.jobs[].name]]' <<<"$jobs")"
-  assert_eq 'beside default.yaml, standards-lua runs in the format group' \
+  assert_eq 'beside default.yaml, standards-lua runs once in the format group' \
     'standards-lua standards-format-shell' \
     "$(jq -r '[.jobs[0].group.jobs[].name | select(. == "standards-lua" or . == "standards-format-shell")] | join(" ")' <<<"$jobs")"
+  lua_count="$(jq -r '[.. | objects | select(.name? == "standards-lua")] | length' <<<"$jobs")"
+  assert_eq 'listing both lua.yaml and default.yaml does not duplicate standards-lua' '1' "$lua_count"
 }
 check_place_in_pipeline
 

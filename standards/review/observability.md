@@ -6,16 +6,16 @@ Diff-time checks for telemetry a change adds: traces, metrics, and logs. Severit
 
 New apps, services, long-lived tool servers, and non-trivial scripts expose inspectable signal, scaled to the surface's complexity and lifetime: structured logs, trace and metric hooks, or explicit progress output. The polyglot minimum for any executable surface is a meaningful exit code, an actionable error message, and correlation context across a multi-step flow. A production-reachable surface needs more than print debugging.
 
-An app, service or other program that keeps running gives an agent the view and control a person has, as data rather than pixels. It lets an agent do five things, without a person or a screenshot in between:
+An app, service or other program that keeps running gives an agent the view and control a person has, as data rather than pixels. It lets an agent do six things, without a person or a screenshot in between:
 
 - **Read its state**: the current values, and what is on screen, as data.
-- **Read its events**: what happened and in what order, such as input, requests and errors.
+- **Read its events**: a live stream of what happened and in what order, such as input, requests and errors.
 - **Change a value live**: a setting or tuning value, without a restart.
 - **Capture a moment**: save the state at one point, so it can be loaded later.
 - **Replay it**: run again from a captured moment and get the same result.
+- **Act**: reach any outcome a person can reach in the interface, by command, through the same code path and access checks.
 
-A program may leave one out when its docs say why; a missing one without a reason is a Suggestion. In a release, each one is left out or sits behind the program's access control. The [account rotation service](https://github.com/melodic-software/claude-code-account-rotation/blob/main/docs/automation-and-observability.md) shows the first three.
-
+A program may leave one out when its docs say why; a missing one without a reason is a Suggestion. In a release, each one is left out or sits behind the program's access control.
 A program with a user interface also lets a person mark a spot in it and leave a note, saved as structured data an agent can read (the element, the state at that moment and the note) rather than a screenshot and a description. A long-running service profiles itself continuously: low-overhead CPU and memory sampling stays on in production, so a slowdown can be traced to code without reproducing it ([Ren et al., "Google-Wide Profiling", IEEE Micro 30(4), 2010](https://doi.org/10.1109/MM.2010.68)); a short-lived script needs neither. The same Suggestion rule and release access-control rule apply to both: in a release, profile output and annotation capture or read endpoints are left out or sit behind the program's access control. What these capture (snapshots, replays, annotations, profiles) is scrubbed of secrets and personal data at capture, per [security.md](security.md#secrets-and-credentials).
 
 ## Tracing

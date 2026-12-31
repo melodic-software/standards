@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+
+declare function test(name: string, optsOrFn?: unknown, fn?: unknown): void;
+declare namespace test {
+  function skip(name: string, fn: () => void): void;
+  function todo(name: string): void;
+}
+
+test("renders badge", () => {
+  const el = <span>ok</span>;
+  assert.ok(el);
+});
+test("works", () => { /* arrange */ assert.strictEqual(actual, expected); /* done */ });
+test.skip("deferred view", () => {});
+test.todo("planned view");
+const skip = true;
+const todo = true;
+test("todo via options", { todo: true }, () => {});
+test("shorthand skip", { skip }, () => {});
+test("shorthand todo", { todo }, () => {});

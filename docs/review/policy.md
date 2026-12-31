@@ -1,6 +1,6 @@
 # Review policy
 
-Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, model levels, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
+Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
 
 ## Risk
 
@@ -9,12 +9,12 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Architecture
 
-- **Federated ownership boundaries:** Keep org policy choices here ([Ownership boundaries](../../README.md#ownership-boundaries)); keep Claude Code plugins any organization could adopt in [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins), and git hooks and scripts that need no agent tool here; keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); add only the synced copies that [ADR 0012](../adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) allows, and keep each synced component either byte-for-byte managed or wholly locally owned, never patched.
+- **Federated ownership boundaries:** Keep org policy choices and git hooks and scripts that need no agent tool here ([Ownership boundaries](../../README.md#ownership-boundaries)); keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); add only the synced copies that [ADR 0012](../adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) allows, and keep each synced component either byte-for-byte managed or wholly locally owned, never patched.
 - **Cohesive component slices:** Each capability under `components/<capability>/` owns its docs, schemas, fixtures, and contract tests. All workflow-caller, destination-path, repo-contract, runner-policy, markdown, and context-budget tests must pass.
 
 ## Decisions
 
-- Escalate changes to org-wide autonomy boundaries, the owner stop contract, the model that a level stands for, the level or provider that a stage uses, or new mandatory org-wide sync components.
+- Escalate changes to org-wide autonomy boundaries, the owner stop contract, the meaning of a model level, the level or provider that a stage uses, or new mandatory org-wide sync components.
 - Routine fixture additions, contract-test hardening, documentation fixes, and synced-caller updates aligned with an approved plan proceed autonomously.
 
 ## Break-glass

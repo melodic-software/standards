@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions). All other agent harness configuration stays at native defaults.
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, and the [global agent instructions](#global-agent-instructions) and [settings](#global-agent-settings).
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -23,7 +23,7 @@ Do this once for each claude.ai account. One environment per account is enough: 
    - `/opt/melodic-env-setup.done` exists. If not, the build stopped early: read `/var/log/melodic-env-setup.log`, then change the setup script field to start it again.
    - `/opt/melodic-env-setup-status.json` lists no degraded tools.
    - `gh --version` prints the [pinned version](#pins-network-prerequisite-and-verification-stamp).
-   - `setup.sh` wrote no `~/.claude/settings.json`.
+   - `/permissions` lists `Bash(git credential fill*)` as denied: the session uses the shared settings.
    - `echo "$GH_TOKEN"` prints `proxy-injected`, not a token.
 
 ## Repo root resolution
@@ -35,14 +35,19 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 `setup.sh` installs lefthook and the tools that the shared hooks in [`components/lefthook/`](../lefthook/README.md) call, then runs `lefthook install` in each checkout under `/home` that has a `lefthook.yml`. That also fetches the `standards` remote.
 
 - **Sessions from the cached environment have the tools but no hooks.** [Later sessions skip this script](https://code.claude.com/docs/en/cloud-environments#environment-caching) and [start from a fresh clone](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup), and a commit there runs no check and says nothing. Run `lefthook install` in the checkout first. Only a step in the repository that runs in every session can close this gap.
-- **Versions** are read from their owners at build time, so there is no list to maintain here. `gitleaks`, `shellcheck`, `shfmt`, `editorconfig-checker`, `typos`, `actionlint` and `zizmor` use the version, asset and SHA-256 in the [`ci-workflows`](https://github.com/melodic-software/ci-workflows) action of the same name, installed by its `install-release.sh`. `sqruff` and `hadolint` use the installers of the `check-static-analysis` action there. `ruff`, `yamllint`, `tombi`, `gdtoolkit` (`gdlint`, `gdformat`), `ast-grep` and `biome` use the versions that `ci-workflows` pins. If `ci-workflows` has a `<tool>-requirements.txt` beside the file that pins `ruff`, `yamllint`, `tombi` or `gdtoolkit`, the tool is installed from it with [hash checking](https://docs.astral.sh/uv/reference/cli/#uv-pip-install--require-hashes). `lefthook` and `markdownlint-cli2` come from this repository's [`package-lock.json`](../../package-lock.json), and `pygments` from the hashes in [`requirements.txt`](../lefthook/comment-lint/requirements.txt). A repository's own `node_modules` copy of Biome or markdownlint-cli2 still comes first.
+- **Versions** are read from their owners at build time, so there is no list to maintain here. `gitleaks`, `shellcheck`, `shfmt`, `editorconfig-checker`, `typos`, `actionlint` and `zizmor` use the version, asset and SHA-256 in the [`ci-workflows`](https://github.com/melodic-software/ci-workflows) action of the same name, installed by its `install-release.sh`. `sqruff` and `hadolint` use the installers of the `check-static-analysis` action there. `golangci-lint` uses the version, SHA-256 and installer of the `install-golangci-lint` action there. `ruff`, `ty`, `yamllint`, `tombi`, `gdtoolkit` (`gdlint`, `gdformat`), `ast-grep` and `biome` use the versions that `ci-workflows` pins. If `ci-workflows` has a `<tool>-requirements.txt` beside the file that pins `ruff`, `ty`, `yamllint`, `tombi` or `gdtoolkit`, the tool is installed from it with [hash checking](https://docs.astral.sh/uv/reference/cli/#uv-pip-install--require-hashes). `lefthook` and `markdownlint-cli2` come from this repository's [`package-lock.json`](../../package-lock.json), and `pygments` from the hashes in [`requirements.txt`](../lefthook/comment-lint/requirements.txt). `PSScriptAnalyzer` uses the version of the `ci-workflows` action of the same name. `gawk` and `systemd-analyze` are Ubuntu packages, installed only where the image lacks them. A repository's own `node_modules` copy of Biome or markdownlint-cli2 still comes first.
+- **A tool that a new hook requires** must be installed here too: `setup.test.sh` fails until `setup.sh` installs it or the test says where it comes from.
 - **A failed install** prints one line and never stops the session. The hook that needs the missing tool then says how to install it. Without lefthook no hook runs at all, so that line names the command that installs it.
-- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, which the runner image has.
+- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, PowerShell and PSScriptAnalyzer, which the runner image has.
 - **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
 
 ## Global agent instructions
 
 `setup.sh` writes the [global agent instructions](../global-agent-instructions/README.md) to `~/.claude/CLAUDE.md`, because [a cloud session does not get the file of the user's computer](https://code.claude.com/docs/en/cloud-environments#add-personal-preferences-without-committing-to-the-repo). A failed download keeps the last text. Without one, the file tells the agent to read the source or to report the gap.
+
+## Global agent settings
+
+`setup.sh` merges the [global agent settings](../global-agent-settings/README.md) into `~/.claude/settings.json`. Keys that they do not name stay as they are, and deny rules are combined. A failed download changes nothing.
 
 A change arrives when [the cache is rebuilt](https://code.claude.com/docs/en/cloud-environments#environment-caching), after about two days. To get it at once, change the setup script field of the environment.
 
@@ -74,7 +79,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 ## Calling contract
 
 - Every step is best-effort and `setup.sh` always exits `0`.
-- Must remain repo-agnostic, harness-agnostic (never installs plugins or changes agent settings or agent hooks), and secret-free. Git hooks are allowed and installed: they belong to the repository and run without any agent tool.
+- Must remain repo-agnostic, harness-agnostic (never installs plugins or agent hooks; the global instructions and settings are the only files of one agent tool), and secret-free. Git hooks are allowed and installed: they belong to the repository and run without any agent tool.
 
 ## Pins, network prerequisite, and verification stamp
 
@@ -83,7 +88,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
   - `github/gh-stack` **0.3.0**
   - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**
-  - `melodic-software/gh-preflight` **0.14.0**
+  - `melodic-software/gh-preflight` **0.17.0**
 - **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The exception for an account with sensitive material is in [Set up an account](#set-up-an-account).
 - **Logs, status JSON & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes a machine-readable degraded-tool summary atomically to `/opt/melodic-env-setup-status.json` (fallback `/tmp/melodic-env-setup-status.json`) recording `{ schemaVersion, scriptVersion, completedAt, logPath, status, degradedCount, degradedTools }` before writing `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removing temp installers. Absence of both stamp files means the cache build was interrupted.
 

@@ -1,0 +1,45 @@
+git push origin main # git push --force
+git push --force-with-lease="topic:$sha" origin topic
+git push --force-with-lease=refs/heads/topic:${sha:?} origin topic
+git push --force-with-lease=topic:0123456789abcdef0123456789abcdef01234567 origin topic
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+git commit -m 'never use --no-verify or git push --force'
+echo "git push --force"
+kill "$pid"
+pkill -P "$pid" worker
+pkill -HUP -P "$pid"
+pkill -AP "$pid" worker
+curl -fsS "$url" | xargs bash
+curl -fsS "$url" | docker exec -i c sh -c 'cat >/srv/list'
+curl -fsS "$url" | sudo tee /srv/bin/sh
+curl -fsS "$url" | ssh host 'cat >install.sh'
+command -v pkill
+gh label list
+gh issue create --title "Fix the build" --body "[CI]"
+rm -rf "${work:?}/cache"
+rm -rf "${work:-/srv/scratch}/cache"
+rm -rf "$work"
+rm -rf build/cache
+rm -f "$work/cache"
+curl -fsS "$url" | jq -r .sha
+curl -fsS "$url" | python3 -c 'import json'
+curl -fsS "$url" | bash summarize.sh
+curl -fsS "$url" || bash fallback.sh
+bash -c 'git push origin main
+rm -f lock'
+bash -c 'git push origin main
+echo --no-verify'
+bash -c 'git push --force-with-lease=topic:$sha origin topic'
+bash -c 'gh label list; gh pr create --label triage'
+ssh -i "$HOME/.ssh/key" host rm -rf /srv/old
+docker run -v "$PWD/out:/out" image rm -rf /out/tmp
+bash -c 'rm -rf build
+"$tools/run"'
+git push --force-with-lease="${branch:?}:$sha" origin topic
+curl -fsS "$url" | bash < install.sh
+curl -fsS "$url" | python3 - <<'EOF'
+print(1)
+EOF
+cat <<'EOF'
+git push --force
+EOF

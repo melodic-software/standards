@@ -159,29 +159,32 @@ export function mergeAuditState(options: {
       passed[repo.repository] = repo.headSha;
     }
   }
-  return {
-    schemaVersion: 1,
-    standardsConfigHash,
-    passed,
-  };
+  return { schemaVersion: 1, standardsConfigHash, passed };
 }
+
+type FlaggedEntry = {
+  repository: string;
+  installed: boolean;
+  sandbox: boolean;
+  url: string;
+  failed: string[];
+};
+
+type UninstalledEntry = {
+  repository: string;
+  url: string;
+};
 
 export function buildFlaggedEntries(
   batchReports: readonly BatchAuditReport[],
   jobUrlByBatchId: ReadonlyMap<string, string>,
   fallbackRunUrl: string,
 ): {
-  flagged: {
-    repository: string;
-    installed: boolean;
-    sandbox: boolean;
-    url: string;
-    failed: string[];
-  }[];
-  uninstalled: { repository: string; url: string }[];
+  flagged: FlaggedEntry[];
+  uninstalled: UninstalledEntry[];
 } {
-  const flagged = [];
-  const uninstalled = [];
+  const flagged: FlaggedEntry[] = [];
+  const uninstalled: UninstalledEntry[] = [];
   for (const batch of batchReports) {
     const url = jobUrlByBatchId.get(batch.batchId) || fallbackRunUrl;
     for (const result of batch.results) {

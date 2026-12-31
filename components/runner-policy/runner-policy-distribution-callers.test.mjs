@@ -29,6 +29,7 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
   ["melodic-software/tools", "public"],
+  ["melodic-software/asset-library", "private"],
   ["melodic-software/azure-iac", "private"],
   ["melodic-software/game-studio", "private"],
   ["melodic-software/knowledge-corpus", "private"],
@@ -141,26 +142,10 @@ const WAVE_PATCH_TAG_CALLERS = [
     permissions: ["contents: read", "pull-requests: write", "id-token: write"],
     secrets: [OAUTH_SECRET_MAPPING],
   },
-  {
-    reusable: "checks",
-    job: "checks",
-    permissions: ["contents: read", "pull-requests: read"],
-  },
-  {
-    reusable: "issue-triage-label",
-    job: "triage",
-    permissions: ["issues: write"],
-  },
-  {
-    reusable: "osv-scanner",
-    job: "scan",
-    permissions: ["contents: read"],
-  },
-  {
-    reusable: "zizmor",
-    job: "zizmor",
-    permissions: ["contents: read", "security-events: write"],
-  },
+  { reusable: "checks", job: "checks", permissions: ["contents: read", "pull-requests: read"] },
+  { reusable: "issue-triage-label", job: "triage", permissions: ["issues: write"] },
+  { reusable: "osv-scanner", job: "scan", permissions: ["contents: read"] },
+  { reusable: "zizmor", job: "zizmor", permissions: ["contents: read", "security-events: write"] },
 ];
 
 for (const [tag, sha] of [
@@ -378,8 +363,8 @@ test("standards' own copies of the synced callers match their sources", async ()
 
 test("every target carries the shared automation callers for its visibility", () => {
   const everyTarget = [
-    ["pr-review-caller", "pr-review-version-bump-caller"],
-    ["red-main-recovery-caller"],
+    ["pr-review-caller", "pr-review-status-caller"],
+    ["red-main-recovery-caller", "automation-event-caller"],
   ];
   const privateTarget = [["telemetry-schedule-caller"]];
   const targets = Object.entries(manifest.targets);

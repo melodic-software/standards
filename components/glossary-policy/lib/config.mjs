@@ -95,10 +95,7 @@ function mergePolicyConfigs(base, ...layers) {
       ...merged,
       ...layer,
       ...(resetMapPath ? { glossaryMapPath: null } : {}),
-      mapSections: {
-        ...merged.mapSections,
-        ...(layer.mapSections ?? {}),
-      },
+      mapSections: { ...merged.mapSections, ...(layer.mapSections ?? {}) },
       additionalGlossaryPaths: nextAdditional,
     };
   }
@@ -114,7 +111,7 @@ function parseJsonObject(text, source) {
   }
 }
 
-export async function loadDefaultPolicy({
+async function loadDefaultPolicy({
   defaultPolicyPath = DEFAULT_POLICY_PATH,
   readFile = (file) => readFileFromDisk(file, "utf8"),
 } = {}) {

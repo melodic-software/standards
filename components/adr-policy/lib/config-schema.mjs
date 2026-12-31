@@ -42,11 +42,6 @@ function assertField(definition, value, field) {
     case "boolean":
       if (typeof value !== "boolean") throw new Error(`${field} must be a boolean.`);
       return;
-    case "integer":
-      if (!Number.isInteger(value) || value < definition.minimum) {
-        throw new Error(`${field} must be a positive integer.`);
-      }
-      return;
     case "#/$defs/nonWhitespaceString":
       return assertText(value, field);
     case "#/$defs/repoRelativePath":
@@ -89,8 +84,5 @@ export function validatePolicyOverride(raw, source = "override", { requireAll = 
   raw.allowedDatePatterns?.forEach((pattern, index) => {
     assertPattern(pattern, `${source}: allowedDatePatterns[${index}]`);
   });
-  if (raw.softWordLimit > raw.hardWordLimit) {
-    throw new Error(`${source}: softWordLimit must not exceed hardWordLimit.`);
-  }
   return raw;
 }

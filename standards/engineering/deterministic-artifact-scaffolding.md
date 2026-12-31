@@ -48,13 +48,13 @@ The deterministic boundary must:
 | Organization pull-request and issue-template bytes | This repository's `components/pr-convention-policy/` and `components/issue-body-contract/`, synced to `melodic-software/.github` and delivered from there through GitHub's native organization defaults. GitHub uses a public `.github` repository for defaults and gives repository-local templates precedence. For issue templates, any file in the local `.github/ISSUE_TEMPLATE` directory, including `config.yml`, prevents use of every file from the default repository's `ISSUE_TEMPLATE` directory ([GitHub default community-health files](https://docs.github.com/en/enterprise-cloud@latest/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)). |
 | Repository settings, label definitions, and other provider-expressible governance | The relevant `github-iac` repository. It does not own the template file contents. |
 | Repository-specific GitHub-template overrides | The consuming repository. The override is local behavior, not a partial merge with organization defaults. |
-| Architecture-decision scaffold | The shape in [architecture-decision-records.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md). No template file is synced. |
+| Architecture-decision scaffold | The [template](https://raw.githubusercontent.com/melodic-software/standards/main/components/adr-policy/template.md) in `components/adr-policy/`, read from `main`. It is not synced: ADR folders hold records only. |
 | Report, configuration, and skill scaffolds | The producer that understands the artifact. Admit each shared shape independently; do not create a catalog entry without a live consumer. Anthropic's current [Agent Skills specification](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) defines the required `SKILL.md` surface, but a repository-specific skill generator remains product behavior. |
 
-This repository owns the organization pull-request template and issue forms as
+This repository owns the organization pull-request and issue templates as
 components (`components/pr-convention-policy/` and
 `components/issue-body-contract/`) and syncs them to `melodic-software/.github`
-through the `pr-template` and `issue-forms` entries in
+through the `pr-template` and `issue-templates` entries in
 `distribution/sync-manifest.yml`. GitHub then delivers them to other
 repositories as organization defaults, so no other repository needs a synced
 copy. Configuration boilerplate already owned by a standards component stays in
@@ -67,7 +67,7 @@ convention owns. Link judgment-bearing slots to their authority, such as
 
 ## Where the fields are decided
 
-This convention does not choose pull-request body headings or issue fields.
+This convention does not choose pull-request body headings or issue sections.
 [`filing-prs-and-issues.md`](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) states them,
 generated from `components/pr-convention-policy/policy.json` and
 `components/issue-body-contract/contract.json`; change them there. A

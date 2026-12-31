@@ -153,6 +153,18 @@ def _pid_alive(proc_root: str, pid: int, pstart: str) -> bool:
         return True
 
 
+def _session_claim(raw: object) -> tuple[int, str, str] | None:
+    if not isinstance(raw, dict):
+        return None
+    data = cast("dict[str, object]", raw)
+    pid, cwd = data.get("pid"), data.get("cwd")
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    if not isinstance(cwd, str) or not cwd:
+        return None
+    return pid, str(data.get("procStart") or ""), cwd
+
+
 def _scan_claude_sessions(
     sessions_dir: Path, proc_root: str, paths: set[str]
 ) -> str | None:
@@ -162,27 +174,16 @@ def _scan_claude_sessions(
         return f"unreadable directory: {sessions_dir}"
     for entry in sessions_dir.glob("*.json"):
         try:
-            raw_data: object = json.loads(entry.read_text(encoding="utf-8"))
+            claim = _session_claim(json.loads(entry.read_text(encoding="utf-8")))
         except ValueError:
             continue
         except OSError as exc:
             if exc.errno == errno.ENOENT:
                 continue
             return f"unreadable session {entry}: {exc}"
-        if not isinstance(raw_data, dict):
+        if claim is None:
             continue
-        data = cast("dict[str, object]", raw_data)
-        pid = data.get("pid")
-        cwd = data.get("cwd")
-        if (
-            not isinstance(pid, int)
-            or isinstance(pid, bool)
-            or pid <= 0
-            or not isinstance(cwd, str)
-            or not cwd
-        ):
-            continue
-        pstart = str(data.get("procStart") or "")
+        pid, pstart, cwd = claim
         if _pid_alive(proc_root, pid, pstart):
             add_path(paths, cwd)
     return None
@@ -226,6 +227,13 @@ def _walk_jsonl_files(root_dir: Path) -> tuple[list[Path], str | None]:
     return found, None
 
 
+def _belongs_to_session(transcript: Path, sid: str) -> bool:
+    return bool(sid) and (
+        transcript.name == f"{sid}.jsonl"
+        or f"/{sid}/subagents/" in _norm_slash(str(transcript))
+    )
+
+
 def _scan_claude_projects(
     projects_dir: Path, caller_sid: str, cutoff: int, paths: set[str]
 ) -> str | None:
@@ -237,11 +245,7 @@ def _scan_claude_projects(
     if walk_err:
         return walk_err
     for fpath in files:
-        norm_full = _norm_slash(str(fpath))
-        if caller_sid and (
-            fpath.name == f"{caller_sid}.jsonl"
-            or f"/{caller_sid}/subagents/" in norm_full
-        ):
+        if _belongs_to_session(fpath, caller_sid):
             continue
         try:
             if fpath.stat().st_mtime < cutoff:
@@ -336,8 +340,7 @@ def _scan_codex_sqlite(db_path: Path, cutoff: int, paths: set[str]) -> str | Non
                 )
             else:
                 rows = con.execute(
-                    "SELECT cwd FROM threads WHERE updated_at >= ?",
-                    (cutoff,),
+                    "SELECT cwd FROM threads WHERE updated_at >= ?", (cutoff,)
                 )
             for (cwd,) in rows:
                 if isinstance(cwd, str) and cwd:
@@ -416,11 +419,7 @@ def _record_agy_summary_row(
 
 
 def _scan_agy_db(
-    db_path: Path,
-    wt_base: Path,
-    cutoff: int,
-    paths: set[str],
-    conv_roots: set[str],
+    db_path: Path, wt_base: Path, cutoff: int, paths: set[str], conv_roots: set[str]
 ) -> str | None:
     if not db_path.exists():
         return None
@@ -455,10 +454,7 @@ def _read_conv_mtime(entry: Path) -> tuple[float | None, str | None]:
 
 
 def _scan_agy_conversations(
-    conv_dir: Path,
-    wt_base: Path,
-    cutoff: int,
-    conv_roots: set[str],
+    conv_dir: Path, wt_base: Path, cutoff: int, conv_roots: set[str]
 ) -> str | None:
     if not conv_dir.exists():
         return None
@@ -474,11 +470,7 @@ def _scan_agy_conversations(
 
 
 def _scan_agy_brain_child(
-    child: Path,
-    wt_base: Path,
-    cutoff: int,
-    paths: set[str],
-    conv_roots: set[str],
+    child: Path, wt_base: Path, cutoff: int, paths: set[str], conv_roots: set[str]
 ) -> str | None:
     tpath = child / ".system_generated" / "logs" / "transcript.jsonl"
     try:
@@ -599,12 +591,7 @@ def cmd_collect(argv: list[str]) -> int:
 
     report = {
         "on_win": on_win,
-        "sources": {
-            "claude_code": cc,
-            "codex": cx,
-            "antigravity": ag,
-            "processes": pr,
-        },
+        "sources": {"claude_code": cc, "codex": cx, "antigravity": ag, "processes": pr},
         "in_use": sorted(all_in_use),
         "antigravity_conv_roots": agy_conv_roots,
         "win_lines": win_lines,

@@ -48,13 +48,7 @@ test("scanText detects every blocked bidirectional, zero-width, NUL, variation s
     const sample = `line 1\nab${String.fromCodePoint(codePoint)}cd`;
     const findings = scanText(sample, "AGENTS.md");
     assert.deepEqual(findings, [
-      {
-        file: "AGENTS.md",
-        line: 2,
-        column: 3,
-        codePoint: expectedCode,
-        category,
-      },
+      { file: "AGENTS.md", line: 2, column: 3, codePoint: expectedCode, category },
     ]);
     assert.match(formatFinding(findings[0]), /AML\.CS0041/);
   }
@@ -199,6 +193,13 @@ test("scanFiles reports findings and the first missing file in input order acros
     code: "ENOENT",
     path: path.join(dir, "gone-b.md"),
   });
+});
+
+test("scanFiles reports each finding of a large file", async (t) => {
+  const dir = await tempDir(t, "bidi-unicode-large-");
+  const moreThanTheStackHolds = 200_000;
+  const { length } = await scanBytes(dir, "notes.md", Buffer.alloc(moreThanTheStackHolds));
+  assert.equal(length, moreThanTheStackHolds);
 });
 
 test("parseNullDelimitedPaths decodes UTF-8 paths and fails closed on non-UTF-8 filenames", () => {

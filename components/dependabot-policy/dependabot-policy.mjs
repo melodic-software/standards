@@ -33,11 +33,7 @@ const CONFIG_SCHEMA = parseUniqueJson(
   await readFile(CONFIG_SCHEMA_PATH, "utf8"),
   `repository dependabot policy schema at ${CONFIG_SCHEMA_PATH}`,
 );
-const SCHEMA_VALIDATOR = new Ajv2020({
-  allErrors: false,
-  strict: true,
-  validateFormats: false,
-});
+const SCHEMA_VALIDATOR = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
 const validateConfigStructure = SCHEMA_VALIDATOR.compile(CONFIG_SCHEMA);
 
@@ -393,9 +389,9 @@ function cooldownDaysBelowMinimum(entry, policy) {
   return dayKeys.filter((dayKey) => {
     const value = entry.cooldown?.[dayKey];
     if (dayKey === "default-days") {
-      return typeof value !== "number" || value < policy.cooldownMinimumDays;
+      return typeof value !== "number" || value < policy.cooldownDays.patch;
     }
-    return typeof value === "number" && value < policy.cooldownMinimumDays;
+    return typeof value === "number" && value < policy.cooldownDays.patch;
   });
 }
 
@@ -406,7 +402,7 @@ function cooldownFindings(key, entry, policy) {
       finding(
         "cooldown-below-minimum",
         key,
-        `cooldown ${belowFloor.join(", ")} must each be an integer >= ${policy.cooldownMinimumDays}`,
+        `cooldown ${belowFloor.join(", ")} must each be an integer >= ${policy.cooldownDays.patch}`,
       ),
     ];
   }
@@ -631,11 +627,6 @@ export async function auditRepository({
     validatePolicyStructure,
     "policy",
   );
-  if (policy.cooldownMinimumDays !== policy.cooldownDays.patch) {
-    throw new ConfigurationError(
-      `policy.cooldownMinimumDays (${policy.cooldownMinimumDays}) must equal policy.cooldownDays.patch (${policy.cooldownDays.patch})`,
-    );
-  }
   const rawConfig = await readOptionalJson(resolve(configPath), "repository dependabot policy");
   const exceptions =
     rawConfig === undefined

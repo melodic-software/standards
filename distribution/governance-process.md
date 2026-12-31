@@ -36,12 +36,9 @@ contradicting the change. Until an automated check exists, this is the sole
 control: treat it as required, not optional, precisely because nothing else
 backstops it.
 
-**Automation path.** Once the periodic cross-plugin-source consistency check
-adopted for `claude-code-plugins` is running, extend the same pattern to this
-repository's own normative docs so the check stops depending solely on
-author diligence at merge time. That extension is future work; this document
-records the requirement and its interim owner so the gap is a tracked
-decision, not an unaddressed one.
+**Automation path.** A future periodic cross-doc consistency check can
+replace manual author diligence at merge time; this document records the
+requirement and its interim owner so the gap stays tracked.
 
 ## Review-criterion graduation and retirement
 
@@ -83,10 +80,9 @@ tagging groundwork comes first.
 
 **Feedback loop.** What actually justifies a graduation-candidate scan
 existing at all is a live signal that a criterion is (or isn't) worth its
-prose: managed Code Review's own reaction counts and the self-hosted
-`bughunter-severity` check-run JSON both carry a real per-finding usefulness
-signal today, but nothing routes either back into revising `REVIEW.md` or a
-`standards/review/` criterion. A criterion that fires constantly as a
+prose: managed Code Review's own reaction counts carry a real per-finding
+usefulness signal today, but nothing routes them back into revising `REVIEW.md`
+or a `standards/review/` criterion. A criterion that fires constantly as a
 false positive, or one that never fires at all, currently gets no different
 treatment than one earning its keep. Closing this loop is itself gated on
 the same per-criterion tag/ID scheme above (the signal has to attach to a

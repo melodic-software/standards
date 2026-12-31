@@ -23,7 +23,7 @@
 
 ## Admission evidence
 
-- **Live consumers:** `dotfiles` reads `rendered/claude-code.json` on every computer. The [cloud environment](../cloud-environment/README.md) and `ci-workflows` are planned.
+- **Live consumers:** `dotfiles` reads `rendered/claude-code.json` on every computer. The [cloud environment](../cloud-environment/README.md) merges the same file into the settings of every cloud session. `ci-workflows` is planned.
 - **Owner and outcome:** the owner of the settings. One change reaches every place. To roll back, revert the change here.
 - **Delivery boundary:** the rendered files are data that no program runs. They include access rules, so branch protection is the control.
 - **Alternatives and overlap:** [Rulesync](https://github.com/dyoshikawa/rulesync) 58.0.0, tested on 2026-12-30, translates access rules but has no setting for output style, memory or effort. It published 12 major versions between 2026-12-12 and 2026-12-29.

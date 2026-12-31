@@ -1,3 +1,3 @@
 package hooktiming
 
-var answer = "42"
+var Answer = "42"

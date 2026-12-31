@@ -1,0 +1,6 @@
+id: download-stage
+language: Bash
+rule:
+  any:
+    - matches: download
+    - has: { matches: download, stopBy: end }

@@ -1,10 +1,10 @@
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { LineCounter, parseDocument } from "yaml";
 
 import { isMapping } from "../policy-input.mjs";
-import { ACTIONS_LOCK_PATH, finding, YAML_PARSE_OPTIONS } from "./constants.mjs";
+import { finding, YAML_PARSE_OPTIONS } from "./constants.mjs";
 
 const COMMENT_HEX_TOKENS = /(?<=^|[^0-9a-f])[0-9a-f]{7,40}(?=[^0-9a-f]|$)/giu;
 
@@ -96,37 +96,6 @@ export function pinProvenanceFindings(record) {
     }
   }
   return findings;
-}
-
-export async function readActionsLock(root) {
-  const absoluteFile = path.join(root, ACTIONS_LOCK_PATH);
-  let stat;
-  try {
-    stat = await lstat(absoluteFile);
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return { present: false };
-    }
-    return { present: true, error: `${ACTIONS_LOCK_PATH} could not be read: ${error.message}` };
-  }
-  if (stat.isSymbolicLink()) {
-    return {
-      present: true,
-      error: `${ACTIONS_LOCK_PATH} must be a regular file; workflow symlinks are forbidden`,
-    };
-  }
-  if (!stat.isFile()) {
-    return {
-      present: true,
-      error: `${ACTIONS_LOCK_PATH} must be a regular file`,
-    };
-  }
-  try {
-    const source = await readFile(absoluteFile, "utf8");
-    return { present: true, lock: parseYamlMapping(source, ACTIONS_LOCK_PATH, "lockfile").value };
-  } catch (error) {
-    return { present: true, error: error.message };
-  }
 }
 
 async function indexFiles(root, entries, documentKey, parse) {

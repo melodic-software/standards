@@ -74,6 +74,23 @@ export function readFileAt(root, ref, file) {
   return gitOrNull(root, ["show", `${ref}:./${file}`])?.toString("utf8") ?? null;
 }
 
+export function readFilesAt(root, versions) {
+  const names = versions.map(({ ref, file }) => `${ref}:./${file}`);
+  const output = git(root, ["cat-file", "--batch=%(objectsize)"], {
+    input: `${names.join("\n")}\n`,
+  });
+  let offset = 0;
+  return names.map((name) => {
+    const headerEnd = output.indexOf(NEWLINE_BYTE, offset);
+    const header = output.toString("utf8", offset, headerEnd);
+    offset = headerEnd + 1;
+    if (header === `${name} missing`) return null;
+    const contentStart = offset;
+    offset += Number(header) + 1;
+    return output.toString("utf8", contentStart, offset - 1);
+  });
+}
+
 function parseRawDiff(stdout) {
   const tokens = stdout.split("\0");
   const changes = [];
@@ -94,11 +111,9 @@ function parseRawDiff(stdout) {
   return changes;
 }
 
-export function listChanges(root, ref, { staged = false, env = process.env } = {}) {
+export function listChanges(root, ref, { staged = false, head = null, env = process.env } = {}) {
   const against = staged ? ["--cached"] : [];
-  if (ref !== null) {
-    against.push(ref);
-  }
+  against.push(...[ref, head].filter((commit) => commit !== null));
   const stdout = git(
     root,
     [
@@ -173,6 +188,16 @@ export function listWorktreeChanges(root, ref) {
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+export function readBlobSizes(root, blobs) {
+  if (blobs.length === 0) {
+    return new Map();
+  }
+  const input = `${blobs.join("\n")}\n`;
+  const output = git(root, ["cat-file", "--batch-check=%(objectsize)"], { input });
+  const sizes = output.toString("utf8").split("\n");
+  return new Map(blobs.map((blob, index) => [blob, Number(sizes[index])]));
 }
 
 export function readBlobs(root, blobs) {

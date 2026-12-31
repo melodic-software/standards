@@ -21,6 +21,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `comment-lint` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh), [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh), and [`comment-hygiene.mjs`](comment-hygiene.mjs)) |
 | `lychee-offline` | [`lychee-offline.mjs`](lychee-offline.mjs) (`lychee --offline` layered with [`lychee.toml`](../../lychee.toml) + `automation.json`) |
 | `ty` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
+| `go-test` | [`go-test.mjs`](go-test.mjs) (`go test` in the [packages](../go-analysis/go-packages.mjs) of the changed Go files) |
 | `max-file-lines` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
 | `automation-schema` | [`automation-schema.mjs`](automation-schema.mjs) |
 | `biome` | [`static-analysis.mjs`](static-analysis.mjs) (the same code as `static-analysis`, for `biome` only). Without `automation.json`, `biome.json` and `biome.jsonc`, it does not run |
@@ -33,7 +34,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## PR contract policy
 
-`prContractPolicy` in [`manifest.json`](manifest.json) supplies the organization's PR headings to repositories without a `PULL_REQUEST_TEMPLATE.md`. [`gh-preflight`](https://github.com/melodic-software/gh-preflight#external-provider-manifest-preflightproviderv1), [`pr-preflight.mjs`](../pr-convention-policy/pr-preflight.mjs), and the [`check-contract` gate in `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/pr-require-checks/check-contract) honor [`body.sectionAliases`](../pr-convention-policy/policy.json).
+`prContractPolicy` in [`manifest.json`](manifest.json) supplies the organization's PR headings to repositories without a `PULL_REQUEST_TEMPLATE.md`. [`gh-preflight`](https://github.com/melodic-software/gh-preflight#external-provider-manifest-preflightproviderv1) and the [`check-contract` gate in `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/pr-require-checks/check-contract) honor [`body.sectionAliases`](../pr-convention-policy/policy.json).
 
 ## Policies for the built-in checks
 
@@ -58,7 +59,7 @@ gh preflight describe
 gh preflight check --changed
 ```
 
-`gh-preflight` runs these files from the checkout that the commit hooks keep in the repository, `.git/info/lefthook-remotes/standards-main`, so both apply the same rules. The registered clone then only supplies what that checkout lacks: the installed packages and the `ci-workflows` checkout beside it ([`configured-checkout.mjs`](configured-checkout.mjs)).
+`gh-preflight` runs these files from the checkout that the commit hooks keep in the repository, `.git/info/lefthook-remotes/standards-main`, so both apply the same rules. The registered clone then only supplies the installed packages, which that checkout lacks ([`configured-checkout.mjs`](configured-checkout.mjs)).
 
 Direct wire-protocol invocation:
 
@@ -71,13 +72,15 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 ## Inputs a caller may need to set
 
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
-- **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`.
+- **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. Without one, it uses the base of `gh preflight check`, except in the checks that run the `static-analysis` engine. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`. A check that compares fails when it finds no base, and `comment-lint` and `pre-commit-content` also fail when it holds no merge base, as a shallow clone may; the message gives a fetch or rebase command when one is likely to help, and always the command that leaves the check out.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `biome`, `knip`, `gltf` and `static-analysis` run its code. `ty` installs pinned packages with its code. Clone it beside this repository or set `PREFLIGHT_CI_WORKFLOWS_DIR`; without it, all of them except `ty` fail. Keep it up to date: `biome`, `knip`, `gltf` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
+- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `biome`, `knip`, `gltf` and `static-analysis` run its code. `ty` installs pinned packages with its code. The shared [`lefthook.yml`](../../lefthook.yml) lists it under `remotes` beside this repository, so Lefthook keeps `.git/info/lefthook-remotes/ci-workflows-main` and updates it once a day at the next hook; without a network the last state stays. A branch of `ci-workflows` is judged by its own files. `PREFLIGHT_CI_WORKFLOWS_DIR` names another checkout, for example to check against a change of the same day. Where Lefthook has fetched none, a clone beside this repository is read as it is; without any, all of them except `ty` fail. `biome`, `knip`, `gltf` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
 
 A check that a changed file needs fails when its tool is missing, and says how to install it. A missing tool that no changed file needs has no effect. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
 `ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them: as errors when `uv` or the `ci-workflows` checkout is missing, and as warnings after a failed download. It still fails on every other type error.
+
+In a worktree without `node_modules`, `knip` and `biome` install the packages of the lockfile once and keep them in `static-analysis-packages` in the Git folder that all worktrees share. An install after a changed lockfile removes what no check used for seven days.
 
 ## Validation
 

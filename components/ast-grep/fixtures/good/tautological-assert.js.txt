@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+
+export async function check(actual, expected, value, compute, next, expect) {
+  assert.equal(actual, expected);
+  assert.strictEqual(actual, 1);
+  assert.notEqual(value, value);
+  assert.ok(value !== value);
+  assert.ok(value != value);
+  expect(actual).toBe(expected);
+  expect(value).not.toBe(value);
+  assert.deepEqual(compute(actual), compute(actual));
+  expect(await next()).toBe(await next());
+  let x = 0;
+  assert.equal(x += 1, x += 1);
+  assert.strictEqual((x += 1) + 1, (x += 1) + 1);
+}
+
+export function* checkYield() {
+  assert.equal(yield 1, yield 1);
+  assert.strictEqual((yield 2) + 1, (yield 2) + 1);
+}

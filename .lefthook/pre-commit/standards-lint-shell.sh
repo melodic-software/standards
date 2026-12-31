@@ -1,13 +1,7 @@
 #!/bin/sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 [ "$#" -gt 0 ] || exit 0
-standards_root=${src%/.lefthook/pre-commit/*}
-# shellcheck source=../../components/lefthook/lib/missing-tool.sh
-. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 # shellcheck source=../../components/lefthook/lib/shell-files.sh
 . "$standards_root/components/lefthook/lib/shell-files.sh" || exit 1
 # shellcheck source=../../components/lefthook/lib/shellcheck-run.sh
@@ -18,7 +12,7 @@ for f in "$@"; do
 done
 [ "$#" -gt 0 ] || exit 0
 checks_require_tool shellcheck 'https://github.com/koalaman/shellcheck#installing'
-rcfile=$(shellcheck_resolve_rcfile "${src%/*}/../..")
+rcfile=$(shellcheck_resolve_rcfile "$standards_root")
 
 tmp=
 SHELLCHECK_SOURCE_TREE=
@@ -29,7 +23,7 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
-  shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
+  shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
   exit "$?"
 fi
-printf '%s\0' "$@" | shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE"
+printf '%s\0' "$@" | shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE"

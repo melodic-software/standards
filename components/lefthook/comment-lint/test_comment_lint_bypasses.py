@@ -144,10 +144,7 @@ class CommentAboveADirective(unittest.TestCase):
                 '/* eslint no-console: "error", max-len: ["error", 80] */',
                 "// Stryker restore all",
             ],
-            "a.yml": [
-                "# yaml-language-server: $schema=./a.json",
-                "# yamllint enable",
-            ],
+            "a.yml": ["# yaml-language-server: $schema=./a.json", "# yamllint enable"],
             "a.cs": ["#pragma warning restore CA1031"],
             "a.go": ["//go:build linux"],
             "a.lua": [

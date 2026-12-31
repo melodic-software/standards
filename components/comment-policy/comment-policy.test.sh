@@ -5,25 +5,22 @@ root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 source_file="$root/components/comment-policy/comment-policy.org.yaml"
-own_copy="$root/docs/conventions/comment-policy.org.yaml"
 yaml_package="$root/distribution/package.json"
 
 parsed="$(node -e "const yaml = require('module').createRequire(process.argv[1])('yaml');
 const d = yaml.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
-process.stdout.write([Object.keys(d).join(','), d.comment_posture, d.comment_lint, d.doc_scope, d.doc_max_lines, ...d.comment_lint_allow].join('\n'));" \
+process.stdout.write([Object.keys(d).join(','), d.comment_posture, d.comment_lint, d.doc_scope, ...d.comment_lint_allow].join('\n'));" \
   "$yaml_package" "$source_file")"
 assert_exit 'the org file parses as YAML' 0 "$?"
 mapfile -t fields <<<"$parsed"
-assert_eq 'only org-wide keys' 'comment_posture,comment_lint,doc_scope,doc_max_lines,comment_lint_allow' "${fields[0]}"
+assert_eq 'only org-wide keys' 'comment_posture,comment_lint,doc_scope,comment_lint_allow' "${fields[0]}"
 assert_eq 'posture is necessary' necessary "${fields[1]}"
 assert_eq 'lint is block' block "${fields[2]}"
 assert_eq 'doc comments are kept for outside readers only' public "${fields[3]}"
-assert_eq 'a doc comment holds at most 5 lines of text' 5 "${fields[4]}"
-patterns=("${fields[@]:5}")
+patterns=("${fields[@]:4}")
 
 markers=(
   '# cant-fail-ok: asserts the exit code only'
-  '# guardrails-commit-msg-convention v2'
   "$(sed -n "s/^PAGES_PUBLISH_MARKER='\(.*\)'$/\1/p" "$root/components/cloud-environment/setup.sh")"
   "# $(sed -n 's/.*"fixGuidance": ".* put `\([^`]*\)` on it.*/\1/p' "$root/components/literal-ban-policy/model-version.json")"
 )
@@ -47,11 +44,5 @@ bad_reasons="$(awk '
   { n = 0 }
 ' "$source_file")"
 assert_eq 'every allow entry has a reason of at most 2 lines ending in a URL' '' "$bad_reasons"
-
-if cmp -s "$source_file" "$own_copy"; then
-  pass "standards' own copy matches the component"
-else
-  fail "standards' own copy matches the component" "copy $source_file to $own_copy"
-fi
 
 [[ $FAILED -eq 0 ]] || exit 1

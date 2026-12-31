@@ -237,29 +237,29 @@ check_shared_default_mode
 check_excluded_files() {
   local mode="$1" exclude hook_out copy='console.log( "copy" )'
   exclude='{ "checks": { "staticAnalysis": { "mode": "'$mode'", "tools": { "biome": { "exclude": [
-    { "glob": "vendor/**", "reason": "a copy" }] } } } } }'
+    { "glob": "copies/**", "reason": "a copy" }] } } } } }'
   git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
-  mkdir -p "$enforcing_repo/vendor"
-  printf '%s\n' "$copy" >"$enforcing_repo/vendor/copy.js"
+  mkdir -p "$enforcing_repo/copies"
+  printf '%s\n' "$copy" >"$enforcing_repo/copies/copy.js"
   printf '%s\n' "$exclude" >"$enforcing_repo/automation.json"
-  git -C "$enforcing_repo" add vendor/copy.js automation.json
+  git -C "$enforcing_repo" add copies/copy.js automation.json
   run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
   assert_exit "$mode: an exclusion in automation.json does not count in the commit that adds it" 1 "$?"
 
-  git -C "$enforcing_repo" reset -q vendor/copy.js
+  git -C "$enforcing_repo" reset -q copies/copy.js
   commit_settings "$enforcing_repo" "$exclude"
-  git -C "$enforcing_repo" add vendor/copy.js
+  git -C "$enforcing_repo" add copies/copy.js
   run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
   assert_exit "$mode: standards-lint-js leaves out a file that automation.json excludes" 0 "$?"
   run_hook_job "$enforcing_repo" standards-format-js >/dev/null
-  assert_eq "$mode: standards-format-js does not change that file" "$copy" "$(cat "$enforcing_repo/vendor/copy.js")"
+  assert_eq "$mode: standards-format-js does not change that file" "$copy" "$(cat "$enforcing_repo/copies/copy.js")"
 
   printf '%s\n' "$copy" >"$enforcing_repo/own.js"
   git -C "$enforcing_repo" add own.js
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
   assert_exit "$mode: standards-lint-js still checks the other files" 1 "$?"
   assert_contains "$mode: the other file is named" "$hook_out" 'own.js:1'
-  assert_not_contains "$mode: the excluded file is not named" "$hook_out" 'vendor/copy.js'
+  assert_not_contains "$mode: the excluded file is not named" "$hook_out" 'copies/copy.js'
   git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
 }
 check_excluded_files enforcing
@@ -353,6 +353,26 @@ check_layered_biome_config() {
   assert_exit "$label: standards-format-js leaves css and HTML lint errors to standards-lint-js" 0 "$?"
   assert_eq "$label: standards-format-js formats HTML" '<main><img src="a.png"></main>' "$(cat "$dir/page.html")"
   git -C "$dir" rm -qf page.css page.html page.htm
+
+  printf "on:   push\nenv:\n  A: 'one'\n" >"$dir/flow.yml"
+  run_biome_job "$dir" standards-format-js >/dev/null
+  assert_exit "$label: standards-format-js accepts valid YAML" 0 "$?"
+  assert_eq "$label: standards-format-js formats YAML" $'on: push\nenv:\n  A: "one"' "$(cat "$dir/flow.yml")"
+  printf 'env: [one\n' >"$dir/flow.yml"
+  hook_out="$(run_biome_job "$dir" standards-format-js)"
+  assert_exit "$label: standards-format-js refuses broken YAML" 1 "$?"
+  assert_contains "$label: the broken YAML file is named" "$hook_out" 'flow.yml:'
+  git -C "$dir" rm -qf flow.yml
+
+  mkdir -p "$dir/tools/vendor/lib"
+  printf "on:   push\nenv:\n  A: 'one'\n" >"$dir/tools/vendor/lib/flow.yml"
+  printf '%s\n' 'export function f(){eval("1")}' >"$dir/tools/vendor/lib/code.js"
+  run_biome_job "$dir" standards-format-js >/dev/null
+  assert_exit "$label: standards-format-js accepts a change in vendor/" 0 "$?"
+  assert_eq "$label: standards-format-js leaves YAML in vendor/ as it is" $'on:   push\nenv:\n  A: \'one\'' "$(cat "$dir/tools/vendor/lib/flow.yml")"
+  run_biome_job "$dir" standards-lint-js >/dev/null
+  assert_exit "$label: standards-lint-js leaves out vendor/" 0 "$?"
+  git -C "$dir" rm -qrf tools/vendor
 
   printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
   run_biome_job "$dir" standards-format-js >/dev/null

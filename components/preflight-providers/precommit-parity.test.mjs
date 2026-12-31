@@ -10,6 +10,7 @@ import {
   filterExcludedFiles,
   getToolExcludeGlobs,
   isRunCheckEnabled,
+  keepRegularFiles,
   loadRepoAutomation,
 } from "./automation-config.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
@@ -22,6 +23,17 @@ import { parseContentScanStderr, runPreCommitContent } from "./pre-commit-conten
 import { runCheck } from "./provider.mjs";
 import { parseRuffJsonOutput, runRuffCheck } from "./ruff-check.mjs";
 import { parseTyConciseOutput, runTyCheck } from "./ty-check.mjs";
+
+test("a file that is gone is left out of a check, but one that cannot be read stops it", (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-regular-files-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, "folder"));
+  writeFileSync(path.join(dir, "kept.py"), "");
+  const files = ["kept.py", "deleted.py", "folder", "kept.py/was-a-folder.py"];
+  assert.deepEqual(keepRegularFiles(dir, files), ["kept.py"]);
+  const tooLong = `${"x".repeat(300)}.py`;
+  assert.throws(() => keepRegularFiles(dir, [tooLong]), { code: "ENAMETOOLONG" });
+});
 
 function initGitRepo(initialFiles) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "preflight-precommit-parity-"));
@@ -46,11 +58,7 @@ test("automation-config layers check-defaults.json with repo automation.json ove
       JSON.stringify({
         checks: {
           runChecks: { execBit: false },
-          staticAnalysis: {
-            tools: {
-              ty: { exclude: [{ glob: "generated/**" }] },
-            },
-          },
+          staticAnalysis: { tools: { ty: { exclude: [{ glob: "generated/**" }] } } },
         },
       }),
       "utf8",
@@ -121,9 +129,7 @@ test("exec-bit respects automation.json checks.runChecks.execBit = false", async
 });
 
 test("pre-commit-content detects hardcoded machine-specific paths in worktree edits via standards SSOT", async () => {
-  const repo = initGitRepo({
-    "README.md": "# demo\n",
-  });
+  const repo = initGitRepo({ "README.md": "# demo\n" });
   try {
     const badPath = ["/", "Users", "/jdoe/repos/demo"].join("");
     writeFileSync(path.join(repo, "notes.txt"), `see ${badPath}\n`, "utf8");
@@ -157,8 +163,8 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
 test("parseContentScanStderr extracts file, line, rule, and skips summary banners", () => {
   const samplePath = ["/", "home", "/example/project"].join("");
   const sample = [
-    `src/cfg.sh:12: hardcoded path ${samplePath}`,
-    "src/key.txt: secret pattern matched",
+    `src/cfg.sh:12: machine-specific path (${samplePath})`,
+    "src/key.txt: secret or credential pattern in the path: token",
     "guardrails: remove the secrets or machine-specific paths above",
   ].join("\n");
   const parsed = parseContentScanStderr(sample);
@@ -265,11 +271,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
     "bad.py": 'x: int = "not-an-int"\n',
   });
   try {
-    const findings = await runTyCheck({
-      repoRoot: repo,
-      files: ["bad.py"],
-      env: process.env,
-    });
+    const findings = await runTyCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "ty");
     assert.ok(
@@ -277,11 +279,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
       `unexpected rule: ${findings[0].rule}`,
     );
 
-    const viaProvider = await runCheck({
-      checkId: "exec-bit",
-      repoRoot: repo,
-      files: ["bad.py"],
-    });
+    const viaProvider = await runCheck({ checkId: "exec-bit", repoRoot: repo, files: ["bad.py"] });
     assert.deepEqual(viaProvider, []);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -290,9 +288,7 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
 
 test("max-file-lines flags oversized changed files via standards SSOT engine", async () => {
   const oversized = `${Array.from({ length: 1050 }, (_, i) => `const x${i} = ${i};`).join("\n")}\n`;
-  const repo = initGitRepo({
-    "src/small.js": "export const ok = 1;\n",
-  });
+  const repo = initGitRepo({ "src/small.js": "export const ok = 1;\n" });
   try {
     writeFileSync(path.join(repo, "src/big.js"), oversized, "utf8");
     const findings = await runMaxFileLines({

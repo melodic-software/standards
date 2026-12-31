@@ -1,15 +1,15 @@
+import { evaluateKnownAccountIds, evaluateModelVersions } from "./added-names.mjs";
 import {
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
   evaluateDeepParentTraversals,
   evaluateDiffMutationReport,
-  evaluateFunctionParams,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
-import { evaluateJobTimeouts } from "./job-timeouts.mjs";
-import { evaluateModelVersions } from "./model-versions.mjs";
+import { evaluateNamingFailingFile } from "./failing-file.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -208,7 +208,6 @@ function collectMonotonicPairs(sources, ratchets) {
   return [
     run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
     run((f) => evaluateInlineScriptLines(f, ratchets.maxInlineScriptLines)),
-    run((f) => evaluateFunctionParams(f, ratchets.maxParams)),
     run((f) => evaluateDeepParentTraversals(f, ratchets.noDeepParentTraversal)),
     [
       evaluateCantFailTests(files, ratchets.cantFailTests, repositoryFiles),
@@ -244,11 +243,8 @@ function collectMonotonicPairs(sources, ratchets) {
     ),
     run((f) => evaluateWorkflowComments(f, ratchets.zeroWorkflowComments)),
     run((f) => evaluateWorkflowLineCount(f, ratchets.maxWorkflowLines)),
-    run((f) => evaluateJobTimeouts(f, ratchets.requireJobTimeout)),
     run((f) =>
-      evaluateActionShaPins(f, ratchets.requireShaPins, {
-        strict: ratchets.requireShaPinsStrict,
-      }),
+      evaluateActionShaPins(f, ratchets.requireShaPins, { strict: ratchets.requireShaPinsStrict }),
     ),
     run((f) => evaluateLegacyGithubJs(f, ratchets.banLegacyGithubJs)),
     [
@@ -286,6 +282,10 @@ function resolveHelperPool(explicitHelpers, repositoryFiles, fallbackFiles) {
 }
 
 export function evaluatePolicyRatchets(input) {
+  return evaluateNamingFailingFile(evaluateRules, input);
+}
+
+function evaluateRules(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
   const mutationReport = evaluateDiffMutationReport({
@@ -340,7 +340,12 @@ export function evaluatePolicyRatchets(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
+  const gdtoolkitTargets = input.trackedPaths
+    ? input.trackedPaths.map((filePath) => ({ path: filePath }))
+    : [...input.files, ...(input.fixtureFiles ?? [])];
+  classifyBySeverity(evaluateBannedGdtoolkitConfigs(gdtoolkitTargets), mode, buckets);
   classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
+  classifyBySeverity(evaluateKnownAccountIds(input.files, baseFiles, ratchets), mode, buckets);
 
   return {
     ok: buckets.blockingFindings.length === 0,
@@ -375,11 +380,7 @@ export function strictestResult(baseResult, headResult) {
     [...baseResult.advisoryFindings, ...headResult.advisoryFindings],
     seenKeys,
   );
-  return {
-    ok: blockingFindings.length === 0,
-    blockingFindings,
-    advisoryFindings,
-  };
+  return { ok: blockingFindings.length === 0, blockingFindings, advisoryFindings };
 }
 
 export function strictestMode(modes) {

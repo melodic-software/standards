@@ -41,8 +41,7 @@ of the same comment passes with it.
 
 A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
 checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
-public: code outside the repository can reach what it documents; none) and it has at most
-<doc-max-lines> lines of text that count (doc_reference.py; default: no limit). One that fails prints one finding.
+public: code outside the repository can reach what it documents; none). One that fails prints one finding.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in
@@ -74,12 +73,11 @@ MESSAGES = {
     "necessary": (
         "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
         "a test, or state a concise local invariant (Why: / Invariant:) or cite the outside "
-        "source that forces this code in at most {max_lines} comment lines; "
-        "/code-tidying:remove-comments fixes it"
+        "source that forces this code in at most {max_lines} comment lines"
     ),
     "none": (
         "comment outside the none posture: delete it and hold its rule in a name, a type or a "
-        "test; /code-tidying:remove-comments fixes it"
+        "test"
     ),
 }
 
@@ -437,7 +435,7 @@ class LintOptions(NamedTuple):
     hunks: list | None = None
     keep_opening: bool = False
     orphans: bool = False
-    docs: Any = _DOCS.DocRule()
+    doc_scope: str = "all"
     tree: Path | None = None
 
 
@@ -490,7 +488,7 @@ def _file_layout(
         block_of=_paragraphs(lines, run_of),
         shebangs=shebangs,
         regions=regions,
-        docs=_DOCS.judge(file, options.docs),
+        docs=_DOCS.judge(file, options.doc_scope),
         max_lines=options.max_lines,
     )
 
@@ -906,7 +904,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--allow", type=Path)
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--doc-scope", choices=("all", "public", "none"), default="all")
-    parser.add_argument("--doc-max-lines", type=int)
     parser.add_argument("--diff", type=Path)
     parser.add_argument("--keep-opening", type=Path)
     parser.add_argument("--orphans", action="store_true")
@@ -936,7 +933,7 @@ def main(argv: list[str]) -> int:
             hunks=hunks.get(path),
             keep_opening=path in keep,
             orphans=args.orphans,
-            docs=_DOCS.DocRule(args.doc_scope, args.doc_max_lines),
+            doc_scope=args.doc_scope,
             tree=args.root,
         )
         added = ranges.get(path, [])

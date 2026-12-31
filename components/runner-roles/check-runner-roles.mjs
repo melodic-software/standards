@@ -24,10 +24,7 @@ const ARM_FALLBACK = "ubuntu-24.04-arm";
 const SMALL_MACHINE_MINUTES = 15;
 const LIGHT_FALLBACKS = new Set([LIGHT_FALLBACK, STANDARD_FALLBACK]);
 
-const CALLER_CHOICE = {
-  label: "a role its caller chooses",
-  traits: { small: true },
-};
+const CALLER_CHOICE = { label: "a role its caller chooses", traits: { small: true } };
 export const PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
 const RETIRED_INPUTS = ["runner", "agent-runner", "control-runner"];
 const MOVABLE_WRITES = new Set(["issues", "pull-requests"]);
@@ -215,14 +212,10 @@ function readRole(job, isPublic, catalog) {
   }
   const chosenStatic = CHOSEN_ROLE_STATIC_FALLBACK.exec(text);
   if (chosenStatic) {
-    return {
-      problem: `falls back to '${chosenStatic[1]}'; write ${CHOSEN_ROLE_EXPRESSION}`,
-    };
+    return { problem: `falls back to '${chosenStatic[1]}'; write ${CHOSEN_ROLE_EXPRESSION}` };
   }
   if (CHOSEN_ROLE_PREFIX.test(text)) {
-    return {
-      problem: `uses an unexpected fallback expression; write ${CHOSEN_ROLE_EXPRESSION}`,
-    };
+    return { problem: `uses an unexpected fallback expression; write ${CHOSEN_ROLE_EXPRESSION}` };
   }
   const named = NAMED_ROLE.exec(text);
   if (named) {

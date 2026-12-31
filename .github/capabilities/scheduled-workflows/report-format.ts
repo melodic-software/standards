@@ -1,3 +1,9 @@
+import {
+  type IssueBodyContract,
+  loadIssueBodyContract,
+  renderContractIssueBody,
+} from "#components/issue-body-contract/issue-body.mts";
+
 import { OWNER } from "../shared/github.ts";
 import type { ScheduleEntry } from "./cron-schedule.ts";
 
@@ -102,63 +108,90 @@ export function renderTable(rows: readonly string[]): string {
   ].join("\n");
 }
 
-export function renderIssueBody(rows: readonly string[], runUrl: string): string {
-  return `${MARKER}
+export type RepositoryVisibility = "public" | "private";
 
-## Steps to reproduce
-
-1. Open the newest run of each workflow listed under Actual behavior.
-2. If a workflow did not start, open its page and check its schedule.
-
-## Expected behavior
-
-Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE}
-
-## Actual behavior
-
-[This check](${runUrl}) found scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:
-
-${renderTable(rows)}
-
-The daily check rewrites this list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual run does not. A workflow that is disabled on GitHub is left out.
-
-## Severity
-
-medium
-
-## Severity justification
-
-A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.
-`;
+export interface ScheduledWorkflowIssueInput {
+  readonly visibility: RepositoryVisibility;
+  readonly rows: readonly string[];
+  readonly runUrl: string;
+  readonly contract?: IssueBodyContract;
 }
 
-export function renderPrivateIssueBody(rows: readonly string[], runUrl: string): string {
-  return `${PRIVATE_MARKER}
+const ISSUE_GOAL =
+  "Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.";
 
-## Steps to reproduce
+const ISSUE_ACCEPTANCE_CRITERIA =
+  "- Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
 
-Open the newest run of each workflow listed under Actual behavior.
+const FIX_CONSTRAINT =
+  "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run.";
 
-## Expected behavior
+const COUNTING_CONSTRAINT =
+  "- A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
 
-The newest scheduled run of every workflow in this repository succeeds. A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE}
+const NON_FIX_CONSTRAINT =
+  "- Disabling the workflow, removing its schedule, ignoring the failed step, or only raising `timeout-minutes` is not a fix.";
 
-## Actual behavior
+const LIMITS_SOURCE = `[the audit that sets these limits](https://github.com/${OWNER}/standards/blob/main/.github/capabilities/scheduled-workflows/report-format.ts)`;
 
-[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:
+const EXPECTED_BEHAVIOR_COMMON = `A follow-up workflow, which starts after another workflow (\`workflow_run\`), stays below this limit: ${FOLLOW_UP_RULE}. ${UPDATE_RULE} Source: ${LIMITS_SOURCE}.`;
 
-${renderTable(rows)}
+interface VisibilityIssueCopy {
+  readonly marker: string;
+  readonly extraConstraints: readonly string[];
+  readonly expectedScheduled: string;
+  readonly actualSummary: string;
+  readonly stepsToReproduce: (actualHeading: string) => string;
+}
 
-Fix: correct what made the run fail or run out of time, then re-run it or wait for the next scheduled run. Disabling the workflow, removing its schedule, ignoring the failed step or only raising \`timeout-minutes\` is not a fix.
+const VISIBILITY_COPY: Readonly<Record<RepositoryVisibility, VisibilityIssueCopy>> = {
+  public: {
+    marker: MARKER,
+    extraConstraints: ["- A workflow that is disabled on GitHub is left out."],
+    expectedScheduled: `Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles.`,
+    actualSummary:
+      "scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:",
+    stepsToReproduce: (actualHeading) =>
+      [
+        `1. Open the newest run of each workflow listed under ${actualHeading}.`,
+        "2. If a workflow did not start, open its page and check its schedule.",
+      ].join("\n"),
+  },
+  private: {
+    marker: PRIVATE_MARKER,
+    extraConstraints: [],
+    expectedScheduled: "The newest scheduled run of every workflow in this repository succeeds.",
+    actualSummary: `scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:`,
+    stepsToReproduce: (actualHeading) =>
+      `Open the newest run of each workflow listed under ${actualHeading}.`,
+  },
+};
 
-The daily check rewrites this list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual or skipped run does not.
-
-## Severity
-
-medium
-
-## Severity justification
-
-A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.
-`;
+export function renderIssueBody({
+  visibility,
+  rows,
+  runUrl,
+  contract,
+}: ScheduledWorkflowIssueInput): string {
+  const resolvedContract = contract ?? loadIssueBodyContract();
+  const actualHeading = resolvedContract.sections["actual-behavior"]?.heading ?? "Actual behavior";
+  const copy = VISIBILITY_COPY[visibility];
+  return renderContractIssueBody({
+    type: "bug",
+    marker: copy.marker,
+    sections: {
+      goal: ISSUE_GOAL,
+      "acceptance-criteria": ISSUE_ACCEPTANCE_CRITERIA,
+      constraints: [
+        FIX_CONSTRAINT,
+        COUNTING_CONSTRAINT,
+        ...copy.extraConstraints,
+        NON_FIX_CONSTRAINT,
+      ].join("\n"),
+      "expected-behavior": `${copy.expectedScheduled} ${EXPECTED_BEHAVIOR_COMMON}`,
+      "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
+      "steps-to-reproduce": copy.stepsToReproduce(actualHeading),
+    },
+    contract: resolvedContract,
+  });
 }

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -94,6 +96,16 @@ test("an old finding passes in a renamed file until the file has one more", (t) 
   assert.match(runHook(rootDir, "é[1].ps1").stderr, /^é\[1\]\.ps1: .* 1 before, 2 now\.$/mu);
 });
 
+test("a file that moves out of a skipped folder brings its findings as new", (t) => {
+  const { rootDir } = useRepository(t);
+  const rest = "$one = 1\n$two = 2\n$three = 3\n";
+  commitFiles(rootDir, { "tests/run.ps1": `Wait-Process -Timeout 30\n${rest}`, "src/a.ps1": rest });
+  git(rootDir, "mv", "tests/run.ps1", "src/run.ps1");
+  const run = runHook(rootDir, "src/run.ps1");
+  assertPasses(run);
+  assert.match(run.stdout, /\[UnnamedTimeout\] 0 before, 1 now\./u);
+});
+
 test("a syntax error and a suppressed finding do not fail here", (t) => {
   const { rootDir } = useRepository(t);
   const suppression = `[Diagnostics.CodeAnalysis.SuppressMessageAttribute('${RULE}', '')]\nparam()\n`;
@@ -133,4 +145,53 @@ test("a check that is switched off reads nothing", (t) => {
   commitFiles(rootDir, staticAnalysis({ tools: { psscriptanalyzer: { enabled: false } } }));
   stage(rootDir, { "run.ps1": NEGATED });
   assertPasses(runHook(rootDir, "run.ps1"));
+});
+
+test("up to 8 staged files check the 4 formatting rules with real rule names and pass once formatted", (t) => {
+  const { rootDir } = useRepository(t);
+  const unformatted = "if($ready){\nWrite-Output 'go'\n}\n";
+  const formatted = "if ($ready) {\n    Write-Output 'go'\n}\n";
+  stage(rootDir, { "src/format.ps1": unformatted });
+  const bad = runHook(rootDir, "src/format.ps1");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /\[PSUseConsistentWhitespace\]/u);
+  assert.match(bad.stderr, /\[PSUseConsistentIndentation\]/u);
+  assert.equal(fs.readFileSync(path.join(rootDir, "src/format.ps1"), "utf8"), unformatted);
+  stage(rootDir, { "src/format.ps1": formatted });
+  assertPasses(runHook(rootDir, "src/format.ps1"));
+});
+
+test("per-rule automation.json exclusion filters individual formatting rules", (t) => {
+  const { rootDir } = useRepository(t);
+  const indentOnly = "if ($ready) {\nWrite-Output 'go'\n}\n";
+  commitFiles(
+    rootDir,
+    excluding({
+      glob: "src/**",
+      rule: "PSUseConsistentIndentation",
+      reason: "a captured source",
+    }),
+  );
+  stage(rootDir, { "src/format.ps1": indentOnly });
+  assertPasses(runHook(rootDir, "src/format.ps1"));
+
+  stage(rootDir, { "src/format.ps1": "if($ready){\nWrite-Output 'go'\n}\n" });
+  const bad = runHook(rootDir, "src/format.ps1");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /\[PSUseConsistentWhitespace\]/u);
+  assert.doesNotMatch(bad.stderr, /\[PSUseConsistentIndentation\]/u);
+});
+
+test("more than 8 staged files skip pre-commit formatting check while still running custom rules", (t) => {
+  const { rootDir } = useRepository(t);
+  const unformatted = "if($ready){\nWrite-Output 'go'\n}\n";
+  const names = Array.from({ length: 9 }, (_, i) => `src/f${String(i)}.ps1`);
+  const files = Object.fromEntries(names.map((name) => [name, unformatted]));
+  files[names[0]] = `${unformatted}${NEGATED}`;
+  stage(rootDir, files);
+  const run = runHook(rootDir, ...names);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /skipping pre-commit formatting for 9 staged files \(limit 8\)/u);
+  assert.match(run.stderr, /\[PositiveConditionFirst\]/u);
+  assert.doesNotMatch(run.stderr, /\[PSUseConsistent(?:Whitespace|Indentation)\]/u);
 });

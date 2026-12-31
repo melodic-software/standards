@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-29.1'
+SCRIPT_VERSION='2026-12-30.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -16,6 +16,7 @@ VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
 AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md'
+AGENT_SETTINGS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json'
 CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
@@ -60,6 +61,21 @@ install_agent_instructions() {
   [[ -s "$dest" ]] ||
     printf '%s\n' "The user's global instructions could not be downloaded from $AGENT_INSTRUCTIONS_URL. Read them there before you start. If that fails too, say so first in your reply." >"$dest"
   return 1
+}
+
+install_agent_settings() {
+  local dest="$1" fetched="$1.fetched.$$" merged="$1.merged.$$" current="$1" rc=1
+  mkdir -p "${dest%/*}" || return 1
+  [[ -s "$dest" ]] || current='/dev/null'
+  if fetch_to "$AGENT_SETTINGS_URL" "$fetched" &&
+    jq -n --slurpfile current "$current" --slurpfile shared "$fetched" '
+      ($current[0] // {}) as $current | $shared[0] as $shared | ($current.permissions.deny // []) as $deny
+      | $current * $shared | .permissions.deny = $deny + ($shared.permissions.deny - $deny)
+    ' >"$merged" 2>>"$LOG" && mv -f "$merged" "$dest"; then
+    rc=0
+  fi
+  rm -f "$fetched" "$merged"
+  return "$rc"
 }
 
 log_retired_inputs() {
@@ -204,6 +220,9 @@ action_default() {
     in_inputs && wanted && /^    default: / { gsub(/[\047"]/, "", $2); print $2; exit }
   ' "$1"
 }
+action_env() {
+  sed -n -E "s/^[[:space:]]+$2:[[:space:]]*['\"]?([^'\"#[:space:]]+)['\"]?.*\$/\1/p" "$1" | head -n 1
+}
 linux_install_env() {
   local action="$1" name="$2" version="$3"
   sed -n -E "s/^        $name: //p" "$action" | head -n 1 |
@@ -244,10 +263,10 @@ install_ci_release_tool() {
     install_release_binary "$tool" "$installer" "$work"
 }
 install_sqruff() {
-  local shared="$2/actions/_shared/install-release.sh" installer="$2/actions/check-static-analysis/install-sqruff.sh"
-  mkdir -p "${shared%/*}" "${installer%/*}" && cp "$1" "$shared" &&
+  local installer="$1/actions/check-static-analysis/install-sqruff.sh"
+  mkdir -p "${installer%/*}" &&
     fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/install-sqruff.sh" "$installer" &&
-    install_release_binary sqruff "$installer" "$2"
+    install_release_binary sqruff "$installer" "$1"
 }
 install_hadolint() {
   local work="$1" installer="$1/install-hadolint.sh"
@@ -256,28 +275,72 @@ install_hadolint() {
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
   install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
+install_golangci_lint() {
+  local folder="$1/actions/install-golangci-lint" action="$1/actions/install-golangci-lint/action.yml"
+  mkdir -p "$folder" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/action.yml" "$action" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/install-linux.sh" "$folder/install-linux.sh" || return 1
+  GOLANGCI_LINT_VERSION="$(action_default "$action" version)" \
+  GOLANGCI_LINT_SHA256="$(action_default "$action" sha256)" \
+  GOLANGCI_LINT_SHA256_ARM64="$(action_default "$action" sha256-arm64)" \
+  GITHUB_OUTPUT="$1/github-output" \
+    install_release_binary golangci-lint "$folder/install-linux.sh" "$1"
+}
+install_lua_tools() {
+  local installer="$1" work="$2" action="$2/check-lua.yml" version sha
+  if ! fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-lua/action.yml" "$action"; then
+    report_hook_tool stylua 1
+    report_hook_tool selene 1
+    return 1
+  fi
+  version="$(action_env "$action" STYLUA_VERSION)"
+  sha="$(action_env "$action" STYLUA_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/JohnnyMorganz/StyLua/releases/download/v$version/stylua-linux-x86_64.zip" \
+    ARCHIVE_MEMBER=stylua \
+    install_release_binary stylua "$installer" "$work"
+  report_hook_tool stylua "$?"
+  version="$(action_env "$action" SELENE_VERSION)"
+  sha="$(action_env "$action" SELENE_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/Kampfkarren/selene/releases/download/$version/selene-light-$version-linux.zip" \
+    ARCHIVE_MEMBER=selene \
+    install_release_binary selene "$installer" "$work"
+  report_hook_tool selene "$?"
+}
 install_ci_release_tools() {
-  local work tool installer
+  local work tool shared script
   if ! work="$(mktemp -d)"; then
     log 'WARN ci-release-tools: mktemp -d failed'
     record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
     return 1
   fi
-  installer="$work/install-release.sh"
-  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
+  # Why: the installers of CI call each other by their place below .github/actions.
+  shared="$work/actions/_shared"
+  mkdir -p "$shared"
+  for script in install-release.sh download-verified.sh; do
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/$script" "$shared/$script"
+  done
   for tool in "${CI_RELEASE_TOOLS[@]}"; do
     (
-      install_ci_release_tool "$tool" "$installer" "$work"
+      install_ci_release_tool "$tool" "$shared/install-release.sh" "$work"
       report_hook_tool "$tool" "$?"
     ) &
   done
   (
-    install_sqruff "$installer" "$work"
+    install_sqruff "$work"
     report_hook_tool sqruff "$?"
+  ) &
+  (
+    install_golangci_lint "$work"
+    report_hook_tool golangci-lint "$?"
   ) &
   (
     install_hadolint "$work"
     report_hook_tool hadolint "$?"
+  ) &
+  (
+    install_lua_tools "$shared/install-release.sh" "$work"
   ) &
   wait
   rm -rf "$work"
@@ -370,6 +433,10 @@ install_registry_hook_tools() {
     report_hook_tool tombi "$?"
   ) &
   (
+    install_uv_hook_tool ty "$CI_STATIC_ANALYSIS_TOOLS/ty.mjs" quoted_pin PINNED_TY_VERSION "$work/ty.mjs"
+    report_hook_tool ty "$?"
+  ) &
+  (
     install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
     report_hook_tool gdtoolkit "$?"
   ) &
@@ -379,6 +446,36 @@ install_registry_hook_tools() {
   ) &
   wait
   rm -rf "$work"
+}
+
+run_apt() { timeout "$(hook_tool_seconds_left)" apt-get "$@"; }
+install_missing_packages() {
+  local entry
+  local -a packages=()
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1 || packages+=("${entry#*:}")
+  done
+  if ((${#packages[@]} > 0)); then
+    { run_apt update -y && run_apt install -y --no-install-recommends "${packages[@]}"; } >>"$LOG" 2>&1
+  fi
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1
+    report_hook_tool "${entry%%:*}" "$?"
+  done
+}
+install_apt_hook_tools() { install_missing_packages gawk systemd-analyze:systemd; }
+install_psscriptanalyzer() {
+  local action version status=1
+  action="$(scratch_file psscriptanalyzer-action)"
+  if fetch_to "$CI_WORKFLOWS_RAW/.github/actions/psscriptanalyzer/action.yml" "$action"; then
+    version="$(action_default "$action" analyzer-version)"
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] &&
+      timeout "$(hook_tool_seconds_left)" pwsh -NoProfile -NonInteractive -Command \
+        "Install-PSResource PSScriptAnalyzer -Version $version -Scope AllUsers -TrustRepository" >>"$LOG" 2>&1
+    status=$?
+  fi
+  rm -f "$action"
+  report_hook_tool PSScriptAnalyzer "$status"
 }
 
 has_every_hook_remote() {
@@ -412,7 +509,7 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.14.0|linux-amd64|49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1'
+  'melodic-software/gh-preflight|0.17.0|linux-amd64|8e1fceff92474f1f234f4b46a94838448d3e7e216cf3899f0be940ae479c2e7e'
 )
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp
@@ -540,6 +637,7 @@ track_e_log="$(scratch_file env-track-e)"
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
     record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
   fi
+  install_apt_hook_tools
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
     -o /tmp/msprod.deb >>"$LOG" 2>&1 &&
@@ -547,9 +645,11 @@ track_e_log="$(scratch_file env-track-e)"
     apt-get update -y >>"$LOG" 2>&1 &&
     apt-get install -y powershell >>"$LOG" 2>&1; then
     log 'powershell installed'
+    install_psscriptanalyzer
   else
     log 'WARN powershell install failed'
     record_degraded_tool powershell 'powershell install failed'
+    report_hook_tool PSScriptAnalyzer 1
   fi
 ) &
 
@@ -627,6 +727,7 @@ if [[ -z "${HOME:-}" ]]; then
   record_degraded_tool vault-exec 'HOME is not set'
   record_degraded_tool pages-publish 'HOME is not set'
   record_degraded_tool agent-instructions 'HOME is not set'
+  record_degraded_tool agent-settings 'HOME is not set'
 else
   agent_instructions_dest="$HOME/.claude/CLAUDE.md"
   if install_agent_instructions "$agent_instructions_dest"; then
@@ -634,6 +735,14 @@ else
   else
     log "WARN agent instructions: not installed to $agent_instructions_dest"
     record_degraded_tool agent-instructions 'download or install failed'
+  fi
+
+  agent_settings_dest="$HOME/.claude/settings.json"
+  if install_agent_settings "$agent_settings_dest"; then
+    log "agent settings merged into $agent_settings_dest"
+  else
+    log "WARN agent settings: $agent_settings_dest left as it was"
+    record_degraded_tool agent-settings 'download or merge failed'
   fi
 
   vault_exec_dest="$HOME/.local/bin/vault-exec"

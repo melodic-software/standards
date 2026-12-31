@@ -1,8 +1,6 @@
 #!/bin/sh
-case "$0" in
-  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 [ "$#" -gt 0 ] || exit 0
 nl='
 '

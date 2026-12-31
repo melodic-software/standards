@@ -18,11 +18,7 @@
     "allowedDatePatterns": { "$ref": "#/$defs/stringList" },
     "allowedSubheadings": { "$ref": "#/$defs/stringList" },
     "extraSubheadingsSeverity": { "enum": ["warning", "error", "off"] },
-    "softWordLimit": { "type": "integer", "minimum": 1 },
-    "hardWordLimit": { "type": "integer", "minimum": 1 },
-    "checkRelativeLinks": { "type": "boolean" },
     "requireStaleBaselineCleanup": { "type": "boolean" },
-    "allowOverCeilingFiles": { "$ref": "#/$defs/pathList" },
     "allowExtraSubheadingsFiles": { "$ref": "#/$defs/pathList" },
     "allowDuplicateBaselines": { "$ref": "#/$defs/pathList" }
   },

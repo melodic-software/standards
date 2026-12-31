@@ -23,7 +23,6 @@
       "editorconfigExclude": "components/[^/]+/fixtures/bad/",
       "markdownExtraGlobs": "!components/**/fixtures/bad/**",
       "lycheeOfflineExclude": "components/[^/]+/fixtures/bad",
-      "commentHygieneExclude": ":(exclude)components/*/fixtures/bad/**",
       "commentLintMaxFindings": 0
     },
     "ratchets": {
@@ -65,8 +64,7 @@
     "code-tidying": { "enabled": false },
     "merge-risk": {
       "semanticClassifier": {
-        "enabled": true,
-        "mode": "advisory"
+        "enabled": true
       }
     },
     "spec-verify": { "mode": "off" },

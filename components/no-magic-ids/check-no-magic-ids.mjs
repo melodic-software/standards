@@ -203,11 +203,7 @@ async function main() {
     const { root, forbidLiterals, includeTests, mode, json } = parseArguments(
       process.argv.slice(2),
     );
-    const { filesScanned, findings } = await scanRepository({
-      root,
-      forbidLiterals,
-      includeTests,
-    });
+    const { filesScanned, findings } = await scanRepository({ root, forbidLiterals, includeTests });
     if (json) {
       process.stdout.write(
         `${JSON.stringify({ ok: findings.length === 0 || mode === "advisory", mode, filesScanned, findings }, null, 2)}\n`,

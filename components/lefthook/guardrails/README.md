@@ -46,6 +46,19 @@ on every text file, whatever its type.
 - **Test:** `home-folder-rule.test.sh` holds a path to find and a path to pass for each form. Add both
   when you change the rule.
 
+## Refused text
+
+`refused-text.sh` refuses a commit whose added lines, file names, message, author or committer
+hold a text that must not leave the computer, such as the address of an account that is signed in to
+an agent tool. The repository stores none of these texts.
+
+- **Setting:** `guardrails.refusedTextCommand` in the Git configuration of the computer is a shell
+  command that prints one text per line. Without the setting the check does nothing. When the
+  command fails, the commit is refused.
+- **What passes:** the address in the global `user.email`, also when the command prints it, and lines
+  that a merged branch already holds.
+- **Not covered:** text that is sent straight to GitHub, such as the body of a pull request.
+
 ## Changing a secret pattern
 
 Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
@@ -59,14 +72,7 @@ Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
 
 ## Finding the sibling files
 
-These scripts also run from a plugin: the
-[lefthook README](../README.md#use-in-claude-code-plugins) says who receives them and how. Each
-script looks for its siblings beside itself first, then in the folders that the plugins use. The
-entry scripts load `check-lib.sh` from the first of `./`, `../lib/` and `../lib/git-hooks/` that
-holds it. `check-lib.sh` needs `missing-tool.sh`, `changed-ranges.awk` and `nul-blob-paths.awk` in
-its own folder. A plugin that needs behavior of its own puts a wrapper there: it sets `lib` to the
-path of the copied `check-lib.sh`, sources that, then adds what it needs. Never let a wrapper skip
-a content scan.
+Each script looks for its siblings beside itself first, then in `../lib/`. The entry scripts load `check-lib.sh` from `./` or `../lib/`. `check-lib.sh` needs `missing-tool.sh`, `changed-ranges.awk`, and `nul-blob-paths.awk` in its own folder.
 
 ## Commit subject pattern
 

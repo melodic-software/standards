@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
-import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
 import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import {
   evaluateEnvScripts,
@@ -160,10 +159,7 @@ test("evaluateWorkflowLineCount and evaluatePolicyRatchets enforce monotonic wor
           "name: Demo\n# zizmor: ignore[unpinned-uses]\njobs:\n  a:\n    if: a && b && c && d && e && f\n    steps:\n      - run: echo ok\n",
       },
     ],
-    ratchets: {
-      maxIfOperators: 4,
-      zeroWorkflowComments: "error",
-    },
+    ratchets: { maxIfOperators: 4, zeroWorkflowComments: "error" },
   });
   assert.equal(result.ok, false);
   assert.ok(result.blockingFindings.some((f) => f.rule === "max-if-operators"));
@@ -306,49 +302,6 @@ test("evaluateWorkflowComments catches inline linter suppressions inside run/scr
   assert.deepEqual(
     findings.map((f) => f.line),
     [2, 6, 8, 9, 10, 11, 19],
-  );
-});
-
-test("evaluateJobTimeouts flags regular jobs without timeout-minutes while exempting reusable workflow calls", () => {
-  const files = workflowFiles(
-    "timeouts",
-    "name: Timeouts",
-    "jobs:",
-    "  reusable:",
-    "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1",
-    "  missing:",
-    "    runs-on: ubuntu-slim",
-    "    steps:",
-    "      - run: echo hi",
-    "  present:",
-    "    runs-on: ubuntu-slim",
-    "    timeout-minutes: 5",
-    "    steps:",
-    "      - run: echo ok",
-  );
-  const findings = evaluateJobTimeouts(files, "error");
-  assert.deepEqual(
-    findings.map((f) => ({ rule: f.rule, name: f.name, line: f.line })),
-    [{ rule: "require-job-timeout", name: "missing", line: 5 }],
-  );
-
-  const fourSpaceFiles = workflowFiles(
-    "four-space",
-    "name: Four Space",
-    "jobs:",
-    "    four-missing:",
-    "        runs-on: ubuntu-slim",
-    "        steps:",
-    "            - run: echo hi",
-    "    six-present:",
-    "          runs-on: ubuntu-slim",
-    "          timeout-minutes: 5",
-    "          steps:",
-    "              - run: echo ok",
-  );
-  assert.deepEqual(
-    evaluateJobTimeouts(fourSpaceFiles, "error").map((f) => ({ name: f.name, line: f.line })),
-    [{ name: "four-missing", line: 3 }],
   );
 });
 

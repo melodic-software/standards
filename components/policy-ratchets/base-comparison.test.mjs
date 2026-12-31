@@ -12,17 +12,18 @@ import {
 import {
   automation,
   commitFiles,
-  functionOf,
   git,
   removeObject,
   useDirectory,
   usePullRequest,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "./test-repository.mjs";
 
 const BASE_CONFIG_SOURCE = "refs/remotes/origin/main:automation.json";
-const autoWithMaxParams = (maxParams) => automation({ mode: "auto", maxParams });
+const autoWithMaxWorkflowLines = (maxWorkflowLines) =>
+  automation({ mode: "auto", maxWorkflowLines });
 
 function blockingPairs(result) {
   return result.blockingFindings.map((finding) => [finding.rule, finding.file]);
@@ -37,16 +38,22 @@ function messageOf(run) {
   return "";
 }
 
-for (const file of ["automation.json", "src/a.js"]) {
+for (const file of ["automation.json", ".github/workflows/a.yml"]) {
   test(`an unreadable base ${file} fails the check until the stated refetch restores it`, (t) => {
     const { parent, rootDir: upstream } = useRepository(t);
-    commitFiles(upstream, { "automation.json": autoWithMaxParams(2), "src/a.js": functionOf(4) });
+    commitFiles(upstream, {
+      "automation.json": autoWithMaxWorkflowLines(2),
+      ".github/workflows/a.yml": workflowOf(4),
+    });
     const rootDir = path.join(parent, "clone");
     git(parent, "init", "-q", "-b", "feature", rootDir);
     git(rootDir, "remote", "add", "origin", upstream);
     git(rootDir, "fetch", "-q", "origin");
     git(rootDir, "reset", "-q", "--hard", "origin/main");
-    commitFiles(rootDir, { "automation.json": autoWithMaxParams(3), "src/a.js": functionOf(5) });
+    commitFiles(rootDir, {
+      "automation.json": autoWithMaxWorkflowLines(3),
+      ".github/workflows/a.yml": workflowOf(5),
+    });
     removeObject(rootDir, `origin/main:${file}`);
 
     const run = () => runPolicyRatchets({ rootDir, baseRef: "main" });
@@ -56,7 +63,7 @@ for (const file of ["automation.json", "src/a.js"]) {
 
     const refetch = /git (fetch --refetch origin) restores/u.exec(message);
     git(rootDir, ...refetch[1].split(" "));
-    assert.deepEqual(blockingPairs(run()), [["max-params", "src/a.js"]]);
+    assert.deepEqual(blockingPairs(run()), [["max-workflow-lines", ".github/workflows/a.yml"]]);
   });
 }
 
@@ -82,40 +89,46 @@ test("a base config that is a symbolic link fails the check", (t) => {
 for (const baseRef of ["main", "origin/main", "refs/heads/main", "refs/remotes/origin/main"]) {
   test(`base ref ${baseRef} means the fetched branch, not a tag or local branch`, (t) => {
     const rootDir = usePullRequest(t, {
-      base: { "automation.json": automation({ maxParams: 2 }) },
-      head: { "automation.json": automation({ maxParams: 9 }), "src/a.js": functionOf(4) },
+      base: { "automation.json": automation({ maxWorkflowLines: 2 }) },
+      head: {
+        "automation.json": automation({ maxWorkflowLines: 9 }),
+        ".github/workflows/a.yml": workflowOf(4),
+      },
     });
     git(rootDir, "branch", "-f", "main", "HEAD");
     git(rootDir, "tag", "main");
     git(rootDir, "tag", "origin/main");
     const result = runPolicyRatchets({ rootDir, baseRef });
     assert.equal(result.configSource, BASE_CONFIG_SOURCE);
-    assert.deepEqual(blockingPairs(result), [["max-params", "src/a.js"]]);
+    assert.deepEqual(blockingPairs(result), [["max-workflow-lines", ".github/workflows/a.yml"]]);
   });
 }
 
 test("a scan rooted in a subdirectory still sees what changed", (t) => {
   const rootDir = usePullRequest(t, {
-    base: { "sub/automation.json": autoWithMaxParams(3), "sub/a.js": functionOf(1) },
-    head: { "sub/a.js": functionOf(4) },
+    base: {
+      "sub/automation.json": autoWithMaxWorkflowLines(3),
+      "sub/.github/workflows/a.yml": workflowOf(1),
+    },
+    head: { "sub/.github/workflows/a.yml": workflowOf(4) },
   });
   const result = runPolicyRatchets({ rootDir: path.join(rootDir, "sub"), baseRef: "main" });
-  assert.deepEqual(blockingPairs(result), [["max-params", "a.js"]]);
+  assert.deepEqual(blockingPairs(result), [["max-workflow-lines", ".github/workflows/a.yml"]]);
 });
 
-function useDivergedHistory(t, { oldLimit, newLimit, changedParams }) {
+function useDivergedHistory(t, { oldLimit, newLimit, changedLines }) {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, {
-    "automation.json": autoWithMaxParams(oldLimit),
-    "src/untouched.js": functionOf(4),
-    "src/changed.js": functionOf(2),
+    "automation.json": autoWithMaxWorkflowLines(oldLimit),
+    ".github/workflows/untouched.yml": workflowOf(4),
+    ".github/workflows/changed.yml": workflowOf(2),
   });
   git(rootDir, "checkout", "-q", "-b", "feature");
-  commitFiles(rootDir, { "src/changed.js": functionOf(changedParams) });
+  commitFiles(rootDir, { ".github/workflows/changed.yml": workflowOf(changedLines) });
   git(rootDir, "checkout", "-q", "main");
   commitFiles(rootDir, {
-    "automation.json": autoWithMaxParams(newLimit),
-    "src/untouched.js": functionOf(2),
+    "automation.json": autoWithMaxWorkflowLines(newLimit),
+    ".github/workflows/untouched.yml": workflowOf(2),
   });
   git(rootDir, "update-ref", "refs/remotes/origin/main", "HEAD");
   git(rootDir, "checkout", "-q", "feature");
@@ -123,38 +136,40 @@ function useDivergedHistory(t, { oldLimit, newLimit, changedParams }) {
 }
 
 test("a repair on the moving base does not fail a branch that never touched that file", (t) => {
-  const rootDir = useDivergedHistory(t, { oldLimit: 3, newLimit: 3, changedParams: 3 });
+  const rootDir = useDivergedHistory(t, { oldLimit: 3, newLimit: 3, changedLines: 3 });
   const result = runPolicyRatchets({ rootDir, baseRef: "main" });
   assert.deepEqual(blockingPairs(result), []);
   assert.deepEqual(
     result.advisoryFindings.map((finding) => finding.file),
-    ["src/untouched.js"],
+    [".github/workflows/untouched.yml"],
   );
 });
 
 test("a limit tightened on the moving base holds for the files the branch changed", (t) => {
-  const rootDir = useDivergedHistory(t, { oldLimit: 5, newLimit: 3, changedParams: 4 });
+  const rootDir = useDivergedHistory(t, { oldLimit: 5, newLimit: 3, changedLines: 4 });
   const result = runPolicyRatchets({ rootDir, baseRef: "main" });
   assert.equal(result.configSource, BASE_CONFIG_SOURCE);
-  assert.deepEqual(blockingPairs(result), [["max-params", "src/changed.js"]]);
+  assert.deepEqual(blockingPairs(result), [
+    ["max-workflow-lines", ".github/workflows/changed.yml"],
+  ]);
 });
 
 test("a shallow checkout of a pull request merge compares with its first parent", (t) => {
   const { parent, rootDir: upstream } = useRepository(t);
   const oldBase = commitFiles(upstream, {
-    "automation.json": autoWithMaxParams(5),
-    "src/untouched.js": functionOf(4),
-    "src/changed.js": functionOf(2),
+    "automation.json": autoWithMaxWorkflowLines(5),
+    ".github/workflows/untouched.yml": workflowOf(4),
+    ".github/workflows/changed.yml": workflowOf(2),
   });
   git(upstream, "checkout", "-q", "-b", "feature");
-  const featureHead = commitFiles(upstream, { "src/changed.js": functionOf(3) });
+  const featureHead = commitFiles(upstream, { ".github/workflows/changed.yml": workflowOf(3) });
   git(upstream, "checkout", "-q", "--detach", oldBase);
   git(upstream, "merge", "-q", "--no-ff", "-m", "merge", featureHead);
   git(upstream, "update-ref", "refs/pull/1/merge", "HEAD");
   git(upstream, "checkout", "-q", "main");
   commitFiles(upstream, {
-    "automation.json": autoWithMaxParams(3),
-    "src/untouched.js": functionOf(2),
+    "automation.json": autoWithMaxWorkflowLines(3),
+    ".github/workflows/untouched.yml": workflowOf(2),
   });
 
   const rootDir = path.join(parent, "checkout");
@@ -173,45 +188,52 @@ test("a shallow checkout of a pull request merge compares with its first parent"
     GITHUB_SHA: git(rootDir, "rev-parse", "HEAD"),
   };
   assert.deepEqual(run(mergeEnv), []);
-  const movedBaseFinding = [["max-params", "src/untouched.js"]];
+  const movedBaseFinding = [["max-workflow-lines", ".github/workflows/untouched.yml"]];
   assert.deepEqual(run({ ...mergeEnv, GITHUB_REF: "refs/heads/feature" }), movedBaseFinding);
   assert.deepEqual(run({ ...mergeEnv, GITHUB_SHA: oldBase }), movedBaseFinding);
-  writeFiles(rootDir, { "src/changed.js": functionOf(4) });
-  assert.deepEqual(run(mergeEnv), [["max-params", "src/changed.js"]]);
+  writeFiles(rootDir, { ".github/workflows/changed.yml": workflowOf(4) });
+  assert.deepEqual(run(mergeEnv), [["max-workflow-lines", ".github/workflows/changed.yml"]]);
 });
 
 for (const baseRef of ["HEAD", "HEAD~1", "HEAD^", "@~1", "feature~1"]) {
   test(`base ref ${baseRef} is read as git reads it, not as a branch on origin`, (t) => {
     const { parent, rootDir: upstream } = useRepository(t);
-    commitFiles(upstream, { "automation.json": autoWithMaxParams(3), "src/a.js": functionOf(4) });
+    commitFiles(upstream, {
+      "automation.json": autoWithMaxWorkflowLines(3),
+      ".github/workflows/a.yml": workflowOf(4),
+    });
     commitFiles(upstream, {});
     const rootDir = path.join(parent, "clone");
     git(parent, "clone", "-q", upstream, rootDir);
     git(rootDir, "rev-parse", "--verify", "refs/remotes/origin/HEAD");
     git(rootDir, "checkout", "-q", "-b", "feature");
-    commitFiles(rootDir, { "src/a.js": functionOf(1) });
-    if (baseRef === "HEAD") writeFiles(rootDir, { "src/a.js": functionOf(4) });
-    else commitFiles(rootDir, { "src/a.js": functionOf(4) });
+    commitFiles(rootDir, { ".github/workflows/a.yml": workflowOf(1) });
+    if (baseRef === "HEAD") writeFiles(rootDir, { ".github/workflows/a.yml": workflowOf(4) });
+    else commitFiles(rootDir, { ".github/workflows/a.yml": workflowOf(4) });
 
     const result = runPolicyRatchets({ rootDir, baseRef });
     assert.equal(result.configSource, `${baseRef}:automation.json`);
-    assert.deepEqual(blockingPairs(result), [["max-params", "src/a.js"]]);
+    assert.deepEqual(blockingPairs(result), [["max-workflow-lines", ".github/workflows/a.yml"]]);
   });
 }
 
 test("a file that git does not track yet has no baseline", (t) => {
   const rootDir = usePullRequest(t, {
-    base: { "automation.json": autoWithMaxParams(3) },
+    base: { "automation.json": autoWithMaxWorkflowLines(3) },
     head: {},
   });
-  writeFiles(rootDir, { "src/new.js": functionOf(4) });
-  const result = runPolicyRatchets({ rootDir, baseRef: "main", files: ["src/new.js"] });
-  assert.deepEqual(blockingPairs(result), [["max-params", "src/new.js"]]);
+  writeFiles(rootDir, { ".github/workflows/new.yml": workflowOf(4) });
+  const result = runPolicyRatchets({
+    rootDir,
+    baseRef: "main",
+    files: [".github/workflows/new.yml"],
+  });
+  assert.deepEqual(blockingPairs(result), [["max-workflow-lines", ".github/workflows/new.yml"]]);
 });
 
 test("a history that git cannot walk fails the check", (t) => {
   const rootDir = usePullRequest(t, { base: { "automation.json": "{}" }, head: {} });
-  commitFiles(rootDir, { "src/a.js": functionOf(1) });
+  commitFiles(rootDir, { ".github/workflows/a.yml": workflowOf(1) });
   removeObject(rootDir, "HEAD~1");
   assert.match(
     messageOf(() => runPolicyRatchets({ rootDir, baseRef: "main" })),
@@ -251,7 +273,7 @@ test("the comparison holds both sides of every changed file, at the path of toda
 
 test("a new or updated workflow is judged unless it is identical to a shared one", (t) => {
   const shared = readFileSync(
-    path.join(import.meta.dirname, "../pr-review/on-pull-request-review-version-bump.yml"),
+    path.join(import.meta.dirname, "../pr-review/on-pull-request-review.yml"),
     "utf8",
   );
   const file = ".github/workflows/on-pull-request-review.yml";

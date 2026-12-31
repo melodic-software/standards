@@ -1,0 +1,51 @@
+id: adhoc-gh-label-create
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This creates a label that `github-iac` does not know.
+  Fix: declare the label in melodic-software/github-iac (`Labels.cs` or `GovernedRepositories.cs`).
+  Not a fix: the same call through `gh api`, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+rule:
+  any:
+    - matches: gh-create
+      has: { field: argument, regex: "^label$" }
+    - matches: launcher
+      regex: '\bgh[ \t](([^;&|\n]|\\\n)*[ \t])?label[ \t](([^;&|\n]|\\\n)*[ \t])?create([\s"'')]|$)'
+---
+id: issue-title-bracket-prefix
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  The title of this issue starts with a tag in brackets.
+  Fix: use a plain title that starts with a verb, `--type <Type>` and a hidden HTML comment in the
+  body, per standards/process/issue-tracker.md#issue-titles in melodic-software/standards.
+  Not a fix: the same tag in other brackets, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+rule:
+  any:
+    - matches: gh-create
+      all:
+        - has: { field: argument, regex: "^issue$" }
+        - has:
+            field: argument
+            any:
+              - regex: '^(--title=|-t=?)["'']?\[[A-Za-z0-9_-]+\]'
+              - regex: '^["'']?\[[A-Za-z0-9_-]+\]'
+                follows: { regex: "^(-t|--title)$" }
+    - matches: launcher
+      regex: |-
+        (?x)
+        \bgh[\ \t] (?: (?: [^;&|\n] | \\\n )* [\ \t] )? issue[\ \t]
+        (?: (?: [^;&|\n] | \\\n )* [\ \t] )? create[\ \t]
+        (?: (?: [^;&|\n] | \\\n )* [\ \t] )? (?: -t | --title ) [=\ \t]* \\?["']? \[[A-Za-z0-9_-]+\]

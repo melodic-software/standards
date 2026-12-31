@@ -95,23 +95,12 @@ assert_eq "dry-run: 4 locked candidates (3 stale + 1 reasonless) make exactly 1 
   "1" "$(wc -l <"$STALE_LOG" | tr -d ' ')"
 assert_contains "dry-run stale call uses --batch" "$(cat "$STALE_LOG")" "stale --batch"
 
-cat >"$CFG/settings.json" <<'EOF'
-{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_reap_after_hours":100}}}}
-EOF
-OUT_SETTINGS="$(GIT_CONFIG_GLOBAL="$GCFG" reap_out --dry-run)"
-assert_contains "settings.json pluginConfigs sets reap age to 100h" "$OUT_SETTINGS" "reap age 100 h"
-assert_contains "100h threshold skips 72h worktrees as under-age" "$OUT_SETTINGS" "would remove 0 worktrees"
+OUT_ENV="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_AFTER_HOURS=100 reap_out --dry-run)"
+assert_contains "WORKTREE_REAP_AFTER_HOURS sets reap age to 100h" "$OUT_ENV" "reap age 100 h"
+assert_contains "100h threshold skips 72h worktrees as under-age" "$OUT_ENV" "would remove 0 worktrees"
 
-OUT_ENV="$(GIT_CONFIG_GLOBAL="$GCFG" CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 reap_out --dry-run)"
-assert_contains "CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS overrides settings.json" "$OUT_ENV" "reap age 24 h"
-
-OUT_NEUTRAL_ENV="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_AFTER_HOURS=18 CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 \
-  reap_out --dry-run)"
-assert_contains "neutral WORKTREE_REAP_AFTER_HOURS takes precedence over legacy CLAUDE_PLUGIN_OPTION_*" "$OUT_NEUTRAL_ENV" "reap age 18 h"
-
-OUT_CLI="$(GIT_CONFIG_GLOBAL="$GCFG" CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 reap_out --dry-run --reap-after-hours 12)"
-assert_contains "CLI --reap-after-hours overrides env and settings.json" "$OUT_CLI" "reap age 12 h"
-rm -f "$CFG/settings.json"
+OUT_CLI="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_AFTER_HOURS=24 reap_out --dry-run --reap-after-hours 12)"
+assert_contains "CLI --reap-after-hours overrides WORKTREE_REAP_AFTER_HOURS" "$OUT_CLI" "reap age 12 h"
 
 : >"$STALE_LOG"
 OUT_LIVE="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" reap_out)"

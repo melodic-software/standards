@@ -10,7 +10,6 @@
     "maxInlineRunLines",
     "maxInlineScriptLines",
     "maxEmbeddedProgramLines",
-    "maxParams",
     "bidiUnicode",
     "bidiUnicodeExclude",
     "noDeepParentTraversal",
@@ -26,7 +25,6 @@
     "maxActionInputs",
     "zeroWorkflowComments",
     "maxWorkflowLines",
-    "requireJobTimeout",
     "requireShaPins",
     "requireShaPinsStrict",
     "banLegacyGithubJs",
@@ -37,7 +35,6 @@
     "unwiredTestExceptions",
     "bannedLiterals",
     "bannedLiteralExceptions",
-    "magicIds",
     "contextBudgetsKb",
     "contextBudgets"
   ],
@@ -48,7 +45,6 @@
     "maxInlineRunLines": { "type": "integer", "minimum": 0 },
     "maxInlineScriptLines": { "type": "integer", "minimum": 0 },
     "maxEmbeddedProgramLines": { "type": "integer", "minimum": 0 },
-    "maxParams": { "type": "integer", "minimum": 1 },
     "bidiUnicode": { "$ref": "#/$defs/ratchetMode" },
     "bidiUnicodeExclude": {
       "type": "array",
@@ -71,7 +67,6 @@
     "maxActionInputs": { "type": "integer", "minimum": 0 },
     "zeroWorkflowComments": { "$ref": "#/$defs/ratchetMode" },
     "maxWorkflowLines": { "type": "integer", "minimum": 0 },
-    "requireJobTimeout": { "$ref": "#/$defs/ratchetMode" },
     "requireShaPins": { "$ref": "#/$defs/ratchetMode" },
     "requireShaPinsStrict": { "type": "boolean" },
     "banLegacyGithubJs": { "$ref": "#/$defs/ratchetMode" },
@@ -89,7 +84,6 @@
       "propertyNames": { "pattern": "^[a-z0-9-]+$" },
       "additionalProperties": { "$ref": "#/$defs/reasonByPath" }
     },
-    "magicIds": { "$ref": "#/$defs/ratchetMode" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1 }

@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# Exit:
-#   0  exactly one usable pointer resolved and the directory exists; the
-#      repo-relative home is printed on stdout (a `duplicate:` warning on
-#      stderr does not change this)
-#   1  no automation.json conventions.home and no region (or empty region) in
-#      AGENTS.md/CLAUDE.md — the caller asks the operator; nothing is inferred
-#   2  usage error, an unusable --root, or an invalid or unresolvable --ref
-#   3  FAIL, each with a distinct stderr message: non-string or unreadable
-#      automation.json conventions.home (including missing JSON parser); two
-#      pointer lines in one region; an unterminated or nested region; an
-#      invalid pointer path; a pointer whose target directory is missing or
-#      reached through a symlink; `declined` beside a pointer
-#   4  a region holds a `declined` line: the repository declined a home, so the
-#      caller uses the bundled defaults and does not ask again
-#   5  not applicable: the root is $HOME, an ancestor of it, or not a git work
-#      tree; no home applies and nothing is asked
 
 set -uo pipefail
 export LC_ALL=C
@@ -33,23 +17,27 @@ inside the `<!-- BEGIN GENERATED: convention-home -->` region of AGENTS.md
 (canonical) or CLAUDE.md (unless it is a pure `@AGENTS.md` shim).
 
 Usage:
-  resolve-convention-home.sh [--root <repo>] [--ref <ref>] [--explain] [--help] [-]
+  resolve-convention-home.sh [--root <repo> [--in-work-tree]] [--ref <ref>] [--explain] [--help] [-]
 
   --root <repo>  repository root (default: git toplevel of AGENT_WORKSPACE_DIR or CLAUDE_PROJECT_DIR, else cwd)
+  --in-work-tree the caller has asked git that <repo> is in a work tree; it is not asked again
   --ref <ref>    read the files as committed at <ref> (40-hex id or origin/<name>)
   -              read the AGENTS.md text from stdin (not with --root or --ref)
   --explain      write the file, region, and token used to stderr
 
-Exit: 0 resolved (home on stdout); 1 no pointer anywhere (ask); 2 usage;
-      3 FAIL — two pointers in one region, unterminated region, invalid path,
-      target directory missing or a symlink, or `declined` beside a pointer;
-      4 declined (a `declined` line in the region; do not ask again);
+Exit: 0 resolved (home on stdout; a `duplicate:` warning on stderr does not change this);
+      1 no pointer anywhere (ask; nothing is inferred);
+      2 usage error, unusable --root, or invalid/unresolvable --ref;
+      3 FAIL — non-string/unreadable automation.json conventions.home, two pointers in one region,
+        unterminated/nested region, invalid path, missing or symlink target directory, or `declined` beside a pointer;
+      4 declined (a `declined` line in the region; use bundled defaults and do not ask again);
       5 not applicable (root is $HOME, an ancestor of it, or not a git work tree).
 EOF
 }
 
 ROOT_ARG=""
 HAS_ROOT=0
+IN_WORK_TREE=0
 REF=""
 HAS_REF=0
 STDIN_MODE=0
@@ -68,6 +56,10 @@ while [[ $# -gt 0 ]]; do
       ROOT_ARG="$2"
       HAS_ROOT=1
       shift 2
+      ;;
+    --in-work-tree)
+      IN_WORK_TREE=1
+      shift
       ;;
     --ref)
       if [[ $# -lt 2 ]]; then
@@ -96,6 +88,10 @@ done
 
 if [[ $STDIN_MODE -eq 1 && ($HAS_ROOT -eq 1 || $HAS_REF -eq 1) ]]; then
   echo "ERROR: - (stdin) names no tree; it cannot be combined with --root or --ref" >&2
+  exit 2
+fi
+if [[ $IN_WORK_TREE -eq 1 && $HAS_ROOT -eq 0 ]]; then
+  echo "ERROR: --in-work-tree needs --root" >&2
   exit 2
 fi
 if [[ $HAS_REF -eq 1 ]]; then
@@ -161,7 +157,7 @@ classify_root() {
       why="the root is an ancestor of \$HOME"
     fi
   fi
-  if [[ -z "$why" ]] && ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [[ -z "$why" && $IN_WORK_TREE -eq 0 ]] && ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     why="the root is not inside a git work tree"
   fi
   if [[ -n "$why" ]]; then

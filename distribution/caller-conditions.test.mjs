@@ -27,7 +27,7 @@ const CONDITIONS_WITH_SWITCHES = [
   {
     sources: [
       "components/pr-review/on-pull-request-review.yml",
-      "components/pr-review/on-pull-request-review-version-bump.yml",
+      "components/pr-review/on-pull-request-review-status.yml",
       ".github/workflows/on-pull-request-review.yml",
     ],
     conditions: {
@@ -42,10 +42,7 @@ const CONDITIONS_WITH_SWITCHES = [
     },
   },
   {
-    sources: [
-      "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-admission.yml",
-    ],
+    sources: ["components/work-admission/on-work-admission.yml"],
     conditions: {
       [VERIFY_TRIGGER]: FROM_DEFAULT_BRANCH_BY_HAND,
       "admit-work-items": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true')`,
@@ -53,19 +50,13 @@ const CONDITIONS_WITH_SWITCHES = [
     },
   },
   {
-    sources: [
-      "components/command-label/on-command-label.yml",
-      ".github/workflows/on-command-label.yml",
-    ],
+    sources: ["components/command-label/on-command-label.yml"],
     conditions: {
       [VERIFY_TRIGGER]: `${BOTH_SWITCHES_ON} && github.event.sender.type != 'Bot' && (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')`,
     },
   },
   {
-    sources: [
-      "components/work-implement/on-work-implement.yml",
-      ".github/workflows/on-work-implement.yml",
-    ],
+    sources: ["components/work-implement/on-work-implement.yml"],
     conditions: {
       [VERIFY_TRIGGER]: `${BOTH_SWITCHES_ON} && (github.event_name == 'workflow_dispatch' || github.event.issue_field_value.option.name == 'agent-ready' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))`,
     },

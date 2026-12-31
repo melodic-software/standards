@@ -4,7 +4,8 @@ severity: error
 metadata: { gate: new-only }
 message: >-
   This loop only sleeps until its condition changes and has no limit, so it can wait forever.
-  Fix: wait for the event itself, such as `wait "$pid"`, `inotifywait` or `gh run watch`; where none
+  Fix: wait for the event itself, such as `wait "$pid"` or `inotifywait`, and for a GitHub run or pull
+  request as standards/engineering/github-api-rate-limits.md in melodic-software/standards says; where none
   exists, set `deadline=$((SECONDS + <seconds>))` before the loop and end a `while` condition with
   `&& ((SECONDS < deadline))` or an `until` condition with `|| ((SECONDS >= deadline))`, then handle
   the timeout after the loop. A process that only has to stay alive runs `sleep infinity & wait "$!"`.

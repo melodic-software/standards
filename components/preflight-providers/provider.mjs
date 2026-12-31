@@ -16,7 +16,8 @@ import {
 } from "./configured-checkout.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase } from "./git-base.mjs";
+import { runGoTest } from "./go-test.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
@@ -160,7 +161,7 @@ async function runVarsRegistry({ repoRoot, files }) {
   );
 }
 
-async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
+async function runPolicyRatchetsCheck({ repoRoot, files, baseRef, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
@@ -176,11 +177,14 @@ async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
     ];
   }
   const { runPolicyRatchets } = await import("../policy-ratchets/check-policy-ratchets.mjs");
-  const effectiveBaseRef = baseRef || resolveDefaultBaseRef(repoRoot);
+  const { base, problems } = findBase({ checkId: "policy-ratchets", repoRoot, baseRef, env });
+  if (problems.length > 0) {
+    return problems;
+  }
   const evaluation = runPolicyRatchets({
     rootDir: repoRoot,
     files: files ?? undefined,
-    baseRef: effectiveBaseRef,
+    baseRef: base,
   });
   const blocking = evaluation.blockingFindings.map((item) =>
     makeDiagnostic({
@@ -264,16 +268,13 @@ async function runNamingLint({ repoRoot, files, env }) {
   }
   const { lintRepository } = await importEngine("../github-actions-conventions/naming-lint.mjs");
   const repository = String(env?.PREFLIGHT_REPOSITORY ?? "").trim() || originRepository(repoRoot);
-  const findings = await lintRepository({
-    root: repoRoot,
-    repository,
-    mode: "enforcing",
-  });
+  const findings = await lintRepository({ root: repoRoot, repository, mode: "enforcing" });
   const matchedSet = Array.isArray(files) ? new Set(files) : null;
   const configChanged = matchedSet?.has(".github/naming-lint.json") ?? false;
   const keep = (item) =>
     matchedSet === null || configChanged || !item.file || matchedSet.has(item.file);
-  return findings.filter(keep).map((item) =>
+  const kept = findings.filter(keep);
+  return kept.map((item) =>
     makeDiagnostic({
       checkId: "naming-lint",
       rule: item.rule,
@@ -330,6 +331,7 @@ const CHECK_HANDLERS = new Map([
   ["comment-lint", runCommentLint],
   ["lychee-offline", runLycheeOffline],
   ["ty", runTyCheck],
+  ["go-test", runGoTest],
   ["max-file-lines", runMaxFileLines],
   ["automation-schema", runAutomationSchema],
   ["biome", runBiome],
@@ -409,9 +411,7 @@ async function runDescribeCommand(rest, stdout) {
   const { values } = parseArgs({
     args: rest,
     allowPositionals: false,
-    options: {
-      repo: { type: "string", default: "." },
-    },
+    options: { repo: { type: "string", default: "." } },
     strict: true,
   });
   const repoRoot = resolveRepoRoot(values.repo);

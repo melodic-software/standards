@@ -1,7 +1,4 @@
 #!/bin/sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
-  *) exit 0 ;;
-esac
-exec sh "${src%/*}/../../components/lefthook/guardrails/commit-msg-convention.sh" "$@"
+# shellcheck source=../../components/lefthook/lib/shared-hook.sh
+. "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
+exec sh "$standards_root/components/lefthook/guardrails/commit-msg-convention.sh" "$@"

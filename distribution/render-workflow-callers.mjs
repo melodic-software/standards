@@ -12,13 +12,14 @@ import {
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
-import { renderAdHocAgent, renderGardeningSchedule } from "./render-opt-in-callers.mjs";
+import { renderAdHocAgent } from "./render-opt-in-callers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -142,24 +143,6 @@ jobs:
 `;
 }
 
-function renderVersionBumpAutomerge(appSlug) {
-  return `
-  pr-automerge-version-bump:
-    name: PR Automerge Version Bump
-    needs: [resolve-review-trigger, review-pull-request]
-    if: \${{ !cancelled() && needs.review-pull-request.outputs.pipeline-outcome == 'pass' && needs.resolve-review-trigger.outputs.pr-author == '${appSlug}[bot]' && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: write
-    cache-mode: none
-    uses: ${ciUses(".github/workflows/pr-automerge-version-bump.yml")}
-    with:
-      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
-      app-slug: ${appSlug}
-`;
-}
-
 function renderPrUnblock() {
   return `name: On Pull Request Unblock
 
@@ -223,17 +206,41 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-function renderPrReview({ versionBumpApp } = {}) {
+const REPORT_STATUS_JOB = `
+  report-review-status:
+    name: Report Review Status
+    needs: [resolve-review-trigger, review-pull-request]
+    if: >-
+      \${{ !cancelled()
+      && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.label.name == 'needs-human'
+      || github.event.workflow_run.event == 'merge_group'
+      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+      pull-requests: read
+      statuses: read
+    uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
+    with:
+      review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
+`;
+
+function renderPrReview({ reportsStatus = false } = {}) {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
     workflows: [${GATE_NAME}]
-    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
-    types: [completed]
+${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -276,11 +283,11 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json",${reportsStatus ? '"approval-environment":"merge-approval",' : ""}"broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
+${reportsStatus ? REPORT_STATUS_JOB : ""}`;
 }
 
 function renderTelemetrySchedule() {
@@ -394,45 +401,42 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
-  const gardeningSchedule = renderGardeningSchedule(ciUses);
+  const automationEvent = renderAutomationEvent(ciUses, {
+    gateName: GATE_NAME,
+    reviewName: REVIEW_NAME,
+  });
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
+  const prReview = renderPrReview();
   const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
+    "components/automation-event/on-automation-event.yml": automationEvent,
+    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
-    ".github/workflows/on-command-label.yml": commandLabel,
-    "components/gardening-schedule/on-gardening-schedule.yml": gardeningSchedule,
-    ".github/workflows/on-gardening-schedule.yml": gardeningSchedule,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
-    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-review/on-pull-request-review.yml": renderPrReview(),
-    "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
-      versionBumpApp: "melodic-ai",
+    "components/pr-review/on-pull-request-review.yml": prReview,
+    "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
+      reportsStatus: true,
     }),
-    ".github/workflows/on-pull-request-review.yml": renderPrReview({
-      versionBumpApp: "melodic-standards-sync",
-    }),
+    ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
-    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
-    ".github/workflows/on-work-admission.yml": workAdmission,
     "components/work-implement/on-work-implement.yml": workImplement,
-    ".github/workflows/on-work-implement.yml": workImplement,
   };
 }
 

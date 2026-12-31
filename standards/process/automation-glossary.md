@@ -18,9 +18,13 @@ One kind of work that automation can do for a repository, such as reviewing a pu
 
 A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over.
 
+### Cloud agent
+
+A coding agent that runs on remote infrastructure instead of a person's computer. Here most run in GitHub Actions.
+
 ### Effect
 
-A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push` (the `allowedEffects` enum owns the full list). The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
+A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
 
 ### Harness
 
@@ -36,9 +40,15 @@ One agent session on one credential inside a **Lane** run; when that credential 
 
 Avoid: credential attempt.
 
+### Model level
+
+How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. Each level stands for a model, so a new model release changes one setting.
+
+Avoid: capability tier.
+
 ### Provider
 
-The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
+The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. Secret sources and issue trackers are outside this sense.
 
 ### Stage
 
@@ -48,5 +58,4 @@ One configured step of automation work, with its own settings and its own result
 
 - `melodic-software/ci-workflows` `.github/actions/collect-review-standards/collect.mjs` (tested by `.github/scripts/collect-review-glossaries.test.cjs`): reads this file from `main` and stages it into `glossary.md` for every CI review run.
 - `melodic-software/standards` `REVIEW.md`, [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), and `standards/process/autonomy-boundaries.md`.
-- `melodic-software/claude-code-plugins` `GLOSSARY.md`, `lib/references/loop-lane/README.md`, `lib/references/pr-pipeline.md`, and `prompts/loops/loop-lane-prompts.md`.
 - `melodic-software/claude-code-account-rotation` `GLOSSARY.md`.

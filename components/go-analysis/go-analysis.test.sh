@@ -84,14 +84,16 @@ fi
 
 lint_module "$good" "$complexity_config" >/dev/null
 rc=$?
-assert_exit 'golangci-lint complexity config: good fixture passes' 0 "$rc"
+assert_exit 'golangci-lint complexity config: good fixture passes, with a flat switch of 16 cases' 0 "$rc"
 
 out="$(lint_module "$bad_complexity" "$complexity_config")"
 rc=$?
-assert_nonzero 'golangci-lint complexity config: gocyclo and depguard violations fail' "$rc"
-assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
+assert_nonzero 'golangci-lint complexity config: gocognit, depguard and revive violations fail' "$rc"
+assert_contains 'golangci-lint complexity config: gocognit diagnostic is visible' "$out" '(gocognit)'
 assert_contains 'golangci-lint complexity config: depguard diagnostic is visible' "$out" '(depguard)'
 assert_contains 'golangci-lint complexity config: depguard names root-cause replacement' "$out" 'Use os or io standard-library functions'
+assert_contains 'golangci-lint complexity config: a function with six parameters is reported' "$out" 'violations.go:29:1: argument-limit'
+assert_contains 'golangci-lint complexity config: a method with six parameters is reported' "$out" 'violations.go:35:1: argument-limit'
 
 other_rules="$tmp/other-rules"
 mkdir -p "$other_rules"
@@ -100,9 +102,9 @@ module example.com/otherrules
 
 go 1.23
 EOF
-printf 'package otherrules\n\n// ExceedLimits breaks only rules that the shared configs leave off.\nfunc ExceedLimits(a, b, c, d, e, f int) int {\n\treturn a + b + c + d + e + f + 42\n}\n' >"$other_rules/other.go"
+printf 'package otherrules\n\n// UseMagicNumber breaks only rules that the shared configs leave off.\nfunc UseMagicNumber(a, b, c, d, e int) int {\n\treturn a + b + c + d + e + 42\n}\n\nfunc Undocumented() {}\n' >"$other_rules/other.go"
 lint_module "$other_rules" "$complexity_config" >/dev/null
 rc=$?
-assert_exit 'golangci-complexity stays scoped (does not fire mnd or revive)' 0 "$rc"
+assert_exit 'golangci-complexity stays scoped (no mnd, no other revive rule)' 0 "$rc"
 
 [[ $FAILED -eq 0 ]] || exit 1

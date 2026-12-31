@@ -9,7 +9,7 @@ repository holds only its scope and the rules it changes:
 ```json
 {
   "root": true,
-  "files": { "includes": ["**", "!vendor/generated.js"] }
+  "files": { "includes": ["**", "!src/generated.js"] }
 }
 ```
 
@@ -19,7 +19,13 @@ file in any other folder unchecked without a message, so `biome-layers.mjs` refu
 also in a file that the repository file extends. Leave `files` out to check everything
 that Git does not ignore. An override may name its files.
 
+Third-party files belong in a `vendor/` folder. `biome-layers.mjs` leaves out every
+folder of that name, so no repository needs an entry for it.
+
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
+For YAML it owns only the format, and yamllint stays the linter. Write a mapping in
+braces only where it fits on one line. Biome indents a longer one deeper than the
+`indentation` rule of yamllint allows, so write that one as a block.
 Project scope belongs in the target's root config and is intentionally absent
 from the shared file: Biome joins the lists of both files, so an entry there would
 widen or replace the scope of a target. For `packages.lock.json` the shared file
@@ -41,6 +47,19 @@ purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
 in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
 (`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
 [TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
+
+Type casts and state at module level are left to review on purpose. A check here needs
+at least 9 useful findings in 10, the
+[limit that Google sets for a new check](https://abseil.io/resources/swe-book/html/ch20.html).
+In a trial on 2026-12-30 one agent judged random samples of the findings outside tests,
+and nobody repeated its judgment (`claude-code-plugins` not counted):
+
+| Left to review | Findings | Real | Why, and when to try again |
+|---|---|---|---|
+| `value as T` | 1,892 | 2 of 30 | Most casts state what TypeScript cannot express. Biome's [`noUnsafeTypeAssertion`](https://biomejs.dev/linter/rules/no-unsafe-type-assertion/) refuses all of them, and the more exact rule of typescript-eslint does not run on TypeScript 7. Try again when Biome has an exact rule or typescript-eslint supports version 7. |
+| `value as unknown as T` | 78 | 5 of 30 | The same reason and the same event. |
+| Outside data cast to a type, as in `JSON.parse(text) as T` | 85 | 10 of 30 | Most code checks the data right after the cast. Counting only casts that are returned at once and casts of network answers gave 13 of 20. Try again when a rule sees whether a check follows. |
+| `let` or a collection at module level | 281 | about 2 of 30 | Most are caches, the state of one browser page or start scripts. Try again when such state causes a fault that a rule with 9 useful findings in 10 would have caught. |
 
 `noConsole` allows `console.error` and `console.warn`, which write to standard
 error in Node.js, and blocks the methods that write to standard output, such as
@@ -68,11 +87,19 @@ is required, because a plain `"error"` keeps the shared list:
 
 `noRestrictedGlobals` refuses a name such as `print`, `name` or `event` that the file
 neither declares nor imports. Such a name is also a browser global, so TypeScript and
-`noUndeclaredVariables` take it for the browser's own. The list is
+`noUndeclaredVariables` (enabled with `checkTypes: false`) take it for the browser's own. The list is
 [`confusing-browser-globals`](https://www.npmjs.com/package/confusing-browser-globals)
 1.0.11 without the names that browser code here uses correctly on their own, such as
 `location`, `innerWidth` and `addEventListener`: the whole list gave 585 findings, and
 none was a mistake (Biome 2.6.12). `window.print` stays allowed.
+
+`noFocusedTests` is scoped through `overrides` to `**/*.test.*` and `**/*.spec.*` so
+non-test helpers such as `fit(...)` are not falsely flagged. `noGlobalDirnameFilename`
+is scoped through `overrides` to `**/*.mjs`, `**/*.mts`, `**/*.ts`, and `**/*.tsx` so
+valid CommonJS `.cjs` and `.js` files are not broken while ESM and TypeScript enforce
+`import.meta.dirname` and `import.meta.filename`. `javascript.globals` declares Node 24
+explicit resource management globals (`AsyncDisposableStack`, `DisposableStack`, and
+`SuppressedError`) for `noUndeclaredVariables`.
 
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
@@ -136,3 +163,49 @@ early returns; fix `useMaxParams` by grouping co-traveling arguments into a
 named parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
 rather than adding inline suppressions.
+
+## Import boundaries
+
+A repository that has layers states them in its own `biome.json` with
+[`noRestrictedImports`](https://biomejs.dev/linter/rules/no-restricted-imports/). The
+hooks, `gh preflight check` and CI read them from there, so no repository needs an own
+test that parses imports:
+
+```json
+{
+  "overrides": [
+    {
+      "includes": ["src/core/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**", "**/adapters/**"],
+                    "message": "Core reads and writes nothing. Take the value as a parameter."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+- **Patterns match the text of the import,** not the file that it leads to. Name the folder,
+  as in `**/adapters/**`, so that the depth of the importing file does not matter. `*` stops at
+  a slash, so `node:*` alone misses `node:fs/promises`. `!` lets a public file through, for
+  example `"../*/**", "!../*/index.ts"` between the slices of one folder.
+- **Overrides do not add up.** When two of them fit a file, the rule of the last one counts
+  alone, so it must repeat what still applies.
+- **It checks only the import itself,** not what that file imports in turn. A rule about
+  everything that a file reaches needs
+  [dependency-cruiser](https://github.com/sverweij/dependency-cruiser).
+- **Other languages:** see [C#](../dotnet-analysis/README.md#vertical-slice-architecture-tests-and-test-naming)
+  and [Go](../go-analysis/README.md).

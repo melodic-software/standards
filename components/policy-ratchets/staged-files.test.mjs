@@ -7,19 +7,19 @@ import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   automation,
   commitFiles,
-  functionOf,
   git,
   runCommand,
   usePullRequest,
   useRepository,
+  workflowOf,
   writeFiles,
 } from "./test-repository.mjs";
 
-const SAMPLE = "src/a.js";
-const LIMITS = { "automation.json": automation({ maxParams: 2 }) };
-const OVER_LIMIT = { [SAMPLE]: functionOf(3) };
-const WITHIN_LIMIT = { [SAMPLE]: functionOf(2) };
-const FINDING = [["max-params", SAMPLE]];
+const SAMPLE = ".github/workflows/a.yml";
+const LIMITS = { "automation.json": automation({ maxWorkflowLines: 2 }) };
+const OVER_LIMIT = { [SAMPLE]: workflowOf(3) };
+const WITHIN_LIMIT = { [SAMPLE]: workflowOf(2) };
+const FINDING = [["max-workflow-lines", SAMPLE]];
 const unused = (name) => `import ${name}  # noqa: F401\n`;
 const UNUSED_OS = unused("os");
 const UNUSED_SYS = unused("sys");
@@ -52,15 +52,53 @@ test("--staged reads what is staged, not what the working tree holds", (t) => {
 test("--staged reads the staged settings, and a looser one waits for its own commit", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, LIMITS);
-  stage(rootDir, { [SAMPLE]: functionOf(3), "automation.json": automation({ maxParams: 3 }) });
+  stage(rootDir, {
+    [SAMPLE]: workflowOf(3),
+    "automation.json": automation({ maxWorkflowLines: 3 }),
+  });
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 
   git(rootDir, "reset", "-q", "--hard");
   stage(rootDir, WITHIN_LIMIT);
-  writeFiles(rootDir, { "automation.json": automation({ maxParams: 1 }) });
+  writeFiles(rootDir, { "automation.json": automation({ maxWorkflowLines: 1 }) });
   assert.deepEqual(blockingPairs(rootDir), []);
   git(rootDir, "add", "automation.json");
   assert.deepEqual(blockingPairs(rootDir), FINDING);
+});
+
+test("--staged refuses a folder at the path of the settings, also where HEAD holds it", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, LIMITS);
+  git(rootDir, "rm", "-q", "automation.json");
+  stage(rootDir, { "automation.json/a.txt": "text\n", ...OVER_LIMIT });
+  const refused = /index:automation\.json is a folder/u;
+  assert.throws(() => blockingPairs(rootDir), refused);
+  git(rootDir, "commit", "-q", "-m", "folder");
+  stage(rootDir, { "notes.txt": "text\n" });
+  assert.throws(() => blockingPairs(rootDir), refused);
+  git(rootDir, "rm", "-q", "-r", "automation.json");
+  stage(rootDir, LIMITS);
+  assert.throws(() => blockingPairs(rootDir), /HEAD:automation\.json has mode 040000/u);
+});
+
+test("--staged keeps the settings of HEAD where the commit removes them", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, LIMITS);
+  git(rootDir, "rm", "-q", "automation.json");
+  stage(rootDir, OVER_LIMIT);
+  assert.deepEqual(blockingPairs(rootDir), FINDING);
+});
+
+test("--staged starts four Git processes for a normal commit", (t) => {
+  const { rootDir, parent } = useRepository(t);
+  commitFiles(rootDir, { ...LIMITS, "tool.py": "VALUE = 1\n" });
+  stage(rootDir, { "tool.py": "VALUE = 2\n", "new.py": "VALUE = 3\n" });
+  const trace = path.join(parent, "trace");
+  t.after(() => delete process.env.GIT_TRACE2);
+  process.env.GIT_TRACE2 = trace;
+  assert.deepEqual(blockingPairs(rootDir), []);
+  const started = fs.readFileSync(trace, "utf8").match(/ version /gu);
+  assert.equal(started.length, 4);
 });
 
 test("--staged judges the first commit of a repository", (t) => {
@@ -113,8 +151,8 @@ test("--staged blocks a suppression that the merge base does not hold", (t) => {
 
 test("--staged counts a literal-ban marker in a fixtures folder against the merge base too", (t) => {
   const fixture = "scripts/fixtures/label.sh";
-  const marker = ["# literal-ban", " allow adhoc-gh-label-create as before"].join(":");
-  const marked = `gh label create a ${marker}\n`;
+  const marker = ["# literal-ban", " allow legacy-switch-alias as before"].join(":");
+  const marked = `seal "$SCAN_SEAL_PUBLIC_KEY" ${marker}\n`;
   const rootDir = startBranch(t, { base: { [fixture]: marked }, feature: { [fixture]: "true\n" } });
   stage(rootDir, { [fixture]: marked });
   assert.deepEqual(blockingPairs(rootDir), []);
@@ -249,7 +287,7 @@ test("--staged does not judge what the other side of a merge brings", (t) => {
   });
   stage(rootDir, { "notes.txt": "both\n" });
   assert.deepEqual(blockingPairs(rootDir), []);
-  stage(rootDir, { [SAMPLE]: functionOf(4) });
+  stage(rootDir, { [SAMPLE]: workflowOf(4) });
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 });
 
@@ -277,5 +315,8 @@ test("the command takes --staged and exits 1 on a staged violation", (t) => {
   stage(rootDir, OVER_LIMIT);
   const run = runCommand("--root", rootDir, "--staged");
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /^\[error\] src\/a\.js:1: \[max-params\] .*Fix: /u);
+  assert.match(
+    run.stderr,
+    /^\[error\] \.github\/workflows\/a\.yml:1: \[max-workflow-lines\] .*Fix: /u,
+  );
 });

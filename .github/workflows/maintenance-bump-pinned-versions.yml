@@ -26,6 +26,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
+      id-token: write
       pull-requests: read
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml@v1

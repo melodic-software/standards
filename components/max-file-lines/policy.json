@@ -2,6 +2,8 @@
   "$schema": "./policy.schema.json",
   "schemaVersion": 1,
   "defaultMaxLines": 1000,
+  "maxBytes": 10485760,
+  "maxBytesExclusions": [],
   "excludeGlobs": [
     "**/*.Designer.cs",
     "**/*.g.cs",
@@ -47,6 +49,11 @@
       "repo": "melodic-software/knowledge-corpus",
       "globs": ["courses/**", "sources/**"],
       "reason": "Captured transcripts, pages and course material are stored as fetched and never edited."
+    },
+    {
+      "repo": "melodic-software/asset-library",
+      "globs": ["assets/*/versions/**"],
+      "reason": "Stored versions of media are data that never changes, and the record beside each file holds its SHA-256."
     },
     {
       "repo": "kyle-sexton/tauracle",

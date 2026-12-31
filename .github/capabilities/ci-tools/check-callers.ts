@@ -24,6 +24,7 @@ interface SharedCheck {
 
 const MAX_BUFFER = 256 * 1024 * 1024;
 const CHECK_DEFAULTS = "components/check-defaults/check-defaults.json";
+const LANGUAGE_COVERAGE_ENGINE = "components/check-defaults/check-language-coverage.mjs";
 const RATCHET_ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
 const RUN_CHECKS_OPTIONS = ".github/actions/resolve-run-checks-options/resolve.ts";
@@ -129,8 +130,14 @@ async function findStaticAnalysisBreaches(
 }
 
 async function findBiomeBreaches(standards: string, caller: string): Promise<Finding[]> {
-  removeBiomePlugins(caller);
-  return await findStaticAnalysisBreaches("biome", standards, caller, { includePlugins: false });
+  const copy = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "biome-caller-"));
+  try {
+    fs.cpSync(caller, copy, { recursive: true, verbatimSymlinks: true });
+    removeBiomePlugins(copy);
+    return await findStaticAnalysisBreaches("biome", standards, copy, { includePlugins: false });
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
 }
 
 const staticAnalysisCheck = (name: string, sources: readonly string[]): SharedCheck => ({
@@ -166,7 +173,6 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/github-actions-conventions/first-party-refs.mjs",
       "components/literal-ban-policy",
       "components/max-file-lines",
-      "components/no-magic-ids",
       "components/trusted-actors",
     ],
     findBlocking: findRatchetBreaches,
@@ -181,6 +187,25 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/lefthook/lib/biome-layers.mjs",
     ],
     findBlocking: findBiomeBreaches,
+  },
+  {
+    name: "language-coverage",
+    sources: [
+      "components/check-defaults",
+      "components/biome/biome.json",
+      "components/lefthook/lib/biome-includes.mjs",
+      "components/lefthook/lib/biome-layers.mjs",
+      "components/lefthook/lib/check-settings.mjs",
+      "components/lefthook/lib/static-analysis-scope.mjs",
+      "components/lefthook/lib/static-analysis-skipped-folders.json",
+      "components/literal-ban-policy",
+      "components/max-file-lines",
+      "components/policy-ratchets/lib",
+    ],
+    findBlocking: async (standards, caller) => {
+      const engine = path.join(standards, LANGUAGE_COVERAGE_ENGINE);
+      return (runEngine(engine, caller, ["--json"]) as { findings: Finding[] }).findings;
+    },
   },
   staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),
   staticAnalysisCheck("golangci", [
