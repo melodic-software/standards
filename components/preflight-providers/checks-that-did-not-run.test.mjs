@@ -92,8 +92,8 @@ function readProblems({ stdout, stderr }) {
 function makeSkipCommand({ checkId, remediation }, problems) {
   const [, command, sharedRule] = SKIP_ADVICE.exec(remediation) ?? [];
   assert.equal(command, `gh preflight check --skip ${checkId}`, remediation);
-  const others = problems.filter((item) => item.rule === sharedRule && item.checkId !== checkId);
-  return [command, ...others.map((item) => item.checkId)].join(",");
+  const named = problems.filter((item) => item.checkId === checkId || item.rule === sharedRule);
+  return `gh preflight check --skip ${named.map((item) => item.checkId).join(",")}`;
 }
 
 const NO_BASE_CASES = {
@@ -286,8 +286,9 @@ for (const [name, { make, advice, isRepaired = false }] of Object.entries(NO_BAS
     const leaveOut = (problems) => {
       const reported = problems.map((item) => item.checkId);
       for (const checkId of CHECKS) assert.ok(reported.includes(checkId), reported.join());
-      for (const problem of problems) {
-        const { status, stdout } = run(makeSkipCommand(problem, problems));
+      const commands = new Set(problems.map((problem) => makeSkipCommand(problem, problems)));
+      for (const command of commands) {
+        const { status, stdout } = run(command);
         assert.equal(status, 0, stdout);
         assert.match(stdout, /^gh-preflight check: ok/u);
         for (const checkId of reported) assert.ok(!stdout.includes(checkId), stdout);
