@@ -243,7 +243,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
-    ["run-ad-hoc-agent", ["id-token"]],
+    ["run-ad-hoc-agent", ["id-token", "issues"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);

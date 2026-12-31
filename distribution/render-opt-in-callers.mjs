@@ -80,7 +80,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
-      issues: read
+      issues: write
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
