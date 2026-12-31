@@ -1,0 +1,9 @@
+def check(self, actual, expected, value, compute, stream):
+    assert actual == expected
+    assert value != value
+    assert value is not value
+    assert compute(actual) == compute(actual)
+    assert next(stream) == next(stream)
+    self.assertEqual(actual, expected)
+    self.assertEqual(compute(actual), compute(actual))
+    self.assertNotEqual(value, value)

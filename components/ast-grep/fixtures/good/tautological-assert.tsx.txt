@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+
+declare function expect(value: unknown): {
+  toBe(expected: unknown): void;
+  toEqual(expected: unknown): void;
+};
+
+export function checkView(label: string, render: (s: string) => unknown) {
+  const node = <span>{label}</span>;
+  assert.strictEqual(label, "ready");
+  expect(node).toEqual(<span>ready</span>);
+  expect(render(label)).toEqual(render(label));
+}

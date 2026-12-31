@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+
+test("verifies result", () => {
+  assert.strictEqual(2 + 2, 4);
+});
+it("verifies async", async () => {
+  assert.strictEqual(await Promise.resolve("ok"), "ok");
+});
+test.skip("skipped", () => {});
+test.todo("planned");
+test("skipped via options", { skip: "windows only" }, () => {});
+test("todo via options", { todo: true }, () => {});
+export const matches = /^ok$/u.test("ok");

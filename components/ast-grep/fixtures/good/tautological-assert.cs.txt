@@ -1,0 +1,16 @@
+public class SampleTests
+{
+    public void Check(int actual, int expected, double value, Func<int, int> compute)
+    {
+        Assert.Equal(expected, actual);
+        Assert.Equal(compute(actual), compute(actual));
+        Assert.Equal(new object(), new object());
+        Assert.NotEqual(value, value);
+        Assert.True(value != value);
+        actual.Should().Be(expected);
+        actual.ShouldBe(expected);
+        int index = 0;
+        Assert.Equal(index++, index++);
+        Assert.Equal(++index, ++index);
+    }
+}

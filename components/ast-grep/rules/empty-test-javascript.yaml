@@ -1,0 +1,38 @@
+id: empty-test-javascript
+language: JavaScript
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This test has an empty body and passes without verifying anything.
+  Fix: add a behavioral assertion, remove the empty test, or use the runner's `todo` or `skip` API.
+  Not a fix: an always-true assertion, an empty statement, a comment-only body, or an `ast-grep-ignore` comment.
+ignores:
+  - "**/{fixture,fixtures,__fixtures__,testdata}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: '^(?:(?:t|ctx|context)\.)?(?:test|it)(?:\.(?:only|concurrent|sequential))?$'
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: arrow_function
+            - kind: function_expression
+          has:
+            field: body
+            kind: statement_block
+            regex: '^\{(?:[\s;]|//[^\n]*|/\*[\s\S]*?\*/)*\}$'
+  not:
+    any:
+      - matches: generated-source
+      - has:
+          field: arguments
+          has:
+            kind: object
+            has:
+              kind: pair
+              has: { field: key, regex: "^(?:skip|todo)$" }

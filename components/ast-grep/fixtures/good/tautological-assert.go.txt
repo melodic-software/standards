@@ -1,0 +1,17 @@
+package sample
+
+import (
+  "reflect"
+  "testing"
+)
+
+func check(t *testing.T, actual, expected int, value float64, compute func(int) int) {
+  assert.Equal(t, expected, actual)
+  require.Equal(t, compute(actual), compute(actual))
+  assert.NotEqual(t, value, value)
+  if value != value {
+    t.Log("NaN check")
+  }
+  _ = reflect.DeepEqual(actual, expected)
+  _ = cmp.Diff(expected, actual)
+}

@@ -1,0 +1,7 @@
+test("empty arrow", () => {}); // finding
+it("empty async arrow", async () => {}); // finding
+test("empty statement only", () => { ; }); // finding
+test("empty with options", { concurrency: true }, () => {}); // finding
+it("empty function expression", function () {}); // finding
+test.only("focused empty test", () => {}); // finding
+test("comment only", () => { /* placeholder */ }); // finding

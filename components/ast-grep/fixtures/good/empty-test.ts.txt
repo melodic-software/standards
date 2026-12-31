@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+
+declare function test(name: string, optsOrFn?: unknown, fn?: unknown): void;
+declare namespace test {
+  function skip(name: string, fn: () => void): void;
+  function todo(name: string): void;
+}
+declare function it(name: string, fn: () => void): void;
+declare namespace it {
+  function skip(name: string, fn: () => void): void;
+  function todo(name: string): void;
+}
+
+test("verifies sum", () => {
+  assert.strictEqual(1 + 2, 3);
+});
+it("verifies async result", async () => {
+  assert.strictEqual(await Promise.resolve(2), 2);
+});
+test.skip("deferred until upstream fix", () => {});
+it.skip("skipped case", () => {});
+test.todo("planned behavior");
+it.todo("planned behavior");
+test("platform skip via options", { skip: true }, () => {});
+test("todo via options", { todo: true }, () => {});
+export const matches = /^ok$/u.test("ok");

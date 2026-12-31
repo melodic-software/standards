@@ -1,0 +1,55 @@
+id: tautological-assert-csharp
+language: CSharp
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This assertion compares an expression against itself, so it cannot fail on wrong behavior.
+  Fix: compare the computed result against an independent expected value.
+  Not a fix: aliasing the same value into another variable, or an `ast-grep-ignore` comment.
+ignores:
+  - "**/{fixture,fixtures,__fixtures__,testdata}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        regex: '(?:^Assert\.(?:Equal|StrictEqual|Same|AreEqual|AreSame|Equivalent|That)|\.Should\(\)\.(?:Be|BeEquivalentTo)|\.ShouldBe)$'
+    - any:
+        - pattern: Assert.$FN($X, $X)
+        - pattern: Assert.$FN($X, $X, $$$)
+        - pattern: Assert.That($X, Is.EqualTo($X))
+        - pattern: Assert.That($X, Is.EqualTo($X), $$$)
+        - pattern: $X.Should().$FLUENT($X)
+        - pattern: $X.Should().$FLUENT($X, $$$)
+        - pattern: $X.ShouldBe($X)
+        - pattern: $X.ShouldBe($X, $$$)
+  not: { matches: generated-source }
+constraints:
+  FN: { regex: "^(?:Equal|StrictEqual|Same|AreEqual|AreSame|Equivalent)$" }
+  FLUENT: { regex: "^(?:Be|BeEquivalentTo)$" }
+  X:
+    not:
+      any:
+        - kind: invocation_expression
+        - kind: object_creation_expression
+        - kind: implicit_object_creation_expression
+        - kind: await_expression
+        - kind: assignment_expression
+        - kind: postfix_unary_expression
+        - all:
+            - kind: prefix_unary_expression
+            - regex: '^(\+\+|--)'
+        - has:
+            stopBy: end
+            any:
+              - kind: invocation_expression
+              - kind: object_creation_expression
+              - kind: implicit_object_creation_expression
+              - kind: await_expression
+              - kind: assignment_expression
+              - kind: postfix_unary_expression
+              - all:
+                  - kind: prefix_unary_expression
+                  - regex: '^(\+\+|--)'

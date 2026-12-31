@@ -1,0 +1,6 @@
+declare function test(name: string, optsOrFn: unknown, fn?: unknown): void;
+declare function it(name: string, fn: () => void): void;
+
+test("renders badge", () => {}); // finding
+it("renders async view", async () => {}); // finding
+test("comment only view", () => { /* placeholder */ }); // finding
