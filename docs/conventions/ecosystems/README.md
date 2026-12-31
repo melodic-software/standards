@@ -14,4 +14,4 @@ Change a command only to match the owning action in [`ci-workflows`](https://git
 
 Local runs cover only tools named in `install-hint` and report pre-existing findings in checked files. Pull requests run the full [`run-checks.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/run-checks.yml) set and report only new static-analysis findings.
 
-`node --test --test-reporter=./harness/test-reporter.mjs docs/conventions/ecosystems/ecosystem-commands.test.mjs` requires a `ci-workflows` checkout at `CI_WORKFLOWS_DIR` (or under `ghq.root`) and `distribution/node_modules` installed.
+`node --test --config-file=harness/node-test.config.json docs/conventions/ecosystems/ecosystem-commands.test.mjs` requires a `ci-workflows` checkout at `CI_WORKFLOWS_DIR` (or under `ghq.root`) and `distribution/node_modules` installed.

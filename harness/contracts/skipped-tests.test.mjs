@@ -7,29 +7,29 @@ import test from "node:test";
 
 import { checkSkippedTestsFailInCi } from "./skipped-tests.mjs";
 
-const REPORTER = "--test-reporter=./harness/test-reporter.mjs";
+const NODE_TEST = "node --test --config-file=harness/node-test.config.json";
 
 const CASES = [
   [
     "package.json",
-    "node-test-without-reporter",
+    "node-test-without-config",
     [
       '{ "scripts": { "test:a": "node --test a.test.mjs" } }',
-      '{ "scripts": { "test:a": "node --test --test-reporter=dot a.test.mjs" } }',
+      '{ "scripts": { "test:a": "node --test --test-reporter=./harness/test-reporter.mjs a.test.mjs" } }',
     ],
-    `{ "scripts": { "test:a": "node --test ${REPORTER} a.test.mjs" } }`,
+    `{ "scripts": { "test:a": "${NODE_TEST} a.test.mjs" } }`,
   ],
   [
     ".github/workflows/ci.yml",
-    "node-test-without-reporter",
-    ["run: node --test a.test.mjs\n"],
-    `run: node --test ${REPORTER} a.test.mjs\n`,
+    "node-test-without-config",
+    ["run: node --test a.test.mjs\n", "run: node a.test.mjs\n"],
+    `run: ${NODE_TEST} a.test.mjs\n`,
   ],
   [
     ".github/run.ts",
-    "node-test-without-reporter",
+    "node-test-without-config",
     ['run("node", [\n  "--test",\n  "a.test.mjs",\n]);\n'],
-    `run("node", [\n  "--test",\n  "${REPORTER}",\n  "a.test.mjs",\n]);\n`,
+    'run("node", [\n  "--test",\n  "--config-file=harness/node-test.config.json",\n  "a.test.mjs",\n]);\n',
   ],
   [
     ".github/run.ts",

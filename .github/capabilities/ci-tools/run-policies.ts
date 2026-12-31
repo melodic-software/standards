@@ -6,7 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
-const NODE_TEST = ["node", "--test", "--test-reporter=./harness/test-reporter.mjs"];
+const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 
 export interface ParallelCommandTask {
   readonly label: string;
@@ -243,20 +243,14 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
+  run("node", [
     ...NODE_TEST,
     "distribution/compute-sync-targets.test.mjs",
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    ...NODE_TEST,
-    "components/trusted-actors/trusted-actors.test.mjs",
-  ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
+  run("node", [...NODE_TEST, "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", [
     ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
@@ -316,9 +310,8 @@ function runLefthookLane(): void {
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
   run(
-    "bash",
+    "node",
     [
-      TEST_GIT_SETTINGS,
       ...NODE_TEST,
       "components/lefthook/lib/ast-grep-staged.test.mjs",
       "components/lefthook/lib/policy-ratchets-staged.test.mjs",
@@ -389,21 +382,23 @@ export function readPythonToolVersion(
   );
 }
 
-function installPolicySuiteTools(): void {
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
-  for (const tool of ["ruff", "ty"] as const) {
-    const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
-    run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
-  }
-}
-
-function runPythonLane(): void {
+function installPythonTools(tools: ReadonlyArray<keyof typeof PYTHON_TOOL_PINS>): string {
   const homeBin = path.join(os.homedir(), ".local", "bin");
-  for (const tool of ["ruff", "complexipy", "ty"] as const) {
+  for (const tool of tools) {
     const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
     run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
     run(path.join(homeBin, tool), ["--version"]);
   }
+  return homeBin;
+}
+
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  installPythonTools(["ruff", "ty"]);
+}
+
+function runPythonLane(): void {
+  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [

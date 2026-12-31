@@ -6,18 +6,13 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-const REPORTER = "--test-reporter=./harness/test-reporter.mjs";
+const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 const REPOSITORY = path.resolve(import.meta.dirname, "..");
 
 const RUNNERS = {
   "node --test": {
     file: "planted.test.mjs",
-    command: (folder) => [
-      process.execPath,
-      "--test",
-      REPORTER,
-      path.join(folder, "planted.test.mjs"),
-    ],
+    command: (folder) => [process.execPath, ...NODE_TEST, path.join(folder, "planted.test.mjs")],
     suite: (body) => `import assert from "node:assert/strict";
 import test from "node:test";
 test("runs", () => assert.equal(1, 1));

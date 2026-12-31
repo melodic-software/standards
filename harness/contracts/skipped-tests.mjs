@@ -29,12 +29,12 @@ function findGuardsWithoutElse(text) {
 
 const RULES = [
   {
-    rule: "node-test-without-reporter",
+    rule: "node-test-without-config",
     files: [COMMANDS, SHELL_TESTS],
     find: findAll(
-      /(?<![\w-])-{2}test(?![\w-])(?!["',\s]+--test-reporter=\.\/harness\/test-reporter\.mjs(?![\w.]))/gu,
+      /(?<![\w-])-{2}test(?![\w-])(?!["',\s]+--config-file=harness\/node-test\.config\.json\b)|\bnode (?!--)[^\n|&;]*\.test\.[cm]?[jt]s\b/gu,
     ),
-    fix: "put --test-reporter=./harness/test-reporter.mjs directly after the option that starts the tests.",
+    fix: "start the tests with node --test --config-file=harness/node-test.config.json.",
   },
   {
     rule: "python-test-without-runner",

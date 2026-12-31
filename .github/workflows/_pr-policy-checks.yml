@@ -134,7 +134,7 @@ jobs:
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-            run: bash harness/shell/with-test-git-settings.sh node --test --test-reporter=./harness/test-reporter.mjs docs/conventions/ecosystems/ecosystem-commands.test.mjs
+            run: node --test --config-file=harness/node-test.config.json docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
     name: Check Distribution And PR Convention
@@ -238,13 +238,13 @@ jobs:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: |
               node .github/capabilities/ci-tools/run-policies.ts cloud
-              bash harness/shell/with-test-git-settings.sh node --test --test-reporter=./harness/test-reporter.mjs components/cloud-environment/ci-workflows-files.test.mjs
+              node --test --config-file=harness/node-test.config.json components/cloud-environment/ci-workflows-files.test.mjs
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test --test-reporter=./harness/test-reporter.mjs .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
+            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
@@ -412,7 +412,7 @@ jobs:
             run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
           - name: Run the PSScriptAnalyzer hook test
             if: ${{ !cancelled() && inputs.run-powershell }}
-            run: bash harness/shell/with-test-git-settings.sh node --test --test-reporter=./harness/test-reporter.mjs components/lefthook/lib/psscriptanalyzer-staged.test.mjs
+            run: node --test --config-file=harness/node-test.config.json components/lefthook/lib/psscriptanalyzer-staged.test.mjs
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
@@ -439,7 +439,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Test the shared files tool
-        run: bash harness/shell/with-test-git-settings.sh node --test --test-reporter=./harness/test-reporter.mjs components/shared-files/*.test.mjs
+        run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
       - name: Test the worktree reaper against Windows processes
         if: ${{ runner.os == 'Windows' }}
         run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh
