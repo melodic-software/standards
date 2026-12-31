@@ -26,6 +26,8 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 * and ? stay within one path segment, ** spans segments), comment_lint_keep_opening
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines).
+comment_lint_scope (diff, the default, or repo) says whether comment-lint-ci.sh judges a change or
+every tracked file; this script reads a change under both.
 doc_scope (all, the default, public or none) says which doc comments pass. What each language keeps:
 https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
@@ -34,8 +36,8 @@ run, 1 to 40, default 2) come from the team file and the personal override
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's; legacy YAML files may tighten comment_lint, comment_posture
-and doc_scope, never loosen them, while automation.json
+join the team's; legacy YAML files may tighten comment_lint, comment_posture,
+doc_scope and comment_lint_scope, never loosen them, while automation.json
 (conventions.commentPolicy) may opt comment_lint down to report (never off).
 Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
 read instead of that file, from where comment-settings.sh --help says. The one shipped beside
@@ -398,7 +400,7 @@ while IFS= read -r line; do
     comment_lint_keep_opening:*) keep_openings+=("$value") ;;
     comment_lint:invalid$'\t'*) invalid_lint+="code-tidying: comment_lint ${value#*$'\t'}; the comment lint did not run"$'\n' ;;
     comment_posture:invalid$'\t'*': not read: '*) ;;
-    comment_posture:invalid$'\t'* | doc_scope:invalid$'\t'* | class_c_max_lines:invalid$'\t'*)
+    comment_posture:invalid$'\t'* | doc_scope:invalid$'\t'* | comment_lint_scope:invalid$'\t'* | class_c_max_lines:invalid$'\t'*)
       invalid_others+="code-tidying: the comment lint ignored an invalid $key in ${value#*$'\t'}. Fix: correct that file so that it gives $key one valid value; comment-lint.sh --help names them. Not a fix: deleting the setting, which puts the default in its place."$'\n'
       ;;
     *:invalid$'\t'*) ;;

@@ -12,11 +12,11 @@ LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
 KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint doc_scope)
-TEAM_ONLY_KEYS=" comment_lint doc_scope "
+TEAM_ONLY_KEYS=" comment_lint doc_scope comment_lint_scope "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope comment_lint_scope comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 REQUIRED_KEYS=" comment_lint comment_posture "
-TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope "
+TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope comment_lint_scope "
 LINT_KEYS="${TIGHTEN_KEYS}class_c_max_lines "
 ORG_FILE=comment-policy.org.yaml
 NAME_REPOSITORY="name the repository that holds the organization's comment policy as <owner>/<repo>"
@@ -38,19 +38,19 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, doc_scope, comment_lint_allow,
+comment_lint, doc_scope, comment_lint_scope, comment_lint_allow,
 comment_lint_exclude and comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint, doc_scope and the three lists are read from the team layer only;
+comment_lint, doc_scope, comment_lint_scope and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
 a sync and never edited in place; only policy keys are read from it. A list holds
 the org items, then the team items, each item once. Legacy team YAML files may tighten
-comment_lint (off < report < block), comment_posture (explanatory < necessary < none)
-and doc_scope (all < public < none) from the org value,
+comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
+doc_scope (all < public < none) and comment_lint_scope (diff < repo) from the org value,
 never loosen it: a looser team value is named on stderr and the org value stands.
 In automation.json (conventions.commentPolicy), a repository may additionally opt
 comment_lint down to report (never off).
@@ -114,6 +114,7 @@ Usage: comment-settings.sh [<dir>]
 Prints one line per key, tab-separated, and exits 0:
   <key><TAB><value><TAB><file>        the file that supplied the value
   <key><TAB>unset<TAB><reason>        no layer sets a valid value
+comment_lint_scope gets no line while no file names it,
 and, before a key's line, one line per layer that holds an invalid value:
   <key><TAB>invalid<TAB><file>: <what it holds>
 A comment-policy.yaml or comment-policy.local.yaml that does not parse and names no comment
@@ -171,6 +172,7 @@ valid() {
     encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
     apply_local_renames:true | apply_local_renames:false) return 0 ;;
     doc_scope:all | doc_scope:public | doc_scope:none) return 0 ;;
+    comment_lint_scope:diff | comment_lint_scope:repo) return 0 ;;
     class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
     comment_keep_list:default) return 0 ;;
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
@@ -439,6 +441,7 @@ auto_policy_path() {
     comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
     class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
     doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
+    comment_lint_scope) auto_path="conventions.commentPolicy.lintScope" ;;
     comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
     comment_lint_exclude) auto_path="conventions.commentPolicy.exclude" ;;
     comment_lint_keep_opening) auto_path="conventions.commentPolicy.keepOpening" ;;
@@ -853,7 +856,7 @@ warn_moved "$PERSONAL" "$POLICY_PERSONAL"
 
 rank() {
   case "$1" in
-    off | explanatory | strict | balanced | conservative | all) return 0 ;;
+    off | explanatory | strict | balanced | conservative | all | diff) return 0 ;;
     report | auto | necessary | aggressive | public) return 1 ;;
     *) return 2 ;;
   esac
@@ -867,11 +870,19 @@ looser() {
   ((a < $?))
 }
 
+names_lint_scope() {
+  if [[ "$1" == "$AUTOMATION_FILE" ]]; then
+    refused_file_names conventions.commentPolicy.lintScope
+  else
+    sets_key "$1" comment_lint_scope || may_hide_key comment_lint_scope
+  fi
+}
+
 may_loosen_from_automation() {
   [[ "$1" == "$AUTOMATION_FILE" && "$2:$3" == comment_lint:report ]]
 }
 
-for key in "${KEYS[@]}"; do
+for key in "${KEYS[@]}" comment_lint_scope; do
   winner=""
   from=""
   problem=""
@@ -890,6 +901,7 @@ for key in "${KEYS[@]}"; do
   fi
   for i in "${!layers[@]}"; do
     layer="${layers[i]}"
+    [[ "$key" != comment_lint_scope ]] || names_lint_scope "$layer" || continue
     read_layer "$layer" "$key"
     if [[ -n "$bad" && -n "$lint" && -n "$unparsed" ]]; then
       [[ "$LINT_KEYS" != *" $key "* ]] || report_unparsed "$layer"
@@ -912,7 +924,7 @@ for key in "${KEYS[@]}"; do
   [[ "$key" != comment_lint ]] || level="$winner"
   if [[ -n "$winner" ]]; then
     printf '%s\t%s\t%s\n' "$key" "$winner" "$from"
-  else
+  elif [[ "$key" != comment_lint_scope ]]; then
     printf '%s\tunset\tno valid value in %s\n' "$key" "$where"
   fi
 done

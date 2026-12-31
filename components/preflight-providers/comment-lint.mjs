@@ -27,6 +27,8 @@ const LEVEL_BLOCK = "block";
 const LEVEL_UNAVAILABLE = "unavailable";
 const LEVEL_ERROR = "error";
 
+const WHOLE_REPOSITORY_NOTICE = "comment-lint-ci: comment_lint_scope is repo,";
+
 const FINDING_SEPARATOR_RE = /:(\d+): /gu;
 
 function buildScriptEnv(env) {
@@ -108,14 +110,20 @@ export function parseCommentLintStderr(stderrText, severity) {
   return diagnostics;
 }
 
-function executeCommentLintScript({ scriptPath, args, repoRoot, env, severity }) {
+function keepJudgedFiles(diagnostics, files, stderrText) {
+  const judgesEveryFile = !Array.isArray(files) || stderrText.includes(WHOLE_REPOSITORY_NOTICE);
+  return judgesEveryFile ? diagnostics : keepListedFiles(diagnostics, files);
+}
+
+function executeCommentLintScript({ scriptPath, args, repoRoot, files, env, severity }) {
   const res = spawnSync("bash", [scriptPath, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: buildScriptEnv(env),
   });
-  const parsed = parseCommentLintStderr(res.stderr || "", severity);
-  const stoppedAtFindings = res.status === 1 && parsed.length > 0 && !namesToolFailure(res.stderr);
+  const found = parseCommentLintStderr(res.stderr || "", severity);
+  const parsed = keepJudgedFiles(found, files, res.stderr || "");
+  const stoppedAtFindings = res.status === 1 && found.length > 0 && !namesToolFailure(res.stderr);
   if (res.status === 0 || stoppedAtFindings) {
     return parsed;
   }
@@ -151,7 +159,7 @@ function toLevelDiagnostic(settings) {
   return null;
 }
 
-function runIfActive({ settings, scriptPath, args, repoRoot, env }) {
+function runIfActive({ settings, scriptPath, args, repoRoot, files, env }) {
   const errDiag = toLevelDiagnostic(settings);
   if (errDiag !== null) {
     return [errDiag];
@@ -160,7 +168,7 @@ function runIfActive({ settings, scriptPath, args, repoRoot, env }) {
     return [];
   }
   const severity = settings.level === LEVEL_BLOCK ? "error" : "warning";
-  return executeCommentLintScript({ scriptPath, args, repoRoot, env, severity });
+  return executeCommentLintScript({ scriptPath, args, repoRoot, files, env, severity });
 }
 
 export async function runCommentLint({ repoRoot, files, baseRef, env }) {
@@ -208,12 +216,13 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   }
 
   const all = [
-    ...hygieneDiagnostics,
+    ...keepJudgedFiles(hygieneDiagnostics, files, ""),
     ...runIfActive({
       settings: worktreeSettings,
       scriptPath: WORKTREE_SCRIPT,
       args: ["--worktree"],
       repoRoot,
+      files,
       env,
     }),
     ...runIfActive({
@@ -221,13 +230,10 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
       scriptPath: CI_SCRIPT,
       args: ["HEAD", effectiveBase],
       repoRoot,
+      files,
       env,
     }),
   ];
 
-  const deduped = dedupeDiagnostics(all);
-  if (!Array.isArray(files)) {
-    return deduped;
-  }
-  return keepListedFiles(deduped, files);
+  return dedupeDiagnostics(all);
 }

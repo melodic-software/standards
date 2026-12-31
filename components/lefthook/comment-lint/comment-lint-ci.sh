@@ -3,9 +3,11 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Run the code-tidying comment lint over a change's whole diff, for any CI system.
+Run the code-tidying comment lint over a change's whole diff, or over the whole
+repository, for any CI system.
 
 Usage: comment-lint-ci.sh [--level] <head> <base>
+       comment-lint-ci.sh --all [<commit>]
 
   <head>  the change's head commit (a commit id or any revision that names a commit)
   <base>  the ref the change merges into, such as origin/main or a commit id
@@ -33,6 +35,13 @@ comment-lint.sh from beside this script there, removes the worktree, and exits w
 the lint's status: 0 clean or report-only, 1 a finding under block, 2 a tool failure
 under either.
 
+When those merge-base settings set comment_lint_scope to repo, every tracked file of <head>
+is staged over nothing instead, so an old comment fails the change too; diff is the default. A
+<head> whose own files give comment_lint_scope another value exits 2.
+
+--all lists the findings in every tracked file of <commit>, HEAD by default, under the settings
+<commit> holds, whatever its comment_lint_scope. The exit status is the same.
+
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, stderr then saying why it was not
 read) and runs no lint, so a CI step can skip installing the lint's
@@ -51,9 +60,13 @@ if [[ $# -eq 1 && ("$1" == -h || "$1" == --help) ]]; then
   exit 0
 fi
 level_only=""
+list_all=""
 if [[ "${1:-}" == --level ]]; then
   level_only=1
   shift
+elif [[ "${1:-}" == --all && $# -le 2 ]]; then
+  list_all=1
+  set -- "${2:-HEAD}" "${2:-HEAD}"
 fi
 if [[ $# -ne 2 || "$1" == -* || "$2" == -* ]]; then
   usage >&2
@@ -160,6 +173,10 @@ fi
 change_level=""
 change_level_file=""
 while IFS=$'\t' read -r key value file; do
+  if [[ -z "$level_only$list_all" && "$key:$value" == comment_lint_scope:invalid ]]; then
+    echo "comment-lint-ci: comment_lint_scope is not diff or repo in $file, so no comment was judged. Fix: write the scope that was meant as one of the two. Not a fix: removing the setting." >&2
+    exit 2
+  fi
   [[ "$key" == comment_lint && "$value" != unset && "$value" != invalid ]] || continue
   change_level="$value"
   change_level_file="$file"
@@ -195,6 +212,23 @@ if [[ -n "$level_only" ]]; then
   exit 0
 fi
 
+scope="diff"
+if [[ -n "$list_all" ]] || grep -q $'^comment_lint_scope\trepo\t' "$scratch/settings"; then
+  scope=repo
+fi
+if [[ -n "$list_all" ]] && ((settings_status == 0)) && ! grep -qE $'^comment_lint\t(report|block)\t' "$scratch/settings"; then
+  echo "comment-lint-ci: comment_lint is off at $1, so no comment was judged" >&2
+fi
+
 cd "$tree"
+[[ "$scope" == diff ]] || git symbolic-ref HEAD refs/worktree/no-commit
 git read-tree "$head"
-STANDARDS_COMMENT_LINT_MAX_LINES=0 AI_AGENT=ci sh "$entry"
+lint_status=0
+STANDARDS_COMMENT_LINT_MAX_LINES=0 AI_AGENT=ci sh "$entry" || lint_status=$?
+if [[ "$scope" == repo && -z "$list_all" ]] && ((lint_status == 1)); then
+  script=components/lefthook/comment-lint/comment-lint-ci.sh
+  list_command="bash \"\${STANDARDS_DIR:-\$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/$script\" --all"
+  ! git -C "$repo" cat-file -e "$head:$script" 2>/dev/null || list_command="bash $script --all"
+  printf 'comment-lint-ci: comment_lint_scope is repo, so an old comment fails this change too. To list all findings on your computer, commit your work and run: %s\n' "$list_command" >&2
+fi
+((lint_status == 0)) || exit "$lint_status"

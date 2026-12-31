@@ -446,3 +446,36 @@ test("comment-lint preserves merge-base enforcement when branch lowers comment_l
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("comment-lint reports an old comment outside the changed files only when the base sets comment_lint_scope to repo", async () => {
+  const policy = "comment_lint: block\ncomment_posture: necessary\n";
+  for (const [scope, expected] of [
+    ["diff", []],
+    ["repo", ["old.js"]],
+  ]) {
+    const repo = initGitRepo({
+      "docs/conventions/comment-policy.yaml": `${policy}comment_lint_scope: ${scope}\n`,
+      "old.js": "// Set value to one\nexport const value = 1;\n",
+    });
+    try {
+      execFileSync("git", ["checkout", "-q", "-b", "feat/change"], { cwd: repo, env: GIT_ENV });
+      writeFileSync(path.join(repo, "new.js"), "export const other = 2;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, env: GIT_ENV });
+      execFileSync("git", ["commit", "-q", "-m", "feat: add a file"], { cwd: repo, env: GIT_ENV });
+
+      const findings = await runCommentLint({
+        repoRoot: repo,
+        files: ["new.js"],
+        baseRef: "main",
+        env: process.env,
+      });
+      assert.deepEqual(
+        findings.map((finding) => finding.file),
+        expected,
+        scope,
+      );
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }
+});

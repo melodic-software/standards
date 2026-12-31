@@ -26,7 +26,7 @@ The comment lint's resolver,
 `automation.json` (`conventions.commentPolicy.*`, canonical) and legacy
 `docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. List keys are the union of both files, org entries first; legacy YAML files may
-tighten `comment_lint`, `comment_posture` or `doc_scope`, never
+tighten `comment_lint`, `comment_posture`, `doc_scope` or `comment_lint_scope`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
 may opt `comment_lint` down from `block` to `report` (never `off`).
 `class_c_max_lines` sets how many lines one linked comment may hold; its default is
@@ -67,6 +67,33 @@ Check out `components/comment-policy` together with `components/lefthook`: in a 
 the line, the lint fails when the org file gives no valid level and posture.
 [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh) reads the line at the merge
 base, so a pull request cannot opt itself out.
+
+## Whole repository
+
+`comment_lint_scope` says which comments a pull request answers for: `diff`, the default, those its
+change adds; `repo`, every comment in the files Git tracks, so an old one fails it too. The setting comes from the merge base, as the
+level does, so the pull request that sets it is still judged under the old value.
+The commit hook reads only the staged change under both.
+
+List all findings of the last commit, whatever the setting says:
+
+```bash
+bash "${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/lefthook/comment-lint/comment-lint-ci.sh" --all
+```
+
+When it lists none, set the scope in `docs/conventions/comment-policy.yaml`:
+
+```yaml
+comment_lint_scope: repo
+```
+
+The key in `automation.json` is `conventions.commentPolicy.lintScope`. Use it only once
+[`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json)
+lists it, because the configuration check refuses a key that it does not know.
+
+`checks.runChecks.commentLintScope` is another setting: `repo` there makes the CI step scan the
+whole repository under the settings of the change instead of the merge base, with the ceiling `commentLintMaxFindings`.
+Leave it at `diff` for `comment_lint_scope` to apply.
 
 ## Doc comments
 

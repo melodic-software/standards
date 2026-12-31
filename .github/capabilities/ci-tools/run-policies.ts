@@ -437,6 +437,7 @@ function runPythonLane(): void {
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-reads.test.sh",
       "components/lefthook/comment-lint/comment-lint-ci.test.sh",
+      "components/lefthook/comment-lint/comment-lint-scope.test.sh",
       "components/lefthook/comment-lint/comment-settings.test.sh",
       "components/lefthook/comment-lint/resolve-convention-home.test.sh",
     ],
