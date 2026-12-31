@@ -47,6 +47,7 @@ test("a merge that bypasses the required checks is refused, however it is writte
     "gh api --method=PUT /repos/acme/demo/pulls/7/merge -f merge_method=squash",
     "gh api repos/acme/demo/pulls/7/merge -XPUT",
     "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"PR_7\"}) { clientMutationId } }'",
+    "gh api -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }' graphql",
   ]) {
     assert.ok(refusedByClaudeCode(command), command);
   }
@@ -55,6 +56,7 @@ test("a merge that bypasses the required checks is refused, however it is writte
 test("reading a pull request and merging it through the required checks stay allowed", () => {
   for (const command of [
     "gh pr merge 7 --squash --match-head-commit 0a337fda",
+    "gh pr comment 7 --body-file note.md",
     "gh api repos/acme/demo/pulls/7 --jq .merged",
     "gh api repos/acme/demo/pulls/7/files",
     'gh api graphql -f query=\'{ repository(owner: "acme", name: "demo") { mergeQueue { url } } }\'',
