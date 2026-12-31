@@ -70,7 +70,7 @@ const NEEDS_GH_PREFLIGHT = {
 };
 const CHECKS_OF_OTHER_TOOLS = ["typos", "yamllint"];
 const SKIP_ADVICE =
-  /: (gh preflight check --skip [\w-]+)(?:\. Every other check that reports ([\w-]+) belongs in the same --skip, joined by commas\.)?$/u;
+  /: (gh preflight check --skip [\w-]+)\.?(?: Every other check that reports ([\w-]+) belongs in the same --skip, joined by commas\.)?$/u;
 
 function useOwnChecks(t, repo) {
   const settings = path.join(makeFolder(t), "gh-preflight");

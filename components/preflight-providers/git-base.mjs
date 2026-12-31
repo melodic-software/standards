@@ -6,7 +6,6 @@ import { makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master"];
 const CALLER_BASE_KEY = "GH_PREFLIGHT_BASE_REF";
 const REMOTE_TIMEOUT_MS = 5000;
-const NO_BASE_RULE = "no-merge-base";
 
 function gitCommitExists(repoRoot, ref) {
   const result = spawnSync(
@@ -94,9 +93,9 @@ function adviseOnMissingBase(repoRoot, baseRef) {
 const makeNoMergeBaseDiagnostic = (checkId, repoRoot, baseRef) =>
   makeNotCheckedDiagnostic({
     checkId,
-    rule: NO_BASE_RULE,
+    rule: "no-merge-base",
     message: `${baseRef ? `HEAD and '${baseRef}' have no merge base in this clone` : `This clone has no default branch (${DEFAULT_BASE_CANDIDATES.join(", ")}) to compare HEAD with`}, so the committed changes were not checked.`,
-    remediation: `${adviseOnMissingBase(repoRoot, baseRef)}Without a base to compare with, leave this check out: gh preflight check --skip ${checkId}. Every other check that reports ${NO_BASE_RULE} belongs in the same --skip, joined by commas.`,
+    remediation: `${adviseOnMissingBase(repoRoot, baseRef)}Without a base to compare with, leave this check out: gh preflight check --skip ${checkId}`,
   });
 
 export function resolveBase({ repoRoot, baseRef, env = {} }) {
