@@ -509,13 +509,31 @@ GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.17.0|linux-amd64|8e1fceff92474f1f234f4b46a94838448d3e7e216cf3899f0be940ae479c2e7e'
+  'melodic-software/gh-preflight|0.17.0|linux-amd64|8e1fceff92474f1f234f4b46a94838448d3e7e216cf3899f0be940ae479c2e7e|linux-arm64|8ba01cc65b4a21b5ce01ce58650472407daa9c13b6d9e4fec34928f28285b237'
 )
+gh_extension_asset() {
+  local arch
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    *) ;;
+  esac
+  printf 'linux-%s\n' "$arch"
+}
 install_pinned_gh_extensions() {
-  local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp
+  local only="${1:-}" spec ext_repo ext_ver ext_assets ext_asset ext_sha ext_tmp
+  ext_asset="$(gh_extension_asset)"
   for spec in "${GH_EXTENSION_PINS[@]}"; do
-    IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
+    IFS='|' read -r ext_repo ext_ver ext_assets <<<"$spec"
     [[ -z "$only" || "$only" == "$ext_repo" ]] || continue
+    if [[ "|$ext_assets" != *"|$ext_asset|"* ]]; then
+      log "WARN gh extension $ext_repo skipped: no pinned asset $ext_asset"
+      record_degraded_tool "$ext_repo" "no pinned asset $ext_asset"
+      continue
+    fi
+    ext_sha="${ext_assets#*"$ext_asset|"}"
+    ext_sha="${ext_sha%%|*}"
     ext_tmp="/tmp/${ext_repo#*/}.bin"
     if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
       log "WARN gh extension $ext_repo v$ext_ver download failed"
@@ -631,12 +649,7 @@ track_e_log="$(scratch_file env-track-e)"
     log "gh $GH_VERSION installed"
   fi
   rm -f "$GH_TARBALL" 2>/dev/null
-  if [[ "$arch" == 'x86_64' ]]; then
-    install_pinned_gh_extensions
-  else
-    log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
-    record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
-  fi
+  install_pinned_gh_extensions
   install_apt_hook_tools
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \

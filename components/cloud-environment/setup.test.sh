@@ -243,8 +243,8 @@ assert_contains 'a set PAGES_PUBLISH_* names its replacement' "$ri_log" \
   'PAGES_PUBLISH_PRIVATE_ENDPOINT is set but ignored; pages-publish reads its config from Key Vault secret pages-publish-config'
 assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
-assert_eq 'every gh extension pin has a repository, a version, an asset and a checksum' '' \
-  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+\|[^| ]+\|[0-9a-f]{64}'$")"
+assert_eq 'every gh extension pin has a repository, a version, and a checksum for each asset' '' \
+  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+(\|[^| ]+\|[0-9a-f]{64})+'$")"
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
@@ -274,6 +274,27 @@ assert_file_absent 'a checksum mismatch installs no extension binary' "$ext_tmp/
 install_pinned_gh_extension_file 'bad-repo' '1.0.0' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
 rc=$?
 assert_exit 'install_pinned_gh_extension_file refuses malformed repo names (2)' 2 "$rc"
+mkdir "$ext_tmp/machine-bin"
+printf '#!/bin/sh\necho "$MACHINE"\n' >"$ext_tmp/machine-bin/uname"
+printf '#!/bin/bash\nprintf "%%s" "${*: -1}" >"${*: -2:1}"\n' >"$ext_tmp/machine-bin/curl"
+printf '#!/bin/sh\nread -r sum file && echo "$(cat "$file") $sum" >>"$CHECKED"\n' >"$ext_tmp/machine-bin/sha256sum"
+chmod 0755 "$ext_tmp/machine-bin/"*
+checked_on() (
+  export MACHINE="$1" CHECKED="$ext_tmp/$1.checked" XDG_DATA_HOME="$ext_tmp/$1"
+  LOG=/dev/null DEGRADED_EVENTS="$ext_tmp/$1.missing"
+  PATH="$ext_tmp/machine-bin:$PATH" install_pinned_gh_extensions
+  cat "$CHECKED"
+)
+pinned_for() {
+  sed -nE "s#^  '([^|]+)\|([0-9.]+)\|(.*\|)?($1)\|([0-9a-f]{64}).*#https://github.com/\1/releases/download/v\2/\4 \5#p" "$script"
+}
+assert_eq 'an x86_64 machine gets the amd64 file and checksum of every extension' "$(pinned_for linux-amd64)" "$(checked_on x86_64)"
+assert_file_absent 'an x86_64 machine misses no extension' "$ext_tmp/x86_64.missing"
+assert_eq 'an aarch64 machine gets the arm64 file and checksum of gh-preflight' "$(pinned_for linux-arm64)" "$(checked_on aarch64)"
+assert_contains 'gh-preflight has a pin for arm64' "$(pinned_for linux-arm64)" 'melodic-software/gh-preflight/'
+assert_eq 'an extension without a file for the machine is reported' \
+  $'github/gh-stack\tno pinned asset linux-arm64\ngithub/gh-actions-lock\tno pinned asset linux-arm64\ngithub/gh-pr-artifact\tno pinned asset linux-arm64' \
+  "$(cat "$ext_tmp/aarch64.missing")"
 for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
