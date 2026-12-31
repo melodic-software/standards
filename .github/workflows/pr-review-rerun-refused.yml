@@ -1,0 +1,123 @@
+name: PR Review Rerun Refused
+run-name: >-
+  Rerun reviews${{ inputs.until && format(' at {0}', inputs.until) || '' }}${{ inputs.ignore-before && format(', ignore refusals before {0}', inputs.ignore-before) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      start-now:
+        description: >-
+          Start the reviews that wait for a usage limit now, for example after
+          a login was replaced. Off starts them only if the limit is over.
+        type: boolean
+        default: false
+      timer:
+        description: Set only by this workflow. Environment whose wait timer runs first.
+        type: string
+        default: ""
+      until:
+        description: Set only by this workflow. Time of the next check.
+        type: string
+        default: ""
+      ignore-before:
+        description: Set only by this workflow. Refusals before this time do not count.
+        type: string
+        default: ""
+  schedule:
+    - cron: "7 * * * *"
+
+permissions: {}
+
+jobs:
+  wait-for-timer:
+    name: Wait For Timer
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]')) && inputs.timer != '' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 3
+    cache-mode: none
+    permissions: {}
+    environment:
+      name: ${{ inputs.timer }}
+      deployment: false
+    concurrency:
+      group: rerun-reviews-timer
+      cancel-in-progress: true
+    steps:
+      - name: Report the time
+        run: date --utc +%FT%TZ
+
+  select-reviews:
+    name: Select Reviews
+    needs: wait-for-timer
+    if: >-
+      ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]'))
+      && (needs.wait-for-timer.result == 'success' || needs.wait-for-timer.result == 'skipped') }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    concurrency:
+      group: rerun-reviews-select
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    outputs:
+      starts: ${{ steps.select.outputs.starts }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Select the reviews that can start and set the next check
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IGNORE_BEFORE: ${{ inputs.ignore-before }}
+          START_NOW: ${{ inputs.start-now }}
+        run: node .github/capabilities/refused-reviews/rerun-reviews.ts
+
+  rerun-review:
+    name: Rerun Review
+    needs: select-reviews
+    if: >-
+      ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]'))
+      && needs.select-reviews.result == 'success' && needs.select-reviews.outputs.starts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        review: ${{ fromJSON(needs.select-reviews.outputs.starts) }}
+    permissions: {}
+    environment:
+      name: standards-sync
+      deployment: false
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    steps:
+      - name: Mint an App token that can start a check again
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
+          owner: melodic-software
+          repositories: ${{ matrix.review.repository }}
+          permission-actions: write
+
+      - name: Start the review again
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ matrix.review.repository }}
+          TARGET: ${{ matrix.review.target }}
+          PULL_REQUEST: ${{ matrix.review.number }}
+        run: |
+          gh api -X POST "repos/melodic-software/$REPOSITORY/actions/$TARGET/rerun" --silent
+          echo "Started $TARGET of $REPOSITORY#$PULL_REQUEST again."

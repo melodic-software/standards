@@ -1,0 +1,9 @@
+{
+  "timerEnvironmentPrefix": "quota-wait-",
+  "timerMinutes": [1440, 240, 60, 15, 5, 1],
+  "unknownResetWaitMinutes": [60, 120, 240, 480],
+  "recheckMinutes": [1, 2, 5],
+  "reviewMaxMinutes": 60,
+  "reviewsAtOnce": 4,
+  "reviewOnPushRepositories": ["ci-workflows"]
+}

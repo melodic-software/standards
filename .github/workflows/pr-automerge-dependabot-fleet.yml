@@ -14,17 +14,6 @@ on:
           repository that uses the central merge job.
         type: string
         default: ""
-      review-repository:
-        description: >-
-          Name of the public repository, without its owner, in which one
-          waiting review starts again. Nothing else then runs, and dry-run
-          has no effect.
-        type: string
-        default: ""
-      review-number:
-        description: Number of the pull request whose review starts again.
-        type: string
-        default: ""
   schedule:
     - cron: "37 0-13,15-23 * * *"
     - cron: "37 14 * * *"
@@ -39,7 +28,7 @@ concurrency:
 jobs:
   select-repositories:
     name: Select Repositories
-    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && inputs.review-repository == '' && inputs.review-number == ''
+    if: (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
@@ -94,44 +83,6 @@ jobs:
     secrets:
       STANDARDS_SYNC_APP_CLIENT_ID: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
       STANDARDS_SYNC_APP_PRIVATE_KEY: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-
-  start-review:
-    name: Start Review
-    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && (inputs.review-repository != '' || inputs.review-number != '') }}
-    permissions:
-      contents: read
-    environment:
-      name: standards-sync
-      deployment: false
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
-    timeout-minutes: 5
-    cache-mode: none
-    env:
-      REPOSITORY: ${{ inputs.review-repository }}
-      NUMBER: ${{ inputs.review-number }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Check the input
-        run: bash distribution/start-review.sh check
-
-      - name: Mint an App token that can start a check again
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
-          private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-          owner: melodic-software
-          repositories: ${{ env.REPOSITORY }}
-          permission-actions: write
-
-      - name: Start the last check of the pull request again
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: bash distribution/start-review.sh
 
   report-waiting-updates:
     name: Report Waiting Updates
