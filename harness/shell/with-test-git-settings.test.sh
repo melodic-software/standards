@@ -30,7 +30,7 @@ cat >"$work/print.mjs" <<'PRINT'
 console.log(process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_NOSYSTEM);
 PRINT
 assert_eq 'shell and JavaScript tests get the same settings' "$(bash "$with_settings" node "$work/print.mjs")" \
-  "$(cd "$root" && node --import ./harness/use-test-git-settings.mjs "$work/print.mjs")"
+  "$(cd "$root" && node --test --config-file=harness/node-test.config.json "$work/print.mjs" | grep '^/dev/null')"
 
 bash "$with_settings" bash -c 'exit 7'
 assert_exit 'a failing command keeps its exit code' 7 "$?"

@@ -33,6 +33,8 @@ if command -v perl >/dev/null 2>&1; then
   ln -s /elsewhere "$TEST_TMPDIR/partial/44444/cwd"
   holders_live_targets_z "$TEST_TMPDIR/partial" all >/dev/null
   assert_exit "two readable processes supply a complete snapshot" 0 "$?"
+else
+  skip_case 'perl not installed'
 fi
 if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   mkdir -p "$TEST_TMPDIR/undump/55555/fd" "$TEST_TMPDIR/undump/66666/fd"
@@ -82,6 +84,8 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   printf '99999 (short) R 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 \n' >"$TEST_TMPDIR/exiting/99999/stat"
   holders_live_targets_z "$TEST_TMPDIR/exiting" all >/dev/null
   assert_exit "a running process with an unreadable descriptor still voids the snapshot" 1 "$?"
+else
+  skip_case 'perl not installed, or run by root, who can read every process'
 fi
 
 IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2

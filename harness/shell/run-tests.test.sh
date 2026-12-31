@@ -28,6 +28,7 @@ out="$(run_suites '' passing skipping partial)"
 rc=$?
 assert_exit 'a local run accepts skips' 0 "$rc"
 assert_contains 'a local run counts the skipped suite' "$out" '3 files: 2 passed, 0 failed, 1 skipped'
+assert_contains 'a local run shows the skipped case of a passing suite' "$out" 'SKIP: one case needs an engine'
 
 out="$(run_suites true passing)"
 rc=$?

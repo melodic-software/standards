@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -567,6 +568,65 @@ test("a lane starts when a file changes that its shared hooks or its push checks
     missing.push(...uncovered.map((file) => `${group}: ${file}`));
   }
   assert.deepEqual(missing, [], "Fix: add the component of each file to that filter in _ci.yml.");
+});
+
+const NAMED_FILE_RE =
+  /(?<![\w-])(?:\.github\/capabilities|components|distribution|harness)\/[\w./-]+\.\w+/g;
+
+function findNamedFiles(text) {
+  const names = new Set(text.match(NAMED_FILE_RE) ?? []);
+  return [...names].filter((file) => existsSync(path.join(REPO_ROOT, file)));
+}
+
+const FUNCTION_OF_SUBCOMMAND = { "install-deps": "installPolicyDeps" };
+
+function readLaneCommands(run, program) {
+  const bodies = [...run.matchAll(/run-policies\.ts ([\w-]+)/g)].map(([, subcommand]) => {
+    const name = FUNCTION_OF_SUBCOMMAND[subcommand] ?? `run${subcommand.replaceAll("-", "")}Lane`;
+    const body = new RegExp(`^(?:async )?function ${name}\\(.*?^\\}$`, "ims").exec(program)?.[0];
+    assert.ok(body, `run-policies.ts has no function ${name} for the subcommand ${subcommand}`);
+    return body;
+  });
+  const text = bodies.join("\n");
+  const constants = [...program.matchAll(/^const (\w+) = .*$/gm)];
+  const used = constants.filter(([, name]) => text.includes(name)).map(([line]) => line);
+  // Why: run-policies.ts names the files of every lane, so it stays out of the named files.
+  const commands = run.replaceAll(/\S*run-policies\.ts/g, "");
+  return [commands, text, ...used].join("\n");
+}
+
+test("a lane starts when a file changes that its commands or its tests name", async () => {
+  const readText = (file) => readFile(path.join(REPO_ROOT, file), "utf8");
+  const program = await readText(".github/capabilities/ci-tools/run-policies.ts");
+  const ci = await readWorkflowJobs("_ci.yml");
+  const { "detect-changes": detect } = ci;
+  const groups = readFilterGroups(detect.steps.find((step) => step.id === "detect").with.filters);
+  const languageJobs = await readWorkflowJobs("_pr-language-checks.yml");
+  const jobs = { ...languageJobs, ...(await readWorkflowJobs("_pr-policy-checks.yml")) };
+  const missing = new Set();
+  const compared = new Set();
+  for (const job of Object.values(jobs)) {
+    for (const step of job.steps.flatMap((it) => it.parallel ?? [it])) {
+      const inputs = [...readInputs([step.if]), ...readInputs([job.if])];
+      const input = inputs.find((it) => it.startsWith("run-"));
+      const patterns = groups[input?.replace("run-", "")];
+      if (!patterns || !step.run) continue;
+      const named = findNamedFiles(readLaneCommands(step.run, program));
+      const texts = await Promise.all(named.map(readText));
+      for (const file of [...named, ...findNamedFiles(texts.join("\n"))]) {
+        const covers = (it) => coversPattern(it, file) || path.posix.matchesGlob(file, it);
+        if (!patterns.some(covers)) missing.add(`${input}: ${file}`);
+        compared.add(input);
+      }
+    }
+  }
+  assert.deepEqual([...missing], [], "Fix: add each file to that filter in _ci.yml.");
+  const lanes = Object.keys({ ...ci["check-languages"].with, ...ci["check-policies"].with });
+  assert.deepEqual(
+    compared,
+    new Set(lanes.filter((it) => it.startsWith("run-"))),
+    "every lane must be compared with at least one file that its run steps name",
+  );
 });
 
 test("a skipped policy job or step means that no path of its filter group changed", async () => {
