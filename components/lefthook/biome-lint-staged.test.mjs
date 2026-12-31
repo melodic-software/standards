@@ -518,8 +518,9 @@ test("nothing is left behind in the git directory", (t) => {
   assert.deepEqual(listBiomeFolders(rootDir), []);
 });
 
+const skip = process.platform === "win32" && "Windows ends a process without a signal";
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
-  test(`${signal} during a run leaves no configuration in the git directory`, async (t) => {
+  test(`${signal} leaves no configuration in the git directory`, { skip }, async (t) => {
     const rootDir = useConsumer(t, { [FILE]: log(1) });
     const biome = path.join(rootDir, "biome-shim");
     fs.writeFileSync(biome, "#!/bin/sh\necho started\nsleep 1\n", { mode: 0o755 });
