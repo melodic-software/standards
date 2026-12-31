@@ -190,8 +190,7 @@ export function listWorktreeChanges(root, ref) {
   }
 }
 
-// Why: a folder outside the repository needs no entry in .git/worktrees and runs no checkout hook.
-export function checkOutTree(root, ref, folder) {
+export function exportTree(root, ref, folder) {
   const scratch = mkdtempSync(path.join(tmpdir(), "tree-index-"));
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") };

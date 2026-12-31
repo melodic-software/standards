@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import {
-  checkOutTree,
+  exportTree,
   listChanges,
   readBlobs,
   resolveCommit,
@@ -37,7 +37,7 @@ function writeFilesBefore(folder, { changes }) {
   }
 }
 
-const writeTreeBefore = (folder, { ref }) => checkOutTree(".", ref, folder);
+const writeTreeBefore = (folder, { ref }) => exportTree(".", ref, folder);
 
 async function scanBefore({ scan, readsPackages }, { ref, changes }) {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "staged-ratchet-")));
@@ -45,8 +45,8 @@ async function scanBefore({ scan, readsPackages }, { ref, changes }) {
     const write = readsPackages ? writeTreeBefore : writeFilesBefore;
     write(folder, { ref, changes });
     const fileByBase = new Map(changes.map(({ file, baseFile }) => [baseFile, file]));
-    // Why: a file that is new in a package is compared with the package as it was without the file.
-    const files = new Set([...fileByBase.keys(), ...(readsPackages ? fileByBase.values() : [])]);
+    const addedToPackages = readsPackages ? fileByBase.values() : [];
+    const files = new Set([...fileByBase.keys(), ...addedToPackages]);
     const findings = await scanAsPosix(scan, [...files], folder);
     return findings.map((finding) => ({
       ...finding,
@@ -65,8 +65,7 @@ async function groupBefore(check, { ref, changes }, files) {
   return Map.groupBy(findings, groupKey);
 }
 
-// Why: a finding with a measure, such as the complexity of one function, can grow without a second finding.
-const sizeOf = (group) =>
+const largestMeasureOrCount = (group) =>
   group[0]?.measure === undefined ? group.length : Math.max(...group.map(({ measure }) => measure));
 
 async function findRisenGroups(stagedFiles, { tool, ...check }) {
@@ -80,16 +79,19 @@ async function findRisenGroups(stagedFiles, { tool, ...check }) {
   if (files.length === 0) return [];
   const now = (await scanAsPosix(check.scan, files, ".")).filter(isKept);
   if (now.length === 0) return [];
-  // Why: a changed file can cause a finding in another file of its package.
-  const compared = new Set(check.readsPackages ? files : now.map(({ file }) => file));
+  const filesWithFindings = now.map(({ file }) => file);
+  const possibleCauses = new Set(check.readsPackages ? files : filesWithFindings);
   const groupsByParent = await Promise.all(
-    parents.map((parent) => groupBefore(check, parent, compared)),
+    parents.map((parent) => groupBefore(check, parent, possibleCauses)),
   );
   return [...Map.groupBy(now, groupKey)]
     .map(([key, group]) => ({
       group,
-      size: sizeOf(group),
-      allowed: Math.max(0, ...groupsByParent.map((groups) => sizeOf(groups.get(key) ?? []))),
+      size: largestMeasureOrCount(group),
+      allowed: Math.max(
+        0,
+        ...groupsByParent.map((groups) => largestMeasureOrCount(groups.get(key) ?? [])),
+      ),
     }))
     .filter(({ size, allowed }) => size > allowed);
 }
