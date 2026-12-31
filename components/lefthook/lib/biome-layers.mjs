@@ -30,16 +30,18 @@ const sharedFile = (name) => withSlashes(path.join(COMPONENTS, "biome", name));
 
 export class RepositoryFileError extends Error {}
 
+export const BIOME_FILE_NAMES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
+
 export function findRepositoryFile(repositoryRoot) {
-  const [file, ignored] = ["biome.json", "biome.jsonc"]
-    .map((name) => path.join(repositoryRoot, name))
-    .filter((candidate) => fs.existsSync(candidate));
-  if (ignored) {
+  const [name, ...ignored] = BIOME_FILE_NAMES.filter((candidate) =>
+    fs.existsSync(path.join(repositoryRoot, candidate)),
+  );
+  if (ignored.length > 0) {
     throw new RepositoryFileError(
-      "This repository has both biome.json and biome.jsonc in its root. Biome reads only biome.json, so no setting in biome.jsonc applies. Fix: move every setting that must apply into one of them, and delete the other. Not a fix: turning Biome off.",
+      `This repository has more than one Biome file in its root. Biome reads only ${name}, so no setting in ${ignored.join(", ")} applies. Fix: move every setting that must apply into one file, and delete the others. Not a fix: turning Biome off.`,
     );
   }
-  return file;
+  return name && path.join(repositoryRoot, name);
 }
 
 function refuseAllowlist(repositoryFile, includes) {

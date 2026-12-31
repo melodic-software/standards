@@ -37,14 +37,19 @@ function writeLayers(t, repositoryFiles) {
   return { status, stderr, ownLayers: layers.slice(1) };
 }
 
-test("biome.json and biome.jsonc in one root stop the check, because Biome ignores the second", (t) => {
-  const { status, stderr, ownLayers } = writeLayers(t, ["biome.json", "biome.jsonc"]);
-  assert.equal(status, 1);
-  assert.match(stderr, /^This repository has both biome\.json and biome\.jsonc in its root\./u);
-  assert.deepEqual(ownLayers, []);
+test("a second Biome file in the root stops the check, because Biome ignores it", (t) => {
+  for (const [read, ignored] of [
+    ["biome.json", "biome.jsonc"],
+    ["biome.jsonc", ".biome.json"],
+  ]) {
+    const { status, stderr, ownLayers } = writeLayers(t, [ignored, read]);
+    assert.equal(status, 1);
+    assert.ok(stderr.includes(`Biome reads only ${read}, so no setting in ${ignored} applies.`));
+    assert.deepEqual(ownLayers, []);
+  }
 });
 
-for (const name of ["biome.json", "biome.jsonc"]) {
+for (const name of ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"]) {
   test(`${name} alone is the repository's own layer`, (t) => {
     assert.deepEqual(writeLayers(t, [name]), { status: 0, stderr: "", ownLayers: [name] });
   });

@@ -109,8 +109,9 @@ The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
 `biome-complexity.json`. The later file wins, so the repository's own file needs
-only its scope and the rules it changes. A repository with both files is refused, because
-Biome reads only `biome.json` then. The hooks, `biome.sh`,
+only its scope and the rules it changes. A repository with more than one
+Biome file in its root is refused, because Biome reads only the first. Without Node, the
+commit hooks cannot see that. The hooks, `biome.sh`,
 `gh preflight check` and CI all build these layers with
 [`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs). An editor or a direct `biome` run reads
 only that file and what it extends. For the hooks, `automation.json`, or
