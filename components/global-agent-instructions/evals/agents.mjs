@@ -1,8 +1,6 @@
 import { createClaude } from "./claude.mjs";
 
-const AGENTS = {
-  "claude-code": { create: createClaude, command: "claude", model: "opus" },
-};
+const AGENTS = { "claude-code": { create: createClaude, command: "claude", model: "opus" } };
 
 /** `command` and `model` replace the defaults of the agent. An entry in AGENTS makes another tool testable. */
 export function createAgent({ agent, command, model }) {

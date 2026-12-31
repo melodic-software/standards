@@ -170,19 +170,13 @@ type FlaggedEntry = {
   failed: string[];
 };
 
-type UninstalledEntry = {
-  repository: string;
-  url: string;
-};
+type UninstalledEntry = { repository: string; url: string };
 
 export function buildFlaggedEntries(
   batchReports: readonly BatchAuditReport[],
   jobUrlByBatchId: ReadonlyMap<string, string>,
   fallbackRunUrl: string,
-): {
-  flagged: FlaggedEntry[];
-  uninstalled: UninstalledEntry[];
-} {
+): { flagged: FlaggedEntry[]; uninstalled: UninstalledEntry[] } {
   const flagged: FlaggedEntry[] = [];
   const uninstalled: UninstalledEntry[] = [];
   for (const batch of batchReports) {

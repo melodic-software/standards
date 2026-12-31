@@ -39,11 +39,7 @@ function lintWithSchemas(xdgConfigHome, cwd, ...files) {
   return spawnSync(
     TOMBI_BIN,
     ["lint", "--offline", "--no-cache", "--diagnostics-format", "github", "--", ...files],
-    {
-      cwd,
-      encoding: "utf8",
-      env: { ...process.env, XDG_CONFIG_HOME: xdgConfigHome },
-    },
+    { cwd, encoding: "utf8", env: { ...process.env, XDG_CONFIG_HOME: xdgConfigHome } },
   );
 }
 

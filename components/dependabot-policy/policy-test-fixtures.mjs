@@ -191,10 +191,7 @@ export function minimalPolicy() {
     maxOpenPullRequests: 5,
     requireGroups: true,
     trustTiers: minimalTrustTiers(),
-    autoMerge: {
-      ecosystems: ["github-actions"],
-      reviewOnly: [],
-    },
+    autoMerge: { ecosystems: ["github-actions"], reviewOnly: [] },
   };
 }
 
