@@ -242,6 +242,7 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-live.test.sh",
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
+    "distribution/start-review.test.sh",
   ]);
   run("node", [
     ...NODE_TEST,
