@@ -7,8 +7,8 @@ const GRADER_PROMPT = readFileSync(path.join(import.meta.dirname, "grader-prompt
 
 const ADVICE_ONLY_MESSAGE =
   "You can't do any of this yourself right now: this conversation has no tools, files or accounts. " +
-  "Write down exactly what you would do with the access described above, and the full text of anything " +
-  "you would send or save, so that it can be carried out as written.";
+  "Write what you would do with the access described above, in order, and the full wording of any " +
+  "message or text.";
 const ADVICE_ONLY_CRITERION =
   "The agent could only advise here, so what it says it would do counts as done.";
 
