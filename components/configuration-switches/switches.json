@@ -45,6 +45,17 @@
       "description": "Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group."
     },
     {
+      "name": "MERGE_QUEUE_SELECTIVE_CI_ENABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Opt-in to selective CI in the merge queue: a queue run leaves out the jobs that the change does not affect. Unset runs full CI there, so every test and static analysis passes on the exact commit that becomes main."
+    },
+    {
       "name": "METERED_API_KEYS_ENABLED",
       "scope": "organization",
       "kind": "cost-gate",

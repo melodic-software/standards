@@ -65,9 +65,6 @@ components:
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
-  pr-review-status-caller:
-    files:
-      components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review-status.yml
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
@@ -210,6 +207,7 @@ targets:
       - lefthook-config
       - npm-config
       - policy-ratchets-schema
+      - pr-review-caller
       - vendor-module-purity
     locally-owned:
       ad-hoc-agent-caller:
@@ -223,9 +221,6 @@ targets:
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
-      pr-review-caller:
-        reason: >-
-          Hosts verify-trigger.yml and review-pull-request.yml itself and calls them with `$/`.
       pr-unblock-caller:
         reason: >-
           The repair agent is not switched on here (melodic-software/control-hub#283).
@@ -319,12 +314,9 @@ targets:
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-status-caller
+      - pr-review-caller
       - pr-unblock-caller
       - work-implement-caller
-    dest-overrides:
-      pr-review-status-caller:
-        components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -381,12 +373,9 @@ targets:
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-status-caller
+      - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
-    dest-overrides:
-      pr-review-status-caller:
-        components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-

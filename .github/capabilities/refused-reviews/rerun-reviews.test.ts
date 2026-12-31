@@ -316,6 +316,8 @@ interface FakePullRequest {
   reset?: string;
   type?: string;
   runs?: object[];
+  isDraft?: boolean;
+  label?: string;
 }
 
 const run = (rest: object = {}) => ({
@@ -330,21 +332,26 @@ const run = (rest: object = {}) => ({
   ...rest,
 });
 
-const toNode = ({ repository, number, type, sha, outcome, reset }: FakePullRequest) => ({
-  number,
-  headRefOid: HEAD,
-  repository: { name: repository },
-  comments: {
-    nodes: [
-      {
-        author: { __typename: type ?? "Bot", login: "melodic-automation-lanes" },
-        updatedAt: "2026-12-06T14:00:00Z",
-        body: `<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha=${sha ?? HEAD} outcome=${outcome ?? "waiting"} code=waiting resets_at=${reset ?? "2026-12-06T14:59:00Z"} release=none -->`,
-      },
-      { author: null, updatedAt: "2026-12-06T14:01:00Z", body: "" },
-    ],
-  },
-});
+const toNode = (pullRequest: FakePullRequest) => {
+  const { repository, number, type, sha, outcome, reset, isDraft = false, label } = pullRequest;
+  return {
+    number,
+    headRefOid: HEAD,
+    isDraft,
+    labels: { nodes: label === undefined ? [] : [{ name: "bug" }, { name: label }] },
+    repository: { name: repository },
+    comments: {
+      nodes: [
+        {
+          author: { __typename: type ?? "Bot", login: "melodic-automation-lanes" },
+          updatedAt: "2026-12-06T14:00:00Z",
+          body: `<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha=${sha ?? HEAD} outcome=${outcome ?? "waiting"} code=waiting resets_at=${reset ?? "2026-12-06T14:59:00Z"} release=none -->`,
+        },
+        { author: null, updatedAt: "2026-12-06T14:01:00Z", body: "" },
+      ],
+    },
+  };
+};
 
 function searchPage(pullRequests: FakePullRequest[], args: readonly string[]) {
   const cursor = args.find((arg) => arg.startsWith("cursor="))?.slice("cursor=".length);
@@ -352,7 +359,7 @@ function searchPage(pullRequests: FakePullRequest[], args: readonly string[]) {
   const next = first + PAGE_SIZE;
   const pageInfo = { hasNextPage: next < pullRequests.length, endCursor: String(next) };
   const nodes = pullRequests.slice(first, next).map(toNode);
-  return { data: { search: { nodes, pageInfo } } };
+  return { data: { search: { issueCount: pullRequests.length, nodes, pageInfo } } };
 }
 
 function createGitHub(pullRequests: FakePullRequest[], alarms: object[] = [], minutes?: number) {
@@ -413,6 +420,9 @@ test("only a refused review of the newest commit, written by the reviewer, count
     { repository: "three", number: 3, type: "User" },
     { repository: "four", number: 4, outcome: "pass" },
     { repository: "five", number: 5, runs: [run({ conclusion: "failure" }), run()] },
+    { repository: "six", number: 6, isDraft: true },
+    { repository: "seven", number: 7, label: "needs-human" },
+    { repository: "eight", number: 8, label: "do-not-merge" },
   ]);
   assert.deepEqual(rerun(gh).starts, [
     { repository: "one", number: 1, run: 7, attempt: 1, target: "jobs/2" },
@@ -472,22 +482,49 @@ test("a review that cannot start again is reported and does not stop the others"
     if (args.at(-1)?.includes("/broken/")) throw new Error("Not Found\n(HTTP 404)\n");
     return gh(args, body);
   };
-  const { starts, problems, summary } = rerun(answer);
+  const { starts, problems, failures, summary } = rerun(answer);
   assert.deepEqual(
     starts.map(({ repository }) => repository),
     ["good"],
   );
-  assert.match(summary, /^Refused reviews: 7, of them 0 running and 1 to start\./u);
+  assert.match(
+    summary,
+    /^Read 7 open pull requests in 7 repositories\. Refused reviews: 7, of them 0 running and 1 to start\./u,
+  );
   const expected = [
     /hangs#1 .*does not end/u,
     /often#2 .*had 10 attempts/u,
     /old#3 .*too old/u,
     /none#4 .*has not passed/u,
     /ci-workflows#5 .*was not found/u,
-    /broken#7 .*Not Found \(HTTP 404\)/u,
   ];
   assert.equal(problems.length, expected.length);
   for (const [index, pattern] of expected.entries()) assert.match(problems[index] ?? "", pattern);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0] ?? "", /broken#7 .*Not Found \(HTTP 404\)/u);
+});
+
+test("the summary counts what was read, also when nothing waits", () => {
+  const { gh } = createGitHub([
+    { repository: "one", number: 1, outcome: "pass" },
+    { repository: "one", number: 2, isDraft: true },
+    { repository: "two", number: 3, outcome: "pass" },
+  ]);
+  assert.match(
+    rerun(gh).summary,
+    /^Read 3 open pull requests in 2 repositories\. Refused reviews: 0,/u,
+  );
+});
+
+test("a search that finds nothing or not everything is an error", () => {
+  assert.throws(() => rerun(createGitHub([]).gh), /found no open pull request at all/u);
+  const { gh } = createGitHub([{ repository: "one", number: 1 }]);
+  const cut: GhApi = (args, body) => {
+    const answer = gh(args, body) as { data?: { search: { issueCount: number } } };
+    if (answer.data) answer.data.search.issueCount = 2;
+    return answer;
+  };
+  assert.throws(() => rerun(cut), /counts 2 pull requests, but returned only 1/u);
 });
 
 test("the next check is set through the timer that the settings name", () => {
@@ -533,7 +570,7 @@ const { jobs: workflowJobs } = parseYaml(
 ) as {
   jobs: Record<
     string,
-    { steps: { id?: string; run?: string; with?: { repositories?: string } }[] }
+    { if?: string; steps: { id?: string; run?: string; with?: { repositories?: string } }[] }
   >;
 };
 const startSteps = workflowJobs["rerun-review"]?.steps ?? [];
@@ -545,6 +582,60 @@ test("a start gets a token for one repository that may only start runs", () => {
     Object.entries(mint).filter(([name]) => name.startsWith("permission-")),
     [["permission-actions", "write"]],
   );
+});
+
+test("a repository that cannot be read fails the run, and the other reviews still start", (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "rerun-reviews-"));
+  t.after(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+  const pullRequests = [
+    { repository: "broken", number: 1, reset: ago(1) },
+    { repository: "good", number: 2, reset: ago(1) },
+  ];
+  const search = JSON.stringify(searchPage(pullRequests, [])).replaceAll(
+    "2026-12-06T14:00:00Z",
+    ago(2),
+  );
+  const checkRun = run({ created_at: ago(3), run_started_at: ago(3) });
+  const answers = {
+    graphql: search,
+    "/environments/": JSON.stringify({
+      protection_rules: [{ type: "wait_timer", wait_timer: settings.timers.at(-1)?.minutes }],
+    }),
+    "refused.yml/runs": '{"workflow_runs":[]}',
+    "/jobs?": '{"jobs":[{"id":2,"name":"CI Status"}]}',
+    "/good/": JSON.stringify({ workflow_runs: [checkRun] }),
+    "/dispatches": "{}",
+  };
+  const cases = Object.entries(answers).map(([part, answer], index) => {
+    writeFileSync(path.join(directory, String(index)), answer);
+    return `*"${part}"*) cat "${path.join(directory, String(index))}" ;;`;
+  });
+  const stub = `#!/usr/bin/env bash\ncase "$*" in\n${cases.join("\n")}\n*) exit 1 ;;\nesac\n`;
+  writeFileSync(path.join(directory, "gh"), stub, { mode: 0o755 });
+  const output = path.join(directory, "output");
+  writeFileSync(output, "");
+  const { status, stdout } = spawnSync(
+    process.execPath,
+    [".github/capabilities/refused-reviews/rerun-reviews.ts"],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+        GITHUB_OUTPUT: output,
+        GITHUB_REPOSITORY: "melodic-software/standards",
+        GITHUB_RUN_ID: "99",
+        GITHUB_STEP_SUMMARY: "",
+      },
+    },
+  );
+  assert.equal(status, 1);
+  assert.match(stdout, /^::error::The refused review of broken#1 /mu);
+  assert.match(readFileSync(output, "utf8"), /^starts=\[\{"repository":"good"/u);
+  assert.doesNotMatch(workflowJobs["rerun-review"]?.if ?? "result", /select-reviews\.result/u);
 });
 
 test("a start that another run has made already is not repeated", (t) => {

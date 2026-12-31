@@ -9,6 +9,8 @@ import { type Settings, settings } from "./settings.ts";
 interface PullRequest {
   number: number;
   headRefOid: string;
+  isDraft: boolean;
+  labels: { nodes: { name: string }[] };
   repository: { name: string };
   comments: {
     nodes: {
@@ -21,7 +23,11 @@ interface PullRequest {
 
 interface SearchPage {
   data: {
-    search: { nodes: PullRequest[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+    search: {
+      issueCount: number;
+      nodes: PullRequest[];
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
   };
 }
 
@@ -60,20 +66,25 @@ const VERDICT = /<!-- automation-review-pull-request:v1 sha=(\S+) outcome=(\S+)(
 const RESET = / resets_at=(\S+)/u;
 const ALARM = /^Rerun reviews at (\S+?)(?:, ignore refusals before (\S+))?$/u;
 const PUBLIC_PULL_REQUESTS = `org:${OWNER} is:pr is:public`;
-const MAY_BE_REVIEWED = "is:open draft:false -label:do-not-merge -label:needs-human";
+const HOLD_LABELS = new Set(["do-not-merge", "needs-human"]);
 const SEARCH = `query($search: String!, $cursor: String) {
   search(type: ISSUE, query: $search, first: 100, after: $cursor) {
+    issueCount
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
         number
         headRefOid
+        isDraft
+        labels(first: 100) { nodes { name } }
         repository { name }
         comments(last: 100) { nodes { author { __typename login } body updatedAt } }
       }
     }
   }
 }`;
+
+class CannotStart extends Error {}
 
 const formatTime = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
@@ -96,7 +107,13 @@ function searchPullRequests(gh: GhApi, query: string, maxPages: number): PullReq
     ).data;
     found.push(...search.nodes);
     cursor = search.pageInfo.endCursor;
-    if (!search.pageInfo.hasNextPage) break;
+    if (search.pageInfo.hasNextPage) continue;
+    if (found.length < search.issueCount) {
+      throw new Error(
+        `The search counts ${String(search.issueCount)} pull requests, but returned only ${String(found.length)}.`,
+      );
+    }
+    break;
   }
   return found;
 }
@@ -134,7 +151,7 @@ function readCheckRun(gh: GhApi, repository: string, headSha: string): Run {
     `event=pull_request&head_sha=${headSha}`,
   );
   if (newest === undefined || (newest.status === "completed" && newest.conclusion !== "success")) {
-    throw new Error("the newest run of PR Require Checks has not passed");
+    throw new CannotStart("the newest run of PR Require Checks has not passed");
   }
   return newest;
 }
@@ -154,8 +171,9 @@ function readReviewRun(gh: GhApi, repository: string, headSha: string, refusedAt
   );
   if (followed) return followed;
   const [byHand, ...others] = listRefused("event=workflow_dispatch");
-  if (byHand === undefined) throw new Error("the run that was refused was not found");
-  if (others.length > 0) throw new Error("several runs by hand could be the one that was refused");
+  if (byHand === undefined) throw new CannotStart("the run that was refused was not found");
+  if (others.length > 0)
+    throw new CannotStart("several runs by hand could be the one that was refused");
   return byHand;
 }
 
@@ -164,7 +182,7 @@ function readTarget(gh: GhApi, repository: string, runId: number): string {
     `repos/${OWNER}/${repository}/actions/runs/${String(runId)}/jobs?per_page=100`,
   ]) as { jobs: { id: number; name: string }[] };
   const job = jobs.find(({ name }) => name === "CI Status");
-  if (job === undefined) throw new Error("the run has no job CI Status");
+  if (job === undefined) throw new CannotStart("the run has no job CI Status");
   return `jobs/${String(job.id)}`;
 }
 
@@ -181,13 +199,13 @@ function readRefusedReview(
     : readCheckRun(gh, repository, headRefOid);
   const startedAt = Date.parse(run.run_started_at);
   if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) {
-    throw new Error("its run does not end");
+    throw new CannotStart("its run does not end");
   }
   if (run.run_attempt >= settings.maxAttempts) {
-    throw new Error(`it had ${String(run.run_attempt)} attempts`);
+    throw new CannotStart(`it had ${String(run.run_attempt)} attempts`);
   }
   if (now - Date.parse(run.created_at) >= settings.maxRunAgeMs) {
-    throw new Error("its run is too old to run again");
+    throw new CannotStart("its run is too old to run again");
   }
   return {
     repository,
@@ -201,24 +219,33 @@ function readRefusedReview(
   };
 }
 
+const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
+  !isDraft && !labels.nodes.some(({ name }) => HOLD_LABELS.has(name));
+
 const describe = (repository: string, number: number, problem: string) =>
   `The refused review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
 
 function findRefusedReviews(gh: GhApi, now: number, settings: Settings) {
   const refused: FoundReview[] = [];
   const problems: string[] = [];
-  const query = `${PUBLIC_PULL_REQUESTS} ${MAY_BE_REVIEWED} sort:created-asc`;
-  for (const pullRequest of searchPullRequests(gh, query, Number.POSITIVE_INFINITY)) {
+  const failures: string[] = [];
+  const query = `${PUBLIC_PULL_REQUESTS} is:open sort:created-asc`;
+  const open = searchPullRequests(gh, query, Number.POSITIVE_INFINITY);
+  if (open.length === 0) throw new Error("The search found no open pull request at all.");
+  for (const pullRequest of open.filter(mayBeReviewed)) {
     const verdict = readVerdict(pullRequest);
     if (verdict?.outcome !== "waiting") continue;
     try {
       refused.push(readRefusedReview(gh, pullRequest, verdict, now, settings));
     } catch (error) {
       const problem = error instanceof Error ? error.message : String(error);
-      problems.push(describe(pullRequest.repository.name, pullRequest.number, problem));
+      const list = error instanceof CannotStart ? problems : failures;
+      list.push(describe(pullRequest.repository.name, pullRequest.number, problem));
     }
   }
-  return { refused, problems };
+  const repositories = new Set(open.map(({ repository }) => repository.name));
+  const read = `Read ${String(open.length)} open pull requests in ${String(repositories.size)} repositories.`;
+  return { refused, problems, failures, read };
 }
 
 function findResultTimes(gh: GhApi): number[] {
@@ -268,7 +295,7 @@ function setAlarm(
 
 export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
   const { now, ignoreBefore, tried } = options;
-  const { refused, problems } = findRefusedReviews(gh, now, settings);
+  const { refused, problems, failures, read } = findRefusedReviews(gh, now, settings);
   const plan = decideStarts(
     {
       refused,
@@ -300,7 +327,8 @@ export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
         ),
       ),
     ],
-    summary: `Refused reviews: ${String(refused.length + problems.length)}, of them ${String(plan.running.length)} running and ${String(plan.start.length)} to start.${nextCheck}\n`,
+    failures,
+    summary: `${read} Refused reviews: ${String(refused.length + problems.length + failures.length)}, of them ${String(plan.running.length)} running and ${String(plan.start.length)} to start.${nextCheck}\n`,
   };
 }
 
@@ -309,7 +337,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.env;
   const now = Date.now();
   try {
-    const { starts, problems, summary } = rerunReviews(
+    const { starts, problems, failures, summary } = rerunReviews(
       callGhApi,
       {
         repository: GITHUB_REPOSITORY ?? "",
@@ -323,6 +351,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const problem of problems) process.stdout.write(`::warning::${problem}\n`);
     report(summary);
     fs.appendFileSync(GITHUB_OUTPUT ?? "", `starts=${JSON.stringify(starts)}\n`, "utf8");
+    for (const failure of failures) failRun(failure);
   } catch (error) {
     failRun(String(error));
   }
