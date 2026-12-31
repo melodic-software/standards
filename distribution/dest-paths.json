@@ -95,18 +95,6 @@
       "lefthook.yml",
       "nuget.config"
     ],
-    "melodic-software/claude-code-plugins": [
-      ".editorconfig",
-      ".github/workflows/maintenance-check-links-online.yml",
-      ".github/workflows/maintenance-scan-codeql.yml",
-      ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-command-label.yml",
-      ".github/workflows/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml",
-      ".npmrc",
-      ".ruff-standards.toml"
-    ],
     "melodic-software/control-hub": [
       ".editorconfig",
       ".gitattributes",
@@ -349,18 +337,6 @@
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
-    "melodic-software/claude-code-plugins": {
-      ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
-      ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
-      ".editorconfig": ".editorconfig",
-      ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/claude-code-plugins.yml",
-      ".npmrc": ".npmrc",
-      ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
-      ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
-      ".ruff-standards.toml": "ruff.toml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
-    },
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
@@ -531,7 +507,6 @@
     "components/issue-body-contract/templates/task.md": "100644",
     "components/issue-triage/on-issue-triage.yml": "100644",
     "lefthook.yml": "100644",
-    "components/lychee-online/targets/claude-code-plugins.yml": "100644",
     "components/lychee-online/targets/game-studio.yml": "100644",
     "components/lychee-online/targets/tools.yml": "100644",
     ".npmrc": "100644",
@@ -544,7 +519,6 @@
     "components/pr-unblock/on-pull-request-unblock.yml": "100644",
     "components/red-main-recovery/on-red-main-recovery.yml": "100644",
     ".gitattributes": "100644",
-    "ruff.toml": "100644",
     "components/security-scan/maintenance-scan-secrets-and-code.yml": "100644",
     "components/telemetry-schedule/on-telemetry-schedule.yml": "100644",
     "components/vendor-module-purity/vendor-module-purity.mjs": "100644",
@@ -606,9 +580,6 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
-      ".node-version": ".node-version"
-    },
-    "melodic-software/claude-code-plugins": {
       ".node-version": ".node-version"
     },
     "melodic-software/dotfiles": {

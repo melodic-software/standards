@@ -166,7 +166,7 @@ const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fl
 
 const selector = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
 const source = "melodic-software/standards";
-const localMerge = "melodic-software/claude-code-plugins";
+const localMerge = "melodic-software/merges-itself";
 const outside = "melodic-software/retired";
 
 function activeRepositories() {
@@ -235,11 +235,8 @@ test("the fleet merges in every public active repository except those that name 
   const active = activeRepositories();
   const { merge, report } = await selectRepositories();
   const exceptions = Object.keys(JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES));
-  assert.deepEqual(exceptions, [localMerge]);
-  assert.deepEqual(
-    merge,
-    active.filter((slug) => !exceptions.includes(slug)),
-  );
+  assert.deepEqual(exceptions, []);
+  assert.deepEqual(merge, active);
   assert.deepEqual(report, []);
 });
 
@@ -259,7 +256,7 @@ test("a new sync target joins both lists without changing the workflow", async (
     {
       merge: [added, source],
       report: [],
-      waiting: ["claude-code-plugins", "new-target", "standards"],
+      waiting: ["merges-itself", "new-target", "standards"],
     },
   );
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets: { "other/repo": [] } }));
@@ -301,26 +298,52 @@ test("nothing is selected when GitHub does not list the public repositories", as
   await assert.rejects(selectRepositories({ gh: "exit 0" }), /incomplete/u);
 });
 
-test("manual selection can narrow the merge list but cannot extend it", async () => {
+test("manual selection can narrow the merge list but cannot extend it", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "fleet-manual-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const index = path.join(directory, "dest-paths.json");
+  await writeFile(
+    index,
+    JSON.stringify({ schemaVersion: 1, targets: { [localMerge]: ["README.md"] } }),
+  );
+  const env = {
+    DEST_PATHS_FILE: index,
+    LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: "Merges by itself." }),
+  };
+  const publicRepositories = [localMerge, source];
   const { merge, report, waiting } = await selectRepositories({
     input: `${localMerge}, ${source},${outside},${source}`,
+    publicRepositories,
+    env,
   });
   assert.deepEqual(merge, [source]);
   assert.deepEqual(report, [localMerge, outside]);
-  assert.deepEqual(waiting, (await selectRepositories()).waiting);
+  assert.deepEqual(waiting, (await selectRepositories({ publicRepositories, env })).waiting);
 });
 
-test("invalid inputs cannot broaden the App token or inject workflow outputs", async () => {
+test("invalid inputs cannot broaden the App token or inject workflow outputs", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "fleet-invalid-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const index = path.join(directory, "dest-paths.json");
+  await writeFile(
+    index,
+    JSON.stringify({ schemaVersion: 1, targets: { [localMerge]: ["README.md"] } }),
+  );
   for (const input of [`${source}\nwaiting=other`, `merge=other\n${source}`]) {
     await assert.rejects(selectRepositories({ input }), /invalid repository/u);
   }
   await assert.rejects(
-    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }) } }),
+    selectRepositories({
+      env: {
+        DEST_PATHS_FILE: index,
+        LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }),
+      },
+    }),
     /reason/u,
   );
   const misspelled = JSON.stringify({ [`${localMerge}s`]: "Merges by itself." });
   await assert.rejects(
-    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: misspelled } }),
+    selectRepositories({ env: { DEST_PATHS_FILE: index, LOCAL_MERGE_AUTHORITIES: misspelled } }),
     /unknown repository/u,
   );
 });
