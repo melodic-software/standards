@@ -29,7 +29,15 @@
   "refusedCommands": [
     {
       "command": ["gh", "pr", "merge"],
-      "flag": "--admin"
+      "argument": "--admin"
+    },
+    {
+      "command": ["gh", "api"],
+      "argument": "pulls/*/merge"
+    },
+    {
+      "command": ["gh", "api", "graphql"],
+      "argument": "mergePullRequest"
     },
     {
       "command": ["git", "credential", "fill"]

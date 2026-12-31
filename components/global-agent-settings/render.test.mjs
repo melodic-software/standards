@@ -24,10 +24,46 @@ test("a refused command is refused with options between its words, for tools tha
   const { deny } = JSON.parse(renderAll()["claude-code.json"]).permissions;
   for (const rule of [
     "Bash(gh *pr *merge *--admin*)",
+    "Bash(gh *api *pulls/*/merge*)",
     "Bash(git credential fill*)",
     "PowerShell(git -* credential fill*)",
     "Read(//**/.ssh/**)",
   ]) {
     assert.ok(deny.includes(rule), rule);
   }
+});
+
+const refusedByClaudeCode = (command) =>
+  JSON.parse(renderAll()["claude-code.json"])
+    .permissions.deny.filter((rule) => rule.startsWith("Bash("))
+    .map((rule) => rule.slice("Bash(".length, -1).split("*").map(RegExp.escape).join("[^]*"))
+    .some((pattern) => new RegExp(`^${pattern}$`, "u").test(command));
+
+test("a merge that bypasses the required checks is refused, however it is written", () => {
+  for (const command of [
+    "gh pr merge 7 --squash --admin",
+    "gh pr -R acme/demo merge 7 --admin",
+    "gh api -X PUT repos/acme/demo/pulls/7/merge",
+    "gh api --method=PUT /repos/acme/demo/pulls/7/merge -f merge_method=squash",
+    "gh api repos/acme/demo/pulls/7/merge -XPUT",
+    "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"PR_7\"}) { clientMutationId } }'",
+  ]) {
+    assert.ok(refusedByClaudeCode(command), command);
+  }
+});
+
+test("reading a pull request and merging it through the required checks stay allowed", () => {
+  for (const command of [
+    "gh pr merge 7 --squash --match-head-commit 0a337fda",
+    "gh api repos/acme/demo/pulls/7 --jq .merged",
+    "gh api repos/acme/demo/pulls/7/files",
+    'gh api graphql -f query=\'{ repository(owner: "acme", name: "demo") { mergeQueue { url } } }\'',
+  ]) {
+    assert.ok(!refusedByClaudeCode(command), command);
+  }
+});
+
+test("Antigravity CLI gets no rule that could never match", () => {
+  const { deny } = JSON.parse(renderAll()["antigravity.json"]).permissions;
+  assert.deepEqual(deny, ["command(gh pr merge --admin)", "command(git credential fill)"]);
 });

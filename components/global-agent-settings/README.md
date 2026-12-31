@@ -13,7 +13,9 @@
 | `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
 | `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
 | `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
-| `refusedCommands` | Deny rules, also with options between the words | Not translated yet: needs a [`.rules` file](https://developers.openai.com/codex/rules), a type that the language coverage check does not know | Deny rules that match only the first words |
+| `refusedCommands` | Deny rules, also with options between the words | Not translated yet: needs a [`.rules` file](https://developers.openai.com/codex/rules), a type that the language coverage check does not know | Deny rules that match only the first words. A command refused by another argument than an option is left out |
+
+**Merges through the API are refused**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call.
 
 ## What belongs elsewhere
 
