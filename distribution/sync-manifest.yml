@@ -327,9 +327,12 @@ targets:
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
+      - pr-review-status-caller
       - pr-unblock-caller
       - work-implement-caller
+    dest-overrides:
+      pr-review-status-caller:
+        components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
