@@ -48,7 +48,8 @@ test("the grader sees the original files and the answer, also when they hold pla
   assert.ok(prompt.includes("<answer>\n$& {prompt}\n</answer>"));
 });
 
-test("an id that no case has is refused", () => {
+test("cases are picked by id or all of them, and an unknown id is refused", () => {
+  assert.equal(pickCases(cases, "all"), cases);
   assert.deepEqual(pickCases(cases, cases[0].id), [cases[0]]);
   assert.throws(() => pickCases(cases, `${cases[0].id},no-such-case`), /no-such-case/u);
   assert.throws(() => pickCases(cases, ""), /No case/u);

@@ -26,8 +26,9 @@ export function loadCases(root = CASES) {
     });
 }
 
-/** `ids` is a comma-separated list. */
+/** `ids` is `all` or a comma-separated list. */
 export function pickCases(cases, ids) {
+  if (ids === "all") return cases;
   const wanted = new Set(ids.split(","));
   const known = new Set(cases.map(({ id }) => id));
   const unknown = [...wanted].filter((id) => !known.has(id));
