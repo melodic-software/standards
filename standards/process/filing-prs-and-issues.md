@@ -93,16 +93,17 @@ It has one place:
 
 | For | Place | Command | A single image in the text itself |
 |---|---|---|---|
-| Pull request | a pull request artifact (extension `github/gh-pr-artifact`) | `gh pr-artifact publish <number> 'evidence.md#<name>' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
-| Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#<name>' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
+| Pull request | a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
+| Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
 
 Never use another place:
 
-- A release is a version for others to download and use. It is never storage, not even as a draft. Checked by `gh preflight`.
-- Nobody else can open a path on one computer. Checked by `gh preflight`.
+- **Refused by `gh preflight`:** A release is a version for others to download and use. It is never storage, not even as a draft. A file to keep that an artifact cannot hold, such as audio, a 3D model or an archive, belongs in a repository, in Git LFS when it is large.
+- **Refused by `gh preflight`:** Nobody else can open a path on one computer.
 - A branch holds changes to merge. It is never storage.
 
 A link or path that is only an example goes into a fenced code block.
+How large a file in Git may be: [Large files](https://github.com/melodic-software/standards/blob/main/components/max-file-lines/README.md#large-files).
 
 ## Issues
 

@@ -204,7 +204,7 @@ function renderEvidenceSection({ places, wrongPlaces, exampleGuidance }) {
       `| ${subject} | ${place} | \`${command}\` | \`${imageCommand}\` |`,
   );
   const rules = wrongPlaces.map(
-    ({ rule, patterns }) => `- ${rule}${patterns ? " Checked by `gh preflight`." : ""}`,
+    ({ rule, patterns }) => `- ${patterns ? "**Refused by `gh preflight`:** " : ""}${rule}`,
   );
   return `## Evidence
 
@@ -220,6 +220,7 @@ Never use another place:
 ${rules.join("\n")}
 
 ${exampleGuidance}
+How large a file in Git may be: [Large files](${STANDARDS_BLOB}/components/max-file-lines/README.md#large-files).
 `;
 }
 
