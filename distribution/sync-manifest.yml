@@ -137,6 +137,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/asset-library:
     managed:
+      - dependabot-github-actions
       - editorconfig
       - lefthook-config
       - pr-check-contract-caller
