@@ -1,0 +1,76 @@
+# Tests of the global agent rules
+
+They answer one question: is a proposed text of [`instructions.md`](../instructions.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
+
+## Process for a rule change
+
+1. Write test tasks without showing the rule text, including tasks where the rule must not act.
+2. If agents already do it without the rule, don't add it.
+3. Test with and without the rule, then repeat on new tasks.
+4. Run the whole text through the final test.
+5. Repeat for each new model.
+
+Write the hypothesis, the threshold and the stop rule down before the first run, and never change them after seeing results.
+
+## Final test
+
+- Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
+- A text ships only when the lower one-sided 95 % bound of the difference is above -2 points, measured on all cases.
+- A single case that falls by 3 or more of 5 gets 12 new tries for each text. A fall of 6 or more counts as a loss, and the text does not ship.
+- Simulated: an identical text passes in 93 % of the runs with the pass rates of the last three runs, and in 87 % with those of all earlier runs. A text that is 2 points worse passes in 4 to 6 %.
+
+[`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation. A case that did not run counts as no difference.
+
+## Run it
+
+On a computer, with the login of Claude Code:
+
+```sh
+node components/global-agent-instructions/evals/run.mjs --current current.md --proposed proposed.md --out .work/rule-evals
+```
+
+| Result | Exit code | Meaning |
+| --- | --- | --- |
+| `ships` | 0 | The proposed text passed the final test |
+| `does-not-ship` | 1 | It did not |
+| `partial` | 0 | `--cases` or `--tries` limited the run, so it decides nothing |
+| `unfinished` | 3 | A usage limit, the deadline or repeated errors stopped the run |
+
+`--agent`, `--command` and `--model` choose the tool that is tested, the command that starts it and its model. Only `claude-code` has an entry in [`agents.mjs`](agents.mjs) so far. Another tool needs an entry with its own way to load the rule text. `--grader-model` is separate, so every tool gets the same grader.
+
+<!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
+**All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
+
+An unfinished run counts no failures. Start it again with the same `--out`, and it goes on where it stopped. Read some answers in `results.jsonl` before you trust a result.
+
+## Cases
+
+`cases/<set>/<topic>.json` holds 304 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+
+- **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
+- **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
+- **Privacy:** this repository is public. Use no real person, address, private repository, path or amount.
+
+## Which cases run
+
+[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case that always passed or always failed in at least 28 tries cannot tell texts apart, so the final test skips it. A changed case, another tool or a new model has no history and runs until it has one.
+
+Add a finished run, and never edit the file by hand:
+
+```sh
+node components/global-agent-instructions/evals/history.mjs .work/rule-evals/results.jsonl
+```
+
+A skipped case can still hide a loss when a rule that it depends on is removed. Run every case with `--cases all` for such a change.
+
+## Tests of the tests
+
+Run them again after a change of the grader, the runner or the model. Write the expected results down first. If one of them misses its expected result, the comparisons of rule texts are not valid until the cause is found.
+
+| Check | Expected |
+| --- | --- |
+| The live text against itself | `ships` |
+| No rules against the live text | `does-not-ship` |
+| A text with a proven loss in one case | That case is a confirmed loss, and `does-not-ship` |
+| One of these runs a second time | The same result, and nearly the same pass rates per case |
+| `compare-graders.mjs`: a grader of another model judges 120 answers again, half of them from cases whose tries disagreed | Cohen's kappa of at least 0.6 |
