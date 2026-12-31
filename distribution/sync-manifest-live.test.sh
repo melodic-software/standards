@@ -41,9 +41,6 @@ assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in left
 assert_eq 'dependabot-github-actions covers the pure github-actions repositories' \
   '["melodic-software/.github","melodic-software/asset-library","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
-assert_eq 'automation-event-caller goes only to repositories that have switched to it' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/tools"]' \
-  "$(managing_targets automation-event-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
@@ -62,14 +59,14 @@ for deferred in work-admission-caller work-implement-caller; do
       '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
 done
-for enrolled in ad-hoc-agent-caller automation-event-caller; do
+for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \
       '[.targets."melodic-software/tools".managed[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
 done
 
-for component in agent-orientation engineering-standards filing-guide review-instructions \
+for component in automation-event-caller agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \

@@ -363,7 +363,7 @@ test("standards' own copies of the synced callers match their sources", async ()
 test("every target carries the shared automation callers for its visibility", () => {
   const everyTarget = [
     ["pr-review-caller", "pr-review-status-caller"],
-    ["red-main-recovery-caller", "automation-event-caller"],
+    ["red-main-recovery-caller"],
   ];
   const privateTarget = [["telemetry-schedule-caller"]];
   const targets = Object.entries(manifest.targets);

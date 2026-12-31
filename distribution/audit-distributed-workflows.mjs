@@ -26,9 +26,6 @@ const STANDARDS = "melodic-software/standards";
 const RULESETS =
   "melodic-software/github-iac/.github/governance-verify/manifest/repository-rulesets";
 const RECOVERY = "red-main-recovery-caller";
-const SHARED_CALLER = "automation-event-caller";
-const LISTENERS = [RECOVERY, SHARED_CALLER];
-const QUEUE_BRANCHES = "gh-readonly-queue/**";
 const DETECTOR = ".github/actions/detect-earlier-pass";
 const REPORT = ".github/actions/pr-require-checks/report-ci-status";
 const AUTOMATION = "automation.json";
@@ -284,28 +281,11 @@ function checkGate(text, mode, report) {
   checkDraftReuse(gate, report);
 }
 
-function listensToGate(trigger, component) {
-  if (!isDeepStrictEqual(trigger?.types, ["completed"])) return false;
-  if (component === SHARED_CALLER) {
-    return (
-      trigger.workflows?.includes(GATE_NAME) &&
-      trigger.branches === undefined &&
-      isDeepStrictEqual(trigger["branches-ignore"], [QUEUE_BRANCHES])
-    );
-  }
-  return (
-    isDeepStrictEqual(trigger.workflows, [GATE_NAME]) &&
-    isDeepStrictEqual(trigger.branches, [DEFAULT_BRANCH])
-  );
-}
-
-function checkListener(text, component, report) {
-  if (listensToGate(parseYaml(text)?.on?.workflow_run, component)) return;
-  const branches =
-    component === SHARED_CALLER
-      ? `every branch, with no filter but branches-ignore: ["${QUEUE_BRANCHES}"]`
-      : DEFAULT_BRANCH;
-  report(`listen for completed ${GATE_NAME} runs on ${branches}`);
+function checkListener(text, report) {
+  const trigger = parseYaml(text)?.on?.workflow_run;
+  const expected = { workflows: [GATE_NAME], types: ["completed"], branches: [DEFAULT_BRANCH] };
+  if (isDeepStrictEqual(trigger, expected)) return;
+  report(`listen for completed ${GATE_NAME} runs on ${DEFAULT_BRANCH}`);
 }
 
 function queueRepositories(fleetRoot) {
@@ -331,7 +311,7 @@ function recoveryState(directory, present) {
 }
 
 function recoveryRow(input, findings) {
-  const { repository, directory, mode, component, destination, managedText } = input;
+  const { repository, directory, mode, destination, managedText } = input;
   const report = (file, problem) => findings.push(`${repository}: ${file}: ${problem}`);
   const gate = path.join(directory, GATE_PATH);
   if (fs.existsSync(gate)) {
@@ -345,21 +325,21 @@ function recoveryRow(input, findings) {
   let sync = "opt-out";
   if (present) {
     const text = fs.readFileSync(listener, "utf8");
-    checkListener(text, component, (problem) => report(destination, problem));
+    checkListener(text, (problem) => report(destination, problem));
     sync = "local";
     if (managedText !== undefined) {
       sync = text === managedText ? "synced" : "drift";
       if (sync === "drift") report(destination, "managed listener drift, sync the rendered caller");
     }
-  } else if (repository === STANDARDS || managedText !== undefined) {
+  } else if (managedText !== undefined) {
     sync = "missing";
-    report(component, `missing listener ${destination}`);
+    report(RECOVERY, `missing listener ${destination}`);
   }
   return { repository, mode, state, sync };
 }
 
 function checkEnrollment(repository, target, findings) {
-  const managed = LISTENERS.find((component) => target.managed?.includes(component));
+  const managed = target.managed?.includes(RECOVERY);
   const reason = target["locally-owned"]?.[RECOVERY]?.reason?.trim();
   if (!managed && !reason) {
     findings.push(`${repository}: manage ${RECOVERY} or supply a locally-owned opt-out reason`);
@@ -381,32 +361,25 @@ function readRecoveryRow(input, findings) {
   }
 }
 
-function readListenerTemplates({ root, manifest, findings }) {
-  const templates = {};
-  for (const component of LISTENERS.filter((name) => manifest.components[name])) {
-    const [source, defaultPath] = Object.entries(manifest.components[component].files)[0];
-    const text = fs.readFileSync(path.join(root, source), "utf8");
-    checkListener(text, component, (problem) => findings.push(`${source}: ${problem}`));
-    templates[component] = { source, defaultPath, text };
-  }
-  return templates;
+function readListenerTemplate({ root, manifest, findings }) {
+  const [source, destination] = Object.entries(manifest.components[RECOVERY].files)[0];
+  const text = fs.readFileSync(path.join(root, source), "utf8");
+  checkListener(text, (problem) => findings.push(`${source}: ${problem}`));
+  return { source, destination, text };
 }
 
-function describeListener({ manifest, target, managed, templates, local }) {
-  const component = managed || (local ? SHARED_CALLER : RECOVERY);
-  const { source, defaultPath, text } = templates[component];
-  if (!managed) return { component, destination: defaultPath };
+function describeListener({ manifest, target, managed, template }) {
+  if (!managed) return { destination: template.destination };
   return {
-    component,
-    destination: componentFiles(manifest, target, component)[source],
-    managedText: text,
+    destination: componentFiles(manifest, target, RECOVERY)[template.source],
+    managedText: template.text,
   };
 }
 
 export function auditRecoveryContracts({ root, manifest, fleetRoot }) {
   const rows = [];
   const findings = [];
-  const templates = readListenerTemplates({ root, manifest, findings });
+  const template = readListenerTemplate({ root, manifest, findings });
   const queued = fleetRoot && queueRepositories(fleetRoot);
   const targets = { ...manifest.targets, [STANDARDS]: {} };
   for (const repository of Object.keys(targets).sort((a, b) => a.localeCompare(b, "en"))) {
@@ -418,7 +391,7 @@ export function auditRecoveryContracts({ root, manifest, fleetRoot }) {
       repository,
       directory: local ? root : path.join(fleetRoot, repository),
       mode: queued && !queued.has(path.basename(repository)) ? PUSH : QUEUE,
-      ...describeListener({ manifest, target, managed, templates, local }),
+      ...describeListener({ manifest, target, managed, template }),
     };
     rows.push(readRecoveryRow(input, findings));
   }

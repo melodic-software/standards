@@ -212,14 +212,6 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
-    [
-      "run-automations",
-      [
-        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
-        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
-      ],
-    ],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -252,7 +244,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
-    ["run-automations", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -279,10 +270,6 @@ test("each lane checks both switches locally or through a shared workflow", () =
     }
     if (id === "admit-work-items-reactive") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
-      continue;
-    }
-    if (id === "run-automations") {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/run-automations.yml@v1`, source);
       continue;
     }
     if (id === "resolve-review-trigger") {
@@ -400,12 +387,11 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
   });
 }
 
-test("standards uses the synced automation caller and enables both switches", async () => {
-  const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
-  assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
-  assert.equal(config.stages["pull-request-unblocking"].enabled, true);
-  const sharedCaller = "components/automation-event/on-automation-event.yml";
-  assert.equal(outputs[".github/workflows/on-automation-event.yml"], outputs[sharedCaller]);
+test("standards uses the synced automation callers", () => {
+  for (const name of ["command-label", "issue-triage"]) {
+    const template = outputs[`components/${name}/on-${name}.yml`];
+    assert.equal(outputs[`.github/workflows/on-${name}.yml`], template);
+  }
 });
 
 test("the agent jobs stay within the operator limit and leave the trigger to the called workflow", () => {
@@ -576,55 +562,6 @@ test("an ad hoc run with the declared defaults stays readonly and does not hold"
       },
     });
   }
-});
-
-const TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN = {
-  "gardening-schedule": {
-    schedule: [1, 2, 3, 4, 5].map((weekday) => ({ cron: `17 6 * * ${weekday}` })),
-    workflow_dispatch: { inputs: { capability: {}, mode: {}, base_branch: {} } },
-  },
-};
-
-test("the automation event caller receives every event and input of the automations it can start", () => {
-  const WORKFLOW_REPLACED_BY_THIS_CALLER = "On Issue Triage";
-  const { on } = workflows["components/automation-event/on-automation-event.yml"];
-  const { automation, ...inputs } = on.workflow_dispatch.inputs;
-  const triggers = automation.options.map((name) => {
-    const folder = name.replace("pull-request-unblock", "pr-unblock");
-    const caller = workflows[`components/${folder}/on-${name}.yml`];
-    return TRIGGERS_WITHOUT_A_CALLER_OF_THEIR_OWN[name] ?? caller.on;
-  });
-  const collect = (read) => new Set(triggers.flatMap((trigger) => read(trigger) ?? []));
-  const cronsOf = (trigger) => trigger.schedule?.map(({ cron }) => cron);
-  assert.deepEqual(new Set(cronsOf(on)), collect(cronsOf));
-  assert.deepEqual(
-    new Set(on.issues.types),
-    collect(({ issues }) => issues?.types),
-  );
-  assert.ok(!on.workflow_run.workflows.includes(WORKFLOW_REPLACED_BY_THIS_CALLER));
-  assert.deepEqual(
-    new Set([...on.workflow_run.workflows, WORKFLOW_REPLACED_BY_THIS_CALLER]),
-    collect((trigger) => trigger.workflow_run?.workflows),
-  );
-  assert.deepEqual(
-    new Set(Object.keys(inputs)),
-    collect((trigger) => Object.keys(trigger.workflow_dispatch.inputs)),
-  );
-});
-
-test("a manual gardening start is read-only unless the operator chooses otherwise", () => {
-  const { on } = workflows["components/automation-event/on-automation-event.yml"];
-  const { capability, mode } = on.workflow_dispatch.inputs;
-  assert.deepEqual([capability.default, mode.default], ["simplify-code", "readonly"]);
-  assert.deepEqual(mode.options, ["readonly", "draft-pr"]);
-  assert.deepEqual(capability.options, [
-    "simplify-code",
-    "tidy-code",
-    "perf-hill-climb",
-    "retro-audit",
-    "doc-ablation",
-    "scan-architecture",
-  ]);
 });
 
 test("triage starts each investigation by its own result and both by the result for all", () => {
