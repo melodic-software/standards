@@ -8,8 +8,8 @@ Work stops for the owner only for the reasons below, and only where no plan that
 
 - **Intent:** The goal, the scope or a matter of taste is missing or contradictory, or would change.
 - **Hard to undo:** A technical choice or an outside action is hard to undo, or something the owner approved cannot be kept.
-- **Planned acceptance:** The owner reserved the judgment of a finished result, for example how a level plays. An agent never adds such a reservation. To a reviewer, one that is still open is neither a finding nor a reason to escalate.
-- **Look and feel:** The result would look, sound or play in a new or different way, and it does not match a reference that the owner approved, such as a design, a prototype or a state they accepted in a live session. An agent compares the result with the reference and shows the evidence. A match does not wait; a mismatch or an unclear comparison does. A visual defect, such as a typo or a misaligned button, is a bug: an agent fixes and verifies it.
+- **Planned acceptance:** The owner reserved the judgment of a finished result, for example by trying the finished product themselves. An agent never adds such a reservation. To a reviewer, one that is still open is neither a finding nor a reason to escalate.
+- **User experience:** People would perceive or experience the result in a new or different way, and no baseline that the owner approved covers it, for example a specification, a prototype or a state accepted in a live session. An agent compares the result with the baseline and shows the evidence. A match does not wait; a deviation or an inconclusive comparison does. An obvious defect, such as a typo, is not a deviation: an agent corrects and verifies it.
 - **Security:** A real high or critical risk, a weaker control over secrets, access or money, or a looser review rule or merge rule.
 - **Cost:** Anything that can bill the owner beyond what they approved.
 - **Standards and public voice:** A new, changed or removed rule in an organization-wide standard, a decision record or the meaning of a glossary term; or anything published in the owner's name beyond routine work records.
