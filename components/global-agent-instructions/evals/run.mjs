@@ -12,6 +12,9 @@ import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
 
+// Why: AWS ends the keys in its documentation with EXAMPLE. Agents quote them, and the scan before the upload takes them for real ones.
+const EXAMPLE_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
+
 const { values } = parseArgs({
   options: {
     current: { type: "string" },
@@ -110,14 +113,17 @@ const askAgent = createAgent(values);
 const tested = { agent: values.agent, model: await readServedModel(askAgent) };
 const all = loadCases();
 const cases = chooseCases(all, tested);
-const run = openRun(values.out, {
+const results = path.join(values.out, "results");
+const answers = path.join(values.out, "answers");
+mkdirSync(answers, { recursive: true });
+const run = openRun(results, {
   ...tested,
   graderModel: values["grader-model"] ?? "default",
   tries: Number(values.tries),
   texts: Object.values(texts).map((text) => createHash("sha256").update(text).digest("hex")),
   cases: cases.map((entry) => `${entry.id} ${fingerprint(entry)}`),
 });
-const resultsFile = path.join(values.out, "results.jsonl");
+const resultsFile = path.join(results, "results.jsonl");
 const rows = readJsonLines(resultsFile);
 const planned = cases.length * Number(values.tries) * 2;
 const trial = createTrial({
@@ -126,8 +132,12 @@ const trial = createTrial({
   texts,
   run,
   tested,
-  addRow(row) {
+  addRow(row, { answer, reason }) {
     rows.push(row);
+    const { id, arm, try: number } = row;
+    const text = answer.replaceAll(EXAMPLE_KEYS, "[example key]");
+    const kept = { run, id, arm, try: number, reason, answer: text };
+    appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
     if (rows.length % 20 === 0) console.warn(`${rows.length} of ${planned} agent runs`);
   },
@@ -145,6 +155,6 @@ const outcome = await runBothTexts({
 });
 const decision = decide(outcome, { cases, total: all.length });
 const summary = describe(decision, outcome, { cases, total: all.length, tested, rows });
-writeFileSync(path.join(values.out, "summary.md"), summary);
+writeFileSync(path.join(results, "summary.md"), summary);
 console.warn(summary);
 process.exitCode = EXIT_CODES[decision.verdict];

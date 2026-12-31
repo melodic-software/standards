@@ -112,7 +112,7 @@ export function createTrial({ askAgent, askGrader, texts, run, tested, addRow })
     const agentSeconds = Math.round((Date.now() - started) / 1000);
     const graded = await grade(askGrader, entry, reply.text);
     if (graded.kind !== "verdict") return graded;
-    addRow({
+    const row = {
       run,
       ...tested,
       id: entry.id,
@@ -120,11 +120,10 @@ export function createTrial({ askAgent, askGrader, texts, run, tested, addRow })
       arm,
       try: number,
       verdict: graded.verdict,
-      reason: graded.reason,
       agentSeconds,
       seconds: Math.round((Date.now() - started) / 1000),
-      answer: reply.text,
-    });
+    };
+    addRow(row, { answer: reply.text, reason: graded.reason });
     return graded;
   };
 }
