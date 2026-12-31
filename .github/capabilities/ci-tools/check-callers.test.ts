@@ -277,7 +277,7 @@ test("Biome runs no plugin of a caller and keeps the settings that the caller ex
 });
 
 const ADDED_STATIC_CHECKS = [
-  { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "C901" },
+  { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "PLR0913" },
   {
     name: "complexipy",
     ruleFile: "components/complexipy/complexipy.toml",

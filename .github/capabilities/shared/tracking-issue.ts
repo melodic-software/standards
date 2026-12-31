@@ -40,11 +40,6 @@ export function syncIssue(
       ...reopened,
     });
   } else {
-    gh(["--method", "POST", issues], {
-      title,
-      type: "Bug",
-      labels: ["recurring"],
-      body,
-    });
+    gh(["--method", "POST", issues], { title, type: "Bug", labels: ["recurring"], body });
   }
 }

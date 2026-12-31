@@ -166,11 +166,7 @@ test("per-rule automation.json exclusion filters individual formatting rules", (
   const indentOnly = "if ($ready) {\nWrite-Output 'go'\n}\n";
   commitFiles(
     rootDir,
-    excluding({
-      glob: "src/**",
-      rule: "PSUseConsistentIndentation",
-      reason: "a captured source",
-    }),
+    excluding({ glob: "src/**", rule: "PSUseConsistentIndentation", reason: "a captured source" }),
   );
   stage(rootDir, { "src/format.ps1": indentOnly });
   assertPasses(runHook(rootDir, "src/format.ps1"));

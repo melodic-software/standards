@@ -28,20 +28,28 @@ const withSlashes = (file) => file.replaceAll(path.sep, "/");
 
 const sharedFile = (name) => withSlashes(path.join(COMPONENTS, "biome", name));
 
-export function findRepositoryFile(repositoryRoot) {
-  return ["biome.json", "biome.jsonc"]
-    .map((name) => path.join(repositoryRoot, name))
-    .find((file) => fs.existsSync(file));
-}
+export class RepositoryFileError extends Error {}
 
-export class AllowlistError extends Error {}
+export const BIOME_FILE_NAMES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
+
+export function findRepositoryFile(repositoryRoot) {
+  const [name, ...ignored] = BIOME_FILE_NAMES.filter((candidate) =>
+    fs.existsSync(path.join(repositoryRoot, candidate)),
+  );
+  if (ignored.length > 0) {
+    throw new RepositoryFileError(
+      `This repository has more than one Biome file in its root. Biome reads only ${name}, so no setting in ${ignored.join(", ")} applies. Fix: move every setting that must apply into one file, and delete the others. Not a fix: turning Biome off.`,
+    );
+  }
+  return name && path.join(repositoryRoot, name);
+}
 
 function refuseAllowlist(repositoryFile, includes) {
   const chosen = includes
     .filter((pattern) => typeof pattern === "string")
     .filter((pattern) => !pattern.startsWith("!") && !WHOLE_REPOSITORY.has(pattern));
   if (chosen.length === 0) return;
-  throw new AllowlistError(
+  throw new RepositoryFileError(
     `${path.basename(repositoryFile)}: files.includes lists what to check (${chosen.join(", ")}), so Biome skips a new file anywhere else without a word. Fix: start the list with "${CATCH_ALL}" and add an exclusion such as "!dist" for each path that must stay unchecked, with its reason. An override may still name its files. Not a fix: turning Biome off.`,
   );
 }
@@ -123,7 +131,7 @@ if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
       withLintRules: extraLayer !== WITHOUT_LINT_RULES,
     });
   } catch (error) {
-    if (!(error instanceof AllowlistError)) throw error;
+    if (!(error instanceof RepositoryFileError)) throw error;
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   }

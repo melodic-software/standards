@@ -4,6 +4,7 @@ import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
 import { lintFiles, lintSnapshot } from "./biome-findings.mjs";
+import { BIOME_FILE_NAMES } from "./biome-layers.mjs";
 
 const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
@@ -14,8 +15,6 @@ const COMPLEXITY_FIX =
 const NOT_A_FIX =
   "Not a fix: a biome-ignore comment without a true reason, turning the rule off, or excluding the file.";
 const FIX = `Fix the code at the lines above until each count is back to its number before. ${NOT_A_FIX}`;
-
-const FOLDER_CONFIGS = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 
 const REFUSED_STATUS = 1;
 export const NOT_CHECKED_STATUS = 2;
@@ -56,7 +55,7 @@ function listFolders(file) {
 function readSettings(copies) {
   const folders = new Set(copies.flatMap(({ snapshotPath }) => listFolders(snapshotPath)));
   const candidates = [...folders].flatMap((folder) =>
-    ["package.json", ...FOLDER_CONFIGS].map((name) => `${folder}/${name}`),
+    ["package.json", ...BIOME_FILE_NAMES].map((name) => `${folder}/${name}`),
   );
   return ["package.json", ...candidates]
     .filter((file) => fs.existsSync(file))

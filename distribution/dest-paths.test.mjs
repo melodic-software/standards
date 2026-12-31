@@ -251,11 +251,7 @@ test("a new sync target joins both lists without changing the workflow", async (
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets }));
   assert.deepEqual(
     await selectRepositories({ env, publicRepositories: [added, localMerge, source] }),
-    {
-      merge: [added, source],
-      report: [],
-      waiting: ["merges-itself", "new-target", "standards"],
-    },
+    { merge: [added, source], report: [], waiting: ["merges-itself", "new-target", "standards"] },
   );
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets: { "other/repo": [] } }));
   await assert.rejects(selectRepositories({ env }), /invalid repository/u);
@@ -380,6 +376,26 @@ test("waiting updates cover every active repository, including local merge autho
   assert.deepEqual(
     Object.entries(token).filter(([name]) => name.startsWith("permission-")),
     [["permission-pull-requests", "write"]],
+  );
+});
+
+test("a review start runs alone, checks its input first and may only start jobs in one repository", () => {
+  const { "select-repositories": select, "start-review": start } = fleetWorkflow.jobs;
+  assert.ok(
+    select.if.endsWith("&& inputs.review-repository == '' && inputs.review-number == ''"),
+    select.if,
+  );
+  assert.ok(
+    start.if.endsWith("&& (inputs.review-repository != '' || inputs.review-number != '') }}"),
+    start.if,
+  );
+  assert.equal(start.env.REPOSITORY, `\${{ inputs.review-repository }}`);
+  const mint = start.steps.findIndex(({ id }) => id === "app-token");
+  assert.equal(start.steps[mint - 1].run, "bash distribution/start-review.sh check");
+  assert.equal(start.steps[mint].with.repositories, `\${{ env.REPOSITORY }}`);
+  assert.deepEqual(
+    Object.entries(start.steps[mint].with).filter(([name]) => name.startsWith("permission-")),
+    [["permission-actions", "write"]],
   );
 });
 

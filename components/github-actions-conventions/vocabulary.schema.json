@@ -120,6 +120,14 @@
         "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
       }
     },
+    "calledWorkflowColumns": {
+      "description": "Columns that a public reusable workflow of ci-workflows adds to the run graph of its caller. Leave out a workflow with one column.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+      },
+      "additionalProperties": { "type": "integer", "minimum": 2 }
+    },
     "parallelEventReaders": {
       "description": "Action paths without @ref that read event.json at startup, directly or through a composite action.",
       "type": "array",
@@ -222,6 +230,7 @@
             "items": {
               "enum": [
                 "*",
+                "run-graph-columns",
                 "workflow-filename",
                 "workflow-name",
                 "workflow-private-cross-repo-call",

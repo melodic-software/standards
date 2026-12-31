@@ -231,14 +231,7 @@ export function parseGlossary({ filePath, content, config }) {
 
   if (config.forbidBoldTermDefinitions) {
     issues.push(
-      ...findBoldDefinitionIssues({
-        filePath,
-        maskedLines,
-        headings,
-        entries,
-        nonTermSet,
-        config,
-      }),
+      ...findBoldDefinitionIssues({ filePath, maskedLines, headings, entries, nonTermSet, config }),
     );
   }
 

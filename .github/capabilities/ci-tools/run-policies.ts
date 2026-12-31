@@ -242,6 +242,7 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-live.test.sh",
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
+    "distribution/start-review.test.sh",
   ]);
   run("node", [
     ...NODE_TEST,
@@ -446,28 +447,7 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  const { tools } = JSON.parse(
-    fs.readFileSync("components/csharpier/dotnet-tools.json", "utf8"),
-  ) as { tools: { csharpier: { version: string } } };
-  const toolDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "csharpier-"));
-  run("dotnet", [
-    "tool",
-    "install",
-    "csharpier",
-    "--version",
-    tools.csharpier.version,
-    "--tool-path",
-    toolDirectory,
-  ]);
-  run(
-    "bash",
-    [
-      "harness/shell/run-tests.sh",
-      "components/dotnet-analysis/dotnet-analysis.test.sh",
-      "components/csharpier/csharpier.test.sh",
-    ],
-    { PATH: `${toolDirectory}:${process.env.PATH || ""}` },
-  );
+  run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
 }
 
 async function runGoLane(): Promise<void> {

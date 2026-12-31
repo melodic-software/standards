@@ -44,15 +44,6 @@ out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/many_arg
 assert_exit 'six-argument function fails ruff-complexity preset' 1 "$?"
 assert_contains 'ruff-complexity preset reports too-many-arguments (PLR0913)' "$out" 'PLR0913'
 
-write_function_with_complexity() {
-  local complexity="$1" file="$2" branch
-  printf 'def grade(value: str, targets: list[str]) -> int:\n    total = 0\n' >"$file"
-  for ((branch = 0; branch < complexity - 1; branch++)); do
-    printf '    if value == targets[%s]:\n        total += 1\n' "$branch" >>"$file"
-  done
-  printf '    return total\n' >>"$file"
-}
-
 write_function_with_branches() {
   local pairs="$1" file="$2" pair
   printf 'def grade(value: int) -> int:\n' >"$file"
@@ -80,8 +71,6 @@ cp .lefthook/pre-commit/standards-lint-python.sh "$remote/.lefthook/pre-commit/"
 cp -R components/lefthook/lib "$remote/components/lefthook/"
 hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
 
-write_function_with_complexity 11 "$tmp/below_limit.py"
-write_function_with_complexity 13 "$tmp/above_limit.py"
 write_function_with_branches 7 "$tmp/branches_14.py"
 write_function_with_branches 8 "$tmp/branches_16.py"
 write_function_with_nesting 6 "$tmp/nesting_6.py"
@@ -94,7 +83,7 @@ done
 printf 'LIMIT = 4  # TODO: read the limit, see https://example.com\n' >"$tmp/todo_link.py"
 printf 'LIMIT = 4  # type: ignore[misc]  # TODO read the limit\n' >"$tmp/todo_directive.py"
 printf 'LIMIT = 4  # TODO(sam): read the limit from the service\n' >"$tmp/todo_name.py"
-cp "$tmp"/{many_args,below_limit,above_limit,mentioned_todo}.py "$tmp"/{branches,nesting,marker,todo}_*.py "$tmp/unconfigured/"
+cp "$tmp"/{many_args,mentioned_todo}.py "$tmp"/{branches,nesting,marker,todo}_*.py "$tmp/unconfigured/"
 call="$tmp/unconfigured/call.py"
 printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >"$call"
 for copy in tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py; do
@@ -110,15 +99,11 @@ printf 'extend = ".ruff-standards.toml"\ntarget-version = "py313"\n' >"$tmp/exte
 
 for consumer in unconfigured synced extending; do
   cd "$tmp/$consumer" || exit 1
-  RUFF_OUTPUT_FORMAT=json sh "$hook" below_limit.py >/dev/null 2>&1
-  assert_exit "$consumer hook accepts complexity 11" 0 "$?"
-  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" above_limit.py 2>/dev/null)"
-  assert_exit "$consumer hook rejects complexity 13" 1 "$?"
-  assert_contains "$consumer hook reports complexity (C901)" "$out" '"C901"'
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" many_args.py 2>/dev/null)"
+  assert_exit "$consumer hook rejects six arguments" 1 "$?"
   assert_contains "$consumer hook reports too many arguments (PLR0913)" "$out" '"PLR0913"'
   assert_contains "$consumer hook says what is not a fix" \
-    "$(sh "$hook" above_limit.py 2>&1)" 'For C901, PLR0912, PLR0913 and PLR1702, raising a limit'
+    "$(sh "$hook" many_args.py 2>&1)" 'For PLR0912, PLR0913 and PLR1702, raising a limit'
 
   sh "$hook" branches_14.py nesting_6.py mentioned_todo.py >/dev/null 2>&1
   assert_exit "$consumer hook accepts 14 branches, 6 nested blocks and a comment that mentions a TODO" 0 "$?"
@@ -147,11 +132,6 @@ for consumer in unconfigured synced extending; do
 done
 cd "$root" || exit 1
 
-ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
-assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
-out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
-assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
-
 opted_in="$tmp/opted_in"
 mkdir -p "$opted_in/tests"
 cp "$ruff_cfg" "$opted_in/.ruff-standards.toml"
@@ -163,7 +143,7 @@ def check_policy(a: bool, b: bool, c: bool, d: bool, limit: int) -> bool:
     return False
 EOF
 ruff check --config "$complexity_cfg" "$opted_in/bool_magic.py" >/dev/null 2>&1
-assert_exit 'ruff-complexity preset stays scoped to C901/PLR0913 (does not trip consumer ceilings)' 0 "$?"
+assert_exit 'ruff-complexity preset stays scoped to PLR0913 (does not trip consumer ceilings)' 0 "$?"
 out="$(ruff check --output-format json "$opted_in/bool_magic.py" 2>&1)"
 assert_exit 'bool_magic.py fails the opt-in rules' 1 "$?"
 assert_contains 'the opt-in rules report too-many-boolean-expressions (PLR0916)' "$out" '"PLR0916"'
@@ -270,6 +250,15 @@ check_ruff_script_floor() {
   assert_not_contains "$config config: ruff.sh formats except for >=3.14" "$(<"$consumer/caught.py")" '(OSError, ValueError)'
 }
 
+check_one_layout() {
+  printf 'from math import ceil, floor\n\nSTEPS = max(ceil(1.2), floor(2.8))\n' >"$consumer/joined.py"
+  printf 'from math import (\n    ceil,\n    floor,\n)\n\nSTEPS = max(\n    ceil(1.2),\n    floor(2.8),\n)\n' >"$consumer/split.py"
+  run_ruff_script format -- joined.py split.py
+  assert_not_contains "$config config: ruff.sh formats without a warning about conflicting settings" "$out" 'warning'
+  assert_eq "$config config: ruff.sh gives the same code one layout, however it was laid out before" \
+    "$(<"$consumer/joined.py")" "$(<"$consumer/split.py")"
+}
+
 check_ruff_script_refuses_a_subfolder() {
   mkdir -p "$consumer/sub"
   printf 'print("ready")\n' >"$consumer/sub/ready.py"
@@ -289,6 +278,7 @@ for config in shared own; do
   check_stated_format_fix
   check_python_floor
   check_ruff_script_floor
+  check_one_layout
   check_ruff_script_refuses_a_subfolder
 done
 
