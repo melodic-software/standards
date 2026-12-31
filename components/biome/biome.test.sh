@@ -83,6 +83,15 @@ assert_reported 'an untyped empty array with an evolving type' noEvolvingTypes '
   items.push(1);
   return items;
 };'
+assert_reported 'a variable without a type and a value' noEvolvingTypes 'export const pick = (large: boolean): number => {
+  let size;
+  if (large) {
+    size = 2;
+  } else {
+    size = 1;
+  }
+  return size;
+};'
 printf 'export const collect = (): number[] => {\n  const items: number[] = [];\n  items.push(1);\n  return items;\n};\n' >"$consumer/typed-array.ts"
 lint biome.json typed-array.ts >/dev/null
 assert_exit 'an explicitly typed empty array passes noEvolvingTypes' 0 "$?"
