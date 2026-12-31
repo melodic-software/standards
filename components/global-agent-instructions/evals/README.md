@@ -79,6 +79,8 @@ Run them again after a change of the grader, the runner or the model. Write the 
 | --- | --- |
 | The live text against itself | `ships` |
 | No rules against the live text | `does-not-ship` |
-| A text with a proven loss in one case | That case is a confirmed loss, and `does-not-ship` |
+| A text without one rule, for a case whose loss was confirmed on the same day | That case is a confirmed loss, and `does-not-ship` |
 | One of these runs a second time | The same result, and nearly the same pass rates per case |
 | `compare-graders.mjs`: a grader of another model judges 120 answers again, half of them from cases whose tries disagreed | Cohen's kappa of at least 0.6 |
+
+Confirm the loss with 12 tries per text (`-f cases=<id> -f tries=12`), and don't use those tries in the final test. A loss from an earlier day is no control: one that failed 19 of 27 tries was gone the next day, with the same text and the same model name.
