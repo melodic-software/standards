@@ -28,10 +28,10 @@ In a repository with its own root configuration, a nested Python project may use
 Ruff's native `extend` plus `extend-select` and
 `extend-per-file-ignores` for additive policy. Without one, the git hooks, CI and
 `gh preflight` pass this file with `--config`, so Ruff ignores a nested
-configuration. A repository that needs root settings of its own receives the shared file as `.ruff-standards.toml` (a
-`dest-overrides` entry in the
-[sync manifest](../../distribution/sync-manifest.yml)) and extends it from its
-own `ruff.toml`:
+configuration. No repository receives a copy at the moment. The first one that needs root
+settings of its own adds a component for `ruff.toml` to the
+[sync manifest](../../distribution/sync-manifest.yml), with `.ruff-standards.toml` as
+its destination, and extends that copy from its own `ruff.toml`:
 
 ```toml
 extend = ".ruff-standards.toml"
@@ -45,10 +45,6 @@ That `ruff.toml` holds only `target-version`, more rules in `extend-select`, and
 excludes. The shared file must sit at the repository root: Ruff resolves a
 `per-file-ignores` pattern against the folder of the file that declares it, so
 from a subfolder `**/tests/**` does not match the repository's tests.
-
-A repository requiring a different root policy
-[opts out](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)
-and owns the whole component locally.
 
 `fixtures/` and `ruff.test.sh` prove lint, format, banned-API, and timezone-aware
 datetime rules. Fixtures and tests stay in this source slice and are not
