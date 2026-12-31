@@ -9,6 +9,7 @@ import { parse } from "yaml";
 import {
   diffTemplates,
   loadContract,
+  loadEvidence,
   REQUIREMENTS,
   renderAll,
   renderTemplate,
@@ -16,6 +17,7 @@ import {
 } from "./issue-templates.mjs";
 
 const contract = await loadContract();
+const evidence = await loadEvidence();
 const clone = () => structuredClone(contract);
 const byText = (a, b) => a.localeCompare(b);
 
@@ -24,7 +26,7 @@ test("the committed contract is valid", () => {
 });
 
 test("the committed templates match the contract", async () => {
-  assert.deepEqual(await diffTemplates(contract), []);
+  assert.deepEqual(await diffTemplates(contract, evidence), []);
 });
 
 test("the sync delivers the template of every type", async () => {
@@ -33,7 +35,7 @@ test("the sync delivers the template of every type", async () => {
   );
   assert.deepEqual(
     Object.values(manifest.components["issue-templates"].files).sort(byText),
-    Object.keys(renderAll(contract))
+    Object.keys(renderAll(contract, evidence))
       .map((name) => `.github/ISSUE_TEMPLATE/${name}`)
       .sort(byText),
   );
@@ -42,10 +44,10 @@ test("the sync delivers the template of every type", async () => {
 test("front matter opens with the do-not-edit line and stays valid YAML", () => {
   const changed = clone();
   changed.types.task.about = "Chores: and # more";
-  const text = renderTemplate(changed, changed.types.task);
+  const text = renderTemplate(changed, changed.types.task, evidence);
   assert.ok(
     text.startsWith(
-      "---\n# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.\nname: ",
+      "---\n# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json and components/pr-convention-policy/policy.json.\nname: ",
     ),
   );
   assert.equal(parse(text.split("---\n")[1]).about, "Chores: and # more");
@@ -56,7 +58,7 @@ test("a changed section description changes every template that uses the section
   changed.sections["expected-behavior"].description = "Changed for one type.";
   changed.sections.goal.description = "Changed for all types.";
   for (const type of Object.values(changed.types)) {
-    const text = renderTemplate(changed, type);
+    const text = renderTemplate(changed, type, evidence);
     assert.ok(text.includes("Changed for all types."), type.name);
     assert.equal(
       text.includes("Changed for one type."),
@@ -66,7 +68,7 @@ test("a changed section description changes every template that uses the section
   }
 });
 
-test("a section says when it is required and folds only when folded", () => {
+test("a section says when it is required, where its evidence goes, and folds only when folded", () => {
   const sections = {
     a: { heading: "A", requiredFrom: "filing", description: "First." },
     b: { heading: "B", requiredFrom: "ready", description: "Second." },
@@ -75,11 +77,15 @@ test("a section says when it is required and folds only when folded", () => {
   const text = renderTemplate(
     { headingLevels: [2, 3], sections },
     { name: "N", about: "About.", nativeType: "Task", sections: ["a", "b", "c"] },
+    {
+      guidance: "Store it: {command}.",
+      places: { issue: { section: "b", command: "gh issue artifact create" } },
+    },
   );
   assert.ok(
     text.endsWith(
       `## A\n\n<!-- ${REQUIREMENTS.filing} First. -->\n\n` +
-        `## B\n\n<!-- ${REQUIREMENTS.ready} Second. -->\n\n` +
+        `## B\n\n<!-- ${REQUIREMENTS.ready} Second. Store it: gh issue artifact create. -->\n\n` +
         `<details>\n<summary>C</summary>\n\n## C\n\n<!-- ${REQUIREMENTS.never} Third. -->\n\n</details>\n`,
     ),
   );
@@ -122,15 +128,15 @@ test("no types, or two types with one template, are rejected", () => {
 test("drift reports an edited, a missing and an extra template", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "issue-templates-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const templates = renderAll(contract);
+  const templates = renderAll(contract, evidence);
   const [first, second, ...rest] = Object.keys(templates);
   await writeFile(path.join(dir, first), `${templates[first]}hand edit\n`);
   for (const name of rest) await writeFile(path.join(dir, name), templates[name]);
   await writeFile(path.join(dir, "extra.md"), "extra\n");
   assert.deepEqual(
-    (await diffTemplates(contract, dir)).sort(byText),
+    (await diffTemplates(contract, evidence, dir)).sort(byText),
     [
-      `templates/${first}: differs from what contract.json generates`,
+      `templates/${first}: differs from what the records generate`,
       `templates/${second}: missing`,
       "templates/extra.md: no contract type generates this template",
     ].sort(byText),
