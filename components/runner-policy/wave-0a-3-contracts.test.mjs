@@ -162,23 +162,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
     tightenedFromWrite: true,
   },
   {
-    name: "scan-architecture.yml",
-    role: "automations",
-    permissions: { contents: "read", "id-token": "write", issues: "write" },
-    inputs: { "options-json": JSON.stringify({ partition: "0" }) },
-    tightenedFromWrite: true,
-  },
-  {
-    name: "run-mutation-tests.yml",
-    role: "automations",
-    permissions: { contents: "read", "id-token": "write", issues: "write" },
-    inputs: {
-      "head-sha": "b".repeat(40),
-      "options-json": JSON.stringify({ "base-sha": "a".repeat(40) }),
-    },
-    tightenedFromWrite: true,
-  },
-  {
     name: "triage-work-item.yml",
     role: "issue-lane",
     permissions: { contents: "read", "id-token": "write", issues: "write" },

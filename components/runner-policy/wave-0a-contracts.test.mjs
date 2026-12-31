@@ -26,8 +26,6 @@ const CAPABILITY_WORKFLOWS = [
   "research.yml",
   "review-pull-request.yml",
   "run-checks.yml",
-  "run-mutation-tests.yml",
-  "scan-architecture.yml",
   "simplify-code.yml",
   "tidy-code.yml",
   "triage-work-item.yml",

@@ -379,22 +379,6 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
     },
-    "melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml": {
-      "role": "automations",
-      "roleDefault": true,
-      "allowedInputs": ["head-sha", "role", "options-json"],
-      "allowedSecretsMode": "alternatives",
-      "allowedSecrets": { "$preset": "automations-alternatives" },
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/scan-architecture.yml": {
-      "role": "automations",
-      "roleDefault": true,
-      "allowedInputs": ["role", "options-json"],
-      "allowedSecretsMode": "alternatives",
-      "allowedSecrets": { "$preset": "automations-alternatives" },
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
-    },
     "melodic-software/ci-workflows/.github/workflows/simplify-code.yml": {
       "role": "automations",
       "roleDefault": true,
@@ -464,9 +448,6 @@
   "approvedActionContracts": {
     "melodic-software/ci-workflows/.github/actions/actionlint": {
       "allowedInputs": ["options-json"]
-    },
-    "melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings": {
-      "allowedInputs": ["drop-in-file", "drop-in-name"]
     },
     "melodic-software/ci-workflows/.github/actions/biome": { "allowedInputs": ["config"] },
     "melodic-software/ci-workflows/.github/actions/build-sync-prepared-tree": {
@@ -735,7 +716,7 @@
       "allowedOutputs": ["exit-code", "sarif", "version"]
     },
     "melodic-software/ci-workflows/.github/actions/scan-upload": {
-      "allowedInputs": ["gate-path", "path"],
+      "allowedInputs": ["path"],
       "allowedOutputs": ["clean"]
     },
     "melodic-software/ci-workflows/.github/actions/select-model-credential": {
@@ -764,7 +745,7 @@
     "melodic-software/ci-workflows/.github/actions/shfmt": { "allowedInputs": ["install-only"] },
     "melodic-software/ci-workflows/.github/actions/typos": { "allowedInputs": ["options-json"] },
     "melodic-software/ci-workflows/.github/actions/upload-lane-transcript": {
-      "allowedInputs": ["execution-file", "gate-path", "hide-trace-ids", "job-id", "public-key"]
+      "allowedInputs": ["execution-file", "hide-trace-ids", "job-id", "public-key"]
     },
     "melodic-software/ci-workflows/.github/actions/verify-pulumi-deploy-policy": {
       "allowedInputs": ["operational-resource-urns-json", "policy-contract", "stack-name"],
