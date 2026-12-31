@@ -66,7 +66,8 @@ function sortedByKey(entries) {
   return Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-function hasWorkflowRunTrigger(sourceRoot, versions, parseYaml) {
+function isWorkflowRunCaller(sourceRoot, destination, versions, parseYaml) {
+  if (path.posix.dirname(destination) !== ".github/workflows") return false;
   return versions.some((blob) => {
     const text = execFileSync("git", ["cat-file", "blob", blob], {
       cwd: sourceRoot,
@@ -100,10 +101,7 @@ function buildRetired(sourceRoot, validated, targets, previous, parseYaml) {
         continue;
       }
       versions.set(source, everyVersion(sourceRoot, source));
-      if (
-        path.posix.dirname(destination) === ".github/workflows" &&
-        hasWorkflowRunTrigger(sourceRoot, versions.get(source), parseYaml)
-      ) {
+      if (isWorkflowRunCaller(sourceRoot, destination, versions.get(source), parseYaml)) {
         callers.add(path.posix.basename(destination));
       }
     }
