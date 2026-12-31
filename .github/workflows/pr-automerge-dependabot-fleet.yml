@@ -113,6 +113,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the input
+        run: bash distribution/start-review.sh check
+
       - name: Mint an App token that can start a check again
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -122,7 +125,6 @@ jobs:
           owner: melodic-software
           repositories: ${{ env.REPOSITORY }}
           permission-actions: write
-          permission-pull-requests: read
 
       - name: Start the last check of the pull request again
         env:
