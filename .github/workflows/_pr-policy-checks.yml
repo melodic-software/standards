@@ -438,8 +438,10 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Test the shared files tool
-        run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
-      - name: Test the worktree reaper against Windows processes
-        if: ${{ runner.os == 'Windows' }}
-        run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh
+      - parallel:
+          - name: Test the shared files tool
+            if: ${{ !cancelled() }}
+            run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
+          - name: Test the worktree reaper against Windows processes
+            if: ${{ !cancelled() && runner.os == 'Windows' }}
+            run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh

@@ -492,6 +492,28 @@ test("the hook budget check runs as an agent, for which a missing tool fails ins
   assert.ok(timing.env.AI_AGENT);
 });
 
+test("the platform tests run at the same time, and each one also when the other fails", async () => {
+  const { "check-platforms": job } = await readWorkflowJobs("_pr-policy-checks.yml");
+  const groups = job.steps.filter((step) => step.parallel).map((step) => step.parallel);
+  const conditions = groups.map((group) =>
+    group.map((step) => [
+      step.name,
+      step.if?.replace(/^\$\{\{ | \}\}$/g, ""),
+      step["continue-on-error"],
+    ]),
+  );
+  assert.deepEqual(conditions, [
+    [
+      ["Test the shared files tool", "!cancelled()", undefined],
+      [
+        "Test the worktree reaper against Windows processes",
+        "!cancelled() && runner.os == 'Windows'",
+        undefined,
+      ],
+    ],
+  ]);
+});
+
 test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const { "ci-status": status } = await readWorkflowJobs("pr-require-checks.yml");
