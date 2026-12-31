@@ -31,6 +31,9 @@ jobs:
 
   unblock-pull-request:
     name: Unblock Pull Request
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()

@@ -1,0 +1,8 @@
+def check(self, value, result):
+    assert value == value # finding
+    assert value == value, "always equal" # finding
+    assert result.code is result.code # finding
+    assert 1 == 1 # finding
+    self.assertEqual(value, value) # finding
+    self.assertEqual(value, value, "same") # finding
+    self.assertIs(result, result) # finding

@@ -6,11 +6,29 @@ import {
 import { REPO_CONFIG_RELATIVE_PATH } from "./config.mjs";
 import { adrFileMatcher, adrNumber, parseAdr } from "./parse-adr.mjs";
 
+const TEMPLATE_URL =
+  "https://raw.githubusercontent.com/melodic-software/standards/main/components/adr-policy/template.md";
+const TEMPLATE_HINT = `The template shows the format: ${TEMPLATE_URL}`;
 const SUBHEADINGS = "allowExtraSubheadingsFiles";
 const DUPLICATES = "allowDuplicateBaselines";
 
 function checkContent({ file, record, config, exempt, findings }) {
-  const report = (issue) => findings.push({ file, severity: "error", ...issue });
+  const report = ({ remediation, ...issue }) =>
+    findings.push({
+      file,
+      severity: "error",
+      ...issue,
+      remediation: `${remediation} ${TEMPLATE_HINT}`,
+    });
+  for (const line of record.admissionComments) {
+    report({
+      rule: "admission-comment",
+      line,
+      message: "The record still holds the admission test of the template.",
+      remediation:
+        "Answer its questions. If any answer is no, delete this file, otherwise delete the whole comment.",
+    });
+  }
   if (config.forbidNumberedH1 && record.numberedTitle) {
     report({
       rule: "numbered-h1",
@@ -129,7 +147,7 @@ export function validateAdrs({
           file,
           line: 1,
           message: `Only ADR files matching ${config.fileNamePattern} belong in ${config.adrDirectory}.`,
-          remediation: `Move this file outside ${config.adrDirectory} or rename it to match the ADR pattern.`,
+          remediation: `Move this file outside ${config.adrDirectory} or rename it to match the ADR pattern. ${TEMPLATE_HINT}`,
         });
       }
       continue;

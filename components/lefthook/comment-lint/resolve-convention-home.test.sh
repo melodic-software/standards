@@ -187,5 +187,13 @@ out="$(cd "$R_CWD" && env -u PROJECT_ROOT -u AGENT_WORKSPACE_DIR -u CLAUDE_PROJE
 assert_eq "cwd fallback ignores generic PROJECT_ROOT when agent vars are unset rc" "0" "$?"
 assert_eq "cwd fallback ignores generic PROJECT_ROOT when agent vars are unset stdout" "cwd-home" "$out"
 
+bash "$SUT" --in-work-tree 2>/dev/null
+assert_eq "--in-work-tree without --root is a usage error" "2" "$?"
+mkdir "$TMP/no-repository"
+bash "$SUT" --root "$TMP/no-repository" 2>/dev/null
+assert_eq "a folder outside a work tree is refused" "5" "$?"
+bash "$SUT" --root "$TMP/no-repository" --in-work-tree 2>/dev/null
+assert_eq "--in-work-tree takes the word of the caller" "1" "$?"
+
 echo "PASS=$PASS FAIL=$FAIL"
 ((FAIL == 0))

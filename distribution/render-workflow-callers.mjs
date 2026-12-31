@@ -12,6 +12,7 @@ import {
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
 import {
   renderCommandLabel,
@@ -19,7 +20,7 @@ import {
   renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
-import { renderAdHocAgent, renderGardeningSchedule } from "./render-opt-in-callers.mjs";
+import { renderAdHocAgent } from "./render-opt-in-callers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
@@ -164,7 +165,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
-    name: Unblock Pull Request
+    name: Unblock Pull Request${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -208,7 +209,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status
+    name: Report Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -265,7 +266,7 @@ jobs:
 ${RESOLVE_JOB}
 
   review-pull-request:
-    name: Review Pull Request
+    name: Review Pull Request${ONE_BOX_CALL}
     needs: [resolve-review-trigger]
     concurrency:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
@@ -370,7 +371,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
-    name: Recover Red Main
+    name: Recover Red Main${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -405,7 +406,6 @@ export function renderAllCallers() {
     gateName: GATE_NAME,
     reviewName: REVIEW_NAME,
   });
-  const gardeningSchedule = renderGardeningSchedule(ciUses);
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
@@ -422,11 +422,7 @@ export function renderAllCallers() {
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
-    ".github/workflows/on-command-label.yml": commandLabel,
-    "components/gardening-schedule/on-gardening-schedule.yml": gardeningSchedule,
-    ".github/workflows/on-gardening-schedule.yml": gardeningSchedule,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
-    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
@@ -437,14 +433,11 @@ export function renderAllCallers() {
     }),
     ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
-    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
-    ".github/workflows/on-work-admission.yml": workAdmission,
     "components/work-implement/on-work-implement.yml": workImplement,
-    ".github/workflows/on-work-implement.yml": workImplement,
   };
 }
 

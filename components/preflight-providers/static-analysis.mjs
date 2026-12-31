@@ -8,7 +8,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase, resolveBase } from "./git-base.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -114,17 +114,17 @@ function speedUpLaterRuns(repoRoot, env) {
   };
 }
 
-function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir }) {
+function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir }) {
   const output = (name) => {
     const file = path.join(workDir, name);
     writeFileSync(file, "");
     return file;
   };
-  const defaultBranch = resolveDefaultBaseRef(repoRoot);
+  const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
-    BASE_REF: branchName(baseRef || defaultBranch),
+    BASE_REF: branchName(base),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
@@ -177,8 +177,8 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const resolver = findInCiWorkflows(RESOLVER, env);
-  const engine = findInCiWorkflows(ENGINE, env);
+  const resolver = findInCiWorkflows(RESOLVER, env, repoRoot);
+  const engine = findInCiWorkflows(ENGINE, env, repoRoot);
   if (!resolver || !engine) {
     return [
       makeNotCheckedDiagnostic({
@@ -188,9 +188,13 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
       }),
     ];
   }
+  const { base, problems } = findBase({ checkId, repoRoot, baseRef });
+  if (problems.length > 0) {
+    return problems;
+  }
   const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
   try {
-    return runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir });
+    return runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

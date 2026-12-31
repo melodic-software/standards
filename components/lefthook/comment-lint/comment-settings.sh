@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="${BASH_SOURCE[0]}"
+if [[ "$HERE" == */* && "$HERE" != *\\* ]]; then
+  HERE="${HERE%/*}/"
+else
+  HERE="$(dirname "$HERE")"
+fi
+HERE="$(cd "$HERE" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
@@ -243,7 +249,10 @@ resolve_repaired_home() {
 
 RESOLVER="$HERE/resolve-convention-home.sh"
 [[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
-resolver_output="$("$BASH" "$RESOLVER" --root "$root" 2>&1)"
+in_work_tree=()
+[[ ! "$dir" -ef "$root" ]] || in_work_tree=(--in-work-tree)
+# shellcheck source=resolve-convention-home.sh
+resolver_output="$(. "$RESOLVER" --root "$root" ${in_work_tree[@]+"${in_work_tree[@]}"} 2>&1 || exit 127)"
 resolver_rc=$?
 conventions="${resolver_output##*$'\n'}"
 case "$resolver_rc" in

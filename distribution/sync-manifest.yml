@@ -33,9 +33,6 @@ components:
   editorconfig:
     files:
       .editorconfig: .editorconfig
-  gardening-schedule-caller:
-    files:
-      components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
   github-actions-workflow-yaml:
     files:
       components/github-actions-conventions/workflow-yaml.mjs: .github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs
@@ -119,39 +116,25 @@ targets:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
-      - gardening-schedule-caller
       - issue-templates
-      - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-template
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/agent-prompts:
     managed:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/asset-library:
     managed:
       - editorconfig
@@ -182,19 +165,12 @@ targets:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/azure-iac:
     managed:
       - ad-hoc-agent-caller
@@ -217,8 +193,8 @@ targets:
           A session fixes a failed check here.
   melodic-software/ci-workflows:
     managed:
+      - automation-event-caller
       - check-defaults
-      - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config
@@ -240,37 +216,21 @@ targets:
       pr-review-caller:
         reason: >-
           Hosts verify-trigger.yml and review-pull-request.yml itself and calls them with `$/`.
-      pr-unblock-caller:
-        reason: >-
-          Hosts verify-trigger.yml and unblock-pull-request.yml. Its caller must use `$/`.
-      red-main-recovery-caller:
-        reason: >-
-          Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
-      work-implement-caller:
-        reason: >-
-          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - dotnet-analysis
       - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
   melodic-software/claude-code-plugins:
     managed:
       - ad-hoc-agent-caller
@@ -397,7 +357,7 @@ targets:
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
-          the organization's admin App. A session fixes a failed check. Central merge stays on.
+          the organization's admin App. A session fixes a failed check.
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
@@ -424,19 +384,12 @@ targets:
       - ad-hoc-agent-caller
       - automation-event-caller
       - codeql-scan
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
-      - gardening-schedule-caller
-      - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
       - pr-review-status-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - telemetry-schedule-caller
-      - work-admission-caller
-      - work-implement-caller
     dest-overrides:
       pr-review-status-caller:
         components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
@@ -481,17 +434,12 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - automation-event-caller
-      - command-label-caller
       - editorconfig
-      - gardening-schedule-caller
       - lefthook-config
       - lychee-online-tools
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
-      - work-implement-caller
     dest-overrides:
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml

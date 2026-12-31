@@ -281,7 +281,7 @@ const ADDED_STATIC_CHECKS = [
   {
     name: "golangci",
     ruleFile: "components/go-analysis/golangci-complexity.yml",
-    ruleId: "gocyclo",
+    ruleId: "gocognit",
   },
   { name: "ast-grep", ruleFile: "components/ast-grep/sgconfig.yaml", ruleId: "no-foo" },
   { name: "ty", ruleFile: "components/ty/ty.toml", ruleId: "invalid-assignment" },

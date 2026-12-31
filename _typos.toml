@@ -73,4 +73,6 @@ extend-exclude = [
   # https://github.com/crate-ci/typos/blob/master/docs/reference.md#filesextend-exclude
   "**/vendor/",
   "**/prompts/upstream/",
+  "components/global-agent-instructions/evals/cases/",
+  "components/global-agent-instructions/evals/history.jsonl",
 ]

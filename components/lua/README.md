@@ -23,8 +23,11 @@ call. The hook repeats it. After reformatting by hand, repeat it until
 
 ## Lint choices
 
-Lints keep selene's defaults, with one exception:
+Lints keep selene's defaults, with two adjustments:
 
+- `high_cyclomatic_complexity = "deny"` (`maximum_complexity = 20`): caps
+  per-function cyclomatic complexity so complex branches are split into cohesive
+  helpers instead of suppressed.
 - `multiple_statements`, `outside-limit`: StyLua owns statement layout. The lint
   reports the one-line `if` blocks and functions that
   [`collapse_simple_statement`](https://github.com/JohnnyMorganz/StyLua#options)

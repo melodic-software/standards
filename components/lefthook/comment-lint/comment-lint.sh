@@ -105,6 +105,7 @@ shebang="$found"
 asset generated-marker.ere scripts
 marker="$found"
 
+CHECKS_FAILURE_STATUS=2
 checks_init pre-commit "$@" || exit 0
 
 start_step() {

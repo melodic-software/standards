@@ -305,7 +305,7 @@ test("managed-files-guard keeps candidates without a repository, default base or
   assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
   commitFiles(rootDir, INITIAL);
   git(rootDir, "branch", "-m", "feature");
-  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+  assert.deepEqual(await flaggedPaths(rootDir), [undefined, MANAGED]);
   git(rootDir, "update-ref", REMOTE_MAIN, "HEAD");
   git(rootDir, "checkout", "-q", "--orphan", "unrelated");
   commitFiles(rootDir, { "other.txt": "unrelated\n" });

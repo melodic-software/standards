@@ -4,7 +4,14 @@
   "title": "Language coverage registry",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "exclude", "binaries", "hookJobs", "coveredLanguages"],
+  "required": [
+    "schemaVersion",
+    "exclude",
+    "repositoryExclusions",
+    "binaries",
+    "hookJobs",
+    "coveredLanguages"
+  ],
   "properties": {
     "$schema": {
       "type": "string"
@@ -36,21 +43,47 @@
         }
       }
     },
+    "repositoryExclusions": {
+      "description": "Folders of one repository that hold data and no source. A file in them may have any type, also a packed or unknown one, but it may not be a program.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "globs", "reason"],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          },
+          "globs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "reason": {
+            "$ref": "#/$defs/reason"
+          }
+        }
+      }
+    },
     "binaries": {
-      "description": "Compiled programs and packed files. The check refuses them in every folder.",
+      "description": "Compiled programs and packed files, as file --mime-type names them. The check refuses them in every folder.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["mediaTypes", "exceptions"],
+      "required": ["programs", "packedFiles", "exceptions"],
       "properties": {
-        "mediaTypes": {
-          "description": "The media types to refuse, as file --mime-type names them.",
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^application/[a-z0-9][a-z0-9.+-]*$"
-          }
+        "programs": {
+          "description": "Compiled code, and the formats that install or carry it. The folders of repositoryExclusions may not hold them either.",
+          "$ref": "#/$defs/mediaTypes"
+        },
+        "packedFiles": {
+          "description": "Archives and compressed files. The folders of repositoryExclusions may hold them.",
+          "$ref": "#/$defs/mediaTypes"
         },
         "exceptions": {
           "description": "Files that stay as their publisher released them. The check compares the checksum.",
@@ -171,6 +204,15 @@
     }
   },
   "$defs": {
+    "mediaTypes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^application/[a-z0-9][a-z0-9.+-]*$"
+      }
+    },
     "reason": {
       "type": "string",
       "pattern": "\\S"

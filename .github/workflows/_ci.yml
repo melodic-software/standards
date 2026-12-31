@@ -377,6 +377,9 @@ jobs:
 
   pr-run-checks:
     name: PR Run Checks
+    strategy:
+      matrix:
+        group: [""]
     if: ${{ !cancelled() && github.event_name != 'merge_group' }}
     permissions:
       contents: read
@@ -387,6 +390,9 @@ jobs:
 
   pr-run-checks-queue:
     name: PR Run Checks Queue
+    strategy:
+      matrix:
+        group: [""]
     needs: detect-changes
     if: ${{ !cancelled() && github.event_name == 'merge_group' && needs.detect-changes.outputs.run-url == '' }}
     permissions:

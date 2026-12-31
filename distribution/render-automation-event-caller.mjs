@@ -1,9 +1,4 @@
 import { COMMAND_LABELS } from "./caller-labels.mjs";
-import {
-  GARDENING_CAPABILITIES,
-  GARDENING_LANES,
-  GARDENING_MODES,
-} from "./render-opt-in-callers.mjs";
 
 const AUTOMATIONS = [
   "command-label",
@@ -19,12 +14,22 @@ const SECRETS = [
   "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
   "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
 ];
+const GARDENING_CRONS = ["17 6 * * 1", "17 6 * * 2", "17 6 * * 3", "17 6 * * 4", "17 6 * * 5"];
+const GARDENING_CAPABILITIES = [
+  "simplify-code",
+  "tidy-code",
+  "perf-hill-climb",
+  "retro-audit",
+  "doc-ablation",
+  "scan-architecture",
+];
+const GARDENING_MODES = ["readonly", "draft-pr"];
 const WORK_ADMISSION_CRON = "23 4 * * *";
 
 const renderChoice = (options, indent) => options.map((name) => `${indent}- ${name}`).join("\n");
 
 export function renderAutomationEvent(ciUses, { gateName, reviewName }) {
-  const crons = [...GARDENING_LANES.map(({ cron }) => cron), WORK_ADMISSION_CRON];
+  const crons = [...GARDENING_CRONS, WORK_ADMISSION_CRON];
   return `name: On Automation Event
 
 on:

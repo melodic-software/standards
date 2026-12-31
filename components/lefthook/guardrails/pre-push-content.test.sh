@@ -47,6 +47,9 @@ new_push() { push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO"; }
 new_repo
 commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
 expect "a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
+got="$(TMPDIR="$WORK/missing" new_push)"
+expect "a temp folder that cannot be made blocks the push and names the fix" "1|yes" \
+  "${got%%|*}|$(says "$got" 'then push again. Not a fix: skipping the hook.')"
 
 new_repo
 {

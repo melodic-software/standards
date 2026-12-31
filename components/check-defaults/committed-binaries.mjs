@@ -59,14 +59,17 @@ function judgeListed(root, { file, sha256, reason }) {
       );
 }
 
-export function createBinaryJudge({ files, root, binaries, isKnownType }) {
+export function createBinaryJudge({ files, root, binaries, isKnownType, isData }) {
   const mediaTypes = readMediaTypes(root, files);
-  const refused = new Set(binaries.mediaTypes);
+  const programs = new Set(binaries.programs);
+  const packedFiles = new Set(binaries.packedFiles);
   const listed = new Map(binaries.exceptions.map((entry) => [entry.file, entry]));
   return (file) => {
     if (listed.has(file)) return judgeListed(root, listed.get(file));
     const { type, isBinary } = mediaTypes.get(file);
-    const isRefused = refused.has(type) || (type === UNKNOWN_BINARY && !isKnownType(file));
+    const isPackedOrUnknown =
+      packedFiles.has(type) || (type === UNKNOWN_BINARY && !isKnownType(file));
+    const isRefused = programs.has(type) || (isPackedOrUnknown && !isData(file));
     return isBinary && isRefused
       ? refuse(
           "committed-binary",

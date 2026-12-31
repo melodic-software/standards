@@ -1,0 +1,18 @@
+declare function test(name: string, optsOrFn: unknown, fn?: unknown): void;
+declare namespace test {
+  function only(name: string, fn: () => void): void;
+}
+declare function it(name: string, fn: () => void): void;
+
+test("empty arrow", () => {}); // finding
+it("empty async arrow", async () => {}); // finding
+test("empty statement only", (t: unknown) => { ; }); // finding
+test("empty with options", { concurrency: true }, () => {}); // finding
+it("empty function expression", function () {}); // finding
+test.only("focused empty test", () => {}); // finding
+test("comment only", () => { /* placeholder */ }); // finding
+test("subtest parent", async (t: { test: typeof test }) => {
+  await t.test("empty subtest", () => {}); // finding
+});
+test("empty", { skip: false }, () => {}); // finding
+test("empty", { todo: false }, () => {}); // finding

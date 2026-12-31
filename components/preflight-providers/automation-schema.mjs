@@ -97,7 +97,7 @@ export async function runAutomationSchema({ repoRoot, files, env }) {
     return [];
   }
 
-  const schemaPath = findInCiWorkflows(SCHEMA_REL, env);
+  const schemaPath = findInCiWorkflows(SCHEMA_REL, env, repoRoot);
   if (!schemaPath) {
     return [
       makeNotCheckedDiagnostic({
