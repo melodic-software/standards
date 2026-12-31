@@ -33,6 +33,9 @@ jobs:
 
   triage-work-item:
     name: Triage Work Item
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
     cache-mode: none
@@ -50,6 +53,9 @@ jobs:
 
   explore:
     name: Explore
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger, triage-work-item]
     if: >-
       !cancelled() &&
@@ -70,6 +76,9 @@ jobs:
 
   research:
     name: Research
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger, triage-work-item]
     if: >-
       !cancelled() &&

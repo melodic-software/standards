@@ -37,6 +37,9 @@ jobs:
 
   implement-work-item:
     name: Implement Work Item
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&

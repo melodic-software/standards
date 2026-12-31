@@ -72,6 +72,9 @@ permissions: {}
 jobs:
   run-ad-hoc-agent:
     name: Run Ad Hoc Agent
+    strategy:
+      matrix:
+        group: [""]
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&

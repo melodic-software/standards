@@ -4,6 +4,7 @@ import {
   EXPLORE_LABEL,
   RESEARCH_LABEL,
 } from "./caller-labels.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 
 const READY_STATUS = "agent-ready";
 
@@ -42,7 +43,7 @@ jobs:
       options-json: \${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
 
   triage-work-item:
-    name: Triage Work Item
+    name: Triage Work Item${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: \${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
     cache-mode: none
@@ -59,7 +60,7 @@ jobs:
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   explore:
-    name: Explore
+    name: Explore${ONE_BOX_CALL}
     needs: [verify-trigger, triage-work-item]
     if: >-
       !cancelled() &&
@@ -79,7 +80,7 @@ jobs:
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   research:
-    name: Research
+    name: Research${ONE_BOX_CALL}
     needs: [verify-trigger, triage-work-item]
     if: >-
       !cancelled() &&
@@ -138,7 +139,7 @@ jobs:
       run-when-disabled: false
 
   explore:
-    name: Explore
+    name: Explore${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
@@ -160,7 +161,7 @@ jobs:
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   research:
-    name: Research
+    name: Research${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
@@ -287,7 +288,7 @@ jobs:
       run-when-disabled: false
 
   implement-work-item:
-    name: Implement Work Item
+    name: Implement Work Item${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
