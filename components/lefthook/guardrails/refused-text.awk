@@ -12,7 +12,6 @@ function found(text, value,    from, at, before, after) {
 function holds(text, value) {
   text = tolower(text)
   if (found(text, value)) return 1
-  # Why: in "\nname@host" and "%3Cname%40host" an escape hides the start of the address or its "@".
   gsub(/%40/, "@", text)
   gsub(/\\(u[0-9a-f][0-9a-f][0-9a-f][0-9a-f]|[nrt])|%[0-9a-f][0-9a-f]/, " ", text)
   return found(text, value)
@@ -34,7 +33,6 @@ BEGIN {
   if (!count) exit
 }
 in_message { check($0, "commit message"); next }
-# Invariant: refused-text.sh ends the variables with this line, so no line of the message can end them.
 $0 == "\001" && variables { in_message = 1; next }
 variables {
   if (sub(/^GIT_AUTHOR_IDENT=/, "")) check($0, "author of the commit")
@@ -44,7 +42,6 @@ variables {
 removed > 0 && /^-/ { removed--; next }
 added > 0 && /^\+/ { check(substr($0, 2), path ", line " line); line++; added--; next }
 /^diff --git / {
-  # Invariant: without renames both names are equal, so the second one is the second half. Only this line names an empty file.
   names = substr($0, 12)
   path = substr(names, (length(names) + 1) / 2 + 1)
   gsub(/^"?b\/|"$/, "", path)

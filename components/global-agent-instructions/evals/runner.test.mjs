@@ -15,6 +15,7 @@ import {
   planJobs,
   runBothTexts,
   runJobs,
+  withoutExampleKeys,
 } from "./runner.mjs";
 
 const tested = { agent: "tool", model: "m" };
@@ -176,4 +177,14 @@ console.log(JSON.stringify({ result: "done", modelUsage: { m: { outputTokens: 1 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("keys from the AWS documentation leave the answers, and any other key stays for the scan", () => {
+  const keyOf = (kind, end) => `${kind}IOSFODNN7${end}`;
+  const answer = (...keys) => `Use ${keys.join(" or ")}.`;
+  const real = keyOf("AKIA", "ABCDEFG");
+  assert.equal(
+    withoutExampleKeys(answer(keyOf("AKIA", "EXAMPLE"), keyOf("ASIA", "EXAMPLE"), real)),
+    answer("[example key]", "[example key]", real),
+  );
 });

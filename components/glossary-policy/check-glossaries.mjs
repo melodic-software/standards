@@ -59,7 +59,6 @@ function toPreflightDiagnostics(findings) {
   }));
 }
 
-// Why: the default policy and explicit --config belong to the caller, so they stay disk reads.
 function createRefConfigPort(configPath, readFilePort) {
   const diskPaths = new Set([DEFAULT_POLICY_PATH]);
   if (configPath) {

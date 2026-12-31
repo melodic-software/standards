@@ -85,6 +85,11 @@ test("a helper the test imports, sources or shares a Go package with can make it
     content: `# shellcheck source=../lib/helpers.sh\nsource "$here/../lib/helpers.sh"\n${UNSIGNED_SHELL}`,
   };
   assert.deepEqual(scan([sourcing], [sourcing, shellHelper]), []);
+  const sourcingFromRoot = {
+    ...sourcing,
+    content: sourcing.content.replace("source=../lib/", "source=lib/"),
+  };
+  assert.deepEqual(scan([sourcingFromRoot], [sourcingFromRoot, shellHelper]), []);
 
   const goHelper = {
     path: "pkg/helpers_test.go",

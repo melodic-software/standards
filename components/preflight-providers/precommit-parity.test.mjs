@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
+import sizePolicy from "../max-file-lines/policy.json" with { type: "json" };
+import { commitFiles, GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   filterExcludedFiles,
   getToolExcludeGlobs,
@@ -286,6 +287,26 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("max-file-lines advises to split a file with too many lines, not one with too many bytes", async (t) => {
+  const repo = initGitRepo({ "README.md": "x\n" });
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  execFileSync("git", ["switch", "-q", "-c", "change"], { cwd: repo, env: GIT_ENV });
+  commitFiles(repo, {
+    "long.js": "f();\n".repeat(1050),
+    "clip.bin": "x".repeat(sizePolicy.maxBytes + 1),
+  });
+  const findings = await runMaxFileLines({
+    repoRoot: repo,
+    files: ["long.js", "clip.bin"],
+    baseRef: "main",
+    env: process.env,
+  });
+  const advice = Object.fromEntries(findings.map(({ file, remediation }) => [file, remediation]));
+  assert.ok(Object.hasOwn(advice, "clip.bin"), JSON.stringify(findings));
+  assert.match(advice["long.js"], /^Split the oversized file/u);
+  assert.doesNotMatch(advice["clip.bin"] ?? "", /Split/u);
 });
 
 test("max-file-lines flags oversized changed files via standards SSOT engine", async () => {

@@ -60,7 +60,6 @@ function askGit(repoRoot, ...args) {
 
 function refreshedCiWorkflowsDir(repoRoot) {
   if (!repoRoot) return "";
-  // Why: a branch of ci-workflows is judged by its own files, as in its CI.
   if (CI_WORKFLOWS_URL_RE.test(askGit(repoRoot, "remote", "get-url", "origin"))) return repoRoot;
   const absolute = "--path-format=absolute";
   return askGit(repoRoot, "rev-parse", absolute, "--git-path", CI_WORKFLOWS_HOOK_CHECKOUT);

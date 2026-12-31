@@ -18,7 +18,6 @@ checks_init pre-push "$@" || exit 0
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
 repo_root="$PWD"
 
-# Why: shellcheck is not in this list, because the commit hook runs it without the data-flow analysis.
 DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,policy-ratchets,pre-commit-content,ruff,typos,yamllint'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
@@ -29,7 +28,6 @@ elif [[ -n "$only" ]]; then
 else
   skip_checks="$DEFAULT_PRE_COMMIT_SKIP"
 fi
-# Why: without a user config, gh-preflight reads the yamllint and hadolint rules from this folder.
 export STANDARDS_DIR="${STANDARDS_DIR:-${here%/components/lefthook/lib}}"
 read_git_hook_budget_ms GH_PREFLIGHT_BUDGET_MS || exit 1
 export GH_PREFLIGHT_BUDGET_MS
@@ -103,7 +101,6 @@ while read -r base tip; do
     if ! resolve_preflight_cmd; then
       checks_missing_tool gh-preflight 'gh extension install melodic-software/gh-preflight' 'the checks of the pushed files'
     fi
-    # Why: with the hook's GIT_DIR, "git init" in a check marks this clone as bare.
     while IFS= read -r hook_variable; do unset "$hook_variable"; done < <(git rev-parse --local-env-vars)
     checked_preflight=1
   fi

@@ -486,6 +486,12 @@ async function writeFixtureFiles(root, files) {
   }
 }
 
+test("the hook budget check runs as an agent, for which a missing tool fails instead of saving time", async () => {
+  const { "check-hook-budget": job } = await readWorkflowJobs("_pr-language-checks.yml");
+  const timing = job.steps.find(({ run }) => run?.includes("time-git-hooks.sh"));
+  assert.ok(timing.env.AI_AGENT);
+});
+
 test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const { "ci-status": status } = await readWorkflowJobs("pr-require-checks.yml");
@@ -590,7 +596,6 @@ function readLaneCommands(run, program) {
   const text = bodies.join("\n");
   const constants = [...program.matchAll(/^const (\w+) = .*$/gm)];
   const used = constants.filter(([, name]) => text.includes(name)).map(([line]) => line);
-  // Why: run-policies.ts names the files of every lane, so it stays out of the named files.
   const commands = run.replaceAll(/\S*run-policies\.ts/g, "");
   return [commands, text, ...used].join("\n");
 }

@@ -2,7 +2,6 @@ import process from "node:process";
 import { Readable } from "node:stream";
 import { spec } from "node:test/reporters";
 
-// Why: a failing test that is not expected to pass yet arrives as test:fail, but Node exits with 0.
 const RESULTS = new Set(["test:pass", "test:fail"]);
 
 async function* recordTestsThatDidNotRun(events, notRun) {

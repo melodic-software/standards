@@ -25,7 +25,6 @@ const scanAsPosix = async (scan, files, root) =>
     file: finding.file.replaceAll(path.sep, "/"),
   }));
 
-// Why: a rule that names folders finds an old text only below the path that it had.
 function writeFilesBefore(folder, { changes }) {
   const contents = readBlobs(
     ".",

@@ -664,7 +664,6 @@ function resolveStagedBase(rootDir, { baseRef: rawBaseRef, pullRequestMergeCommi
   return { baseRef, comparisonCommit };
 }
 
-// Why: a Git process takes 30 to 60 ms on Windows, so one read brings the settings and all contents.
 function openStagedChange(rootDir, options) {
   const { head, mergeHead } = readParents(rootDir);
   const { baseRef, comparisonCommit } = resolveStagedBase(rootDir, options, head);

@@ -6,8 +6,11 @@ import { fingerprint, loadCases } from "./cases.mjs";
 
 const HISTORY = path.join(import.meta.dirname, "history.jsonl");
 
-// Why: with this many tries, a case that passes nine times in ten shows a failure in 95 % of the histories.
-const ENOUGH_TRIES = 28;
+const RARELY_FAILING_PASS_RATE = 0.9;
+const CHANCE_OF_NO_FAILURE = 0.05;
+const ENOUGH_TRIES = Math.round(
+  Math.log(CHANCE_OF_NO_FAILURE) / Math.log(RARELY_FAILING_PASS_RATE),
+);
 
 export function readJsonLines(file) {
   return existsSync(file)

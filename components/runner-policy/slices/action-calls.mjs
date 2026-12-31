@@ -4,7 +4,7 @@ import { finding, MAIN_FLOAT_PREFIX } from "./constants.mjs";
 const SHARED_ACTION_AT_MAIN =
   /^melodic-software\/ci-workflows\/(?<path>\.github\/actions\/.+)@main$/iu;
 
-function flatSteps(steps) {
+export function flatSteps(steps) {
   return (Array.isArray(steps) ? steps : [])
     .filter(isMapping)
     .flatMap((step) => (Array.isArray(step.parallel) ? flatSteps(step.parallel) : [step]));

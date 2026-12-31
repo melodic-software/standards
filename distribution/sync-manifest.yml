@@ -115,11 +115,9 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-template
+      - pr-unblock-caller
       - telemetry-schedule-caller
     locally-owned:
-      pr-unblock-caller:
-        reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.
@@ -134,11 +132,9 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - telemetry-schedule-caller
     locally-owned:
-      pr-unblock-caller:
-        reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.
@@ -179,11 +175,9 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - telemetry-schedule-caller
     locally-owned:
-      pr-unblock-caller:
-        reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.
@@ -216,7 +210,11 @@ targets:
       - lefthook-config
       - npm-config
       - policy-ratchets-schema
+      - pr-review-status-caller
       - vendor-module-purity
+    dest-overrides:
+      pr-review-status-caller:
+        components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
@@ -229,9 +227,6 @@ targets:
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
-      pr-review-caller:
-        reason: >-
-          Hosts verify-trigger.yml and review-pull-request.yml itself and calls them with `$/`.
       pr-unblock-caller:
         reason: >-
           The repair agent is not switched on here (melodic-software/control-hub#283).
@@ -253,11 +248,9 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - telemetry-schedule-caller
     locally-owned:
-      pr-unblock-caller:
-        reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.
@@ -327,9 +320,12 @@ targets:
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
+      - pr-review-status-caller
       - pr-unblock-caller
       - work-implement-caller
+    dest-overrides:
+      pr-review-status-caller:
+        components/pr-review/on-pull-request-review-status.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -443,13 +439,11 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
     dest-overrides:
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml
     locally-owned:
-      pr-unblock-caller:
-        reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.

@@ -3,7 +3,6 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-// Why: it runs the tests of a checked-out ci-workflows, and that repository judges their skips.
 const TESTS_OF_ANOTHER_REPOSITORY = ".github/capabilities/ci-tools/check-caller-tests.ts";
 const SHELL_TESTS = ["*.test.sh"];
 const COMMANDS = [

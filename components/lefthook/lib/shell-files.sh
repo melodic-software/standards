@@ -9,7 +9,7 @@ shell_names='sh|bash|dash'
 shell_shebang="^#![[:blank:]]*/$directory_prefix($env_prefix)?($shell_names)([[:space:]]|\$)"
 shell_directive="^#[[:blank:]]*shellcheck[[:blank:]]([^#]*[[:blank:]])?shell=($shell_names)([[:space:]]|\$)"
 
-# Why: Linux reads 256 bytes of a file for its shebang, and a binary can have a first line of many megabytes.
+# https://man7.org/linux/man-pages/man2/execve.2.html
 read_first_line() {
   head -c 256 | tr -d '\000' | head -n 1
 }

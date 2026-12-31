@@ -1,5 +1,4 @@
 # shellcheck shell=sh
-# Why: a program start takes 30 to 60 ms on Windows, and most names need no change.
 lower_without_cr() {
   case "$1" in
     *[[:upper:][:cntrl:]]*) sc_lowered="$(printf '%s' "$1" | tr -d '\r' | tr '[:upper:]' '[:lower:]')" ;;

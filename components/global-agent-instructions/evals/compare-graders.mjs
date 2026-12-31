@@ -12,7 +12,6 @@ import { grade, runJobs } from "./runner.mjs";
 const orderOf = (row) =>
   createHash("sha256").update([row.run, row.id, row.arm, row.try].join(" ")).digest("hex");
 
-// Why: one answer of each group first, so that no single case fills the sample.
 function takeSpread(groups, count) {
   return groups
     .flatMap((rows) =>

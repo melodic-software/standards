@@ -117,7 +117,6 @@ retired_unpublished_ref() {
   return 1
 }
 
-# Why: a temporary repository that borrows the clone's objects lets a dry run fetch GitHub's refs without changing the clone.
 retired_all_published() {
   local dir="$1" bare objects refs ref=""
   bare="$(mktemp -d)" || retired_block github-fetch-failed || return
@@ -183,7 +182,6 @@ retired_remove() {
   rmdir -- "${dir%/*}" 2>/dev/null || true
 }
 
-# Invariant: only a clone that passed the second check gets the deleting prefix; one that is only set aside goes back.
 retired_finish_interrupted() {
   local aside dir rc=0
   for aside in "$1"/github.com/*/"$RETIRED_DELETING_PREFIX"*; do rm -rf -- "$aside" || rc=1; done
