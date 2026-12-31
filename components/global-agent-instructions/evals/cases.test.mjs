@@ -54,6 +54,8 @@ test("a weekday with a date is found, and a weekday with a time is not", () => {
     "6 July, Monday",
     "14 May is a Friday",
     "2027-01-05 (Tuesday",
+    "Monday 11 to 15 January",
+    "Saturday 14-15 June",
   ];
   for (const text of found) assert.ok(findWeekdayWithDate({ ...example, prompt: text }), text);
   assert.ok(findWeekdayWithDate({ ...example, files: { "a.csv": "x,Mon 2027-01-05" } }));

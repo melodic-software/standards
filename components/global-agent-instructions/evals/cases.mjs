@@ -75,7 +75,7 @@ export function findBrokenPromise(entry) {
 
 const DAY = String.raw`\b(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?|Mon|Tues?|Wed|Thurs?|Fri|Sat|Sun)\b`;
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b`;
-const TIME = String.raw`[:.]\d|\s*(?:am|pm|a\.m|p\.m)\b|\s*(?:to|until|-|–)\s*\d`;
+const TIME = String.raw`[:.]\d|\s*(?:am|pm|a\.m|p\.m)\b|\s*(?:to|until|-|–)\s*\d+(?!\d|[snrt][tdh]|\s*(?:of )?${MONTH})`;
 const NUMBER = String.raw`(?:[12]?\d|3[01])(?:[snrt][tdh])?\b(?!${TIME})`;
 const ISO = String.raw`\d{4}-\d\d-\d\d`;
 const DAY_THEN_DATE = String.raw`${DAY}(?: is| are)?[\s,(|]+(?:the )?(?:${ISO}|${MONTH}|${NUMBER})`;
