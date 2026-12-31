@@ -38,6 +38,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Blocking wait on work or decision | blocked-by relationship |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
 | Versioned plan or rich specification attachment | native Issue Artifact (`gh issue artifact`) |
+| Evidence: images, videos, reports and long logs | [the place in the filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#evidence) |
 | Goal with a due date | milestone |
 | Won't-fix / duplicate closure | close state reason + native Issue Status |
 | Recurring queue or board view | saved view |

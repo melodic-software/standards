@@ -15,7 +15,7 @@ Full rules: https://github.com/melodic-software/standards/blob/main/standards/pr
 
 ## Verification
 
-<!-- Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them. -->
+<!-- Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Images, videos, reports and long logs belong in a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded), added after filing: `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`. A single image may also be attached to the text itself: `gh pr edit <number> --attach ./image.png`. -->
 
 <!--
 Optional sections (uncomment and include only when applicable):

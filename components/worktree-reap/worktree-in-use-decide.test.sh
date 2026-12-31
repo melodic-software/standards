@@ -72,7 +72,7 @@ if [[ $(uname -s) == Linux ]]; then
   wait "$UNDUMP_PID" 2>/dev/null
 
   proc_race_rc=0
-  python3 -I "$SCRIPT_DIR/test_worktree_in_use_proc.py" || proc_race_rc=$?
+  python3 -I "$SCRIPT_DIR/../../harness/run-unittest.py" discover -s "$SCRIPT_DIR" -p test_worktree_in_use_proc.py || proc_race_rc=$?
   assert_exit "live /proc scan skips processes that exit during it while keeping fail-closed guards" 0 "$proc_race_rc"
 fi
 

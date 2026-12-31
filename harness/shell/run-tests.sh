@@ -61,6 +61,7 @@ report_suite() {
   else
     passed=$((passed + 1))
     printf 'ok    %s\n' "$rel"
+    grep '^SKIP: ' <<<"$out" | sed 's/^/      | /'
   fi
 }
 

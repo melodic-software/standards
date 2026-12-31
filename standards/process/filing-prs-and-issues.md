@@ -48,7 +48,7 @@ code spans):
   as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
 - `No related issue: <reason>` when no issue applies. The reason is required.
 
-Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.
+Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification.
 
 Then fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
@@ -63,7 +63,7 @@ The concrete change and how it addresses the problem. Accepted heading alias: `#
 
 ### Verification
 
-Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them.
+Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Where evidence goes: [Evidence](#evidence).
 
 Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
 
@@ -85,6 +85,25 @@ expected. Draft from the repository's PR template, else the
 - **Round-1 allowlist-first baseline:** When authoring or modifying a heuristic parser or guardrail, establish the allowlist-first invariant in Round 1 (enumerate safe forms explicitly before narrowing heuristics) so later rounds harden edge cases without destabilizing benign inputs.
 - **Review convergence circuit-breaker:** After `loop.review-rounds` review rounds on a PR, only regressions, crashes, security defects, or unmet acceptance criteria block merge; route speculative grammar edge cases on heuristic parsers to a single follow-up hardening issue rather than extending unbounded fix loops.
 - **Capability-based PR lifecycle:** Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); holds for the owner follow the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).
+
+## Evidence
+
+Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
+It has one place:
+
+| For | Place | Command | A single image in the text itself |
+|---|---|---|---|
+| Pull request | a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
+| Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
+
+Never use another place:
+
+- **Refused by `gh preflight`:** A release is a version for others to download and use. It is never storage, not even as a draft. A file to keep that an artifact cannot hold, such as audio, a 3D model or an archive, belongs in a repository, in Git LFS when it is large.
+- **Refused by `gh preflight`:** Nobody else can open a path on one computer.
+- A branch holds changes to merge. It is never storage.
+
+A link or path that is only an example goes into a fenced code block.
+How large a file in Git may be: [Large files](https://github.com/melodic-software/standards/blob/main/components/max-file-lines/README.md#large-files).
 
 ## Issues
 
@@ -122,7 +141,7 @@ The sections, each defined once:
 - `Goal` (required when filing; every type): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
 - `Questions for @[person]` (optional; every type): Decisions and steps only this person can make or do, each with a recommendation.
 - `Open questions` (optional; every type): What an agent must still find out, as a plain list. An answer moves to "Decisions".
-- `Acceptance criteria` (required before work starts; every type): One result per item with its proof: "Result. Proof: how it is checked."
+- `Acceptance criteria` (required before work starts; every type): One result per item with its proof: "Result. Proof: how it is checked." Where evidence goes: [Evidence](#evidence).
 - `Constraints` (optional; every type): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
 - `Out of scope` (optional; every type): What a reader could reasonably expect here but this issue does not do.
 - `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. If there is none: "Not agreed yet."

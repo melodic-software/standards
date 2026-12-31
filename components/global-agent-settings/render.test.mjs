@@ -65,7 +65,26 @@ test("reading a pull request and merging it through the required checks stay all
   }
 });
 
+test("making a release or adding files to one is refused, and reading one is not", () => {
+  for (const command of [
+    "gh release create evidence-7 --draft before.png",
+    "gh release new evidence-7 --draft",
+    "gh -R acme/demo release upload evidence-7 film.webm",
+  ]) {
+    assert.ok(refusedByClaudeCode(command), command);
+  }
+  for (const command of ["gh release view v1.0.0", "gh release list", "gh release download"]) {
+    assert.ok(!refusedByClaudeCode(command), command);
+  }
+});
+
 test("Antigravity CLI gets no rule that could never match", () => {
   const { deny } = JSON.parse(renderAll()["antigravity.json"]).permissions;
-  assert.deepEqual(deny, ["command(gh pr merge --admin)", "command(git credential fill)"]);
+  assert.deepEqual(deny, [
+    "command(gh pr merge --admin)",
+    "command(gh release create)",
+    "command(gh release new)",
+    "command(gh release upload)",
+    "command(git credential fill)",
+  ]);
 });
