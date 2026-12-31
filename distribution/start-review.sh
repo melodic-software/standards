@@ -15,7 +15,6 @@ if [[ -z $run ]]; then
   echo "::error::The newest run of PR Require Checks for the newest commit of $REPOSITORY#$NUMBER has not passed. A review starts only after such a run. Fix: let the checks pass."
   exit 1
 fi
-# Why: the review listens for the end of this workflow, and its last job is the cheapest one to repeat.
-job="$(gh api "$route/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "CI Status") | .id')"
-gh api -X POST "$route/actions/jobs/${job:?the run has no job CI Status}/rerun" --silent
+last_job="$(gh api "$route/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "CI Status") | .id')"
+gh api -X POST "$route/actions/jobs/${last_job:?the run has no job CI Status}/rerun" --silent
 echo "Started CI Status of $REPOSITORY#$NUMBER again. Its end starts the review workflow, which decides whether a review runs. For Dependabot it allows one review per commit within 24 hours."
