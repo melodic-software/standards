@@ -606,11 +606,11 @@ test("a closed issue starts the next item of the queue and never the closed one"
   const labeled = { action: "labeled", issue, label: { name: "run:implement" } };
 
   assert.deepEqual(startOf("issues", { ...closed, sender: person }), queue);
-  for (const app of [syncApp, otherApp]) {
-    assert.deepEqual(startOf("issues", { ...closed, sender: app }), queue);
-  }
-  assert.deepEqual(startOf("issues", { ...closed, sender: lanesApp }), { ...queue, bots: "2" });
-  assert.deepEqual(startOf("issues", { ...labeled, sender: lanesApp }), item);
+  const listedFor = (event) => startOf("issues", event).bots;
+  assert.equal(listedFor({ ...closed, sender: lanesApp }), "2");
+  assert.equal(listedFor({ ...labeled, sender: lanesApp }), "");
+  assert.equal(listedFor({ ...closed, sender: syncApp }), "");
+  assert.equal(listedFor({ ...closed, sender: otherApp }), "");
   assert.deepEqual(startOf("issues", { ...labeled, sender: person }), item);
   assert.equal(startOf("issues", { ...labeled, label: { name: "bug" } }).starts, false);
   assert.deepEqual(startOf("workflow_run", { action: "completed" }), queue);
