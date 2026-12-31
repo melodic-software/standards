@@ -13,7 +13,6 @@ import {
 } from "../components/github-actions-conventions/first-party-refs.mjs";
 import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
 import { ONE_BOX_CALL } from "./one-box-call.mjs";
-import { renderAutomationEvent } from "./render-automation-event-caller.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
@@ -402,10 +401,6 @@ ${VERIFY_TRIGGER_JOB}
 
 export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
-  const automationEvent = renderAutomationEvent(ciUses, {
-    gateName: GATE_NAME,
-    reviewName: REVIEW_NAME,
-  });
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
@@ -417,12 +412,12 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/automation-event/on-automation-event.yml": automationEvent,
-    ".github/workflows/on-automation-event.yml": automationEvent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
+    ".github/workflows/on-command-label.yml": commandLabel,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
+    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),

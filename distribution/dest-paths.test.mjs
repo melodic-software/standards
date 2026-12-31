@@ -216,14 +216,12 @@ async function selectRepositories({
 test("every sync target receives review and unblock or owns a caller with a reason", () => {
   const manifest = loadValidatedManifest({ sourceRoot: ROOT });
   const missing = [];
-  const SHARED_CALLER_FILES = { unblock: ["on-automation-event.yml"] };
   for (const slug of manifest.targetNames) {
     const paths = managedDestPaths(manifest, slug);
     for (const lane of ["review", "unblock"]) {
       const caller = `pr-${lane}-caller`;
       if (manifest.localByTarget.get(slug).includes(caller)) continue;
-      const files = [`on-pull-request-${lane}.yml`, ...(SHARED_CALLER_FILES[lane] ?? [])];
-      if (!files.some((file) => paths.includes(`.github/workflows/${file}`))) {
+      if (!paths.includes(`.github/workflows/on-pull-request-${lane}.yml`)) {
         missing.push(`${slug} needs ${caller}`);
       }
     }

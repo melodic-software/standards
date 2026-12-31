@@ -46,7 +46,8 @@ workflows:
         - 'actions/setup-node@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-ad-hoc-agent.yml': []
-    '.github/workflows/on-automation-event.yml': []
+    '.github/workflows/on-command-label.yml': []
+    '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-pull-request-review.yml': []
     '.github/workflows/on-telemetry-schedule.yml': []
     '.github/workflows/pr-automerge-dependabot-fleet.yml':
