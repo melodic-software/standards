@@ -63,7 +63,7 @@ export async function listFailuresInPackages({ root, files, command: [command, .
       text(child.stderr),
       once(child, "close"),
     ]);
-    if (status !== 0) failures.push({ module, output: stdout + stderr });
+    if (status !== 0) failures.push({ module, status, stdout, output: stdout + stderr });
   }
   return failures;
 }
