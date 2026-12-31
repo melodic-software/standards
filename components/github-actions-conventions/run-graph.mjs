@@ -2,8 +2,8 @@ import { isMap, isScalar, isSeq } from "yaml";
 
 import { lineOf } from "./workflow-guardrails.mjs";
 
-export const MAX_COLUMNS = 3;
-export const MAX_COLUMNS_WITH_REASON = 4;
+const MAX_COLUMNS = 3;
+const MAX_COLUMNS_WITH_REASON = 4;
 
 const LOCAL_CALL = /^(?:\.|\$)\/(\.github\/workflows\/[^@]+)$/u;
 const SHARED_CALL = /^melodic-software\/ci-workflows\/\.github\/workflows\/([^/@]+)\.ya?ml@/u;
@@ -21,7 +21,7 @@ function isDrawnAsOneBox(job) {
   return isMap(strategy) && strategy.has("matrix");
 }
 
-export function createColumnCounter(workflows, recordedColumns = {}) {
+function createColumnCounter(workflows, recordedColumns = {}) {
   const jobsByFile = new Map(
     workflows.map(({ contents, file }) => [file, contents?.get("jobs", true)]),
   );
