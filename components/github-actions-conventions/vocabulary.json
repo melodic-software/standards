@@ -192,10 +192,6 @@
       "purpose": "Run multi-engine pull request code and security review lanes."
     },
     {
-      "name": "run-automations",
-      "purpose": "Start the automations that belong to an event and are on the allowlist of the calling repository."
-    },
-    {
       "name": "run-checks",
       "purpose": "Run ecosystem validation and policy check suites for pull requests."
     },
@@ -465,9 +461,7 @@
     "release-deploy-preview": 2,
     "research": 5,
     "review-pull-request": 6,
-    "run-automations": 12,
     "run-checks": 2,
-    "run-mutation-tests": 11,
     "scan-architecture": 5,
     "simplify-code": 6,
     "sync-standards": 3,
