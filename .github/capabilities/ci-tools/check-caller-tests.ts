@@ -39,7 +39,6 @@ function findTests(ciWorkflows: string): string[] {
   }
 }
 
-// Why: the tests ask for the branch main, look at the remote, and use the installed packages.
 function cloneAsMain(commit: string, directory: string): string {
   git(".", "clone", "--quiet", "--no-checkout", "--", ".", directory);
   git(directory, "remote", "set-url", "origin", git(".", "remote", "get-url", "origin").trim());

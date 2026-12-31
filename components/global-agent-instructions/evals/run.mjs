@@ -12,8 +12,7 @@ import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
 
-// Why: AWS ends the keys in its documentation with EXAMPLE. Agents quote them, and the scan before the upload takes them for real ones.
-const EXAMPLE_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
+const AWS_DOCUMENTATION_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
 
 const { values } = parseArgs({
   options: {
@@ -31,7 +30,6 @@ const { values } = parseArgs({
   },
 });
 
-// Why: an agent that ignores the rule text would make both texts look equal.
 async function readServedModel(ask) {
   const word = randomUUID().slice(0, 8);
   const reply = await ask({
@@ -135,7 +133,7 @@ const trial = createTrial({
   addRow(row, { answer, reason }) {
     rows.push(row);
     const { id, arm, try: number } = row;
-    const text = answer.replaceAll(EXAMPLE_KEYS, "[example key]");
+    const text = answer.replaceAll(AWS_DOCUMENTATION_KEYS, "[example key]");
     const kept = { run, id, arm, try: number, reason, answer: text };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);

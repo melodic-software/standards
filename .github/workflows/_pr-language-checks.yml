@@ -178,6 +178,5 @@ jobs:
         run: node .github/capabilities/ci-tools/install-tool.ts hyperfine
       - name: Compare the time of the shared git hooks before and after the change
         env:
-          # Why: for an agent a missing tool fails the commit; for others the check is left out and the commit looks faster.
           AI_AGENT: ci
         run: bash components/command-timing/time-git-hooks.sh "$RUNNER_TEMP/hook-trees" . HEAD^1 HEAD --hooks-from-tree

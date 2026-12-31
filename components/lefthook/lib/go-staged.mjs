@@ -9,7 +9,6 @@ import { openScope } from "./static-analysis-scope.mjs";
 
 const RULES = path.resolve(import.meta.dirname, "../../go-analysis/golangci-complexity.yml");
 
-// Why: one short run needs no garbage collection, which takes 40 % of the processor time of golangci-lint.
 const WITHOUT_GARBAGE_COLLECTION = { GOGC: "off", GOMEMLIMIT: "1GiB" };
 
 try {

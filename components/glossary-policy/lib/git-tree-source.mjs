@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import process from "node:process";
 
-// Why: prevents partial clones from fetching missing objects from a promisor remote.
+// https://git-scm.com/docs/git#Documentation/git.txt-GITNOLAZYFETCH
 const GIT_NO_LAZY_FETCH_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: "1" });
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
@@ -48,7 +48,7 @@ function listBlobs(repoRoot, tree) {
   return blobs;
 }
 
-// Invariant: git cat-file --batch replies strictly in FIFO request order.
+// https://git-scm.com/docs/git-cat-file#BATCH_OUTPUT
 function createBlobReader(repoRoot) {
   let child = null;
   let buffered = Buffer.alloc(0);
@@ -74,7 +74,6 @@ function createBlobReader(repoRoot) {
       }
       const bodyStart = headerEnd + 1;
       const bodyEnd = bodyStart + Number(header.split(" ")[2]);
-      // Invariant: git cat-file --batch appends one trailing LF after each object body.
       if (buffered.length <= bodyEnd) {
         return;
       }

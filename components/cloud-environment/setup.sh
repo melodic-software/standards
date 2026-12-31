@@ -333,7 +333,6 @@ install_ci_release_tools() {
     record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
     return 1
   fi
-  # Why: the installers of CI call each other by their place below .github/actions.
   shared="$work/actions/_shared"
   mkdir -p "$shared"
   for script in install-release.sh download-verified.sh; do

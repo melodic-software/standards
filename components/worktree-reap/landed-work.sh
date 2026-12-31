@@ -405,7 +405,6 @@ classify_landed() {
     fi
   fi
 
-  # Why: no patch ID covers what a merge commit adds, so the content comparison below judges a branch with one.
   if [[ "$branch_expected" -gt 0 && "$branch_merges" -eq 0 ]]; then
     local unmatched="$WORKDIR/branch-not-on-base"
     if comm -23 "$branch_ids" "$base_ids" >"$unmatched" 2>/dev/null; then

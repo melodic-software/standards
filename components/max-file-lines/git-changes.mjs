@@ -132,7 +132,6 @@ export function listChanges(root, ref, { staged = false, head = null, env = proc
   return parseRawDiff(stdout.toString("utf8"));
 }
 
-// Why: on Windows "ls-files --others" and a disk test per file are far slower than one git status.
 export function readWorktreeStatus(root) {
   const stdout = git(root, [
     "--no-optional-locks",

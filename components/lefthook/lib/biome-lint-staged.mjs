@@ -63,7 +63,6 @@ function readSettings(copies) {
     .map((file) => ({ snapshotPath: file, content: fs.readFileSync(file) }));
 }
 
-// Invariant: the static analysis of CI counts errors and warnings alike.
 const COUNTED_SEVERITIES = new Set(["fatal", "error", "warning"]);
 const isCounted = ({ severity }) => COUNTED_SEVERITIES.has(severity);
 

@@ -87,7 +87,6 @@ if [[ $(uname -s) == Linux ]]; then
   for n in watched cwd open mapped program terminal session claimed; do
     aged_wt "$REPO_USE" "$ROOT_USE/wt-$n" "feat/use-$n"
   done
-  # Invariant: the holder reads its path from the environment, because a path among its arguments holds the folder too.
   cat >"$TEST_TMPDIR/hold.py" <<'EOF'
 import ctypes, os, pty, sys, time
 kind, ready, path = sys.argv[1], os.environ["READY"], os.environ["HOLD"]

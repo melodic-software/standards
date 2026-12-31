@@ -59,7 +59,6 @@ export async function findUnreferencedTerms({ terms, referencePaths, readFilePor
   const remaining = new Map(terms.map((term, id) => [id, term]));
   const patternsByFirst = buildPatternIndex(remaining);
 
-  // Why: prose often covers the entire glossary before any source files need reading.
   const paths = [
     ...referencePaths.filter((file) => MARKDOWN_EXT_RE.test(file)),
     ...referencePaths.filter((file) => !MARKDOWN_EXT_RE.test(file)),

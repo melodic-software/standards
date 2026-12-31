@@ -49,7 +49,6 @@ function check(change: Readonly<Record<string, string>>, tests: Readonly<Record<
     ...tests,
   });
   const script = path.join(import.meta.dirname, "check-caller-tests.ts");
-  // Why: with NODE_TEST_CONTEXT of this test, a nested `node --test` reports no failure.
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
   return spawnSync(process.execPath, [script], {
     cwd: standards,

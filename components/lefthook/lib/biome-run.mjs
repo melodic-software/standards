@@ -157,7 +157,6 @@ function runStep(step) {
     : startBiome({ biome, step, configWords: [] });
 }
 
-// Why: with a handler, a signal waits for Biome to end, so the configuration in the Git directory is removed first.
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
   process.on(signal, () => process.exit(SIGNAL_STATUS_BASE + constants.signals[signal]));
 }
