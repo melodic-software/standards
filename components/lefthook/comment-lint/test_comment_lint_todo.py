@@ -2,21 +2,27 @@ import unittest
 
 from test_comment_lint import flagged, line_numbers, lint
 
+LANGUAGES = {
+    "# {}": "py pyi sh bash ps1 psm1 psd1 rb yaml yml toml awk editorconfig globalconfig jq "
+    "service timer winget fragments user-data zsh zshrc zshenv zprofile",
+    "// {}": "cs ts tsx mts cts js jsx mjs cjs go rs java c h cpp hpp cc kt hujson jsonc scss",
+    "-- {}": "lua sql",
+    "/* {} */": "css",
+    "<!-- {} -->": "html htm xml csproj props targets",
+    "# {} {{{{ .x }}}}": "tmpl",
+}
+TODOS = (
+    "TODO: drop",
+    "TODO(#12): drop",
+    "TODO(owner/repo.x#12): drop",
+    "TODO drop #12",
+)
 
-class Shape4Todo(unittest.TestCase):
-    def test_todo_with_issue_passes(self):
-        self.assertEqual(flagged("a.py", "x = 1  # TODO(#123): drop once fixed\n"), [])
 
-    def test_todo_without_issue_fails(self):
-        self.assertEqual(
-            flagged("a.py", "x = 1  # TODO: drop this\ny = 2  # TODO(123): x\n"), [1, 2]
-        )
-
-
-class TodoWithoutAnIssue(unittest.TestCase):
+class Todo(unittest.TestCase):
     MESSAGE = (
-        "TODO without an issue: do the work now, or name the open issue that holds it, as in "
-        "TODO(#12) or TODO(owner/repo#12); when the comment only mentions the word, write to-do"
+        "TODO in a comment: do the work now, or put it in an issue, and delete the comment; an "
+        "issue number does not clear it; when the comment only mentions the word, write to-do"
     )
 
     def check(self, path, text, expected, **options):
@@ -29,7 +35,16 @@ class TodoWithoutAnIssue(unittest.TestCase):
                 todo = [row for row in got if row.endswith(self.MESSAGE)]
                 self.assertEqual(line_numbers(todo), expected)
 
-    def test_a_link_an_rfc_or_a_directive_does_not_excuse_it(self):
+    def test_it_fails_in_every_language_the_check_reads(self):
+        listed = {f".{name}" for names in LANGUAGES.values() for name in names.split()}
+        self.assertEqual(listed, lint._CENSUS.code_extensions())
+        for comment, names in LANGUAGES.items():
+            for name in names.split():
+                for todo in TODOS:
+                    path = "a.sh.tmpl" if name == "tmpl" else f"a/.{name}"
+                    self.check(path, f"\n{comment.format(todo)}\n", [2])
+
+    def test_a_link_an_rfc_a_directive_or_an_issue_does_not_excuse_it(self):
         for note in (
             "TODO(kyle): drop, https://example.com/limits",
             "https://example.com/limits TODO: drop",
@@ -38,6 +53,8 @@ class TodoWithoutAnIssue(unittest.TestCase):
             "shellcheck disable=SC2086 TODO quote it",
             "TODO(123): https://example.com/limits",
             "TODO(#12) and TODO(kyle)",
+            "TODO(#12): https://example.com/limits",
+            "noqa: E501 TODO(#12): shorten",
             "SPDX-License-Identifier: MIT TODO(kyle): confirm",
         ):
             self.check("a.py", f"x = 1  # {note}\n", [1])
@@ -45,10 +62,10 @@ class TodoWithoutAnIssue(unittest.TestCase):
     def test_a_shape_on_a_line_beside_it_does_not_excuse_it(self):
         self.check("a.sh", "# TODO(kyle): drop\n# https://example.com/a\nx=1\n", [1])
         self.check("a.sh", "# TODO(kyle)\n# shellcheck disable=SC2086\nls $x\n", [1])
-        self.check("a.sh", "# TODO(#12): drop\n# TODO(kyle): and this\nx=1\n", [2])
+        self.check("a.sh", "# TODO(#12): drop\n# TODO(kyle): and this\nx=1\n", [1, 2])
         self.check("a.py", 'def a():\n    """TODO(kyle): add."""\n', [2])
 
-    def test_the_form_the_message_asks_for_clears_it(self):
+    def test_an_issue_does_not_excuse_it_in_any_form_of_comment(self):
         for path, comment in (
             ("a.py", "# {}\n"),
             ("a.py", 'def _a():\n    """{}"""\n'),
@@ -62,8 +79,7 @@ class TodoWithoutAnIssue(unittest.TestCase):
             for issue in ("#12", "owner/repo.x#12"):
                 text = comment.format(f"TODO({issue}): drop https://example.com/a")
                 line = text[: text.index("TODO")].count("\n") + 1
-                self.check(path, text, [])
-                self.assertNotIn(line, flagged(path, text), text)
+                self.check(path, text, [line])
 
     def test_the_name_of_a_todo_file_is_no_todo(self):
         self.check("a.py", "# TODO.md format: https://example.com/todo\n", [])
@@ -102,11 +118,11 @@ class TodoWithoutAnIssue(unittest.TestCase):
             "todo(kyle): drop https://example.com/a",
             "Todo: drop https://example.com/a",
             "TODOs: drop https://example.com/a",
+            "todo(#12): drop https://example.com/a",
             "noqa: E501  # todo: shorten",
         ):
             self.check("a.py", f"x = 1  # {note}\n", [1])
         for note in (
-            "todo(#12): drop https://example.com/a",
             "calls todo(id), https://example.com/a",
             "Todo items sort by date, https://example.com/a",
         ):
