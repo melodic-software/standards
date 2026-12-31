@@ -77,6 +77,7 @@
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/workflows/on-command-label.yml",
+      ".github/workflows/on-pull-request-review.yml",
       ".npmrc",
       "lefthook.yml",
       "schemas/v1/ratchet-overrides.schema.json"
@@ -335,6 +336,7 @@
       "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review-status.yml",
       ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
     },
     "melodic-software/claude-code-account-rotation": {
