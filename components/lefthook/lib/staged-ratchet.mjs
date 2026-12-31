@@ -4,6 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import {
+  copyIgnoredFiles,
   exportTree,
   listChanges,
   readBlobs,
@@ -37,15 +38,18 @@ function writeFilesBefore(folder, { changes }) {
   }
 }
 
-const writeTreeBefore = (folder, { ref }) => exportTree(".", ref, folder);
+function writeTreeBefore(folder, { ref }, packageFiles) {
+  exportTree(".", ref, folder);
+  copyIgnoredFiles(".", packageFiles, folder);
+}
 
-async function scanBefore({ scan, readsPackages }, { ref, changes }) {
+async function scanBefore({ scan, packageFiles }, { ref, changes }) {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "staged-ratchet-")));
   try {
-    const write = readsPackages ? writeTreeBefore : writeFilesBefore;
-    write(folder, { ref, changes });
+    const write = packageFiles ? writeTreeBefore : writeFilesBefore;
+    write(folder, { ref, changes }, packageFiles);
     const fileByBase = new Map(changes.map(({ file, baseFile }) => [baseFile, file]));
-    const addedToPackages = readsPackages ? fileByBase.values() : [];
+    const addedToPackages = packageFiles ? fileByBase.values() : [];
     const files = new Set([...fileByBase.keys(), ...addedToPackages]);
     const findings = await scanAsPosix(scan, [...files], folder);
     return findings.map((finding) => ({
@@ -59,7 +63,7 @@ async function scanBefore({ scan, readsPackages }, { ref, changes }) {
 
 async function groupBefore(check, { ref, changes }, files) {
   const known = changes.filter(
-    ({ file, baseBlob }) => files.has(file) && (check.readsPackages || baseBlob !== null),
+    ({ file, baseBlob }) => files.has(file) && (check.packageFiles || baseBlob !== null),
   );
   const findings = known.length === 0 ? [] : await scanBefore(check, { ref, changes: known });
   return Map.groupBy(findings, groupKey);
@@ -80,7 +84,7 @@ async function findRisenGroups(stagedFiles, { tool, ...check }) {
   const now = (await scanAsPosix(check.scan, files, ".")).filter(isKept);
   if (now.length === 0) return [];
   const filesWithFindings = now.map(({ file }) => file);
-  const possibleCauses = new Set(check.readsPackages ? files : filesWithFindings);
+  const possibleCauses = new Set(check.packageFiles ? files : filesWithFindings);
   const groupsByParent = await Promise.all(
     parents.map((parent) => groupBefore(check, parent, possibleCauses)),
   );
@@ -106,9 +110,9 @@ function explain({ group, size, allowed }) {
   return `${[...findings, count].join("\n")}\n`;
 }
 
-export async function refuseRisenFindings(tool, scan, { readsPackages = false } = {}) {
+export async function refuseRisenFindings(tool, scan, { packageFiles = null } = {}) {
   try {
-    const risen = await findRisenGroups(process.argv.slice(2), { tool, scan, readsPackages });
+    const risen = await findRisenGroups(process.argv.slice(2), { tool, scan, packageFiles });
     for (const entry of risen) {
       if (entry.group[0].gate === "report") {
         process.stdout.write(explain(entry));

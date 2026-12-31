@@ -52,5 +52,5 @@ await refuseRisenFindings(
     });
     return failures.flatMap(readIssues).map((issue) => describe(root, issue));
   },
-  { readsPackages: true },
+  { packageFiles: "*.go" },
 );

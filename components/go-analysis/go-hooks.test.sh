@@ -78,6 +78,15 @@ git -C "$consumer" commit -q -m 'a function that another file calls' tools/app/f
 printf 'package fresh\n\nfunc Fresh() int {\n\treturn 1\n}\n' >"$module/fresh/fresh.go"
 expect_job_fails 'a function in another file that lost its last call' 'tools/app/fresh/helper.go:3: [unused] func helper is unused' "$job" tools/app/fresh/fresh.go
 
+printf 'generated.go\n' >"$consumer/.gitignore"
+mkdir "$module/partly"
+printf 'package partly\n\nconst folder = "old"\n' >"$module/partly/generated.go"
+printf 'package partly\n\nimport "os"\n\nfunc Partly() {\n\tos.Remove(folder)\n}\n' >"$module/partly/partly.go"
+git -C "$consumer" add .gitignore tools/app/partly
+git -C "$consumer" commit -q -m 'a package with a generated file that Git ignores' .gitignore tools/app/partly
+printf '\nfunc New() int {\n\treturn 1\n}\n' >>"$module/partly/partly.go"
+expect_stated_fix_passes 'an old finding in a package with an ignored generated file' "$job" tools/app/partly/partly.go
+
 deep=tools/app/deep/deep.go
 mkdir "$module/deep"
 write_deep() {
