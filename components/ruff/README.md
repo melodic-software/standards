@@ -29,9 +29,12 @@ Ruff's native `extend` plus `extend-select` and
 `extend-per-file-ignores` for additive policy. Without one, the git hooks, CI and
 `gh preflight` pass this file with `--config`, so Ruff ignores a nested
 configuration. No repository receives a copy at the moment. The first one that needs root
-settings of its own adds a component for `ruff.toml` to the
-[sync manifest](../../distribution/sync-manifest.yml), with `.ruff-standards.toml` as
-its destination, and extends that copy from its own `ruff.toml`:
+settings of its own first adds `.ruff-standards.toml` to
+[`copied-files.mjs`](../../distribution/copied-files.mjs) with a change of
+[ADR 0012](../../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
+Then it adds a component for `ruff.toml` with that destination to the
+[sync manifest](../../distribution/sync-manifest.yml), and extends the copy from its own
+`ruff.toml`:
 
 ```toml
 extend = ".ruff-standards.toml"

@@ -310,13 +310,15 @@ test("manual selection can narrow the merge list but cannot extend it", async (t
     DEST_PATHS_FILE: index,
     LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: "Merges by itself." }),
   };
+  const publicRepositories = [localMerge, source];
   const { merge, report, waiting } = await selectRepositories({
     input: `${localMerge}, ${source},${outside},${source}`,
+    publicRepositories,
     env,
   });
   assert.deepEqual(merge, [source]);
   assert.deepEqual(report, [localMerge, outside]);
-  assert.deepEqual(waiting, (await selectRepositories({ env })).waiting);
+  assert.deepEqual(waiting, (await selectRepositories({ publicRepositories, env })).waiting);
 });
 
 test("invalid inputs cannot broaden the App token or inject workflow outputs", async (t) => {
