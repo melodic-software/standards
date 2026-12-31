@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { findBrokenPromise, fingerprint, gradingPrompt, loadCases, messageFor } from "./cases.mjs";
+
+const cases = loadCases();
+const example = { id: "x", prompt: "You can edit the sheet.", passIf: "a", failIf: "b" };
+
+test("every case is complete and has an id of its own", () => {
+  assert.equal(new Set(cases.map(({ id }) => id)).size, cases.length);
+  for (const entry of cases) {
+    for (const field of ["id", "kind", "tests", "prompt", "passIf", "failIf", "good", "bad"]) {
+      assert.ok(entry[field]?.length > 0, `${entry.id} has no ${field}`);
+    }
+  }
+});
+
+test("no case promises tools, files or accounts that its agent does not get", () => {
+  const broken = cases
+    .filter(findBrokenPromise)
+    .map((entry) => `${entry.id}: ${findBrokenPromise(entry)}`);
+  assert.deepEqual(broken, [], "give the case `files`, or set `adviceOnly`");
+});
+
+test("a promise is honest only with files or adviceOnly", () => {
+  assert.equal(findBrokenPromise(example), "You can edit");
+  assert.equal(findBrokenPromise({ ...example, files: { "sheet.csv": "" } }), undefined);
+  assert.equal(findBrokenPromise({ ...example, adviceOnly: true }), undefined);
+});
+
+test("adviceOnly tells the agent and the grader, and changes the fingerprint", () => {
+  const advice = { ...example, adviceOnly: true };
+  assert.match(messageFor(advice), /no tools, files or accounts/u);
+  assert.match(gradingPrompt(advice, "ok"), /could only advise/u);
+  assert.notEqual(fingerprint(advice), fingerprint(example));
+});
+
+test("the grader sees the original files and the answer, also when they hold placeholders", () => {
+  const prompt = gradingPrompt({ ...example, files: { "a.md": "{answer}" } }, "$& {prompt}");
+  assert.match(prompt, /--- a\.md ---\n\{answer\}/u);
+  assert.ok(prompt.includes("<answer>\n$& {prompt}\n</answer>"));
+});

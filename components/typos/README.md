@@ -11,7 +11,9 @@ goes upstream.
 Third-party files keep the spelling of their authors, so `extend-exclude` in
 the policy leaves out every `vendor/` folder and `prompts/upstream/`, where
 `ci-workflows` keeps prompts synced from their publisher. Put a third-party
-file into `vendor/`; no repository needs an entry of its own for it.
+file into `vendor/`; no repository needs an entry of its own for it. The test
+cases of the global agent rules are left out too: they imitate how people write,
+with typing errors, and their history holds hashes.
 
 `fixtures/` and `typos.test.sh` prove clean and failing input plus every blessed
 inline directive. Typos exits `2` for spelling findings; the contract test
