@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+
+declare function expect(value: unknown): {
+  toBe(expected: unknown): void;
+  toEqual(expected: unknown): void;
+  toStrictEqual(expected: unknown): void;
+};
+
+export function check(result: { code: number; items: string[] }, count: number, t: { assert: typeof assert }) {
+  assert.equal(count, count); // finding
+  assert.equal(count, count, "count matches"); // finding
+  assert.strictEqual(result.code, result.code); // finding
+  assert.deepEqual(result.items, result.items); // finding
+  assert.deepStrictEqual(result, result, "same object"); // finding
+  t.assert.strictEqual(count, count); // finding
+  expect(count).toBe(count); // finding
+  expect(result.items).toEqual(result.items); // finding
+  expect(result.items[0]).toStrictEqual(result.items[0]); // finding
+  expect(count === count).toBe(true); // finding
+  assert.ok(count === count); // finding
+  assert(count == count, "always true"); // finding
+}

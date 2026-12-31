@@ -1,0 +1,15 @@
+public class SampleTests
+{
+    public void Check(int count, string name)
+    {
+        Assert.Equal(count, count); // finding
+        Assert.Equal(-1, -1); // finding
+        Assert.StrictEqual(name, name); // finding
+        Assert.Same(name, name); // finding
+        Assert.AreEqual(count, count); // finding
+        Assert.AreEqual(count, count, "same"); // finding
+        Assert.That(count, Is.EqualTo(count)); // finding
+        count.Should().Be(count); // finding
+        name.ShouldBe(name); // finding
+    }
+}

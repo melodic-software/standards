@@ -67,6 +67,7 @@ resolves relative to this directory.
 | shareable-artifact-design | building or changing a plugin, template, workflow, script or configuration component that others will adopt | engineering/shareable-artifact-design.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
+| testing-strategy | deciding where a constraint or test belongs, selecting unit, integration, E2E, or property-based testing, setting deterministic PBT seeds, or enforcing anti-tautology rules | engineering/testing-strategy.md |
 | upstream-contributions | checking an external project's contribution policy and filing human-authored reports when AI-generated contributions are banned | process/upstream-contributions.md |
 
 Executable contracts graduated out of this prose index live in their owning tools:

@@ -274,6 +274,11 @@ test("turning off the Go error-check rule allows the error case first and nothin
 });
 
 const SILENT_CATCH = ["silent-catch", "block as an error and no block that gives a reason"];
+const TAUTOLOGICAL_ASSERT = [
+  "tautological-assert",
+  "self-comparison as an error and no independent or NaN comparison",
+];
+const EMPTY_TEST = ["empty-test", "empty test as an error and no real, skipped, or todo test"];
 
 test("silent-catch skips a source that a header marks as generated", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
@@ -293,12 +298,62 @@ test("silent-catch skips a source that a header marks as generated", async (t) =
   assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
 });
 
+test("tautological-assert and empty-test skip generated sources and clear under their stated fixes", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-anti-tautology-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const generated = path.join(dir, "made.ts");
+  await writeFile(generated, '// @generated\ntest("x", () => {});\nassert.equal(a, a);\n');
+  const genRun = scanFile(
+    generated,
+    "--json=compact",
+    "--filter",
+    "^(tautological-assert|empty-test)-",
+  );
+  assert.equal(genRun.status, 0, genRun.stderr);
+  assert.deepEqual(JSON.parse(genRun.stdout), []);
+
+  const target = path.join(dir, "sample.ts");
+  await writeFile(target, 'test("empty", () => {});\nassert.strictEqual(actual, actual);\n');
+  const badRun = scanFile(
+    target,
+    "--json=compact",
+    "--filter",
+    "^(tautological-assert|empty-test)-",
+  );
+  assert.deepEqual(
+    JSON.parse(badRun.stdout)
+      .map(({ ruleId }) => ruleId)
+      .sort(byText),
+    ["empty-test-typescript", "tautological-assert-typescript"],
+  );
+
+  await writeFile(target, 'test.todo("empty");\nassert.strictEqual(actual, expected);\n');
+  const fixedRun = scanFile(
+    target,
+    "--json=compact",
+    "--filter",
+    "^(tautological-assert|empty-test)-",
+  );
+  assert.equal(fixedRun.status, 0, fixedRun.stderr);
+  assert.deepEqual(JSON.parse(fixedRun.stdout), []);
+});
+
 for (const [topic, subject, extension = "sh"] of [
   ["unbounded-sleep-wait", "loop as an error and no bounded wait"],
   ["unwaitable-substitution-wait", "wait as an error and no wait for a background job"],
   [...SILENT_CATCH, "js"],
   [...SILENT_CATCH, "ts"],
   [...SILENT_CATCH, "tsx"],
+  [...TAUTOLOGICAL_ASSERT, "js"],
+  [...TAUTOLOGICAL_ASSERT, "ts"],
+  [...TAUTOLOGICAL_ASSERT, "tsx"],
+  [...TAUTOLOGICAL_ASSERT, "py"],
+  [...TAUTOLOGICAL_ASSERT, "go"],
+  [...TAUTOLOGICAL_ASSERT, "cs"],
+  [...EMPTY_TEST, "js"],
+  [...EMPTY_TEST, "ts"],
+  [...EMPTY_TEST, "tsx"],
 ]) {
   const rule = `${topic}-${LIMIT_LANGUAGES[extension]}`;
   test(`${rule} reports each marked ${subject}`, async () => {
