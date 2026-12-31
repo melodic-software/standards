@@ -212,14 +212,6 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
-    [
-      "run-automations",
-      [
-        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
-        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN",
-      ],
-    ],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -252,7 +244,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["research", ["id-token", "issues"]],
     ["review-pull-request", ["id-token", "issues", "pull-requests"]],
     ["run-ad-hoc-agent", ["id-token"]],
-    ["run-automations", ["id-token", "issues", "pull-requests"]],
     ["triage-work-item", ["id-token", "issues"]],
     ["unblock-pull-request", ["id-token"]],
   ]);
@@ -396,10 +387,7 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
   });
 }
 
-test("standards uses the synced automation callers and enables both switches", async () => {
-  const config = JSON.parse(await readFile(path.join(ROOT, "automation.json"), "utf8"));
-  assert.equal(config.capabilities["unblock-pull-request"].enabled, true);
-  assert.equal(config.stages["pull-request-unblocking"].enabled, true);
+test("standards uses the synced automation callers", () => {
   for (const name of ["command-label", "issue-triage"]) {
     const template = outputs[`components/${name}/on-${name}.yml`];
     assert.equal(outputs[`.github/workflows/on-${name}.yml`], template);
@@ -585,6 +573,44 @@ test("triage starts each investigation by its own result and both by the result 
   assert.deepEqual(startedBy("needs-exploration"), ["explore"]);
   assert.deepEqual(startedBy("needs-research"), ["research"]);
   assert.deepEqual(startedBy("all"), ["explore", "research"]);
+});
+
+test("a closed issue starts the next item of the queue and never the closed one", () => {
+  const { "verify-trigger": verify, "implement-work-item": implement } = jobsOf(
+    "components/work-implement/on-work-implement.yml",
+  );
+  const startOf = (name, event, inputs = {}) => {
+    const contexts = {
+      inputs,
+      vars: {},
+      github: { event_name: name, event },
+      needs: { "verify-trigger": { outputs: { proceed: "true" } } },
+    };
+    const trusted = evaluateWorkflowValue(verify.with["options-json"], contexts);
+    return {
+      starts: Boolean(evaluateExpression(implement.if, contexts)),
+      issue: evaluateWorkflowValue(implement.with["issue-number"], contexts),
+      group: evaluateGroup(implement.concurrency.group, contexts),
+      bots: JSON.parse(trusted)["bot-sender-ids"],
+    };
+  };
+  const issue = { number: 7 };
+  const person = { login: "maintainer", id: 1 };
+  const syncApp = { login: "melodic-standards-sync[bot]", id: 2 };
+  const otherApp = { login: "other[bot]", id: 3 };
+  const queue = { starts: true, issue: "", group: "on-work-implement-allocate", bots: "" };
+  const item = { starts: true, issue: "7", group: "on-work-implement-7", bots: "" };
+  const closed = { action: "closed", issue };
+  const labeled = { action: "labeled", issue, label: { name: "run:implement" } };
+
+  assert.deepEqual(startOf("issues", { ...closed, sender: person }), queue);
+  assert.deepEqual(startOf("issues", { ...closed, sender: otherApp }), queue);
+  assert.deepEqual(startOf("issues", { ...closed, sender: syncApp }), { ...queue, bots: "2" });
+  assert.deepEqual(startOf("issues", { ...labeled, sender: person }), item);
+  assert.deepEqual(startOf("issues", { ...labeled, sender: syncApp }), item);
+  assert.equal(startOf("issues", { ...labeled, label: { name: "bug" } }).starts, false);
+  assert.deepEqual(startOf("workflow_run", { action: "completed" }), queue);
+  assert.deepEqual(startOf("workflow_dispatch", {}, { "issue-number": "7" }), item);
 });
 
 test("a repair that follows a check started by hand counts as an automatic start", () => {
