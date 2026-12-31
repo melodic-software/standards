@@ -34,7 +34,7 @@ export function renderAutomationEvent(ciUses, { gateName, reviewName }) {
 
 on:
   issues:
-    types: [opened, reopened, labeled, field_added]
+    types: [opened, reopened, labeled]
   workflow_run:
     workflows: [${gateName}, ${reviewName}]
     branches-ignore: ["gh-readonly-queue/**"]

@@ -2,11 +2,12 @@ import {
   COMMAND_LABELS,
   changedLabelIsOneOf,
   EXPLORE_LABEL,
+  IMPLEMENT_LABEL,
   RESEARCH_LABEL,
 } from "./caller-labels.mjs";
 import { ONE_BOX_CALL } from "./one-box-call.mjs";
 
-const READY_STATUS = "agent-ready";
+const EVERY_INVESTIGATION = "all";
 
 export function renderIssueTriage(ciUses) {
   return `name: On Issue Triage
@@ -65,7 +66,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == '${EXPLORE_LABEL}'
+      (needs.triage-work-item.outputs.investigation-command == '${EXPLORE_LABEL}' ||
+      needs.triage-work-item.outputs.investigation-command == '${EVERY_INVESTIGATION}')
     cache-mode: none
     permissions:
       contents: read
@@ -85,7 +87,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == '${RESEARCH_LABEL}'
+      (needs.triage-work-item.outputs.investigation-command == '${RESEARCH_LABEL}' ||
+      needs.triage-work-item.outputs.investigation-command == '${EVERY_INVESTIGATION}')
     cache-mode: none
     permissions:
       contents: read
@@ -254,7 +257,7 @@ export function renderWorkImplement(ciUses) {
 
 on:
   issues:
-    types: [field_added]
+    types: [labeled]
   workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
@@ -274,7 +277,7 @@ jobs:
     name: Verify Trigger
     if: >-
       github.event_name == 'workflow_dispatch'
-      || github.event.issue_field_value.option.name == '${READY_STATUS}'
+      || github.event.label.name == '${IMPLEMENT_LABEL}'
       || (github.event.workflow_run.conclusion == 'success'
         && github.event.workflow_run.event != 'pull_request')
     cache-mode: none
@@ -284,7 +287,7 @@ jobs:
       issues: read
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}
     with:
-      options-json: '{"app-field-name":"Work status","app-field-option-name":"${READY_STATUS}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+      options-json: '{"app-label":"${IMPLEMENT_LABEL}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
       run-when-disabled: false
 
   implement-work-item:
@@ -292,7 +295,7 @@ jobs:
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (github.event_name != 'issues' || github.event.issue_field_value.option.name == '${READY_STATUS}')
+      (github.event_name != 'issues' || github.event.label.name == '${IMPLEMENT_LABEL}')
     concurrency:
       group: on-work-implement-\${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
       cancel-in-progress: false

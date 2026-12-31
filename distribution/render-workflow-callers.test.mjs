@@ -298,7 +298,7 @@ test("each lane checks both switches locally or through a shared workflow", () =
 test("a caller refuses the triggers it cannot trust", () => {
   const onDefaultBranch =
     "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)";
-  const agentReady = "github.event.issue_field_value.option.name == 'agent-ready'";
+  const implementLabel = "github.event.label.name == 'run:implement'";
   const runSucceeded = "github.event.workflow_run.conclusion == 'success'";
   const guardsByJob = {
     [`${AD_HOC_CALLER}#run-ad-hoc-agent`]: [onDefaultBranch],
@@ -310,9 +310,9 @@ test("a caller refuses the triggers it cannot trust", () => {
       "github.event.workflow_run.head_repository.full_name == github.repository",
       "contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))",
     ],
-    "components/work-implement/on-work-implement.yml#implement-work-item": [agentReady],
+    "components/work-implement/on-work-implement.yml#implement-work-item": [implementLabel],
     "components/work-implement/on-work-implement.yml#verify-trigger": [
-      agentReady,
+      implementLabel,
       runSucceeded,
       "github.event.workflow_run.event != 'pull_request'",
     ],
@@ -625,6 +625,29 @@ test("a manual gardening start is read-only unless the operator chooses otherwis
     "doc-ablation",
     "scan-architecture",
   ]);
+});
+
+test("triage starts each investigation by its own result and both by the result for all", () => {
+  const jobs = jobsOf("components/issue-triage/on-issue-triage.yml");
+  const startedBy = (result) =>
+    ["explore", "research"].filter((id) =>
+      jobs[id].if.includes(`outputs.investigation-command == '${result}'`),
+    );
+  assert.deepEqual(startedBy("needs-exploration"), ["explore"]);
+  assert.deepEqual(startedBy("needs-research"), ["research"]);
+  assert.deepEqual(startedBy("all"), ["explore", "research"]);
+});
+
+test("a repair that follows a check started by hand counts as an automatic start", () => {
+  const options = jobsOf(UNBLOCK_CALLER)["unblock-pull-request"].with["options-json"];
+  const triggerEvent = /toJSON\((github\.event\.workflow_run\.event != [^)]+)\)/u.exec(options)[1];
+  const eventOf = (name, checkStartedBy) => {
+    const event = checkStartedBy ? { workflow_run: { event: checkStartedBy } } : {};
+    return evaluateExpression(triggerEvent, { github: { event_name: name, event } });
+  };
+  assert.equal(eventOf("workflow_run", "pull_request"), "pull_request");
+  assert.equal(eventOf("workflow_run", "workflow_dispatch"), "workflow_run");
+  assert.equal(eventOf("workflow_dispatch"), "workflow_dispatch");
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

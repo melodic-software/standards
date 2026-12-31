@@ -60,7 +60,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == 'needs-exploration'
+      (needs.triage-work-item.outputs.investigation-command == 'needs-exploration' ||
+      needs.triage-work-item.outputs.investigation-command == 'all')
     cache-mode: none
     permissions:
       contents: read
@@ -83,7 +84,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
-      needs.triage-work-item.outputs.investigation-command == 'needs-research'
+      (needs.triage-work-item.outputs.investigation-command == 'needs-research' ||
+      needs.triage-work-item.outputs.investigation-command == 'all')
     cache-mode: none
     permissions:
       contents: read
