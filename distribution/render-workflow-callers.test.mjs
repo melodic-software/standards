@@ -662,10 +662,10 @@ test("an implementation starts only when verify-trigger answers that it may proc
 
 test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {
   const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
-  assert.equal(
-    JSON.parse(jobs["verify-trigger"].with["options-json"])["app-label"],
-    "run:implement",
-  );
+  const options = evaluateWorkflowValue(jobs["verify-trigger"].with["options-json"], {
+    github: { event: { action: "labeled" } },
+  });
+  assert.equal(JSON.parse(options)["app-label"], "run:implement");
   const issueNumber = evaluateWorkflowValue(jobs["implement-work-item"].with["issue-number"], {
     github: { event: { issue: { number: 7 } } },
     inputs: {},
