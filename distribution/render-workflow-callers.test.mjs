@@ -341,6 +341,21 @@ test("every caller fits the expression operator limit of the repositories that r
   assert.deepEqual(evaluateWorkflowIfComplexity(files), []);
 });
 
+test("the status variant draws its two long calls as one box each and keeps their job names", () => {
+  const collapsed = callerJobs.filter(({ job }) => job.strategy !== undefined);
+  assert.deepEqual(
+    collapsed.map(({ source, id }) => [source, id]),
+    [
+      [STATUS_CALLER, "review-pull-request"],
+      [STATUS_CALLER, "report-review-status"],
+    ],
+  );
+  for (const { job } of collapsed) {
+    assert.deepEqual(job.strategy, { matrix: { group: [""] } });
+    assert.doesNotMatch(job.name, /matrix\./u);
+  }
+});
+
 test("only the status variant reports the review, also for a hold label and a merge group", () => {
   const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
   assert.deepEqual(
