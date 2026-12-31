@@ -56,6 +56,7 @@ jobs:
               .github/workflows/_ci.yml
               .github/workflows/_pr-language-checks.yml
               .github/capabilities/ci-tools/**
+              harness/test-reporter.mjs
               harness/shell/**
               .node-version
               package.json
@@ -72,6 +73,7 @@ jobs:
               .github/workflows/_ci.yml
               .github/workflows/_pr-language-checks.yml
               .github/capabilities/ci-tools/**
+              harness/run-unittest.py
               harness/shell/**
               ruff.toml
               .lefthook/pre-commit/standards-format-python.sh
@@ -183,6 +185,8 @@ jobs:
               .github/workflows/pr-require-checks.yml
               .github/workflows/_ci.yml
               .github/workflows/_pr-language-checks.yml
+              harness/run-unittest.py
+              harness/test-reporter.mjs
               harness/shell/**
               .node-version
               package.json
@@ -303,6 +307,7 @@ jobs:
               .node-version
               components/shared-files/**
               components/worktree-reap/**
+              harness/test-reporter.mjs
               harness/shell/run-tests.sh
               harness/shell/with-test-git-settings.sh
             policy:

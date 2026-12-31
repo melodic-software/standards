@@ -46,6 +46,8 @@ if command -v csharpier >/dev/null 2>&1; then
 
   assert_command_fails 'csharpier check rejects unformatted fixture' \
     csharpier check "$tmp/Messy.cs"
+else
+  skip_case 'csharpier not installed'
 fi
 
 [[ $FAILED -eq 0 ]] || exit 1

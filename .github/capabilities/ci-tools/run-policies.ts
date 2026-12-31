@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+const NODE_TEST = ["node", "--test", "--test-reporter=./harness/test-reporter.mjs"];
 
 export interface ParallelCommandTask {
   readonly label: string;
@@ -244,22 +245,19 @@ function runDistributionLane(): void {
   ]);
   run("bash", [
     TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+    ...NODE_TEST,
     "distribution/compute-sync-targets.test.mjs",
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("bash", [
     TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+    ...NODE_TEST,
     "components/trusted-actors/trusted-actors.test.mjs",
   ]);
   run("bash", [
     TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+    ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
     "components/command-timing/compare-times.test.mjs",
@@ -321,8 +319,7 @@ function runLefthookLane(): void {
     "bash",
     [
       TEST_GIT_SETTINGS,
-      "node",
-      "--test",
+      ...NODE_TEST,
       "components/lefthook/lib/ast-grep-staged.test.mjs",
       "components/lefthook/lib/policy-ratchets-staged.test.mjs",
     ],
@@ -392,6 +389,14 @@ export function readPythonToolVersion(
   );
 }
 
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  for (const tool of ["ruff", "ty"] as const) {
+    const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
+    run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
+  }
+}
+
 function runPythonLane(): void {
   const homeBin = path.join(os.homedir(), ".local", "bin");
   for (const tool of ["ruff", "complexipy", "ty"] as const) {
@@ -399,6 +404,7 @@ function runPythonLane(): void {
     run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
     run(path.join(homeBin, tool), ["--version"]);
   }
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [
     "pip",
@@ -417,8 +423,7 @@ function runPythonLane(): void {
       TEST_GIT_SETTINGS,
       "python3",
       "-B",
-      "-m",
-      "unittest",
+      "harness/run-unittest.py",
       "discover",
       "-s",
       "components/lefthook/comment-lint",
@@ -446,11 +451,28 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  run("bash", [
-    "harness/shell/run-tests.sh",
-    "components/dotnet-analysis/dotnet-analysis.test.sh",
-    "components/csharpier/csharpier.test.sh",
+  const { tools } = JSON.parse(
+    fs.readFileSync("components/csharpier/dotnet-tools.json", "utf8"),
+  ) as { tools: { csharpier: { version: string } } };
+  const toolDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "csharpier-"));
+  run("dotnet", [
+    "tool",
+    "install",
+    "csharpier",
+    "--version",
+    tools.csharpier.version,
+    "--tool-path",
+    toolDirectory,
   ]);
+  run(
+    "bash",
+    [
+      "harness/shell/run-tests.sh",
+      "components/dotnet-analysis/dotnet-analysis.test.sh",
+      "components/csharpier/csharpier.test.sh",
+    ],
+    { PATH: `${toolDirectory}:${process.env.PATH || ""}` },
+  );
 }
 
 async function runGoLane(): Promise<void> {
@@ -498,6 +520,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     await installPolicyDeps();
   } else if (subcommand === "validate-automation-schema") {
     await runValidateAutomationSchema();
+  } else if (subcommand === "install-suite-tools") {
+    installPolicySuiteTools();
   } else if (subcommand === "run-suites") {
     await runPolicySuites();
   } else if (subcommand === "max-file-lines") {
