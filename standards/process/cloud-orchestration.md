@@ -12,7 +12,7 @@ What may run in the cloud, what stays on the computer, and what may start withou
 Where the full test suite of a change runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle). For other work:
 
 - **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, and GPU- or host-bound hardware tasks.
-- **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell. A run may also execute tests when it only reports and writes nothing.
+- **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell. A run may also execute tests or try a proof of concept in throwaway code when it only reports and changes nothing in the repository.
 - **Offload to cloud, web research:** put the question into an issue and add `needs-research`. The research agent has the open web and posts its report on the issue. The label starts nothing where `WORKFLOWS_DISABLED` is `true` or `automation.json` turns the research stage off. In a private repository the agent sees no code, and only issues and comments that people wrote and edited. Its searches can reveal what the issue says, so leave out secrets and private details that the question does not need.
 - **Offload to cloud, draft pull request:** scoped changes with acceptance criteria that the run can check itself.
 

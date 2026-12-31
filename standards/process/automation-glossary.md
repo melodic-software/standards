@@ -4,6 +4,10 @@ The language of one context: organization automation. A word is here only when t
 
 ## Terms
 
+### Activity
+
+One unit of work in a process, such as **Research** or **Diagnosis**. A step is something else: a part of a job in GitHub Actions.
+
 ### Automation
 
 The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
@@ -22,13 +26,43 @@ A saved mid-run patch and state record on a work branch and issue comment that l
 
 A coding agent that runs on remote infrastructure instead of a person's computer. Here most run in GitHub Actions.
 
+### Codebase exploration
+
+Reading our own code, configuration and history to learn how something works and why it is so.
+
+### Diagnosis
+
+Showing by experiment why something fails. The fix is not part of it.
+
+Avoid: debugging, troubleshooting, root cause analysis.
+
+### Discovery
+
+Finding out which problem is worth solving. It uses **Elicitation** and **Investigation**, and ends with going on or stopping.
+
 ### Effect
 
 A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
 
+### Elicitation
+
+Getting requirements from people.
+
 ### Harness
 
 The agent CLI runtime and sandbox adapter that runs a **Stage**, such as `claude-code` or `codex`. Distinct from a **Provider**, which authenticates or bills the model backend, and from a model identifier.
+
+### Human-in-the-loop
+
+Work that cannot finish without a person's answer or approval.
+
+### Implementation
+
+Making an agreed change. A build is something else: compiling and packaging.
+
+### Investigation
+
+Answering open questions with evidence, without changing the product. Its **Activities** are **Codebase exploration**, **Research**, **Proof of concept**, **Reproduction** and **Diagnosis**.
 
 ### Lane
 
@@ -46,13 +80,33 @@ How much intelligence a task gets for its time and money: `fast`, `balanced`, `s
 
 Avoid: capability tier.
 
+### Proof of concept
+
+Throwaway code that shows whether an approach would work. It ends with a verdict.
+
+Avoid: spike.
+
 ### Provider
 
 The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. Secret sources and issue trackers are outside this sense.
 
+### Reproduction
+
+Making a reported failure happen again on demand.
+
+### Research
+
+Reading primary sources outside our own system. Reading our own code is **Codebase exploration**.
+
 ### Stage
 
 One configured step of automation work, with its own settings and its own result; a **Capability** has one or more. The stage word that opens a workflow file name is something else: a lifecycle phase.
+
+### Unattended
+
+Running without a person present. Someone may read the result later.
+
+Avoid: AFK.
 
 ## Named readers
 
