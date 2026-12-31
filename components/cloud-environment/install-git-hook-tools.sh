@@ -29,6 +29,7 @@ if [[ -z "$only" ]]; then
   install_ci_release_tools &
   install_registry_hook_tools &
   install_apt_hook_tools &
+  install_pinned_gh_extensions github/gh-actions-lock &
 fi
 install_pinned_gh_extensions melodic-software/gh-preflight
 wait
