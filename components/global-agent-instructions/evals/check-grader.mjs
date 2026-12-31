@@ -47,7 +47,8 @@ const summary = [
   ...wrong,
   "",
 ].join("\n");
-mkdirSync(values.out, { recursive: true });
-writeFileSync(path.join(values.out, "summary.md"), summary);
+const results = path.join(values.out, "results");
+mkdirSync(results, { recursive: true });
+writeFileSync(path.join(results, "summary.md"), summary);
 console.warn(summary);
 process.exitCode = wrong.length > 0 || graded < jobs.length ? 1 : 0;

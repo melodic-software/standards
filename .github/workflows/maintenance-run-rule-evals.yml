@@ -81,7 +81,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.earlier-run-id }}
           EARLIER_DIR: ${{ runner.temp }}/${{ inputs.task == 'compare-texts' && 'rule-evals' || 'earlier' }}
-        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name rule-evals --dir "$EARLIER_DIR"
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name rule-evals --dir "$EARLIER_DIR/results"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name rule-eval-answers --dir "$EARLIER_DIR/answers" ||
+            echo "::warning::The earlier run has no answers."
       - name: Compare the two texts
         if: ${{ inputs.task == 'compare-texts' }}
         env:
@@ -109,23 +112,37 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/rule-evals
         run: |
           node components/global-agent-instructions/evals/compare-graders.mjs \
-            --results "$EARLIER_DIR/results.jsonl" --out "$OUT_DIR" --workers 6
+            --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 6
       - name: Show the result
         if: ${{ !cancelled() }}
         env:
           OUT_DIR: ${{ runner.temp }}/rule-evals
-        run: cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        run: cat "$OUT_DIR/results/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan the results
         id: scan
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
-          path: ${{ runner.temp }}/rule-evals
+          path: ${{ runner.temp }}/rule-evals/results
       - name: Upload the results
         if: ${{ !cancelled() && steps.scan.outputs.clean == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: rule-evals
-          path: ${{ runner.temp }}/rule-evals
+          path: ${{ runner.temp }}/rule-evals/results
+          retention-days: 90
+          if-no-files-found: error
+      - name: Scan the answers
+        id: scan-answers
+        if: ${{ !cancelled() && inputs.task != 'check-grader' }}
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          path: ${{ runner.temp }}/rule-evals/answers
+      - name: Upload the answers
+        if: ${{ !cancelled() && steps.scan-answers.outputs.clean == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rule-eval-answers
+          path: ${{ runner.temp }}/rule-evals/answers
           retention-days: 90
           if-no-files-found: error

@@ -81,7 +81,7 @@ function describe(pairs, planned, stopped) {
 async function main() {
   const { values } = parseArgs({
     options: {
-      results: { type: "string" },
+      from: { type: "string" },
       out: { type: "string" },
       count: { type: "string", default: "120" },
       "grader-model": { type: "string", default: "sonnet" },
@@ -89,12 +89,20 @@ async function main() {
     },
   });
   const cases = new Map(loadCases().map((entry) => [entry.id, entry]));
-  const rows = readJsonLines(values.results).filter(
-    (row) => cases.has(row.id) && fingerprint(cases.get(row.id)) === row.case,
+  const keyOf = (row) => [row.run, row.id, row.arm, row.try].join(" ");
+  const answers = new Map(
+    readJsonLines(path.join(values.from, "answers/answers.jsonl")).map((row) => [keyOf(row), row]),
   );
+  const rows = readJsonLines(path.join(values.from, "results/results.jsonl"))
+    .filter((row) => cases.has(row.id) && fingerprint(cases.get(row.id)) === row.case)
+    .filter((row) => answers.has(keyOf(row)))
+    .map((row) => ({ ...answers.get(keyOf(row)), ...row }));
   const ask = createGrader(values["grader-model"]);
   const pairs = [];
   const chosen = chooseAnswers(rows, Number(values.count));
+  if (chosen.length < Number(values.count)) {
+    throw new Error(`Only ${chosen.length} of ${values.count} answers are there to judge again.`);
+  }
   const stopped = await runJobs(
     chosen,
     async (row) => {
@@ -119,12 +127,13 @@ async function main() {
     },
   );
   const summary = describe(pairs, chosen.length, stopped);
-  mkdirSync(values.out, { recursive: true });
+  mkdirSync(path.join(values.out, "results"), { recursive: true });
+  mkdirSync(path.join(values.out, "answers"), { recursive: true });
   writeFileSync(
-    path.join(values.out, "graders.jsonl"),
+    path.join(values.out, "answers/graders.jsonl"),
     pairs.map((pair) => `${JSON.stringify(pair)}\n`).join(""),
   );
-  writeFileSync(path.join(values.out, "summary.md"), summary);
+  writeFileSync(path.join(values.out, "results/summary.md"), summary);
   console.warn(summary);
   process.exitCode = pairs.length === chosen.length ? 0 : 3;
 }

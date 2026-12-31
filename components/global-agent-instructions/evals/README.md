@@ -49,7 +49,7 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 <!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
 
-An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `results.jsonl` before you trust a result.
+An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 
 ## Cases
 
@@ -66,7 +66,7 @@ An unfinished run counts no failures. Start it again with the same `--out`, or i
 Add a finished run, and never edit the file by hand:
 
 ```sh
-node components/global-agent-instructions/evals/history.mjs .work/rule-evals/results.jsonl
+node components/global-agent-instructions/evals/history.mjs .work/rule-evals/results/results.jsonl
 ```
 
 A skipped case can still hide a loss when a rule that it depends on is removed. Run every case with `--cases all` for such a change.
