@@ -9,7 +9,7 @@ What may run in the cloud, what stays on the computer, and what may start withou
 
 ## Local vs cloud boundary
 
-Where the full test suite of a change runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle). For other work:
+Where the full test suite of a change runs is [one separate rule](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-lifecycle). For other work, the default is the cloud. Work runs locally only when it needs local resources or live interaction with the owner, or when [a rule on what may start](https://github.com/melodic-software/standards/blob/main/standards/process/cloud-orchestration.md#what-may-start-without-asking) keeps it local.
 
 - **Keep local:** interactive human alignment and interviews, visual taste and rapid UI prototyping, and GPU- or host-bound hardware tasks.
 - **Offload to cloud, read-only:** broad codebase exploration, cross-repository code reads, and reviews or scans that need no shell. A run may also execute tests or try a proof of concept in throwaway code when it only reports and changes nothing in the repository.

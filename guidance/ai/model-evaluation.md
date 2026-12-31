@@ -4,6 +4,7 @@
 
 - Before investing in curated agent guidance, establish whether agents honor it and whether it improves output; check every change a harness makes to itself for whether it helped later, and remove what did not.
 - Treat a benchmark, a vendor's own above all, as one input checked against others for scores and per-task cost; coding-agent leaderboards measure tactical completion, not codebase health; trial a new model until proven, then stop re-trialing.
+- Base a forecast about future models on current published trends, and mark it as a forecast.
 - When a person finds a defect by hand, check whether automated review would have caught it and improve it if not, and choose an agent artifact's format by evals on candidate shapes built from real past artifacts.
 
 ## Plan and review
