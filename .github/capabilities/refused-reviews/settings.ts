@@ -1,6 +1,7 @@
 import source from "./settings.json" with { type: "json" };
 
 const MINUTE_MS = 60_000;
+const MINUTES_PER_DAY = 1440;
 
 export interface Timer {
   environment: string;
@@ -24,6 +25,8 @@ export const settings = {
   recheckMs: source.recheckMinutes.map(toMs),
   reviewMaxMs: toMs(source.reviewMaxMinutes),
   reviewsAtOnce: source.reviewsAtOnce,
+  maxAttempts: source.maxAttempts,
+  maxRunAgeMs: toMs(source.maxRunAgeDays * MINUTES_PER_DAY),
   reviewOnPushRepositories: source.reviewOnPushRepositories,
 };
 

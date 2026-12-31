@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
@@ -36,16 +39,31 @@ const refusal = (number: number, rest: Partial<RefusedReview> = {}): RefusedRevi
   refusedAt: NOW - number * MINUTE,
   resetsAt: NOW + 5 * HOUR,
   startedAt: NOW - 2 * HOUR,
+  runId: number,
   attempts: 1,
   ...rest,
 });
 
 const decide = (
   refused: RefusedReview[],
-  rest: { resultTimes?: number[]; alarm?: Alarm; ignoreBefore?: number; now?: number } = {},
+  rest: {
+    resultTimes?: number[];
+    alarm?: Alarm;
+    ignoreBefore?: number;
+    tried?: ReadonlySet<string>;
+    now?: number;
+  } = {},
 ) =>
   decideStarts(
-    { refused, resultTimes: [], alarm: undefined, ignoreBefore: undefined, now: NOW, ...rest },
+    {
+      refused,
+      resultTimes: [],
+      alarm: undefined,
+      ignoreBefore: undefined,
+      tried: new Set(),
+      now: NOW,
+      ...rest,
+    },
     settings,
   );
 
@@ -61,11 +79,12 @@ interface Scenario {
   reviews: number;
   reviewMinutes: number;
   dies?: number;
+  unstartable?: readonly number[];
   random?: (below: number) => number;
 }
 
 function simulate(scenario: Scenario) {
-  const { refusalsUntil, isResetNamed, reviewMinutes, dies } = scenario;
+  const { refusalsUntil, isResetNamed, reviewMinutes, dies, unstartable = [] } = scenario;
   const reviews = Array.from(
     { length: scenario.reviews },
     (_, index): SimulatedReview => ({
@@ -78,6 +97,9 @@ function simulate(scenario: Scenario) {
   const starts: { at: number; number: number; isEarly: boolean }[] = [];
   let mostAtOnce = 0;
   let checks = 0;
+  let tried: ReadonlySet<string> = new Set();
+  const isOpen = ({ isDone, number }: SimulatedReview) =>
+    !isDone && number !== dies && !unstartable.includes(number);
   let ends: { at: number; review: SimulatedReview; isRefused: boolean }[] = [];
   let now = NOW;
 
@@ -93,32 +115,35 @@ function simulate(scenario: Scenario) {
     ends = ends.filter((end) => end.at > now);
   };
 
-  while (reviews.some(({ isDone, number }) => !isDone && number !== dies) && checks < 2000) {
+  while (reviews.some(isOpen) && checks < 2000) {
     checks += 1;
     endReviews();
     const refused = reviews.filter(({ isDone }) => !isDone);
-    const plan = decide(refused, { resultTimes, now });
+    const plan = decide(refused, { resultTimes, tried, now });
     for (const review of plan.start as SimulatedReview[]) {
       assert.ok(
         ends.every((end) => end.review !== review),
         "a review that runs starts again",
       );
       starts.push({ at: now, number: review.number, isEarly: now < refusalsUntil });
+      if (unstartable.includes(review.number)) continue;
       review.startedAt = now;
       review.attempts += 1;
       const minutes = scenario.random ? scenario.random(reviewMinutes) : reviewMinutes;
       ends.push({ at: now + minutes * MINUTE + 1, review, isRefused: now < refusalsUntil });
     }
     mostAtOnce = Math.max(mostAtOnce, ends.length);
-    if (refused.length === 0) break;
-    assert.ok(plan.alarm, "refused reviews are left without a next check");
-    now += plan.alarm.timer.ms + TIMER_DELAY;
+    if (!reviews.some(isOpen)) break;
+    assert.ok(plan.alarm || unstartable.length > 0, "refused reviews are left without a check");
+    tried = new Set(plan.alarm?.tried);
+    now += plan.alarm ? plan.alarm.timer.ms + TIMER_DELAY : HOUR;
   }
   return { starts, mostAtOnce, checks, reviews, now };
 }
 
 test("without a refused review there is nothing to do", () => {
-  assert.deepEqual(decide([]), { running: [], start: [], alarm: undefined });
+  const nothing = { running: [], start: [], notStarted: [], alarm: undefined };
+  assert.deepEqual(decide([]), nothing);
 });
 
 test("before the reset nothing starts, and the longest timer that fits is set", () => {
@@ -236,6 +261,32 @@ test("a review that dies every time does not hold up the others", () => {
   assert.deepEqual(numbers(reviews.filter(({ isDone }) => !isDone)), [12]);
 });
 
+test("a start without effect is tried again only by the next hourly run", () => {
+  const stuck = refusal(1, { resetsAt: NOW - 1, refusedAt: NOW - HOUR, attempts: 3 });
+  const first = decide([stuck]);
+  assert.deepEqual(first.alarm?.tried, ["1.3"]);
+  const second = decide([stuck, { ...stuck, number: 2, runId: 2 }], { tried: new Set(["1.3"]) });
+  assert.deepEqual([numbers(second.notStarted), numbers(second.start)], [[1], [2]]);
+  assert.deepEqual(second.alarm?.tried, ["1.3", "2.3"]);
+  assert.equal(decide([stuck], { tried: new Set(["1.3"]) }).alarm, undefined);
+  assert.deepEqual(
+    numbers(decide([{ ...stuck, attempts: 4 }], { tried: new Set(["1.3"]) }).start),
+    [1],
+  );
+});
+
+test("reviews that cannot start do not hold up the others", () => {
+  const { reviews, now } = simulate({
+    refusalsUntil: NOW + HOUR,
+    isResetNamed: true,
+    reviews: 9,
+    reviewMinutes: 6,
+    unstartable: [5, 6, 7, 8, 9],
+  });
+  assert.deepEqual(numbers(reviews.filter(({ isDone }) => !isDone)), [5, 6, 7, 8, 9]);
+  assert.ok(now < NOW + 2 * HOUR);
+});
+
 test("every review ends for random limits", () => {
   for (let seed = 1; seed <= 500; seed += 1) {
     const random = randomFrom(seed);
@@ -345,7 +396,13 @@ function createGitHub(pullRequests: FakePullRequest[], alarms: object[] = [], mi
 const rerun = (gh: GhApi, now = NOW) =>
   rerunReviews(
     gh,
-    { repository: "melodic-software/standards", runId: 99, ignoreBefore: undefined, now },
+    {
+      repository: "melodic-software/standards",
+      runId: 99,
+      ignoreBefore: undefined,
+      tried: new Set(),
+      now,
+    },
     settings,
   );
 
@@ -357,7 +414,9 @@ test("only a refused review of the newest commit, written by the reviewer, count
     { repository: "four", number: 4, outcome: "pass" },
     { repository: "five", number: 5, runs: [run({ conclusion: "failure" }), run()] },
   ]);
-  assert.deepEqual(rerun(gh).starts, [{ repository: "one", number: 1, target: "jobs/2" }]);
+  assert.deepEqual(rerun(gh).starts, [
+    { repository: "one", number: 1, run: 7, attempt: 1, target: "jobs/2" },
+  ]);
 });
 
 test("where a push starts the review, the refused run itself starts again", () => {
@@ -372,14 +431,63 @@ test("where a push starts the review, the refused run itself starts again", () =
       ],
     },
   ]);
-  assert.deepEqual(rerun(gh).starts, [{ repository: "ci-workflows", number: 1, target: "runs/5" }]);
+  assert.deepEqual(rerun(gh).starts, [
+    { repository: "ci-workflows", number: 1, run: 5, attempt: 1, target: "runs/5" },
+  ]);
   assert.ok(calls.some(({ path }) => path.includes("/on-pull-request-review.yml/runs?")));
 });
 
-test("a check that still runs after the longest time is left alone", () => {
-  const runs = [run({ status: "in_progress", conclusion: null })];
-  const { gh } = createGitHub([{ repository: "one", number: 1, runs }]);
-  assert.equal(rerun(gh).summary, "Refused reviews: 0, of them 0 running and 0 to start.\n");
+test("where a push starts the review, runs for Dependabot and by hand are found too", () => {
+  const { gh } = createGitHub([{ repository: "ci-workflows", number: 1, runs: [] }]);
+  const rerunWith = (followed: object[], byHand: object[]) =>
+    rerun((args, body) => {
+      const route = args.at(-1) ?? "";
+      if (route.includes("runs?event=workflow_run&")) return { workflow_runs: followed };
+      if (route.includes("runs?event=workflow_dispatch&") && route.includes("/ci-workflows/")) {
+        return { workflow_runs: byHand };
+      }
+      return gh(args, body);
+    });
+  const title = `Dependabot review ${HEAD}`;
+  const followed = [run({ id: 3 }), run({ id: 4, display_title: title })];
+  const early = run({ id: 5, updated_at: "2026-12-06T13:30:00Z" });
+  assert.equal(rerunWith(followed, [run({ id: 6 })]).starts[0]?.target, "runs/4");
+  assert.equal(rerunWith([run({ id: 3 })], [early, run({ id: 6 })]).starts[0]?.target, "runs/6");
+  const unclear = rerunWith([], [run({ id: 6 }), run({ id: 7 })]);
+  assert.deepEqual(unclear.starts, []);
+  assert.match(unclear.problems[0] ?? "", /several runs by hand/u);
+});
+
+test("a review that cannot start again is reported and does not stop the others", () => {
+  const { gh } = createGitHub([
+    { repository: "hangs", number: 1, runs: [run({ status: "in_progress", conclusion: null })] },
+    { repository: "often", number: 2, runs: [run({ run_attempt: settings.maxAttempts })] },
+    { repository: "old", number: 3, runs: [run({ created_at: "2026-11-06T13:00:00Z" })] },
+    { repository: "none", number: 4, runs: [] },
+    { repository: "ci-workflows", number: 5, runs: [] },
+    { repository: "good", number: 6 },
+    { repository: "broken", number: 7 },
+  ]);
+  const answer: GhApi = (args, body) => {
+    if (args.at(-1)?.includes("/broken/")) throw new Error("Not Found\n(HTTP 404)\n");
+    return gh(args, body);
+  };
+  const { starts, problems, summary } = rerun(answer);
+  assert.deepEqual(
+    starts.map(({ repository }) => repository),
+    ["good"],
+  );
+  assert.match(summary, /^Refused reviews: 7, of them 0 running and 1 to start\./u);
+  const expected = [
+    /hangs#1 .*does not end/u,
+    /often#2 .*had 10 attempts/u,
+    /old#3 .*too old/u,
+    /none#4 .*has not passed/u,
+    /ci-workflows#5 .*was not found/u,
+    /broken#7 .*Not Found \(HTTP 404\)/u,
+  ];
+  assert.equal(problems.length, expected.length);
+  for (const [index, pattern] of expected.entries()) assert.match(problems[index] ?? "", pattern);
 });
 
 test("the next check is set through the timer that the settings name", () => {
@@ -391,7 +499,12 @@ test("the next check is set through the timer that the settings name", () => {
     body: {
       ref: "main",
       return_run_details: true,
-      inputs: { timer: "quota-wait-240", until: "2026-12-06T20:00:00Z", "ignore-before": "" },
+      inputs: {
+        timer: "quota-wait-240",
+        until: "2026-12-06T20:00:00Z",
+        "ignore-before": "",
+        tried: "",
+      },
     },
   });
   const wrong = createGitHub([refused], [], 0);
@@ -415,14 +528,49 @@ test("a sleeping timer is read from the title of its run", () => {
   assert.deepEqual(isSet([alarm({ display_title: ignoring })]), { set: true, starts: 1 });
 });
 
+const { jobs: workflowJobs } = parseYaml(
+  readFileSync(".github/workflows/pr-review-rerun-refused.yml", "utf8"),
+) as {
+  jobs: Record<
+    string,
+    { steps: { id?: string; run?: string; with?: { repositories?: string } }[] }
+  >;
+};
+const startSteps = workflowJobs["rerun-review"]?.steps ?? [];
+
 test("a start gets a token for one repository that may only start runs", () => {
-  const { jobs } = parseYaml(
-    readFileSync(".github/workflows/pr-review-rerun-refused.yml", "utf8"),
-  ) as { jobs: Record<string, { steps: { id?: string; with?: { repositories?: string } }[] }> };
-  const mint = jobs["rerun-review"]?.steps.find(({ id }) => id === "app-token")?.with ?? {};
+  const mint = startSteps.find(({ id }) => id === "app-token")?.with ?? {};
   assert.equal(mint.repositories, `\${{ matrix.review.repository }}`);
   assert.deepEqual(
     Object.entries(mint).filter(([name]) => name.startsWith("permission-")),
     [["permission-actions", "write"]],
   );
+});
+
+test("a start that another run has made already is not repeated", (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "rerun-reviews-"));
+  t.after(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const log = path.join(directory, "log");
+  const stub = `#!/usr/bin/env bash\necho "$*" >>"${log}"\n[[ $* == *POST* ]] || echo "$LIVE_ATTEMPT"\n[[ $LIVE_ATTEMPT != "" ]]\n`;
+  writeFileSync(path.join(directory, "gh"), stub, { mode: 0o755 });
+  const start = (liveAttempt: string) => {
+    writeFileSync(log, "");
+    const { status } = spawnSync("bash", ["-e", "-c", startSteps.at(-1)?.run ?? "exit 9"], {
+      env: {
+        ...process.env,
+        PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+        ...{ LIVE_ATTEMPT: liveAttempt, ATTEMPT: "2", RUN: "7", TARGET: "jobs/3" },
+        ...{ REPOSITORY: "one", PULL_REQUEST: "1" },
+      },
+    });
+    const isStarted = readFileSync(log, "utf8").includes(
+      "-X POST repos/melodic-software/one/actions/jobs/3/rerun",
+    );
+    return { status, isStarted };
+  };
+  assert.deepEqual(start("2"), { status: 0, isStarted: true });
+  assert.deepEqual(start("3"), { status: 0, isStarted: false });
+  assert.deepEqual(start(""), { status: 1, isStarted: false });
 });

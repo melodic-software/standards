@@ -23,6 +23,10 @@ on:
         description: Set only by this workflow. Refusals before this time do not count.
         type: string
         default: ""
+      tried:
+        description: Set only by this workflow. Runs that it has already started.
+        type: string
+        default: ""
   schedule:
     - cron: "7 * * * *"
 
@@ -82,6 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IGNORE_BEFORE: ${{ inputs.ignore-before }}
           START_NOW: ${{ inputs.start-now }}
+          TRIED: ${{ inputs.tried }}
         run: node .github/capabilities/refused-reviews/rerun-reviews.ts
 
   rerun-review:
@@ -94,6 +99,10 @@ jobs:
       fail-fast: false
       matrix:
         review: ${{ fromJSON(needs.select-reviews.outputs.starts) }}
+    concurrency:
+      group: rerun-review-${{ matrix.review.run }}
+      cancel-in-progress: false
+      queue: max
     permissions: {}
     environment:
       name: standards-sync
@@ -118,6 +127,14 @@ jobs:
           REPOSITORY: ${{ matrix.review.repository }}
           TARGET: ${{ matrix.review.target }}
           PULL_REQUEST: ${{ matrix.review.number }}
+          RUN: ${{ matrix.review.run }}
+          ATTEMPT: ${{ matrix.review.attempt }}
         run: |
-          gh api -X POST "repos/melodic-software/$REPOSITORY/actions/$TARGET/rerun" --silent
+          route="repos/melodic-software/$REPOSITORY/actions"
+          attempt="$(gh api "$route/runs/$RUN" --jq .run_attempt)"
+          if [[ "$attempt" != "$ATTEMPT" ]]; then
+            echo "$REPOSITORY#$PULL_REQUEST was already started again."
+            exit 0
+          fi
+          gh api -X POST "$route/$TARGET/rerun" --silent
           echo "Started $TARGET of $REPOSITORY#$PULL_REQUEST again."

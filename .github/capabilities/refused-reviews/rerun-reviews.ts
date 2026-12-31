@@ -3,8 +3,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { callGhApi, failRun, type GhApi, OWNER, report } from "../shared/github.ts";
-import { type Alarm, decideStarts, type RefusedReview } from "./decide-starts.ts";
-import { type Settings, settings, type Timer } from "./settings.ts";
+import { type Alarm, decideStarts, type NextAlarm, type RefusedReview } from "./decide-starts.ts";
+import { type Settings, settings } from "./settings.ts";
 
 interface PullRequest {
   number: number;
@@ -32,7 +32,7 @@ interface Verdict {
 }
 
 interface FoundReview extends RefusedReview {
-  runId: number;
+  target: string;
 }
 
 interface Run {
@@ -50,6 +50,7 @@ interface Options {
   repository: string;
   runId: number;
   ignoreBefore: number | undefined;
+  tried: ReadonlySet<string>;
   now: number;
 }
 
@@ -118,59 +119,106 @@ function readVerdict({ headRefOid, comments }: PullRequest): Verdict | undefined
     .at(-1);
 }
 
-function readRun(
-  gh: GhApi,
-  {
-    repository,
-    headRefOid,
-    refusedAt,
-  }: { repository: string; headRefOid: string; refusedAt: number },
-  { reviewOnPushRepositories }: Settings,
-): Run | undefined {
-  const isReviewedOnPush = reviewOnPushRepositories.includes(repository);
-  const workflow = isReviewedOnPush ? "on-pull-request-review.yml" : "pr-require-checks.yml";
+function listRuns(gh: GhApi, repository: string, workflow: string, filter: string): Run[] {
   const { workflow_runs: runs } = gh([
-    `repos/${OWNER}/${repository}/actions/workflows/${workflow}/runs?event=pull_request&head_sha=${headRefOid}&per_page=100`,
+    `repos/${OWNER}/${repository}/actions/workflows/${workflow}/runs?${filter}&per_page=100`,
   ]) as { workflow_runs: Run[] };
-  if (isReviewedOnPush) {
-    return runs.find(
+  return runs;
+}
+
+function readCheckRun(gh: GhApi, repository: string, headSha: string): Run {
+  const [newest] = listRuns(
+    gh,
+    repository,
+    "pr-require-checks.yml",
+    `event=pull_request&head_sha=${headSha}`,
+  );
+  if (newest === undefined || (newest.status === "completed" && newest.conclusion !== "success")) {
+    throw new Error("the newest run of PR Require Checks has not passed");
+  }
+  return newest;
+}
+
+function readReviewRun(gh: GhApi, repository: string, headSha: string, refusedAt: number): Run {
+  const listRefused = (filter: string) =>
+    listRuns(gh, repository, "on-pull-request-review.yml", filter).filter(
       (run) =>
         run.conclusion !== "skipped" &&
         Date.parse(run.created_at) <= refusedAt &&
         Date.parse(run.updated_at) >= refusedAt,
     );
-  }
-  const newest = runs[0];
-  return newest?.status === "completed" && newest.conclusion !== "success" ? undefined : newest;
+  const [pushed] = listRefused(`event=pull_request&head_sha=${headSha}`);
+  if (pushed) return pushed;
+  const followed = listRefused("event=workflow_run").find((run) =>
+    run.display_title.includes(headSha),
+  );
+  if (followed) return followed;
+  const [byHand, ...others] = listRefused("event=workflow_dispatch");
+  if (byHand === undefined) throw new Error("the run that was refused was not found");
+  if (others.length > 0) throw new Error("several runs by hand could be the one that was refused");
+  return byHand;
 }
 
-function findRefusedReviews(gh: GhApi, now: number, settings: Settings): FoundReview[] {
+function readTarget(gh: GhApi, repository: string, runId: number): string {
+  const { jobs } = gh([
+    `repos/${OWNER}/${repository}/actions/runs/${String(runId)}/jobs?per_page=100`,
+  ]) as { jobs: { id: number; name: string }[] };
+  const job = jobs.find(({ name }) => name === "CI Status");
+  if (job === undefined) throw new Error("the run has no job CI Status");
+  return `jobs/${String(job.id)}`;
+}
+
+function readRefusedReview(
+  gh: GhApi,
+  { repository: { name: repository }, number, headRefOid }: PullRequest,
+  { writtenAt: refusedAt, resetsAt }: Verdict,
+  now: number,
+  settings: Settings,
+): FoundReview {
+  const isReviewedOnPush = settings.reviewOnPushRepositories.includes(repository);
+  const run = isReviewedOnPush
+    ? readReviewRun(gh, repository, headRefOid, refusedAt)
+    : readCheckRun(gh, repository, headRefOid);
+  const startedAt = Date.parse(run.run_started_at);
+  if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) {
+    throw new Error("its run does not end");
+  }
+  if (run.run_attempt >= settings.maxAttempts) {
+    throw new Error(`it had ${String(run.run_attempt)} attempts`);
+  }
+  if (now - Date.parse(run.created_at) >= settings.maxRunAgeMs) {
+    throw new Error("its run is too old to run again");
+  }
+  return {
+    repository,
+    number,
+    refusedAt,
+    resetsAt,
+    startedAt,
+    runId: run.id,
+    attempts: run.run_attempt,
+    target: isReviewedOnPush ? `runs/${String(run.id)}` : readTarget(gh, repository, run.id),
+  };
+}
+
+const describe = (repository: string, number: number, problem: string) =>
+  `The refused review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
+
+function findRefusedReviews(gh: GhApi, now: number, settings: Settings) {
+  const refused: FoundReview[] = [];
+  const problems: string[] = [];
   const query = `${PUBLIC_PULL_REQUESTS} ${MAY_BE_REVIEWED} sort:created-asc`;
-  return searchPullRequests(gh, query, Number.POSITIVE_INFINITY).flatMap((pullRequest) => {
+  for (const pullRequest of searchPullRequests(gh, query, Number.POSITIVE_INFINITY)) {
     const verdict = readVerdict(pullRequest);
-    if (verdict?.outcome !== "waiting") return [];
-    const repository = pullRequest.repository.name;
-    const { writtenAt: refusedAt, resetsAt } = verdict;
-    const run = readRun(
-      gh,
-      { repository, headRefOid: pullRequest.headRefOid, refusedAt },
-      settings,
-    );
-    if (run === undefined) return [];
-    const startedAt = Date.parse(run.run_started_at);
-    if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) return [];
-    return [
-      {
-        repository,
-        number: pullRequest.number,
-        refusedAt,
-        resetsAt,
-        startedAt,
-        attempts: run.run_attempt,
-        runId: run.id,
-      },
-    ];
-  });
+    if (verdict?.outcome !== "waiting") continue;
+    try {
+      refused.push(readRefusedReview(gh, pullRequest, verdict, now, settings));
+    } catch (error) {
+      const problem = error instanceof Error ? error.message : String(error);
+      problems.push(describe(pullRequest.repository.name, pullRequest.number, problem));
+    }
+  }
+  return { refused, problems };
 }
 
 function findResultTimes(gh: GhApi): number[] {
@@ -195,7 +243,7 @@ function readAlarm(gh: GhApi, { repository, runId }: Options): Alarm | undefined
 function setAlarm(
   gh: GhApi,
   repository: string,
-  { until, ignoreBefore, timer }: Alarm & { timer: Timer },
+  { until, ignoreBefore, timer, tried }: NextAlarm,
 ): void {
   const { protection_rules: rules } = gh([
     `repos/${repository}/environments/${timer.environment}`,
@@ -213,60 +261,66 @@ function setAlarm(
       timer: timer.environment,
       until: formatTime(until),
       "ignore-before": ignoreBefore === undefined ? "" : formatTime(ignoreBefore),
+      tried: tried.join(","),
     },
   });
 }
 
-function findTarget(gh: GhApi, { repository, runId }: FoundReview, settings: Settings): string {
-  if (settings.reviewOnPushRepositories.includes(repository)) return `runs/${String(runId)}`;
-  const { jobs } = gh([
-    `repos/${OWNER}/${repository}/actions/runs/${String(runId)}/jobs?per_page=100`,
-  ]) as { jobs: { id: number; name: string }[] };
-  const job = jobs.find(({ name }) => name === "CI Status");
-  if (job === undefined) throw new Error(`Run ${String(runId)} has no job CI Status.`);
-  return `jobs/${String(job.id)}`;
-}
-
 export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
-  const { now, ignoreBefore } = options;
-  const refused = findRefusedReviews(gh, now, settings);
+  const { now, ignoreBefore, tried } = options;
+  const { refused, problems } = findRefusedReviews(gh, now, settings);
   const plan = decideStarts(
     {
       refused,
       resultTimes: refused.length === 0 ? [] : findResultTimes(gh),
       alarm: refused.length === 0 ? undefined : readAlarm(gh, options),
       ignoreBefore,
+      tried,
       now,
     },
     settings,
   );
-  const starts = plan.start.map((review) => ({
-    repository: review.repository,
-    number: review.number,
-    target: findTarget(gh, review, settings),
-  }));
   if (plan.alarm) setAlarm(gh, options.repository, plan.alarm);
   const nextCheck = plan.alarm ? ` Next check: ${formatTime(plan.alarm.until)}.` : "";
   return {
-    starts,
-    summary: `Refused reviews: ${String(refused.length)}, of them ${String(plan.running.length)} running and ${String(starts.length)} to start.${nextCheck}\n`,
+    starts: plan.start.map(({ repository, number, runId, attempts, target }) => ({
+      repository,
+      number,
+      run: runId,
+      attempt: attempts,
+      target,
+    })),
+    problems: [
+      ...problems,
+      ...plan.notStarted.map(({ repository, number }) =>
+        describe(
+          repository,
+          number,
+          "the last start had no effect. The next hourly run tries it again.",
+        ),
+      ),
+    ],
+    summary: `Refused reviews: ${String(refused.length + problems.length)}, of them ${String(plan.running.length)} running and ${String(plan.start.length)} to start.${nextCheck}\n`,
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { GITHUB_OUTPUT, GITHUB_REPOSITORY, GITHUB_RUN_ID, IGNORE_BEFORE, START_NOW } = process.env;
+  const { GITHUB_OUTPUT, GITHUB_REPOSITORY, GITHUB_RUN_ID, IGNORE_BEFORE, START_NOW, TRIED } =
+    process.env;
   const now = Date.now();
   try {
-    const { starts, summary } = rerunReviews(
+    const { starts, problems, summary } = rerunReviews(
       callGhApi,
       {
         repository: GITHUB_REPOSITORY ?? "",
         runId: Number(GITHUB_RUN_ID),
         ignoreBefore: START_NOW === "true" ? now : parseTime(IGNORE_BEFORE),
+        tried: new Set(TRIED?.split(",")),
         now,
       },
       settings,
     );
+    for (const problem of problems) process.stdout.write(`::warning::${problem}\n`);
     report(summary);
     fs.appendFileSync(GITHUB_OUTPUT ?? "", `starts=${JSON.stringify(starts)}\n`, "utf8");
   } catch (error) {

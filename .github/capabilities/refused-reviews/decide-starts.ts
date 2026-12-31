@@ -6,6 +6,7 @@ export interface RefusedReview {
   refusedAt: number;
   resetsAt: number | undefined;
   startedAt: number;
+  runId: number;
   attempts: number;
 }
 
@@ -14,22 +15,31 @@ export interface Alarm {
   ignoreBefore: number | undefined;
 }
 
+export interface NextAlarm extends Alarm {
+  timer: Timer;
+  tried: string[];
+}
+
 export interface Situation<Review extends RefusedReview> {
   refused: readonly Review[];
   resultTimes: readonly number[];
   alarm: Alarm | undefined;
   ignoreBefore: number | undefined;
+  tried: ReadonlySet<string>;
   now: number;
 }
 
 export interface Plan<Review extends RefusedReview> {
   running: Review[];
   start: Review[];
-  alarm: (Alarm & { timer: Timer }) | undefined;
+  notStarted: Review[];
+  alarm: NextAlarm | undefined;
 }
 
 const at = (values: readonly number[], index: number) =>
   values[Math.min(index, values.length - 1)] as number;
+
+const attemptKey = ({ runId, attempts }: RefusedReview) => `${String(runId)}.${String(attempts)}`;
 
 const lastTriedAt = (review: RefusedReview) => Math.max(review.refusedAt, review.startedAt);
 
@@ -52,11 +62,11 @@ export function nextLookAt(startedAt: number, now: number, settings: Settings): 
 }
 
 export function decideStarts<Review extends RefusedReview>(
-  { refused, resultTimes, alarm, ignoreBefore, now }: Situation<Review>,
+  { refused, resultTimes, alarm, ignoreBefore, tried, now }: Situation<Review>,
   settings: Settings,
 ): Plan<Review> {
   const newest = refused.toSorted((left, right) => right.refusedAt - left.refusedAt)[0];
-  if (newest === undefined) return { running: [], start: [], alarm: undefined };
+  if (newest === undefined) return { running: [], start: [], notStarted: [], alarm: undefined };
 
   const refusalsCountFrom = ignoreBefore ?? alarm?.ignoreBefore;
   const endsAt = limitEndsAt(newest, settings);
@@ -68,8 +78,10 @@ export function decideStarts<Review extends RefusedReview>(
   const isRunning = ({ startedAt, refusedAt }: Review) =>
     startedAt > refusedAt && now - startedAt < settings.reviewMaxMs;
   const running = refused.filter(isRunning);
-  const ready = refused
-    .filter((review) => !isRunning(review))
+  const resting = refused.filter((review) => !isRunning(review));
+  const notStarted = resting.filter((review) => tried.has(attemptKey(review)));
+  const ready = resting
+    .filter((review) => !tried.has(attemptKey(review)))
     .toSorted((left, right) => lastTriedAt(left) - lastTriedAt(right));
   const free = Math.max(0, settings.reviewsAtOnce - running.length);
   const start = isOver ? ready.slice(0, free) : [];
@@ -79,6 +91,9 @@ export function decideStarts<Review extends RefusedReview>(
     ...start.map(() => nextLookAt(now, now, settings)),
     ...(isOver ? [] : [endsAt]),
   );
+  if (until === Number.POSITIVE_INFINITY) {
+    return { running, start, notStarted, alarm: undefined };
+  }
   const isSet =
     alarm !== undefined &&
     alarm.until > now &&
@@ -89,6 +104,14 @@ export function decideStarts<Review extends RefusedReview>(
   return {
     running,
     start,
-    alarm: isSet ? undefined : { until, ignoreBefore: refusalsCountFrom, timer },
+    notStarted,
+    alarm: isSet
+      ? undefined
+      : {
+          until,
+          ignoreBefore: refusalsCountFrom,
+          timer,
+          tried: [...notStarted, ...start].map(attemptKey),
+        },
   };
 }
