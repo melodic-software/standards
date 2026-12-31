@@ -47,7 +47,11 @@ export const SHARED_FILES = {
   markdown: [".markdownlint-cli2.jsonc"],
   "cross-cutting": ["_typos.toml", ".gitleaks.toml", ".editorconfig-checker.json", "lychee.toml"],
   yaml: [".yamllint.yaml", ".github/actionlint.yaml", ".github/zizmor.yaml"],
-  python: ["components/ruff/ruff.sh", "components/ty/ty.toml"],
+  python: [
+    "components/ruff/ruff.sh",
+    "components/complexipy/complexipy.toml",
+    "components/ty/ty.toml",
+  ],
   typescript: ["components/biome/biome.sh"],
   powershell: ["PSScriptAnalyzerSettings.psd1"],
   "workflow-policies": POLICY_FILES,
@@ -59,6 +63,7 @@ export const CI_WORKFLOWS_FILES = {
 const ACTIONLINT_BUILD = "fixture";
 const STUBBED_TOOLS = [
   ...STARTED_TOOLS,
+  "complexipy",
   "editorconfig-checker",
   "gitleaks",
   "lychee",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { globSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -571,11 +571,11 @@ test("a lane starts when a file changes that its shared hooks or its push checks
 });
 
 const NAMED_FILE_RE =
-  /(?<![\w-])(?:\.github\/capabilities|components|distribution|harness)\/[\w./-]+\.\w+/g;
+  /(?<![\w-])(?:\.github\/capabilities|components|distribution|harness)\/[\w./*-]+\.\w+/g;
 
 function findNamedFiles(text) {
   const names = new Set(text.match(NAMED_FILE_RE) ?? []);
-  return [...names].filter((file) => existsSync(path.join(REPO_ROOT, file)));
+  return globSync([...names], { cwd: REPO_ROOT });
 }
 
 const FUNCTION_OF_SUBCOMMAND = { "install-deps": "installPolicyDeps" };
