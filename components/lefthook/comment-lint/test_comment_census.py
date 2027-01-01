@@ -6,9 +6,11 @@ import os
 import shutil
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 from unittest import mock
 
+from comment_census_report import CensusReport, FileRecord
 from test_comment_lint import GitDiff, write_files
 
 HERE = Path(__file__).parent
@@ -40,39 +42,39 @@ def fire():
 '''
 
 
-def enter_directory(case, directory):
+def enter_directory(case: unittest.TestCase, directory: Path) -> None:
     case.addCleanup(os.chdir, Path.cwd())
     os.chdir(directory)
 
 
-def record(report, name):
+def record(report: CensusReport, name: str) -> FileRecord:
     return next(r for r in report["files"] if Path(r["path"]).name == name)
 
 
 class CensusFolder(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
         enter_directory(self, self.tmp)
 
-    def write(self, files):
+    def write(self, files: Mapping[str, str]) -> None:
         write_files(self.tmp, files)
 
-    def cli(self, *argv):
+    def cli(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = census.main(list(argv))
         return code, out.getvalue(), err.getvalue()
 
-    def report(self, *argv, layer="pygments"):
+    def report(self, *argv: str, layer: str = "pygments") -> CensusReport:
         code, out, err = self.cli(".", "--json", "--layer", layer, *argv)
         self.assertEqual(code, 0, err)
         return json.loads(out)
 
 
 class CommentCounts(CensusFolder):
-    def test_only_comments_and_docstrings_are_counted(self):
+    def test_only_comments_and_docstrings_are_counted(self) -> None:
         self.write({"a.sh": HEREDOC_SH, "m.py": MOD_PY, "doc.py": DOCSTRING_PY})
         self.write({"a.c": "#include <stdio.h>\nint x; // a note\n"})
         report = self.report()
@@ -80,11 +82,11 @@ class CommentCounts(CensusFolder):
             with self.subTest(name=name):
                 self.assertEqual(record(report, name)["comment_lines"], want)
 
-    def test_comment_in_a_csharp_collection_expression_is_counted(self):
+    def test_comment_in_a_csharp_collection_expression_is_counted(self) -> None:
         self.write({"a.cs": "int[] A =\n[\n    // a note\n    1,\n];\n"})
         self.assertEqual(record(self.report(), "a.cs")["comment_lines"], 1)
 
-    def test_a_file_the_shell_reader_fails_on_is_named_and_left_unlexed(self):
+    def test_a_file_the_shell_reader_fails_on_is_named_and_left_unlexed(self) -> None:
         self.write({"a.sh": HEREDOC_SH})
         err = io.StringIO()
         with (
@@ -101,12 +103,12 @@ class CommentCounts(CensusFolder):
 
 
 class Report(CensusFolder):
-    def setUp(self):
+    def setUp(self) -> None:
         super().setUp()
         self.write({"a.sh": HEREDOC_SH, "README.md": "# never counted\n"})
         self.write(dict.fromkeys(("m.py", "copy1.py", "copy2.py"), MOD_PY))
 
-    def test_byte_identical_copies_collapse_in_deduped_totals_only(self):
+    def test_byte_identical_copies_collapse_in_deduped_totals_only(self) -> None:
         report = self.report()
         self.assertEqual(report["raw"]["files"], 4)
         self.assertEqual(report["deduped"]["files"], 2)
@@ -115,7 +117,7 @@ class Report(CensusFolder):
             report["raw"]["comment_lines"], report["deduped"]["comment_lines"] + 2
         )
 
-    def test_token_estimate_is_labeled_bytes_over_four(self):
+    def test_token_estimate_is_labeled_bytes_over_four(self) -> None:
         report = self.report()
         totals = report["deduped"]
         self.assertEqual(totals["approx_tokens"], totals["comment_bytes"] // 4)
@@ -125,7 +127,7 @@ class Report(CensusFolder):
         self.assertIn("bytes=pygments", text)
         self.assertEqual(text, self.cli(".", "--layer", "pygments")[1])
 
-    def test_baseline_delta_reports_movement(self):
+    def test_baseline_delta_reports_movement(self) -> None:
         self.write({"base.json": json.dumps(self.report())})
         self.write(dict.fromkeys(("m.py", "copy1.py", "copy2.py"), "x = 1\n"))
         delta = self.report("--baseline", "base.json")["delta"]
@@ -134,25 +136,25 @@ class Report(CensusFolder):
         text = self.cli(".", "--layer", "pygments", "--baseline", "base.json")[1]
         self.assertIn("delta vs baseline", text)
 
-    def test_top_list_shows_one_of_each_content_and_ends_at_the_limit(self):
+    def test_top_list_shows_one_of_each_content_and_ends_at_the_limit(self) -> None:
         for top, want in (("1", ["a.sh"]), ("9", ["a.sh", "copy1.py"])):
             with self.subTest(top=top):
                 text = self.cli(".", "--layer", "pygments", "--top", top)[1]
                 shown = text.partition("(deduplicated)\n")[2].splitlines()
                 self.assertEqual([Path(row.split("\t")[2]).name for row in shown], want)
 
-    def test_a_file_that_no_layer_reads_is_named_in_a_note(self):
+    def test_a_file_that_no_layer_reads_is_named_in_a_note(self) -> None:
         self.write({"x.md.tmpl": "x\n"})
         self.assertEqual(self.report()["deduped"]["unread_files"], 1)
         text = self.cli(".", "--layer", "pygments")[1]
         self.assertIn("NOTE: 1 file(s) no analyzer could read", text)
 
-    def test_missing_path_is_a_usage_error(self):
+    def test_missing_path_is_a_usage_error(self) -> None:
         self.assertEqual(self.cli("no-such-path")[0], census.EXIT_USAGE)
 
 
 class Layers(CensusFolder):
-    def test_flag_shaped_file_name_reaches_scc_as_a_path(self):
+    def test_flag_shaped_file_name_reaches_scc_as_a_path(self) -> None:
         self.write({"-o=evil.py": MOD_PY})
         done = mock.Mock(returncode=0, stdout="[]")
         with (
@@ -165,7 +167,7 @@ class Layers(CensusFolder):
         self.assertNotIn("-o=evil.py", argv[: argv.index("--")])
 
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
-    def test_scc_supplies_lines_and_complexity(self):
+    def test_scc_supplies_lines_and_complexity(self) -> None:
         self.write({"a.sh": HEREDOC_SH, "-o=evil.py": MOD_PY})
         report = self.report(layer="scc")
         self.assertEqual(
@@ -182,7 +184,7 @@ class Layers(CensusFolder):
         self.assertFalse(Path("evil.py").exists())
 
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
-    def test_comment_lines_come_from_the_lexer_and_the_rest_from_scc(self):
+    def test_comment_lines_come_from_the_lexer_and_the_rest_from_scc(self) -> None:
         glob = 'const a = "node --test tests/*.test.mjs";\nconst b = 1;\n'
         self.write({"a.sh": HEREDOC_SH, "a.mjs": glob, "m.py": MOD_PY})
         report = self.report(layer="auto")
@@ -198,19 +200,19 @@ class Layers(CensusFolder):
         )
 
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
-    def test_each_layer_that_read_some_of_the_files_is_named(self):
+    def test_each_layer_that_read_some_of_the_files_is_named(self) -> None:
         self.write({"m.py": MOD_PY, "a.winget": "# a\na: 1\n", "x.md.tmpl": "x\n"})
         sources = self.report(layer="auto")["sources"]
         self.assertEqual(sources["lines"], "scc+pygments")
 
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
-    def test_a_path_with_a_parent_step_keeps_its_scc_counts(self):
+    def test_a_path_with_a_parent_step_keeps_its_scc_counts(self) -> None:
         self.write({"sub/m.py": MOD_PY})
         self.assertIsNotNone(census.scc_counts([Path("sub/../sub/m.py")]))
         records, _ = census.census([Path("sub/../sub/m.py")], "auto")
         self.assertIn("complexity", records[0])
 
-    def test_no_layer_exits_with_the_install_hint(self):
+    def test_no_layer_exits_with_the_install_hint(self) -> None:
         for files in ({"m.py": MOD_PY}, {"README.md": "no code\n"}):
             with (
                 self.subTest(files=files),
@@ -222,7 +224,7 @@ class Layers(CensusFolder):
                 self.assertIn("UNAVAILABLE", err)
                 self.assertIn("pygments", err)
 
-    def test_empty_scope_with_a_layer_installed_is_a_clean_report(self):
+    def test_empty_scope_with_a_layer_installed_is_a_clean_report(self) -> None:
         self.write({"README.md": "no code\n"})
         with (
             mock.patch.object(census.shutil, "which", return_value="/opt/scc"),
@@ -230,7 +232,7 @@ class Layers(CensusFolder):
         ):
             self.assertEqual(self.cli(".", "--json")[0], 0)
 
-    def test_missing_extension_list_exits_naming_its_path(self):
+    def test_missing_extension_list_exits_naming_its_path(self) -> None:
         missing = self.tmp / "code-extensions.txt"
         with mock.patch.object(census, "CODE_EXT_FILE", missing):
             code, out, err = self.cli(".")
@@ -239,15 +241,15 @@ class Layers(CensusFolder):
 
 
 class FileSelection(CensusFolder):
-    def selected(self):
+    def selected(self) -> list[str]:
         return sorted(p.name for p in census.tracked_files([self.tmp]))
 
-    def test_one_file_per_listed_extension_is_selected(self):
+    def test_one_file_per_listed_extension_is_selected(self) -> None:
         names = {f"f{ext}" for ext in census.code_extensions()}
         self.write(dict.fromkeys(names | {"notes.txt"}, "x\n"))
         self.assertEqual(self.selected(), sorted(names))
 
-    def test_dotfile_upper_case_and_shebang_scripts_are_selected(self):
+    def test_dotfile_upper_case_and_shebang_scripts_are_selected(self) -> None:
         self.write(
             {
                 ".editorconfig": "root = true\n",
@@ -270,7 +272,7 @@ class FileSelection(CensusFolder):
 
 
 class TrackedSubdirectory(GitDiff, unittest.TestCase):
-    def test_git_is_run_by_the_path_it_was_found_at(self):
+    def test_git_is_run_by_the_path_it_was_found_at(self) -> None:
         self.commit({"m.py": MOD_PY})
         with mock.patch.object(
             census.subprocess, "run", wraps=census.subprocess.run
@@ -278,14 +280,14 @@ class TrackedSubdirectory(GitDiff, unittest.TestCase):
             self.assertEqual(census.tracked_files([self.repo]), [self.repo / "m.py"])
         self.assertEqual(run.call_args.args[0][0], shutil.which("git"))
 
-    def test_without_git_every_file_in_the_folder_is_listed(self):
+    def test_without_git_every_file_in_the_folder_is_listed(self) -> None:
         self.commit({"m.py": MOD_PY})
         (self.repo / "untracked.py").write_text(MOD_PY, encoding="utf-8")
         with mock.patch.object(census.shutil, "which", return_value=None):
             found = census.tracked_files([self.repo])
         self.assertEqual([p.name for p in found], ["m.py", "untracked.py"])
 
-    def test_only_the_named_folder_is_listed(self):
+    def test_only_the_named_folder_is_listed(self) -> None:
         enter_directory(self, self.repo)
         Path("sub").mkdir()
         self.commit({"sub/m.py": MOD_PY, "top.py": MOD_PY})
@@ -294,7 +296,7 @@ class TrackedSubdirectory(GitDiff, unittest.TestCase):
 
 
 class Templates(unittest.TestCase):
-    def test_target_drops_the_suffix_and_maps_chezmoi_prefixes(self):
+    def test_target_drops_the_suffix_and_maps_chezmoi_prefixes(self) -> None:
         cases = {
             "a.yaml.tmpl": "a.yaml",
             "create_dot_foo.tmpl": ".foo",
@@ -313,7 +315,7 @@ class Templates(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(census.template_target(source), target)
 
-    def test_blanked_actions_keep_every_other_character_in_place(self):
+    def test_blanked_actions_keep_every_other_character_in_place(self) -> None:
         text = (
             'a {{ "}}" }} b\n{{- if\n .x -}}\nc {{/* }} */}} d {{ `}}` }}e\nf {{ open'
         )
@@ -324,7 +326,7 @@ class Templates(unittest.TestCase):
             [["a", "b"], [], [], ["c", "d", "_e"], ["f"]],
         )
 
-    def test_msbuild_files_are_read_as_xml(self):
+    def test_msbuild_files_are_read_as_xml(self) -> None:
         for name in ("a.csproj", "Directory.Packages.props", "Directory.Build.targets"):
             with self.subTest(name=name):
                 self.assertEqual(census.lexer_for(name, "<Project />\n").name, "XML")

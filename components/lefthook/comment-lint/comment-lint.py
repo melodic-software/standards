@@ -16,7 +16,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
+    from comment_diff import Hunk
     from pygments.lexer import Lexer
+    from pygments.token import _TokenType
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -168,7 +172,7 @@ class PatternError(ValueError):
 _Judging = Generator[list[str], set[str], "list[str] | None"]
 
 
-def _census():
+def _census() -> ModuleType:
     here = Path(__file__).resolve().parent
     for candidate in (
         here / "comment-census.py",
@@ -203,7 +207,7 @@ class _TokenKind(NamedTuple):
 
 
 @functools.cache
-def _token_kind(tok) -> _TokenKind:
+def _token_kind(tok: _TokenType) -> _TokenKind:
     from pygments.token import Comment, String
 
     return _TokenKind(
@@ -228,7 +232,7 @@ class _Line:
         "unquoted",
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.cgo_export = False
         self.comment = ""
         self.unquoted = ""
@@ -241,7 +245,7 @@ class _Line:
         self.closes = False
 
 
-def _layout(tokens, count: int) -> list[_Line]:
+def _layout(tokens: Iterable[tuple[_TokenType, str]], count: int) -> list[_Line]:
     lines = [_Line() for _ in range(count + 2)]
     line, joins = 1, False
     for tok, text in tokens:
@@ -373,7 +377,7 @@ class _FileLayout(_LayoutParts):
     def signed(self) -> set[int]:
         return self._sharing(PS_SIGNATURE, _groups(self.run_of))
 
-    def _sharing(self, pattern: re.Pattern, groups: list[list[int]]) -> set[int]:
+    def _sharing(self, pattern: re.Pattern[str], groups: list[list[int]]) -> set[int]:
         matching = {n for n in self.run_of if pattern.search(self.lines[n].comment)}
         shared = (group for group in groups if not matching.isdisjoint(group))
         return set(itertools.chain.from_iterable(shared))
@@ -423,7 +427,7 @@ def _groups(group_of: dict[int, list[int]]) -> list[list[int]]:
 class LintOptions(NamedTuple):
     allow: list[str] | tuple[str, ...] = ()
     max_lines: int = CLASS_C_MAX_LINES
-    hunks: list | None = None
+    hunks: list[Hunk] | None = None
     keep_opening: bool = False
     orphans: bool = False
     doc_scope: str = "all"
