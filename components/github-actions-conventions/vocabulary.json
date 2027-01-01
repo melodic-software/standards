@@ -121,6 +121,10 @@
         "name": "run-rule-evals",
         "purpose": "Compare a proposed text of the global agent rules with the current one on a fixed set of tasks."
       },
+      {
+        "name": "scan-codeql",
+        "purpose": "Run nightly activity-delta and budget-gated CodeQL code scanning."
+      },
       { "name": "scan-secrets" },
       { "name": "sweep-closed-pr-branches" },
       { "name": "sync-standards" },
@@ -444,6 +448,7 @@
     "maintenance-delete-stale-branches": 2,
     "maintenance-file-dead-links": 2,
     "maintenance-file-recurring-issues": 2,
+    "maintenance-scan-codeql": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,
     "pr-verify-stateful": 2,
