@@ -115,6 +115,11 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
             with:
               install-only: "true"
+          - name: Install shfmt
+            if: ${{ !cancelled() && inputs.run-lefthook }}
+            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+            with:
+              install-only: "true"
           - name: Install typos
             if: ${{ !cancelled() && inputs.run-lefthook }}
             uses: melodic-software/ci-workflows/.github/actions/typos@main
