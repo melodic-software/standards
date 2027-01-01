@@ -74,7 +74,7 @@ test("a usage limit stops the run, counts nothing, and the next start goes on fr
   assert.equal(second.rows.length, agents);
 });
 
-test("a case that falls gets 12 new tries of each text", async () => {
+test("a case that falls gets 30 new tries of each text", async () => {
   let failing = false;
   const { rows, start } = createRun(async (request) => {
     if (isGrading(request)) return answered(`{"verdict":"${failing ? "fail" : "pass"}"}`);
@@ -88,9 +88,9 @@ test("a case that falls gets 12 new tries of each text", async () => {
     fell.map(({ id }) => id),
     ["b"],
   );
-  assert.deepEqual(retests[0].current, { passes: 12, tries: 12 });
-  assert.deepEqual(retests[0].proposed, { passes: 0, tries: 12 });
-  assert.equal(rows.length, 60 + 24);
+  assert.deepEqual(retests[0].current, { passes: 30, tries: 30 });
+  assert.deepEqual(retests[0].proposed, { passes: 0, tries: 30 });
+  assert.equal(rows.length, 60 + 60);
 });
 
 test("errors in a row and the deadline stop the run", async () => {
