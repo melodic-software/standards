@@ -71,7 +71,7 @@ jobs:
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   report-review-status:
-    name: Report Review Status
+    name: Review Status
     strategy:
       matrix:
         group: [""]

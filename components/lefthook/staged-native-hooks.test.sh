@@ -198,6 +198,25 @@ check_lint_systemd() {
   expect_stated_fix_passes 'the right name of the setting' "$job" app.service other/app.service
   write_unit app.service 'ExecStart=/opt/not-on-this-machine'
   expect_stated_fix_passes 'a program that this machine does not have' "$job" app.service
+
+  write_unit web.service 'Restrat=always' 'ExecStart=/bin/true'
+  printf '%s\n' '[Socket]' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_stated_fix_passes 'an unknown setting in a unit that is not staged' "$job" web.socket
+  printf '%s\n' '[Socket]' 'Listen=/run/web.sock' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_job_fails 'an unknown setting beside one in a unit that is not staged' 'web.socket:2: Unknown key' "$job" web.socket
+  assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
+  write_unit worker@.service 'Type=oneshot'
+  expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
+
+  local stand_in="$work/broken-systemd" failure message
+  mkdir "$stand_in"
+  for failure in '1|Failed to initialize manager: No medium found' '1|Failed to setup working directory: No space left on device' '1|' \
+    '127|systemd-analyze: error while loading shared libraries: libsystemd-shared.so'; do
+    message="${failure#*|}"
+    printf '#!/bin/sh\necho "%s"\nexit %s\n' "$message" "${failure%%|*}" >"$stand_in/systemd-analyze"
+    chmod +x "$stand_in/systemd-analyze"
+    PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that judged no unit' "judged no unit (exit ${failure%%|*}): ${message:-no message}" "$job" web.socket
+  done
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
   check_lint_systemd

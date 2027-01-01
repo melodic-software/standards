@@ -279,6 +279,10 @@ const TAUTOLOGICAL_ASSERT = [
   "self-comparison as an error and no independent or NaN comparison",
 ];
 const EMPTY_TEST = ["empty-test", "empty test as an error and no real, skipped, or todo test"];
+const BROWSER_START = [
+  "browser-started-outside-launcher",
+  "browser start as an error and no launcher call or other program",
+];
 
 test("silent-catch offers no comment without a link as a fix", async () => {
   for (const extension of ["js", "ts", "tsx"]) {
@@ -293,22 +297,64 @@ test("silent-catch offers no comment without a link as a fix", async () => {
   }
 });
 
-test("silent-catch skips a source that a header marks as generated", async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const block = "try {\n  run();\n} catch {}\n";
-  const files = await Promise.all(
-    ["js", "ts", "tsx"].flatMap((extension) =>
-      ["", "// @generated\n"].map(async (header) => {
-        const file = path.join(dir, `${header === "" ? "written" : "made"}.${extension}`);
-        await writeFile(file, header + block);
-        return file;
-      }),
-    ),
+for (const [topic, block] of [
+  ["silent-catch", "try {\n  run();\n} catch {}\n"],
+  ["browser-started-outside-launcher", "chromium.launch();\n"],
+]) {
+  test(`${topic} skips a source that a header marks as generated`, async (t) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const files = await Promise.all(
+      ["js", "ts", "tsx"].flatMap((extension) =>
+        ["", "// @generated\n"].map(async (header) => {
+          const file = path.join(dir, `${header === "" ? "written" : "made"}.${extension}`);
+          await writeFile(file, header + block);
+          return file;
+        }),
+      ),
+    );
+    const run = scanFile(files[0], "--json=compact", "--filter", `^${topic}-`, ...files.slice(1));
+    const found = JSON.parse(run.stdout).map(({ file }) => path.basename(file));
+    assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
+  });
+}
+
+test("the browser-start rules differ only in id and language", async () => {
+  const [topic] = BROWSER_START;
+  const [first, ...others] = await Promise.all(
+    ["js", "ts", "tsx"].map(async (extension) => {
+      const file = path.join(HERE, "rules", `${topic}-${LIMIT_LANGUAGES[extension]}.yaml`);
+      const { id, language, ...shared } = parseAllDocuments(
+        await readFile(file, "utf8"),
+      )[0].toJSON();
+      assert.equal(id, `${topic}-${language.toLowerCase()}`);
+      return shared;
+    }),
   );
-  const run = scanFile(files[0], "--json=compact", "--filter", "^silent-catch-", ...files.slice(1));
-  const found = JSON.parse(run.stdout).map(({ file }) => path.basename(file));
-  assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
+  for (const shared of others) assert.deepEqual(shared, first);
+});
+
+test("the browser-start rules leave out the launcher itself", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-launcher-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = ["libraries/browser-launcher/node", "libraries/other"].flatMap((folder) =>
+    ["js", "ts", "tsx"].map((extension) => `${folder}/start.${extension}`),
+  );
+  for (const file of files) {
+    await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+    await writeFile(path.join(dir, file), "chromium.launch();\n");
+  }
+  const run = spawnSync(AST_GREP, ["scan", "--config", CONFIG, "--json=compact", ...files], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(
+    JSON.parse(run.stdout)
+      .map(({ file }) => file)
+      .sort(byText),
+    ["libraries/other/start.js", "libraries/other/start.ts", "libraries/other/start.tsx"],
+  );
 });
 
 test("tautological-assert and empty-test skip generated sources and clear under their stated fixes", async (t) => {
@@ -368,6 +414,9 @@ for (const [topic, subject, extension = "sh"] of [
   [...EMPTY_TEST, "js"],
   [...EMPTY_TEST, "ts"],
   [...EMPTY_TEST, "tsx"],
+  [...BROWSER_START, "js"],
+  [...BROWSER_START, "ts"],
+  [...BROWSER_START, "tsx"],
 ]) {
   const rule = `${topic}-${LIMIT_LANGUAGES[extension]}`;
   test(`${rule} reports each marked ${subject}`, async () => {

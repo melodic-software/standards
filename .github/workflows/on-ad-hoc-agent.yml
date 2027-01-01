@@ -60,7 +60,7 @@ permissions: {}
 
 jobs:
   run-ad-hoc-agent:
-    name: Run Ad Hoc Agent
+    name: Ad Hoc
     strategy:
       matrix:
         group: [""]

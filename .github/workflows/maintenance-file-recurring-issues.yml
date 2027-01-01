@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   file-recurring-issues:
-    name: File Recurring Issues
+    name: Recurring Issues
     if: ${{ github.ref == 'refs/heads/main' }}
     cache-mode: none
     permissions:
