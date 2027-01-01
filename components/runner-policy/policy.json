@@ -530,7 +530,7 @@
       "allowedInputs": ["target-workflow"]
     },
     "melodic-software/ci-workflows/.github/actions/detect-changes": {
-      "allowedInputs": ["filters"],
+      "allowedInputs": ["filters", "merge-queue-selective-ci"],
       "allowedOutputs": ["results", "skipped"]
     },
     "melodic-software/ci-workflows/.github/actions/detect-earlier-pass": {
