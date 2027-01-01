@@ -57,11 +57,6 @@
       ],
       "allowedCallerPermissionsUntil": "2027-01-15"
     },
-    "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
-      "allowedInputs": ["issue-number", "work-item-id", "options-json"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
-    },
     "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml": {
       "allowedInputs": [
         "lookback-days",

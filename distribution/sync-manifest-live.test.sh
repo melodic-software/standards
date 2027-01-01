@@ -26,8 +26,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'the check defaults go only to the repository that resolves the check options' \
-  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
   '["melodic-software/ci-workflows"]' "$(managing_targets github-actions-workflow-yaml)"
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \

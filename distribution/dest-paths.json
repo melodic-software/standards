@@ -76,9 +76,7 @@
     ],
     "melodic-software/ci-workflows": [
       ".editorconfig",
-      ".github/actions/resolve-run-checks-options/check-defaults.json",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
-      ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".npmrc",
@@ -335,15 +333,13 @@
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
     },
     "melodic-software/ci-workflows": {
-      ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs": "components/github-actions-conventions/workflow-yaml.mjs",
       "lefthook.yml": "lefthook.yml",
       ".npmrc": ".npmrc",
       "schemas/v1/ratchet-overrides.schema.json": "components/policy-ratchets/ratchet-overrides.schema.json",
-      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs"
+      ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml"
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -522,7 +518,6 @@
   },
   "sourceModes": {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": "100644",
-    "components/check-defaults/check-defaults.json": "100644",
     "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",
     "components/dependabot-policy/github-actions.dependabot.yml": "100644",
@@ -555,7 +550,6 @@
     ".gitattributes": "100644",
     "components/security-scan/maintenance-scan-secrets-and-code.yml": "100644",
     "components/telemetry-schedule/on-telemetry-schedule.yml": "100644",
-    "components/vendor-module-purity/vendor-module-purity.mjs": "100644",
     "components/winget-exit-codes/WinGetExitCodes.json": "100644",
     "components/work-implement/on-work-implement.yml": "100644"
   },
@@ -588,6 +582,8 @@
     "melodic-software/ci-workflows": {
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh": "components/comment-hygiene/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh": "components/path-detection/machine-path-patterns.sh",
+      ".github/actions/resolve-run-checks-options/check-defaults.json": "components/check-defaults/check-defaults.json",
+      ".github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs": "components/vendor-module-purity/vendor-module-purity.mjs",
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
@@ -661,6 +657,18 @@
     "components/automation-event/on-automation-event.yml": [
       "dbec38eb578caf535eeb3f446f9ab968cfd3a6d7",
       "5254367422cb369e28b288b986c272cdd7cb341e"
+    ],
+    "components/check-defaults/check-defaults.json": [
+      "476f2dc70d23d19abc3464ecd77315c1c517729c",
+      "82b2709f21bbe257c9eacaa65ca66b4ffc08180c",
+      "4875925d0ec8726bf6c3edf3caa35444bdf47558",
+      "4f3b67c41970fddd30e6e2ba14b29337e20adac9",
+      "b932981d02aa1d601668507fd47768cbc2414c6b",
+      "d33ba0ca7160b42b6486e833f2455c3cda5be23e",
+      "6e85e190903a52a4c18a563f5e2f83beee22147b",
+      "1c4eee2f195d501ca7581bea6efb89161bc03ec9",
+      "cf24f40ad063a4c1e75af5492496cb7c0b71fda7",
+      "3164162f0afc3de80a66b20ef3368405fcc24c3a"
     ],
     "components/codeql-scan/maintenance-scan-codeql.yml": [
       "cea527499038b814896c35e9438f34d07c9b1ca0",
@@ -743,6 +751,10 @@
       "8824724eb22e6eba37c09ce81b87810236e62f8a",
       "7ad10e6a50242ac1e659190e2ff440a1f0586832"
     ],
+    "components/vendor-module-purity/vendor-module-purity.mjs": [
+      "06e1d8447f8b3dc6aeb4a93edf0beeed7a0ed735",
+      "769ba6b690843a1adb43e129bc11341d5588c039"
+    ],
     "components/work-admission/on-work-admission.yml": [
       "c175a4d35ac51778dfdb159d94c9d6d8a7d484cd",
       "0baf625ba029c5771b43b57424698e8ea93eb4d9",
@@ -767,5 +779,5 @@
       "2165449e0e2cc3e35b9b4c19a4a7fea5d83a2ed1"
     ]
   },
-  "retiredWorkflowRunCallers": ["on-work-admission.yml"]
+  "retiredWorkflowRunCallers": []
 }

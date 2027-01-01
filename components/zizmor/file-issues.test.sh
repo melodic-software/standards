@@ -20,24 +20,46 @@ shift || true
 case "$sub" in
   api)
     printf 'api\n' >>"$MOCK_GH_LOG"
+    jq_filter=''
+    if [[ " $* " != *' author:app/standards-app '* ]]; then
+      printf 'the search does not ask for the author: %s\n' "$*" >&2
+      exit 2
+    fi
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == --jq ]]; then
+        jq_filter="$2"
+        shift
+      fi
+      shift
+    done
     case "${MOCK_GH_MODE:-create}" in
       create)
-        printf '[]\n'
+        items='[]'
         ;;
       reopen)
-        printf '[{"number":42,"state":"closed","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":42,"state":"closed","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       open)
-        printf '[{"number":19,"state":"open","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":19,"state":"open","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       old-title)
-        printf '[{"number":7,"state":"open","title":"Daily fleet audit fails on the default branch","body":"no marker"},{"number":23,"state":"open","title":"Daily zizmor sweep fails on the default branch","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":7,"state":"open","title":"Daily fleet audit fails on the default branch","user":{"login":"standards-app[bot]"},"body":"no marker"},{"number":23,"state":"open","title":"Daily zizmor sweep fails on the default branch","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      foreign)
+        items='[{"number":5,"state":"open","user":{"login":"outsider"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      foreign-first)
+        items='[{"number":5,"state":"open","user":{"login":"outsider"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"},{"number":19,"state":"open","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      author-case)
+        items='[{"number":19,"state":"open","user":{"login":"Standards-App[Bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       *)
         printf 'unexpected MOCK_GH_MODE: %s\n' "${MOCK_GH_MODE:-}" >&2
         exit 2
         ;;
     esac
+    printf '{"items":%s}\n' "$items" | jq -c "$jq_filter"
     exit 0
     ;;
   issue)
@@ -169,7 +191,7 @@ run_flow() {
   log="$scratch/$name.log"
   body_path="$scratch/$name.body"
   out="$(PATH="$bin_dir:$PATH" MOCK_GH_MODE="$mode" MOCK_GH_LOG="$log" MOCK_GH_BODY="$body_path" \
-    FLAGGED="$flagged" node "$script" 2>&1)"
+    ISSUE_AUTHOR="${issue_author-standards-app[bot]}" FLAGGED="$flagged" node "$script" 2>&1)"
   rc=$?
 }
 
@@ -215,5 +237,32 @@ assert_exit "old-title issue flow exits 0" 0 "$rc"
 assert_contains "old-title issue is found through the marker" "$out" "Updated melodic-software/sample-repo#23"
 assert_eq "old-title issue is updated and retitled, not duplicated" $'api\nissue edit 23 melodic-software/sample-repo '"$title" "$(<"$log")"
 assert_bug_body "old-title issue flow" "$body_path"
+
+run_flow foreign foreign
+assert_exit "marker issue by another author exits 0" 0 "$rc"
+assert_eq "marker issue by another author is ignored and a new issue is created" \
+  $'api\nissue create melodic-software/sample-repo Bug '"$title" "$(<"$log")"
+
+run_flow foreign-first foreign-first
+assert_exit "marker issue by another author before the App's exits 0" 0 "$rc"
+assert_eq "only the App author's issue is updated" \
+  $'api\nissue edit 19 melodic-software/sample-repo '"$title" "$(<"$log")"
+
+run_flow author-case author-case
+assert_exit "author in another letter case exits 0" 0 "$rc"
+assert_eq "author match ignores letter case" \
+  $'api\nissue edit 19 melodic-software/sample-repo '"$title" "$(<"$log")"
+
+issue_author='' run_flow empty-author open
+assert_nonzero "empty ISSUE_AUTHOR fails closed" "$rc"
+assert_contains "empty ISSUE_AUTHOR is named in the error" "$out" "ISSUE_AUTHOR is required"
+assert_file_absent "empty ISSUE_AUTHOR calls no gh command" "$log"
+
+unset_out="$(env -u ISSUE_AUTHOR PATH="$bin_dir:$PATH" MOCK_GH_MODE=open MOCK_GH_LOG="$scratch/unset.log" \
+  MOCK_GH_BODY="$scratch/unset.body" FLAGGED="$flagged_json" node "$script" 2>&1)"
+unset_rc=$?
+assert_nonzero "unset ISSUE_AUTHOR fails closed" "$unset_rc"
+assert_contains "unset ISSUE_AUTHOR is named in the error" "$unset_out" "ISSUE_AUTHOR is required"
+assert_file_absent "unset ISSUE_AUTHOR calls no gh command" "$scratch/unset.log"
 
 [[ $FAILED -eq 0 ]] || exit 1
