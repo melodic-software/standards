@@ -278,7 +278,9 @@ jobs:
               **/*.json
               **/*.jsonc
             biome:
+              biome.jsonc
               components/biome/**
+              package.json
             markdown:
               .github/capabilities/ci-tools/**
               harness/shell/**
