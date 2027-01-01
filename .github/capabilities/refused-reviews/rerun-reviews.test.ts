@@ -831,7 +831,7 @@ test("the summary names each started pull request and the reason", () => {
   const [, list = ""] = summary.split("\nStarts:\n\n");
   assert.deepEqual(list.trimEnd().split("\n").toSorted(), [
     "- lost#2: its review ended without a result.",
-    "- refused#1: a usage limit refused its review.",
+    "- refused#1: the AI review was down.",
     "- unchecked#3: PR Require Checks skipped every job for its newest commit.",
   ]);
 });
