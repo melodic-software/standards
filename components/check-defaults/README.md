@@ -33,7 +33,7 @@ A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read
 
 ## Delivery
 
-No repository gets a copy. The action `resolve-run-checks-options` of `melodic-software/ci-workflows` downloads this repository and reads the file there, and the Biome commit hooks read it in the checkout they run from. A change takes effect in every repository with its merge, and a key that the released action does not know fails the checks everywhere. So add support for a new check in `ci-workflows` first, and remove it there last.
+The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. `gitHookBudgetMs` has no effect in that copy. Edit it here, never there.
 
 ## Language coverage registry
 
@@ -51,4 +51,4 @@ The same holds for a file that `files.includes` in the repository's Biome file l
 Two cases need more than a name:
 
 - A `.tmpl` file fails when the extension before `.tmpl` is unknown.
-- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
+- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file. One formatter and one linter must read such a file in the commit hook; the other tools that the language names, such as ast-grep, may read only its extensions.
