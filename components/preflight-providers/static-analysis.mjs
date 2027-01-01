@@ -97,11 +97,14 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
 }
 
 function listNewFiles(repoRoot, files) {
-  const { stdout } = spawnSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    maxBuffer: MAX_OUTPUT_BYTES,
-  });
+  if (!existsSync(path.join(repoRoot, ".git"))) return [];
+  const { error, status, stdout, stderr } = spawnSync(
+    "git",
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+  );
+  if (error) throw error;
+  if (status !== 0) throw new Error(`git ls-files failed: ${stderr.trim()}`);
   const wanted = new Set(files);
   return stdout.split("\0").filter((file) => wanted.has(file));
 }

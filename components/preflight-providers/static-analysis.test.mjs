@@ -240,6 +240,16 @@ test("the engine learns which of the requested files Git does not track yet", as
   );
 });
 
+test("a list of new files that Git cannot give stops the check", async (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { "a.ts": "" });
+  writeFiles(rootDir, { ".git/index": "broken" });
+  await assert.rejects(
+    check(t, { repoRoot: rootDir, outcomes: ["knip-outcome=success"] }),
+    /git ls-files failed: .+/u,
+  );
+});
+
 test("the name of a tool is not taken for a file", async (t) => {
   const [finding] = await check(t, {
     prints: ["[error] golangci: golangci exited unexpectedly"],
