@@ -104,6 +104,7 @@ test("a command that starts a Windows browser or names its path is refused, and 
     "/mnt/c/Chrome/chrome.exe",
     'powershell.exe -Command "Start-Process msedge https://example.com"',
     "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -c 'Start-Process chrome'",
+    'powershell.exe -c "start msedge https://example.com"',
     "cmd.exe /c start msedge https://example.com",
     "/mnt/c/Windows/System32/cmd.exe /c start chrome",
     "ls /mnt/c/Chrome/chrome.exe",
@@ -113,6 +114,8 @@ test("a command that starts a Windows browser or names its path is refused, and 
   for (const command of [
     "playwright-cli open https://example.com",
     "playwright-cli attach --extension=chrome",
+    "xdg-open https://example.com",
+    "xdg-open /srv/reports/chrome-and-msedge.html",
     "powershell.exe -Command Get-Date",
     "cmd.exe /c dir",
   ]) {
@@ -132,6 +135,7 @@ test("starting a Windows browser from PowerShell is refused, and starting anothe
   assert.ok(refused("Start-Process msedge https://example.com"));
   assert.ok(refused("Start-Process -FilePath chrome"));
   assert.ok(!refused("Start-Process notepad"));
+  assert.ok(!deny.some((rule) => rule.includes("*/Start-Process")));
 });
 
 const renderPlanted = (...refusedCommands) => renderAll({ ...readPreferences(), refusedCommands });

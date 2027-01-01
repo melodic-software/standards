@@ -5,7 +5,8 @@ Python type checker.
 
 ## Type checker choice
 
-`ty` is the type checker for Python. Do not add Pyright to another repository.
+`ty` is the type checker for Python. No check runs Pyright. It stays installed on the computers of the
+owner through `dotfiles`, to compare both or to switch back.
 
 Ruff requires the annotations that `ty` needs (`ANN001`, `ANN002`, `ANN003` and `ANN2`), and
 `missing-type-argument` asks for the content of a container, as in `list[str]`.

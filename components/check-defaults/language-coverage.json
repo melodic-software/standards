@@ -373,7 +373,7 @@
       "capabilities": {
         "formatter": "ruff",
         "linter": "ruff+ast-grep",
-        "typecheck": "ty+pyright",
+        "typecheck": "ty",
         "deadCode": "ruff",
         "suppressionRatchet": "policy-ratchets"
       }
