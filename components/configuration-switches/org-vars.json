@@ -61,11 +61,6 @@
       "name": "AUTOMATION_LANES_APP_SENDER_ID",
       "scope": "repository",
       "description": "Sender ID of the automation lanes GitHub App, set in each repository that runs the lanes."
-    },
-    {
-      "name": "AUTOMATIONS_ALLOWLIST",
-      "scope": "repository",
-      "description": "Names of the automations that on-automation-event.yml may start, separated by spaces. Unset starts none."
     }
   ]
 }
