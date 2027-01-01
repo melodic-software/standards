@@ -70,7 +70,7 @@ Enrolled repos use native Issue Statuses. GitHub's pages own how they behave:
 
 ### Order: the label `run:implement`
 
-- **Who orders:** Only a [trusted person](https://github.com/melodic-software/standards/blob/main/components/trusted-actors/README.md) orders a build, by setting the label. No template, triage or other automation sets it.
+- **Who orders:** Only a [trusted person](https://github.com/melodic-software/standards/blob/main/components/trusted-actors/README.md) orders a build, by setting the label. An agent session of that person may order a bug against agreed behavior; a feature or a task needs the owner's yes first. No template and no triage sets the label.
 - **What can be ordered:** An issue with acceptance criteria, without an open sub-issue and without an open blocked-by edge.
 - **Used up:** The start of the build removes the label, so another build needs a new order. While no build slot is free, the order waits.
 - **Proof of an order:** The [label event](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types#labeled) records who set the label and when, and unattended lanes check it. GitHub keeps no such record for an Issue Status (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27).
