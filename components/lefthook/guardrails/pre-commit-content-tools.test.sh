@@ -45,6 +45,24 @@ if ((HAS_GL)); then
     expect "a Gitleaks that exits 0 after a Git error blocks the scan of extracted content ${mode:-at a commit}" "1|yes|yes" \
       "${got%%|*}|$(says "$got" 'gitleaks exited 0 during the content scan')|$(says "$got" 'fatal: planted')"
   done
+
+  STOPS="$WORK/stops"
+  mkdir "$STOPS"
+  printf '#!%s\n[ "$1" != init ] || { echo "fatal: planted" >&2; exit 128; }\nexec %q "$@"\n' \
+    "$BASH" "$OLD_GIT/git" >"$STOPS/git"
+  chmod +x "$STOPS/git"
+  got="$(PATH="$STOPS:$PATH" check "$REPO")"
+  expect "a Git that cannot prepare the text is named instead of Gitleaks" "1|yes|yes|no" \
+    "${got%%|*}|$(says "$got" 'git could not prepare the text for the content scan')|$(says "$got" 'fatal: planted')|$(says "$got" 'gitleaks exited')"
+
+  NO_SPACE="$WORK/no-space"
+  mkdir "$NO_SPACE"
+  printf '#!%s\ncase "$*" in *gl-empty*) exit 1 ;; esac\nexec %q "$@"\n' \
+    "$BASH" "$(command -v mkdir)" >"$NO_SPACE/mkdir"
+  chmod +x "$NO_SPACE/mkdir"
+  got="$(PATH="$NO_SPACE:$PATH" check "$REPO")"
+  expect "a full temp folder is reported without a scan of the message" "1|yes|no" \
+    "${got%%|*}|$(says "$got" 'guardrails: this change: could not be scanned')|$(says "$got" 'text withheld')"
 fi
 
 if ((HAS_GL)); then

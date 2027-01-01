@@ -26,7 +26,7 @@ const SUMMARY_PREFIX_RE = /^(?:guardrails:|NOTICE:)/u;
 const FINISHED_RE = /^guardrails: remove the secrets/mu;
 const WITHHELD_NAME_RE = /\[a (?:file|folder) whose name contains a secret; rename it\]/u;
 const FINDING_SEPARATOR_RE =
-  /:(\d+): (?=secret or credential pattern: (?!.*\(line unknown\))|machine-specific path \()|: (?=secret or credential pattern(?: in the path)?: )/gu;
+  /:(\d+): (?=secret or credential pattern: |machine-specific path \()|: (?=secret or credential pattern(?: in the path)?: )/gu;
 
 function classifyRule(message) {
   if (/secret|token|credential|gitleaks|private key/iu.test(message)) {
