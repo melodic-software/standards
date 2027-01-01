@@ -278,6 +278,8 @@ jobs:
               **/*.json
               **/*.jsonc
             biome:
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-policy-checks.yml
               biome.jsonc
               components/biome/**
               package.json

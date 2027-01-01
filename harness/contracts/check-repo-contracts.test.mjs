@@ -638,7 +638,8 @@ test("a lane starts when a file changes that its commands or its tests name", as
       if (!patterns) continue;
       const named = findNamedFiles(await readStepText(step, program));
       const texts = await Promise.all(named.map(readText));
-      for (const file of [...named, ...findNamedFiles(texts.join("\n"))]) {
+      const config = step.with?.config ?? [];
+      for (const file of [config, named, findNamedFiles(texts.join("\n"))].flat()) {
         const covers = (it) => coversPattern(it, file) || path.posix.matchesGlob(file, it);
         if (!patterns.some(covers)) missing.add(`${input}: ${file}`);
         compared.add(input);
@@ -646,6 +647,7 @@ test("a lane starts when a file changes that its commands or its tests name", as
     }
   }
   assert.deepEqual([...missing], [], "Fix: add each file to that filter in _ci.yml.");
+  assert.ok(groups.biome.includes("package.json"), "the Biome action reads its version there");
   const lanes = Object.keys({ ...ci["check-languages"].with, ...ci["check-policies"].with });
   assert.deepEqual(
     compared,
