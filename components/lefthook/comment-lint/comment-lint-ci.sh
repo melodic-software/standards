@@ -71,12 +71,14 @@ fail_usage() {
   echo "comment-lint-ci: $1" >&2
   exit 2
 }
+local_env_vars="$(git rev-parse --local-env-vars)" ||
+  fail_usage "git could not list its local environment variables; its error is above"
 while IFS= read -r name; do
   case "$name" in
     GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
     *) unset "$name" ;;
   esac
-done < <(git rev-parse --local-env-vars 2>/dev/null)
+done <<<"$local_env_vars"
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || fail_usage "run it from inside a git clone"
 head="$(git -C "$repo" rev-parse --verify --quiet --end-of-options "$1^{commit}")" ||
   fail_usage "<head> '$1' names no commit in this clone"

@@ -222,16 +222,22 @@ checks_tip_arg() {
 }
 
 checks_regular_file() {
-  local tip path entry="" rec
+  local tip path entry=""
   checks_tip_arg "$@"
   if [[ -n "$tip" || "$CHECKS_MODE" == pre-push ]]; then
     [[ -n "$tip" ]] || tip="$(checks_range_tip "$path")" || return 1
-    while IFS= read -r -d '' rec; do entry+=$rec; done < <(git ls-tree -z "$tip" -- "$path" 2>/dev/null)
+    { entry="$(git ls-tree -z "$tip" -- "$path")"; } 2>/dev/null || {
+      checks_tool_failed git "$?" 'reading the type of a pushed file'
+      return 1
+    }
   elif [[ "$CHECKS_MODE" == worktree ]]; then
     [[ -f "$path" && ! -L "$path" ]]
     return
   else
-    while IFS= read -r -d '' rec; do entry+=$rec; done < <(git ls-files -s -z -- ":(literal)$path" 2>/dev/null)
+    { entry="$(git ls-files -s -z -- ":(literal)$path")"; } 2>/dev/null || {
+      checks_tool_failed git "$?" 'reading the type of a staged file'
+      return 1
+    }
   fi
   [[ "$entry" == 100* && "${entry#*$'\t'}" == "$path" && "$path" != *$'\n' ]]
 }
@@ -401,9 +407,13 @@ checks_changed_lines() {
   done < <(checks_merge_heads)
   if [[ "$CHECKS_MODE" == worktree ]]; then
     local f
+    git ls-files --others --exclude-standard -z >"$raw.untracked" || {
+      checks_tool_failed git "$?" 'listing the untracked files'
+      rc=1
+    }
     while IFS= read -r -d '' f; do
       printf '%s\t1\t2147483647\n' "$f" >>"$raw"
-    done < <(git ls-files --others --exclude-standard -z)
+    done <"$raw.untracked"
   fi
   local bin="$CHECKS_TMP/binary"
   checks_binary_paths "$raw" "$bin" || rc=1
@@ -594,6 +604,10 @@ checks_refuse_config_drift() {
   done
   shift
   local c dir f refused=0
+  git diff --name-only --no-color -z -- "${specs[@]}" >"$CHECKS_TMP/config-drift" || {
+    checks_tool_failed git "$?" 'listing the changed config files'
+    return 1
+  }
   while IFS= read -r -d '' c; do
     [[ -z "$filter" ]] || "$filter" "$c" || continue
     dir="${c%/*}"
@@ -605,6 +619,6 @@ checks_refuse_config_drift() {
         break
       fi
     done
-  done < <(git diff --name-only --no-color -z -- "${specs[@]}" 2>/dev/null)
+  done <"$CHECKS_TMP/config-drift"
   return "$refused"
 }

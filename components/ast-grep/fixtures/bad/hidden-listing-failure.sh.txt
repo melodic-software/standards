@@ -1,0 +1,15 @@
+mapfile -t files < <(git ls-files) # finding
+mapfile -d '' -t files < <(git -C "$repo" ls-files -z 2>/dev/null) # finding
+while IFS= read -r file; do use "$file"; done < <(find . -name '*.sh') # finding
+while read -r file; do
+  use "$file"
+done < <(LC_ALL=C git ls-files | sort -u) # finding
+while read -r size; do
+  use "$size"
+done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check) # finding
+mapfile -t files < <(cd "$repo" && /usr/bin/git ls-files) # finding
+mapfile -t files < <(git ls-files || true) # finding
+mapfile -t files < <({ printf 'first\n'; find "$dir" -type f; }) # finding
+grep -qw down < <(git show "$ref:notes.md") # finding
+exec 3< <(git ls-files) # finding
+< <(find . -type f) mapfile -t files # finding

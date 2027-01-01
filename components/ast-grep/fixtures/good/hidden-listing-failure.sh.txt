@@ -1,0 +1,17 @@
+git ls-files -z >"$list" || exit 1
+mapfile -d '' -t files <"$list"
+
+names="$(find . -name '*.sh')" || exit 1
+while IFS= read -r file; do use "$file"; done <<<"$names"
+
+collect_paths "git could not list the files" files git ls-files -z
+
+set -o pipefail
+shopt -s lastpipe
+git ls-files -z | mapfile -d '' -t files || exit 1
+
+mapfile -t rows < <(list_rows)
+mapfile -t rows < <(printf '%s\n' git find)
+mapfile -t rows < <(list_rows "$(git rev-parse HEAD)")
+diff <(git show "$old:$file") <(git show "$new:$file")
+git archive HEAD > >(tar -x -C "$dir")
