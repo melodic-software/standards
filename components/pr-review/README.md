@@ -48,7 +48,7 @@ A review that crashes or runs into its time limit counts as failed, not as down.
 ### Reviewing locally
 
 - Run one code review and one security review of the whole diff, in parallel, each in its own fresh subagent that did not write the change. Use the review commands of the tool where it has them; no product is required. Fix what they find, and say in the pull request what was reviewed.
-- If the owner told the agent to merge without a review, skip it and merge. For a security-sensitive change the agent then approves the waiting `merge-approval` request for the owner.
+- If the owner told the agent to merge without a review, skip it and merge. For a security-sensitive change the owner must know that the security review did not run; then the agent approves the waiting `merge-approval` request for the owner.
 
 ### Turning all AI reviews off
 

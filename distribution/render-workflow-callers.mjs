@@ -189,6 +189,7 @@ const REPORT_STATUS_JOB = `
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
       approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      needs-approval: \${{ needs.review-pull-request.outputs.needs-approval || '' }}
       merge-after-approval: \${{ needs.review-pull-request.outputs.merge-after-approval || 'false' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
