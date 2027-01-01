@@ -187,15 +187,6 @@
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
-      "allowedInputs": ["pr-number", "app-slug"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "read",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-check-contract-private-callers.yml": {
       "allowedInputs": ["target-repository", "base-ref", "head-ref"],
       "allowedSecrets": {
