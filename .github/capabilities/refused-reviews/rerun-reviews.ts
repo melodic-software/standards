@@ -73,6 +73,18 @@ interface MergeState {
   user: { login: string };
 }
 
+interface Context {
+  gh: GhApi;
+  now: number;
+  settings: Settings;
+}
+
+interface Candidate {
+  pullRequest: PullRequest;
+  runs: readonly Run[];
+  verdict: Verdict | undefined;
+}
+
 interface Options {
   repository: string;
   runId: number;
@@ -210,11 +222,9 @@ function readTarget(gh: GhApi, repository: string, run: Run): string {
 }
 
 function toReview(
-  gh: GhApi,
+  { gh, now, settings }: Context,
   { repository: { name: repository }, number }: PullRequest,
   run: Run,
-  now: number,
-  settings: Settings,
 ): Omit<FoundReview, "kind"> {
   const startedAt = Date.parse(run.run_started_at);
   if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) {
@@ -237,26 +247,22 @@ function toReview(
 }
 
 function readRefusedReview(
-  gh: GhApi,
-  pullRequest: PullRequest,
-  [run]: readonly Run[],
-  { writtenAt: refusedAt, resetsAt }: Verdict,
-  now: number,
-  settings: Settings,
-): FoundReview & RefusedReview {
+  context: Context,
+  { pullRequest, runs: [run], verdict }: Candidate,
+): (FoundReview & RefusedReview) | undefined {
+  if (verdict === undefined) return undefined;
+  const { writtenAt: refusedAt, resetsAt } = verdict;
   if (run === undefined || hasFailed(run)) {
     throw new CannotStart("the newest run of PR Require Checks has not passed");
   }
-  return { ...toReview(gh, pullRequest, run, now, settings), kind: "refused", refusedAt, resetsAt };
+  return { ...toReview(context, pullRequest, run), kind: "refused", refusedAt, resetsAt };
 }
 
 function readLostReview(
-  gh: GhApi,
-  pullRequest: PullRequest,
-  [run]: readonly Run[],
-  now: number,
-  settings: Settings,
+  context: Context,
+  { pullRequest, runs: [run] }: Candidate,
 ): FoundReview | undefined {
+  const { gh, now, settings } = context;
   if (run === undefined || hasFailed(run)) return undefined;
   const checksEndedAt = run.status === "completed" ? Date.parse(run.updated_at) : now;
   const lastReviewStartAt = checksEndedAt + settings.reviewMaxMs;
@@ -265,19 +271,14 @@ function readLostReview(
       ? run.run_attempt > 1
       : hasLostReview(gh, pullRequest, run.run_started_at, lastReviewStartAt);
   if (!isLost) return undefined;
-  return {
-    ...toReview(gh, pullRequest, run, now, settings),
-    kind: "lost",
-    startedAt: checksEndedAt,
-  };
+  return { ...toReview(context, pullRequest, run), kind: "lost", startedAt: checksEndedAt };
 }
 
 const isSkipped = ({ conclusion }: Run) => conclusion === "skipped";
 
 const mayLackChecks = (
+  { now, settings }: Context,
   { isCrossRepository, mergeable, commits }: PullRequest,
-  now: number,
-  settings: Settings,
 ) =>
   !isCrossRepository &&
   mergeable !== "CONFLICTING" &&
@@ -286,13 +287,11 @@ const mayLackChecks = (
   );
 
 function readUncheckedReview(
-  gh: GhApi,
-  pullRequest: PullRequest,
-  skippedRuns: readonly Run[],
-  now: number,
-  settings: Settings,
+  context: Context,
+  { pullRequest, runs }: Candidate,
 ): FoundReview | undefined {
-  const { mergeable, mergeable_state, user } = gh([
+  if (!runs.every(isSkipped)) return undefined;
+  const { mergeable, mergeable_state, user } = context.gh([
     `repos/${OWNER}/${pullRequest.repository.name}/pulls/${String(pullRequest.number)}`,
   ]) as MergeState;
   if (mergeable === null) {
@@ -302,18 +301,18 @@ function readUncheckedReview(
   }
   const waitsForRebase = user.login === DEPENDABOT && mergeable_state === "behind";
   if (!mergeable || waitsForRebase) return undefined;
-  const [newest] = skippedRuns;
+  const [newest] = runs;
   if (newest === undefined) {
     throw new CannotStart(
       "GitHub created no run of PR Require Checks for its newest commit. Fix: push a commit, or close and reopen the pull request.",
     );
   }
-  if (skippedRuns.some(({ run_attempt }) => run_attempt > 1)) {
+  if (runs.some(({ run_attempt }) => run_attempt > 1)) {
     throw new CannotStart(
       "PR Require Checks was started again once and skipped every job again. Fix: push a commit, or convert the pull request to a draft and back.",
     );
   }
-  return { ...toReview(gh, pullRequest, newest, now, settings), kind: "unchecked" };
+  return { ...toReview(context, pullRequest, newest), kind: "unchecked" };
 }
 
 const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
@@ -328,39 +327,55 @@ const describe = (kind: Kind, repository: string, number: number, problem: strin
 const isRefused = (review: FoundReview): review is FoundReview & RefusedReview =>
   review.kind === "refused";
 
-function findReviews(gh: GhApi, now: number, settings: Settings) {
+const readers: Record<Kind, (context: Context, candidate: Candidate) => FoundReview | undefined> = {
+  refused: readRefusedReview,
+  lost: readLostReview,
+  unchecked: readUncheckedReview,
+};
+
+function readReviewKind(
+  pullRequest: PullRequest,
+  verdict: Verdict | undefined,
+): Exclude<Kind, "unchecked"> | undefined {
+  if (verdict?.outcome === "waiting") return "refused";
+  return verdict === undefined && isWithoutStatus(pullRequest) ? "lost" : undefined;
+}
+
+function examine(
+  context: Context,
+  pullRequest: PullRequest,
+): { kind: Kind; review?: FoundReview | undefined; error?: unknown } | undefined {
+  const verdict = readVerdict(pullRequest);
+  const reviewKind = readReviewKind(pullRequest, verdict);
+  const mayBeUnchecked = mayLackChecks(context, pullRequest);
+  if (reviewKind === undefined && !mayBeUnchecked) return undefined;
+  let kind: Kind = reviewKind ?? "unchecked";
+  try {
+    const runs = readCheckRuns(context.gh, pullRequest);
+    if (mayBeUnchecked && runs.every(isSkipped)) kind = "unchecked";
+    return { kind, review: readers[kind](context, { pullRequest, runs, verdict }) };
+  } catch (error) {
+    return { kind, error };
+  }
+}
+
+function findReviews(context: Context) {
   const found: FoundReview[] = [];
   const unstartable: Record<Kind, number> = { refused: 0, lost: 0, unchecked: 0 };
   const problems: string[] = [];
   const failures: string[] = [];
   const query = `${PUBLIC_PULL_REQUESTS} is:open sort:created-asc`;
-  const open = searchPullRequests(gh, query, Number.POSITIVE_INFINITY);
+  const open = searchPullRequests(context.gh, query, Number.POSITIVE_INFINITY);
   if (open.length === 0) throw new Error("The search found no open pull request at all.");
   for (const pullRequest of open.filter(mayBeReviewed)) {
-    const verdict = readVerdict(pullRequest);
-    const isWaiting = verdict?.outcome === "waiting";
-    const mayBeLost = verdict === undefined && isWithoutStatus(pullRequest);
-    const mayBeUnchecked = mayLackChecks(pullRequest, now, settings);
-    if (!isWaiting && !mayBeLost && !mayBeUnchecked) continue;
-    let kind: Kind = isWaiting ? "refused" : mayBeLost ? "lost" : "unchecked";
-    try {
-      const runs = readCheckRuns(gh, pullRequest);
-      let review: FoundReview | undefined;
-      if (mayBeUnchecked && runs.every(isSkipped)) {
-        kind = "unchecked";
-        review = readUncheckedReview(gh, pullRequest, runs, now, settings);
-      } else if (isWaiting) {
-        review = readRefusedReview(gh, pullRequest, runs, verdict, now, settings);
-      } else if (mayBeLost) {
-        review = readLostReview(gh, pullRequest, runs, now, settings);
-      }
-      if (review) found.push(review);
-    } catch (error) {
-      unstartable[kind] += 1;
-      const problem = error instanceof Error ? error.message : String(error);
-      const list = error instanceof CannotStart ? problems : failures;
-      list.push(describe(kind, pullRequest.repository.name, pullRequest.number, problem));
-    }
+    const result = examine(context, pullRequest);
+    if (result?.review) found.push(result.review);
+    if (result?.error === undefined) continue;
+    const { kind, error } = result;
+    unstartable[kind] += 1;
+    const problem = error instanceof Error ? error.message : String(error);
+    const list = error instanceof CannotStart ? problems : failures;
+    list.push(describe(kind, pullRequest.repository.name, pullRequest.number, problem));
   }
   const repositories = new Set(open.map(({ repository }) => repository.name));
   const read = `Read ${String(open.length)} open pull requests in ${String(repositories.size)} repositories.`;
@@ -417,11 +432,11 @@ function setAlarm(
 
 export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
   const { now, ignoreBefore, tried } = options;
-  const { refused, lost, unchecked, unstartable, problems, failures, read } = findReviews(
+  const { refused, lost, unchecked, unstartable, problems, failures, read } = findReviews({
     gh,
     now,
     settings,
-  );
+  });
   const plan = decideStarts<FoundReview>(
     {
       refused,
