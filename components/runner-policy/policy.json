@@ -112,22 +112,6 @@
         "pull-requests": "write"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml": {
-      "allowedInputs": ["dry-run", "call-budget", "max-deletes-per-run", "ledger-retention-days"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": { "contents": "write", "issues": "read", "pull-requests": "read" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/maintenance-file-dead-links.yml": {
-      "allowedInputs": [
-        "workflow-run-id",
-        "workflow-run-url",
-        "workflow-run-conclusion",
-        "artifact-name",
-        "demotion-doc-url"
-      ],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": { "actions": "read", "issues": "write" }
-    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
       "allowedInputs": [
         "schedule-path",
@@ -148,18 +132,6 @@
       "allowedInputs": ["pr-number", "head-sha", "pipeline-outcome", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml": {
-      "allowedInputs": [
-        "event-before",
-        "event-after",
-        "script-path",
-        "test-script-path",
-        "verify-known-incidents",
-        "verify-restoration"
-      ],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
       "allowedInputs": ["repositories", "dry-run", "environment", "session-pull-requests"],
@@ -220,10 +192,6 @@
       "allowedInputs": ["config", "working-directory", "go-version-file"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml": {
-      "allowedInputs": ["lint-mode"],
-      "allowedSecrets": {}
     },
     "melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml": {
       "allowedInputs": ["config-path", "enforcement-mode", "attach-pr-artifact", "artifact-suffix"],
@@ -412,9 +380,6 @@
     "melodic-software/ci-workflows/.github/actions/check-filter-coverage": {
       "allowedInputs": ["documentation-roots", "workflow"]
     },
-    "melodic-software/ci-workflows/.github/actions/check-graphql-operations": {
-      "allowedInputs": ["allowlist", "paths"]
-    },
     "melodic-software/ci-workflows/.github/actions/check-jsonschema": {
       "allowedInputs": ["builtin-schema", "files", "options-json", "schemafile"]
     },
@@ -467,10 +432,6 @@
     },
     "melodic-software/ci-workflows/.github/actions/check-tsc": {
       "allowedInputs": ["project", "working-directory"]
-    },
-    "melodic-software/ci-workflows/.github/actions/check-upstream-status": {
-      "allowedInputs": [],
-      "allowedOutputs": ["degraded", "reason"]
     },
     "melodic-software/ci-workflows/.github/actions/check-workflow-naming": {
       "allowedInputs": ["mode"]
@@ -591,10 +552,6 @@
       "allowedInputs": ["branch"],
       "allowedOutputs": ["sha"]
     },
-    "melodic-software/ci-workflows/.github/actions/resolve-diff-base": {
-      "allowedInputs": [],
-      "allowedOutputs": ["ref"]
-    },
     "melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger": {
       "allowedInputs": [
         "dependabot-review-enabled",
@@ -605,10 +562,6 @@
         "verify-proceed"
       ],
       "allowedOutputs": ["head-ref", "head-sha", "pr-author", "pr-number", "proceed"]
-    },
-    "melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff": {
-      "allowedInputs": ["run-conclusion", "run-id"],
-      "allowedOutputs": ["command-label", "issue-number", "should-invoke", "traceparent"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-zizmor-config": {
       "allowedInputs": ["repository", "standards-checkout", "token"],

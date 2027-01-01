@@ -11,9 +11,10 @@ correctness.
 - [`selene-std.yaml`](selene-std.yaml): the default for a repository that adds no
   globals. It only names `standards-lua` as its base.
 
-These files are not synced. The CI check and the tool version pins belong to the
-`ci-workflows` repository, and the [runner policy](../runner-policy/policy.json)
-lists the inputs its `pr-run-checks-lua.yml` may take. The commit hook runs by
+These files are not synced. The CI check is the action `check-lua` of
+`ci-workflows`, which also pins the tool versions. Here,
+`_pr-language-checks.yml` runs it on these settings and their fixtures. No other
+repository calls it yet, because none has Lua code. The commit hook runs by
 default in [`pipeline.yaml`](../lefthook/pipeline.yaml) (`default.yaml`), with
 [`lua.yaml`](../lefthook/lua.yaml) kept as a standalone slice.
 
