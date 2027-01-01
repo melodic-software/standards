@@ -51,4 +51,4 @@ The same holds for a file that `files.includes` in the repository's Biome file l
 Two cases need more than a name:
 
 - A `.tmpl` file fails when the extension before `.tmpl` is unknown.
-- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
+- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file. One formatter and one linter must read such a file in the commit hook; the other tools that the language names, such as ast-grep, may read only its extensions.

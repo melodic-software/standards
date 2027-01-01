@@ -84,4 +84,20 @@ SH
   assert_file_absent "standards-${pair%:*} does not start $tool when no shell file is staged" "$work/$tool.log"
 done
 
+check_real_shfmt() {
+  local name
+  printf '#!/usr/bin/env bash\nif true; then\n\techo "a"\nfi\n' | tee "$work/formatted" >correct.sh
+  printf '#!/usr/bin/env bash\nif   true;then\n echo "a"\n  fi\n' | tee untidy >untidy.sh
+  sh "$remote/.lefthook/pre-commit/standards-format-shell.sh" correct.sh untidy.sh untidy
+  assert_exit 'standards-format-shell succeeds with the real shfmt' 0 "$?"
+  for name in correct.sh untidy.sh untidy; do
+    assert_silent "standards-format-shell leaves $name in the layout of shfmt" "$(cmp "$work/formatted" "$name" 2>&1)"
+  done
+}
+if command -v shfmt >/dev/null 2>&1; then
+  check_real_shfmt
+else
+  skip_case 'shfmt not installed'
+fi
+
 [[ $FAILED -eq 0 ]] || exit 1

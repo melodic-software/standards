@@ -198,6 +198,15 @@ check_lint_systemd() {
   expect_stated_fix_passes 'the right name of the setting' "$job" app.service other/app.service
   write_unit app.service 'ExecStart=/opt/not-on-this-machine'
   expect_stated_fix_passes 'a program that this machine does not have' "$job" app.service
+
+  write_unit web.service 'Restrat=always' 'ExecStart=/bin/true'
+  printf '%s\n' '[Socket]' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_stated_fix_passes 'an unknown setting in a unit that is not staged' "$job" web.socket
+  printf '%s\n' '[Socket]' 'Listen=/run/web.sock' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_job_fails 'an unknown setting beside one in a unit that is not staged' 'web.socket:2: Unknown key' "$job" web.socket
+  assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
+  write_unit worker@.service 'Type=oneshot'
+  expect_job_fails 'a template without a command, which systemd-analyze names as an instance' 'worker@i.service: Service has no ExecStart=' "$job" worker@.service
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
   check_lint_systemd
