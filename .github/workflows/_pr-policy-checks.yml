@@ -3,10 +3,6 @@ name: _PR Policy Checks
 on:
   workflow_call:
     inputs:
-      earlier-pass:
-        description: True when merge_group reuses an earlier PR pass (only Check Callers runs live).
-        type: boolean
-        default: false
       run-shell:
         description: Run the shell contract tests.
         type: boolean
@@ -37,7 +33,6 @@ permissions: {}
 jobs:
   check-policy-suites:
     name: Check Policy Suites
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -138,7 +133,6 @@ jobs:
 
   check-distribution-and-pr:
     name: Check Distribution And PR Convention
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -178,7 +172,7 @@ jobs:
 
   check-cloud-and-actions:
     name: Check Cloud And Actions
-    if: ${{ !inputs.earlier-pass && inputs.run-policy }}
+    if: ${{ inputs.run-policy }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -332,7 +326,6 @@ jobs:
 
   check-core-languages:
     name: Check Core Languages
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -424,7 +417,7 @@ jobs:
 
   check-platforms:
     name: Check Platforms
-    if: ${{ !inputs.earlier-pass && inputs.run-platforms }}
+    if: ${{ inputs.run-platforms }}
     permissions:
       contents: read
     strategy:
