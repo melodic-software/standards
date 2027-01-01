@@ -13,11 +13,31 @@
 | `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
 | `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
 | `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
-| `refusedCommands` | Deny rules, also with options between the words | Not translated yet: needs a [`.rules` file](https://developers.openai.com/codex/rules), a type that the language coverage check does not know | Deny rules that match only the first words. A command refused by another argument than an option is left out |
+| `refusedCommands` | Deny rules, also with options between the words, and with a path before a command of one word | [`prefix_rule` entries](https://learn.chatgpt.com/docs/agent-configuration/rules) in `codex.rules`, only for a [command of one word](#commands-that-codex-does-not-refuse) | Deny rules that match only the first words. A command refused by another argument than an option is left out |
 
-**Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them yet. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
+**Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
 **Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
+
+**Agents open web pages with `playwright-cli`, not with a Windows browser.** Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `powershell.exe` or `cmd.exe`. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
+
+## Commands that Codex does not refuse
+
+Codex compares only the first words of a command with a rule, and its documentation calls rules experimental. An `argument` can stand anywhere, and options can stand before the second word, as in `gh -R acme/demo release create`. A rule for such a command would miss calls, so the adapter writes none and lists the command in [`codex-not-enforced.json`](rendered/codex-not-enforced.json):
+
+- `gh pr merge --admin`
+- `gh api pulls/*/merge`
+- `gh api mergePullRequest`
+- `gh release create`
+- `gh release new`
+- `gh release upload`
+- `git credential fill`
+- `powershell.exe Start-Process*msedge`
+- `powershell.exe Start-Process*chrome`
+- `cmd.exe start*msedge`
+- `cmd.exe start*chrome`
+
+No tool loads `codex.rules` from here: placing it in `~/.codex/rules/` belongs in `dotfiles`.
 
 ## What belongs elsewhere
 

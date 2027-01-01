@@ -1,0 +1,11 @@
+prefix_rule(
+    pattern = ["msedge.exe"],
+    decision = "forbidden",
+    justification = "Open web pages with playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome.",
+)
+
+prefix_rule(
+    pattern = ["chrome.exe"],
+    decision = "forbidden",
+    justification = "Open web pages with playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome.",
+)

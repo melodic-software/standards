@@ -1,0 +1,13 @@
+[
+  "gh pr merge --admin",
+  "gh api pulls/*/merge",
+  "gh api mergePullRequest",
+  "gh release create",
+  "gh release new",
+  "gh release upload",
+  "git credential fill",
+  "powershell.exe Start-Process*msedge",
+  "powershell.exe Start-Process*chrome",
+  "cmd.exe start*msedge",
+  "cmd.exe start*chrome"
+]
