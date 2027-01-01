@@ -14,6 +14,7 @@ import {
   limitEndsAt,
   nextLookAt,
   type RefusedReview,
+  type Review,
 } from "./decide-starts.ts";
 import { rerunReviews } from "./rerun-reviews.ts";
 import { settings } from "./settings.ts";
@@ -44,9 +45,19 @@ const refusal = (number: number, rest: Partial<RefusedReview> = {}): RefusedRevi
   ...rest,
 });
 
+const loss = (number: number, rest: Partial<Review> = {}): Review => ({
+  repository: "tools",
+  number,
+  startedAt: NOW - 2 * HOUR - number * MINUTE,
+  runId: number,
+  attempts: 1,
+  ...rest,
+});
+
 const decide = (
   refused: RefusedReview[],
   rest: {
+    lost?: Review[];
     resultTimes?: number[];
     alarm?: Alarm;
     ignoreBefore?: number;
@@ -54,9 +65,10 @@ const decide = (
     now?: number;
   } = {},
 ) =>
-  decideStarts(
+  decideStarts<Review>(
     {
       refused,
+      lost: [],
       resultTimes: [],
       alarm: undefined,
       ignoreBefore: undefined,
@@ -67,7 +79,7 @@ const decide = (
     settings,
   );
 
-const numbers = (reviews: readonly RefusedReview[]) => reviews.map(({ number }) => number);
+const numbers = (reviews: readonly Review[]) => reviews.map(({ number }) => number);
 
 interface SimulatedReview extends RefusedReview {
   isDone: boolean;
@@ -141,7 +153,7 @@ function simulate(scenario: Scenario) {
   return { starts, mostAtOnce, checks, reviews, now };
 }
 
-test("without a refused review there is nothing to do", () => {
+test("without a refused or lost review there is nothing to do", () => {
   const nothing = { running: [], start: [], notStarted: [], alarm: undefined };
   assert.deepEqual(decide([]), nothing);
 });
@@ -308,6 +320,45 @@ test("every review ends for random limits", () => {
   }
 });
 
+test("a lost review starts without a limit of its own, and not while a limit is active", () => {
+  const lost = [loss(1)];
+  const alone = decide([], { lost });
+  assert.deepEqual(numbers(alone.start), [1]);
+  assert.equal(alone.alarm?.until, NOW + MINUTE);
+  const limited = decide([refusal(2)], { lost });
+  assert.deepEqual(limited.start, []);
+  assert.equal(limited.alarm?.until, NOW + 5 * HOUR);
+  const isOver = refusal(2, { resetsAt: NOW - 1 });
+  assert.deepEqual(numbers(decide([isOver], { lost }).start), [1, 2]);
+  assert.deepEqual(numbers(decide([refusal(2)], { lost, ignoreBefore: NOW }).start), [1, 2]);
+});
+
+test("refused and lost reviews share the places, the longest wait first", () => {
+  const refused = [1, 2, 3].map((number) => refusal(number, { resetsAt: NOW }));
+  const lost = [11, 12, 13].map((number) => loss(number));
+  const plan = decide(refused, { lost });
+  assert.deepEqual(numbers(plan.start), [13, 12, 11, 3]);
+  assert.equal(plan.start.length, settings.reviewsAtOnce);
+  const running = [14, 15].map((number) => loss(number, { startedAt: NOW - 5 * MINUTE }));
+  const next = decide(refused, { lost: [...lost, ...running] });
+  assert.deepEqual(
+    [numbers(next.running), numbers(next.start)],
+    [
+      [14, 15],
+      [13, 12],
+    ],
+  );
+});
+
+test("a start of a lost review without effect is tried again only by the next hourly run", () => {
+  const lost = [loss(1)];
+  const tried = decide([], { lost }).alarm?.tried;
+  assert.deepEqual(tried, ["1.1"]);
+  const second = decide([], { lost, tried: new Set(tried) });
+  assert.deepEqual([numbers(second.notStarted), second.start], [[1], []]);
+  assert.equal(second.alarm, undefined);
+});
+
 interface FakePullRequest {
   repository: string;
   number: number;
@@ -316,6 +367,8 @@ interface FakePullRequest {
   reset?: string;
   type?: string;
   runs?: object[];
+  reviews?: object[];
+  status?: string | null;
   isDraft?: boolean;
   label?: string;
 }
@@ -334,10 +387,14 @@ const run = (rest: object = {}) => ({
 
 const toNode = (pullRequest: FakePullRequest) => {
   const { repository, number, type, sha, outcome, reset, isDraft = false, label } = pullRequest;
+  const { status = "PENDING" } = pullRequest;
   return {
     number,
     headRefOid: HEAD,
     isDraft,
+    commits: {
+      nodes: [{ commit: { status: status === null ? null : { context: { state: status } } } }],
+    },
     labels: { nodes: label === undefined ? [] : [{ name: "bug" }, { name: label }] },
     repository: { name: repository },
     comments: {
@@ -374,6 +431,13 @@ function createGitHub(pullRequests: FakePullRequest[], alarms: object[] = [], mi
       }),
     ],
     [/\/pr-review-rerun-refused\.yml\/runs\?/u, () => ({ workflow_runs: alarms })],
+    [
+      /\/on-pull-request-review\.yml\/runs\?/u,
+      (path) => ({
+        workflow_runs:
+          pullRequests.find(({ repository }) => path.includes(`/${repository}/`))?.reviews ?? [],
+      }),
+    ],
     [
       /\/jobs\?/u,
       () => ({
@@ -429,43 +493,115 @@ test("only a refused review of the newest commit, written by the reviewer, count
   ]);
 });
 
-test("where a push starts the review, the refused run itself starts again", () => {
-  const { gh, calls } = createGitHub([
-    {
-      repository: "ci-workflows",
-      number: 1,
-      runs: [
-        run({ id: 3, created_at: "2026-12-06T14:20:00Z" }),
-        run({ id: 4, conclusion: "skipped" }),
-        run({ id: 5, conclusion: "failure" }),
-      ],
-    },
-  ]);
-  assert.deepEqual(rerun(gh).starts, [
-    { repository: "ci-workflows", number: 1, run: 5, attempt: 1, target: "runs/5" },
-  ]);
-  assert.ok(calls.some(({ path }) => path.includes("/on-pull-request-review.yml/runs?")));
+const ENDED_LONG_AGO = run({ updated_at: "2026-12-06T13:59:59Z" });
+
+const FAILED_REVIEW = run({ id: 8, conclusion: "failure", display_title: `PR review ${HEAD}` });
+
+const lostReview = (repository: string, rest: Partial<FakePullRequest> = {}): FakePullRequest => ({
+  repository,
+  number: 1,
+  sha: "b".repeat(40),
+  status: null,
+  runs: [ENDED_LONG_AGO],
+  reviews: [FAILED_REVIEW],
+  ...rest,
 });
 
-test("where a push starts the review, runs for Dependabot and by hand are found too", () => {
-  const { gh } = createGitHub([{ repository: "ci-workflows", number: 1, runs: [] }]);
-  const rerunWith = (followed: object[], byHand: object[]) =>
-    rerun((args, body) => {
-      const route = args.at(-1) ?? "";
-      if (route.includes("runs?event=workflow_run&")) return { workflow_runs: followed };
-      if (route.includes("runs?event=workflow_dispatch&") && route.includes("/ci-workflows/")) {
-        return { workflow_runs: byHand };
-      }
-      return gh(args, body);
-    });
-  const title = `Dependabot review ${HEAD}`;
-  const followed = [run({ id: 3 }), run({ id: 4, display_title: title })];
-  const early = run({ id: 5, updated_at: "2026-12-06T13:30:00Z" });
-  assert.equal(rerunWith(followed, [run({ id: 6 })]).starts[0]?.target, "runs/4");
-  assert.equal(rerunWith([run({ id: 3 })], [early, run({ id: 6 })]).starts[0]?.target, "runs/6");
-  const unclear = rerunWith([], [run({ id: 6 }), run({ id: 7 })]);
-  assert.deepEqual(unclear.starts, []);
-  assert.match(unclear.problems[0] ?? "", /several runs by hand/u);
+test("a lost review is started, and the search itself reads the review status", () => {
+  const { gh, calls } = createGitHub([
+    lostReview("lost"),
+    lostReview("reviewed", { status: "SUCCESS" }),
+  ]);
+  const queries: string[] = [];
+  const { starts, problems, failures, summary } = rerun((args, body) => {
+    if (args[0] === "graphql") queries.push(args.join(" "));
+    return gh(args, body);
+  });
+  assert.deepEqual(starts, [
+    { repository: "lost", number: 1, run: 7, attempt: 1, target: "jobs/2" },
+  ]);
+  assert.deepEqual([problems, failures], [[], []]);
+  assert.match(
+    summary,
+    /Refused reviews: 0, of them 0 running and 0 to start\. Lost reviews: 1, of them 0 running and 1 to start\. Next check: /u,
+  );
+  assert.equal(queries.length, 1);
+  assert.match(queries[0] ?? "", /status \{ context\(name: "Pull Request Review"\)/u);
+  assert.ok(calls.every(({ path }) => !path.includes("/reviewed/")));
+});
+
+test("a started lost review is not started again while it may still run", () => {
+  const again = (rest: object) => {
+    const runs = [run({ run_attempt: 2, run_started_at: "2026-12-06T14:50:00Z", ...rest })];
+    const { starts, problems, summary } = rerun(createGitHub([lostReview("lost", { runs })]).gh);
+    assert.deepEqual(problems, []);
+    return { starts: starts.length, isRunning: summary.includes("Lost reviews: 1, of them 1 run") };
+  };
+  const running = { starts: 0, isRunning: true };
+  assert.deepEqual(again({ status: "in_progress", conclusion: null }), running);
+  assert.deepEqual(again({ updated_at: "2026-12-06T14:51:00Z" }), running);
+  assert.deepEqual(again({ updated_at: "2026-12-06T13:59:59Z" }), { starts: 1, isRunning: false });
+});
+
+test("a pull request whose review is not lost is left alone", () => {
+  const inProgress = run({ status: "in_progress", conclusion: null });
+  const failed = run({ conclusion: "failure", updated_at: "2026-12-06T13:10:00Z" });
+  const notLost: Record<string, Partial<FakePullRequest>> = {
+    "checks running": { runs: [inProgress] },
+    "checks ended an hour ago": { runs: [run({ updated_at: "2026-12-06T14:00:00Z" })] },
+    "checks failed": { runs: [failed, ENDED_LONG_AGO] },
+    "repeated checks failed": { runs: [{ ...failed, run_attempt: 2 }] },
+    "no checks": { runs: [] },
+    draft: { isDraft: true },
+    "needs-human": { label: "needs-human" },
+    "do-not-merge": { label: "do-not-merge" },
+    "review never ran": { reviews: [] },
+    "review skipped": { reviews: [{ ...FAILED_REVIEW, conclusion: "skipped" }] },
+    "review succeeded without a verdict": {
+      reviews: [{ ...FAILED_REVIEW, conclusion: "success" }, FAILED_REVIEW],
+    },
+    "review runs again": {
+      reviews: [{ ...FAILED_REVIEW, status: "in_progress", conclusion: null }, FAILED_REVIEW],
+    },
+    "review of another commit failed": {
+      reviews: [{ ...FAILED_REVIEW, display_title: `PR review ${"b".repeat(40)}` }],
+    },
+    verdict: { sha: HEAD, outcome: "pass" },
+    ...Object.fromEntries(
+      ["EXPECTED", "ERROR", "FAILURE", "PENDING", "SUCCESS"].map((status) => [status, { status }]),
+    ),
+  };
+  for (const [name, rest] of Object.entries(notLost)) {
+    const { starts, problems, failures, summary } = rerun(
+      createGitHub([lostReview("one", rest)]).gh,
+    );
+    assert.deepEqual([starts, problems, failures], [[], [], []], name);
+    assert.match(summary, /Lost reviews: 0,/u, name);
+  }
+  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+    const skipped = { ...FAILED_REVIEW, conclusion: "skipped" };
+    const reviews = [skipped, { ...FAILED_REVIEW, conclusion }];
+    assert.equal(rerun(createGitHub([lostReview("one", { reviews })]).gh).starts.length, 1);
+  }
+});
+
+test("a lost review waits for an active usage limit and keeps the limits for attempts and age", () => {
+  const limited = createGitHub([
+    lostReview("lost"),
+    { repository: "refused", number: 2, reset: "2026-12-06T20:00:00Z" },
+  ]);
+  const waiting = rerun(limited.gh);
+  assert.deepEqual(waiting.starts, []);
+  assert.match(waiting.summary, /Lost reviews: 1, of them 0 running and 0 to start\./u);
+  const { gh } = createGitHub([
+    lostReview("often", { runs: [{ ...ENDED_LONG_AGO, run_attempt: settings.maxAttempts }] }),
+    lostReview("old", { runs: [{ ...ENDED_LONG_AGO, created_at: "2026-11-06T13:00:00Z" }] }),
+  ]);
+  const { starts, problems, summary } = rerun(gh);
+  assert.deepEqual(starts, []);
+  assert.match(problems[0] ?? "", /^The lost review of often#1 .*had 10 attempts/u);
+  assert.match(problems[1] ?? "", /^The lost review of old#1 .*too old/u);
+  assert.match(summary, /Lost reviews: 2,/u);
 });
 
 test("a review that cannot start again is reported and does not stop the others", () => {
@@ -474,9 +610,8 @@ test("a review that cannot start again is reported and does not stop the others"
     { repository: "often", number: 2, runs: [run({ run_attempt: settings.maxAttempts })] },
     { repository: "old", number: 3, runs: [run({ created_at: "2026-11-06T13:00:00Z" })] },
     { repository: "none", number: 4, runs: [] },
-    { repository: "ci-workflows", number: 5, runs: [] },
-    { repository: "good", number: 6 },
-    { repository: "broken", number: 7 },
+    { repository: "good", number: 5 },
+    { repository: "broken", number: 6 },
   ]);
   const answer: GhApi = (args, body) => {
     if (args.at(-1)?.includes("/broken/")) throw new Error("Not Found\n(HTTP 404)\n");
@@ -489,19 +624,18 @@ test("a review that cannot start again is reported and does not stop the others"
   );
   assert.match(
     summary,
-    /^Read 7 open pull requests in 7 repositories\. Refused reviews: 7, of them 0 running and 1 to start\./u,
+    /^Read 6 open pull requests in 6 repositories\. Refused reviews: 6, of them 0 running and 1 to start\./u,
   );
   const expected = [
     /hangs#1 .*does not end/u,
     /often#2 .*had 10 attempts/u,
     /old#3 .*too old/u,
     /none#4 .*has not passed/u,
-    /ci-workflows#5 .*was not found/u,
   ];
   assert.equal(problems.length, expected.length);
   for (const [index, pattern] of expected.entries()) assert.match(problems[index] ?? "", pattern);
   assert.equal(failures.length, 1);
-  assert.match(failures[0] ?? "", /broken#7 .*Not Found \(HTTP 404\)/u);
+  assert.match(failures[0] ?? "", /broken#6 .*Not Found \(HTTP 404\)/u);
 });
 
 test("the summary counts what was read, also when nothing waits", () => {

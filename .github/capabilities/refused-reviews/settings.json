@@ -6,6 +6,5 @@
   "reviewMaxMinutes": 60,
   "reviewsAtOnce": 4,
   "maxAttempts": 10,
-  "maxRunAgeDays": 30,
-  "reviewOnPushRepositories": ["ci-workflows"]
+  "maxRunAgeDays": 30
 }
