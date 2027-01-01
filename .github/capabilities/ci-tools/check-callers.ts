@@ -31,6 +31,7 @@ const LANGUAGE_COVERAGE_ENGINE = "components/check-defaults/check-language-cover
 const RATCHET_ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
 const RUN_CHECKS_OPTIONS = ".github/actions/resolve-run-checks-options/resolve.ts";
+const CHECK_DEFAULTS_READER = ".github/actions/resolve-run-checks-options/check-defaults.ts";
 const ZIZMOR_CONFIG_RESOLVER = ".github/actions/resolve-zizmor-config";
 const ZIZMOR_INPUTS = ".github/actions/zizmor/collected-files.sh";
 const ZIZMOR_AUDITED = [0, 11, 12, 13, 14];
@@ -112,9 +113,10 @@ async function resolveCallerOptions(
       opts: Readonly<Record<string, unknown>>,
     ) => Readonly<Record<string, string>>;
   };
-  const checkDefaults: unknown = JSON.parse(
-    fs.readFileSync(path.join(standards, CHECK_DEFAULTS), "utf8"),
-  );
+  const { readCheckDefaults } = (await importFromCiWorkflows(CHECK_DEFAULTS_READER)) as {
+    readonly readCheckDefaults: (standardsRoot: string) => unknown;
+  };
+  const checkDefaults = readCheckDefaults(standards);
   return resolveRunChecksOptions({ rootDir: caller, checkDefaults, optionsJson });
 }
 
