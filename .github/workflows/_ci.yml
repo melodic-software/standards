@@ -98,6 +98,7 @@ jobs:
               .gitattributes
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-format-go.sh
               .lefthook/pre-commit/standards-go.sh
               components/check-defaults/**
               components/go-analysis/**
@@ -201,6 +202,7 @@ jobs:
               .golangci.yml
               go.work
               go.work.sum
+              .lefthook/pre-commit/standards-format-go.sh
               .lefthook/pre-commit/standards-go.sh
               components/go-analysis/**
               .lefthook/pre-commit/standards-lua.sh
