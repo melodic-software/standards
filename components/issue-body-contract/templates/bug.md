@@ -73,7 +73,7 @@ If the comment gives none, or the content will never come, delete the line or se
 
 <!-- The first message about the bug, if someone else sent it. -->
 
-**Quote:** <!-- Verbatim, with who wrote it. In a public repository: a summary without names or private details. "Unknown" -->
+**Quote:** <!-- Verbatim, with who wrote it. "Unknown" -->
 **Source:** <!-- Permalink to the message. -->
 
 <details>
