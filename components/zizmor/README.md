@@ -14,14 +14,10 @@ repositories. It sets five rules:
 - `dangerous-triggers` ignores the four synced `workflow_run` callers by file
   name; see [Ignored callers](#ignored-callers). The rule stays on for every
   other workflow.
-- `unpinned-uses` enforces the floating-vs-pinned action policy in
-  [ADR-0010](../../docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md)
-  by mapping its trusted publishers to `ref-pin` in
-  [`.github/zizmor.yaml`](../../.github/zizmor.yaml) and leaving every other
-  publisher at zizmor's default `hash-pin` (moved by Dependabot under the
-  cooldown above). zizmor matches owners case-sensitively, so each spelling in
-  use has its own entry in `.github/zizmor.yaml` and any other spelling falls
-  to `hash-pin`.
+- `unpinned-uses` enforces
+  [ADR-0014](../../docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md):
+  `melodic-software/*` may use a readable ref (`ref-pin`), and every other
+  publisher, official vendors included, needs a full commit (`hash-pin`).
 
 These rules only relax or repeat zizmor's defaults, so reading this file cannot add a
 finding to a repository.
@@ -29,7 +25,9 @@ finding to a repository.
 `zizmor` recognizes `.github/workflows/actions.lock`
 ([workflow lockfiles](https://docs.zizmor.sh/usage/#workflow-lockfiles)) and `parallel:` step blocks
 ([parallel steps](https://docs.zizmor.sh/usage/#parallel-step))
-under this config with no additional overrides. Org-wide lockfile adoption and
+under this config with no additional overrides. A tag that the lockfile covers is no
+`unpinned-uses` finding in a workflow. In a composite action (`action.yml`) it stays one, because
+[a lockfile does not cover those](https://docs.zizmor.sh/usage/#workflow-lockfiles). Org-wide lockfile adoption and
 workflow authoring conventions live in
 [`standards/engineering/github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md).
 
@@ -176,11 +174,11 @@ instead.
 ## Verification
 
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
-and `fixtures/`. A first-party reusable on `@main` and `@v1`, a first-party composite action on `@main`, a
-GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
-each other vendor owner, and a Dependabot file with a 7-day cooldown audit
+and `fixtures/`. A first-party reusable and a first-party composite action on `@main` and `@v1`, a
+GitHub action and a third-party action pinned to a commit, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
-synced ignored callers, while the same trigger in another file fails. A third-party
-tag (`fixtures/bad/`) and a 3-day cooldown still fail. A configless control run
-flags the first-party refs, the vendor tags and these four callers; it fails once
+synced ignored callers, while the same trigger in another file fails. A vendor or third-party
+tag (`fixtures/bad/`) fails unless `actions.lock` covers it, and inside a composite action it fails
+even then. A 3-day cooldown fails too. A configless control run
+flags the first-party refs and these four callers; it fails once
 zizmor's defaults change, which is the trigger to recheck this policy.

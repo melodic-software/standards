@@ -8,7 +8,6 @@
       ".github/ISSUE_TEMPLATE/task.md",
       ".github/PULL_REQUEST_TEMPLATE.md",
       ".github/dependabot.yml",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -21,7 +20,6 @@
     ],
     "melodic-software/agent-prompts": [
       ".editorconfig",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -42,7 +40,6 @@
     ],
     "melodic-software/automation-console": [
       ".editorconfig",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -85,7 +82,6 @@
     ],
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -154,7 +150,6 @@
     ],
     "melodic-software/gh-preflight": [
       ".editorconfig",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -203,7 +198,6 @@
     "melodic-software/pr-pipeline-sandbox": [
       ".editorconfig",
       ".github/dependabot.yml",
-      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
@@ -261,7 +255,6 @@
   "sources": {
     "melodic-software/.github": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
@@ -279,7 +272,6 @@
     },
     "melodic-software/agent-prompts": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
@@ -300,7 +292,6 @@
     },
     "melodic-software/automation-console": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
@@ -343,7 +334,6 @@
     },
     "melodic-software/claude-code-account-rotation": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       "eng/dotnet-analysis/BannedSymbols.production.txt": "components/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt": "components/dotnet-analysis/BannedSymbols.txt",
@@ -412,7 +402,6 @@
     },
     "melodic-software/gh-preflight": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".editorconfig": ".editorconfig",
       ".github/workflows/on-issue-triage.yml": "components/issue-triage/on-issue-triage.yml",
@@ -460,7 +449,6 @@
     },
     "melodic-software/pr-pipeline-sandbox": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
-      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
       ".editorconfig": ".editorconfig",
@@ -518,7 +506,6 @@
   },
   "sourceModes": {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": "100644",
-    "components/codeql-scan/maintenance-scan-codeql.yml": "100644",
     "components/command-label/on-command-label.yml": "100644",
     "components/dependabot-policy/github-actions.dependabot.yml": "100644",
     "components/dotnet-analysis/BannedSymbols.production.txt": "100644",
@@ -559,12 +546,14 @@
       ".github/ISSUE_TEMPLATE/bug-report.yml": "components/issue-body-contract/forms/bug-report.yml",
       ".github/ISSUE_TEMPLATE/feature-request.yml": "components/issue-body-contract/forms/feature-request.yml",
       ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml",
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
     "melodic-software/agent-prompts": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
@@ -572,6 +561,7 @@
       ".node-version": ".node-version"
     },
     "melodic-software/automation-console": {
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
@@ -589,6 +579,7 @@
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
     },
     "melodic-software/claude-code-account-rotation": {
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
@@ -604,6 +595,7 @@
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/gh-preflight": {
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
@@ -612,6 +604,7 @@
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
+      ".github/workflows/maintenance-scan-codeql.yml": "components/codeql-scan/maintenance-scan-codeql.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-merge-group-review-status.yml": "components/pr-review/on-merge-group-review-status.yml",
@@ -671,8 +664,9 @@
       "3164162f0afc3de80a66b20ef3368405fcc24c3a"
     ],
     "components/codeql-scan/maintenance-scan-codeql.yml": [
-      "cea527499038b814896c35e9438f34d07c9b1ca0",
       "a43d3ddba582c910308ecaaf447f03b85d9d674d",
+      "da107cba5f5c9fd73cc9b4427fd42fced03f97e3",
+      "cea527499038b814896c35e9438f34d07c9b1ca0",
       "bc4145629a44698f5722feafccc3130d2a56c1a2"
     ],
     "components/comment-hygiene/comment-hygiene-patterns.sh": [

@@ -3,10 +3,6 @@ import { FIRST_TRIES, needsRetest, RETEST_TRIES } from "./final-test.mjs";
 
 const ARMS = ["current", "proposed"];
 const ERRORS_IN_A_ROW = 5;
-const AWS_DOCUMENTATION_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
-
-export const withoutExampleKeys = (answer) =>
-  answer.replaceAll(AWS_DOCUMENTATION_KEYS, "[example key]");
 
 function readVerdict(text) {
   try {
@@ -37,8 +33,12 @@ function reasonToStop({ kind, message }, failedInARow) {
     : undefined;
 }
 
-/** Runs all jobs until one hits a usage limit, too many fail in a row, or the time is up. Gives the reason why it stopped. */
-export async function runJobs(jobs, work, { workers, endsAt, onError }) {
+/** Runs all jobs until one hits a usage limit, `overUsage` gives a reason, too many fail in a row, or the time is up. Gives the reason why it stopped. */
+export async function runJobs(
+  jobs,
+  work,
+  { workers, endsAt, onError, overUsage = () => undefined },
+) {
   const waiting = [...jobs];
   let failedInARow = 0;
   let stopped;
@@ -51,8 +51,8 @@ export async function runJobs(jobs, work, { workers, endsAt, onError }) {
   }
   async function worker() {
     while (waiting.length > 0 && !stopped) {
-      if (Date.now() >= endsAt) stopped = "deadline";
-      else await runNext();
+      stopped = Date.now() >= endsAt ? "deadline" : overUsage();
+      if (!stopped) await runNext();
     }
   }
   await Promise.all(Array.from({ length: workers }, worker));

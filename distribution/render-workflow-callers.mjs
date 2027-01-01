@@ -53,40 +53,6 @@ const VERIFY_TRIGGER_JOB = `  verify-trigger:
     with:
       run-when-disabled: false`;
 
-function renderCodeqlScan() {
-  return `name: Maintenance Scan CodeQL
-
-on:
-  schedule:
-    - cron: "17 7 * * *"
-  workflow_dispatch:
-    inputs:
-      force:
-        description: Run CodeQL analysis even when the latest scan is current.
-        required: false
-        type: boolean
-        default: false
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}
-  cancel-in-progress: false
-
-jobs:
-  maintenance-scan-codeql:
-    name: Maintenance Scan CodeQL
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    cache-mode: none
-    uses: ${ciUses(".github/workflows/maintenance-scan-codeql.yml")}
-    with:
-      force: \${{ inputs.force || false }}
-`;
-}
-
 function renderSecurityScan() {
   return `name: Maintenance Scan Secrets And Code
 
@@ -103,7 +69,7 @@ concurrency:
 
 jobs:
   maintenance-scan-secrets-and-code:
-    name: Maintenance Scan Secrets And Code
+    name: Secrets And Code
     permissions:
       contents: read
     cache-mode: none
@@ -161,7 +127,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
-    name: Unblock Pull Request${ONE_BOX_CALL}
+    name: Unblock${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -205,7 +171,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status${ONE_BOX_CALL}
+    name: Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -308,7 +274,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   analyze-telemetry:
-    name: Analyze Telemetry
+    name: Telemetry
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
@@ -368,7 +334,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
-    name: Recover Red Main${ONE_BOX_CALL}
+    name: Recover${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -401,7 +367,6 @@ export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
-  const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
   const prReview = renderPrReview();
@@ -409,8 +374,6 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
-    ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
     ".github/workflows/on-command-label.yml": commandLabel,
     "components/issue-triage/on-issue-triage.yml": issueTriage,

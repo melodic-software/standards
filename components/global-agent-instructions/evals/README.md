@@ -50,22 +50,26 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 | `ships` | 0 | The proposed text passed the final test |
 | `does-not-ship` | 1 | It did not |
 | `partial` | 0 | `--cases` or `--tries` limited the run, so it decides nothing |
-| `unfinished` | 3 | A usage limit, the deadline or repeated errors stopped the run |
+| `unfinished` | 3 | A usage limit, the deadline or repeated errors stopped the run, or too much of a limit was used to start |
 
 `--agent`, `--command` and `--model` choose the tool that is tested, the command that starts it and its model. Only `claude-code` has an entry in [`agents.mjs`](agents.mjs) so far. Another tool needs an entry with its own way to load the rule text. `--grader-model` is separate, so every tool gets the same grader.
 
 <!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
 
+A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` and `compare-graders.mjs` don't check the usage.
+
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
+
+Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs`](withhold-refused.mjs) therefore asks the scanner of the action `scan-upload` about each answer, together with the grader's reason, before the upload. An answer that the scanner refuses is left out and not masked, and its verdict stays in `results.jsonl`. The summary and `results/left-out.jsonl` name the case, text, try and rule. The action then scans what is left, and nothing is uploaded when it refuses anything or when the scanner fails.
 
 ## Cases
 
-`cases/<set>/<topic>.json` holds 362 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+`cases/<set>/<topic>.json` holds 553 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
 - **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
-- **Privacy:** this repository is public. Use no real person, address, private repository, path or amount.
+- **Privacy:** this repository is public. Use no real private person, address, private repository, path or amount. Practitioners who publish their work may be named as a source to look at, never with an invented statement.
 
 ## Which cases run
 

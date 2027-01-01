@@ -7,9 +7,12 @@ import { render as codex } from "./adapters/codex.mjs";
 
 export const RENDERED = path.join(import.meta.dirname, "rendered");
 
-export function renderAll() {
+export function readPreferences() {
   const source = path.join(import.meta.dirname, "preferences.json");
-  const preferences = JSON.parse(readFileSync(source, "utf8"));
+  return JSON.parse(readFileSync(source, "utf8"));
+}
+
+export function renderAll(preferences = readPreferences()) {
   return Object.assign({}, ...[antigravity, claudeCode, codex].map((adapt) => adapt(preferences)));
 }
 

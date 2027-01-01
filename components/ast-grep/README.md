@@ -60,6 +60,19 @@ Review these, which no rule reads:
 
 The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. The [comment rule](../../standards/engineering/code-comments.md) decides what a comment there may say, so only one that links an outside source stays. The rule covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
 
+## Browser started outside the launcher
+
+`browser-started-outside-launcher-{javascript,typescript,tsx}` reports code that starts or joins a browser by itself: a Playwright or Puppeteer `launch`, `launchServer` or `connect`, `launchPersistentContext`, `connectOverCDP`, and `spawn` or `exec` and their variants with the name or path of a browser program. The fix is `browserNamed` from [`libraries/browser-launcher`](https://github.com/melodic-software/tools/tree/main/libraries/browser-launcher), which the rule leaves out.
+
+Review these, which the rule does not see:
+
+- An alias, such as `const c = chromium; c.launch()`.
+- The path of a browser program in a variable, or a browser behind another program, such as `spawn("cmd", ["/c", "start", "msedge"])`.
+- Python, PowerShell and shell.
+- Edge through the launcher, as in `browserNamed("windows-edge")`.
+
+The text decides, so a regular expression that reads a browser name, as in `pattern.exec("firefox")`, and a command with a path that ends in one, as in `execSync("git log -- src/chromium ")`, are false findings.
+
 ## Anti-tautology and empty tests
 
 These rules block test theater at Layer 2 (`gate: new-only`), enforcing [`standards/engineering/testing-strategy.md`](../../standards/engineering/testing-strategy.md) and [`standards/review/testing.md`](../../standards/review/testing.md#quality-over-volume):
@@ -91,7 +104,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Lua, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever, shell listings that hide a failure, banned shell commands, `catch` blocks that drop an error, tautological self-comparison assertions, and empty JS/TS test bodies. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Lua, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever, shell listings that hide a failure, banned shell commands, `catch` blocks that drop an error, browsers started outside the launcher, tautological self-comparison assertions, and empty JS/TS test bodies. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch, and ShellCheck has none for a wait without a limit. `ast-grep` fills that gap without custom plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.

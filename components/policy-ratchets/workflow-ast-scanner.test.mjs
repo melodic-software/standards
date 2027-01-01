@@ -375,6 +375,27 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
   );
 });
 
+test("evaluateActionShaPins accepts @v1 only from ci-workflows, whose tag is protected, and @main from every own repository", () => {
+  const namesAt = (...references) =>
+    evaluateActionShaPins(
+      workflowFiles("own", "jobs:", ...references.map((it) => `      - uses: ${it}`)),
+      "error",
+    ).map(({ name }) => name);
+  const shared = "melodic-software/ci-workflows/.github/actions/setup";
+  const others = [
+    "melodic-software/standards/.github/actions/sync",
+    "melodic-software/standards/.github/workflows/sync.yml",
+    "melodic-software/tools",
+  ];
+  const at = (ref) => [shared, ...others].map((it) => `${it}@${ref}`);
+  assert.deepEqual(namesAt(...at("main")), []);
+  assert.deepEqual(
+    namesAt(...at("v1")),
+    others.map((it) => `${it}@v1`),
+  );
+  assert.deepEqual(namesAt(...at("v2")), at("v2"));
+});
+
 test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonically while honoring ratchets.mode enforcing", () => {
   const existing = { path: ".github/scripts/old.mjs", content: "export {};\n" };
   const added = { path: ".github/scripts/new.cjs", content: "module.exports = {};\n" };
@@ -502,7 +523,7 @@ test("evaluateActionShaPins flags unpinned external workflows, mutable docker://
   );
 });
 
-test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows only, in strict mode too", () => {
+test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows and actions only, in strict mode too", () => {
   const files = workflowFiles(
     "canary-tag",
     "name: Canary Tag",
@@ -528,7 +549,6 @@ test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows only, i
         "melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
         "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
         "melodic-software/standards/.github/workflows/run-checks.yml@v1",
-        "melodic-software/ci-workflows/.github/actions/setup-pinned-node@v1",
       ],
       `strict: ${strict}`,
     );

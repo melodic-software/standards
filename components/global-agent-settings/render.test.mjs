@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { RENDERED, renderAll } from "./render.mjs";
+import { RENDERED, readPreferences, renderAll } from "./render.mjs";
 
 const contentOf = (name, text) => (name.endsWith(".json") ? JSON.parse(text) : text);
 
@@ -92,5 +92,88 @@ test("Antigravity CLI gets no rule that could never match", () => {
     "command(gh release new)",
     "command(gh release upload)",
     "command(git credential fill)",
+    "command(msedge.exe)",
+    "command(chrome.exe)",
+  ]);
+});
+
+test("a command that starts a Windows browser or names its path is refused, and others are not", () => {
+  for (const command of [
+    "msedge.exe https://example.com",
+    '"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" https://example.com',
+    "/mnt/c/Chrome/chrome.exe",
+    'powershell.exe -Command "Start-Process msedge https://example.com"',
+    "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -c 'Start-Process chrome'",
+    "cmd.exe /c start msedge https://example.com",
+    "/mnt/c/Windows/System32/cmd.exe /c start chrome",
+    "ls /mnt/c/Chrome/chrome.exe",
+  ]) {
+    assert.ok(refusedByClaudeCode(command), command);
+  }
+  for (const command of [
+    "playwright-cli open https://example.com",
+    "playwright-cli attach --extension=chrome",
+    "powershell.exe -Command Get-Date",
+    "cmd.exe /c dir",
+  ]) {
+    assert.ok(!refusedByClaudeCode(command), command);
+  }
+});
+
+test("starting a Windows browser from PowerShell is refused, and starting another program is not", () => {
+  const { deny } = JSON.parse(renderAll()["claude-code.json"]).permissions;
+  const refused = (command) =>
+    deny
+      .filter((rule) => rule.startsWith("PowerShell("))
+      .map((rule) =>
+        rule.slice("PowerShell(".length, -1).split("*").map(RegExp.escape).join("[^]*"),
+      )
+      .some((pattern) => new RegExp(`^${pattern}$`, "u").test(command));
+  assert.ok(refused("Start-Process msedge https://example.com"));
+  assert.ok(refused("Start-Process -FilePath chrome"));
+  assert.ok(!refused("Start-Process notepad"));
+});
+
+const renderPlanted = (...refusedCommands) => renderAll({ ...readPreferences(), refusedCommands });
+
+test("a planted command of one word is refused by Claude Code and Codex", () => {
+  const planted = { command: ["planted.exe"], reason: 'Use "other" instead.' };
+  const files = renderPlanted(planted, { command: ["bare.exe"] });
+  const { deny } = JSON.parse(files["claude-code.json"]).permissions;
+  assert.deepEqual(
+    deny.filter((rule) => rule.includes("planted.exe")),
+    [
+      "Bash(planted.exe*)",
+      "PowerShell(planted.exe*)",
+      "Bash(*/planted.exe*)",
+      "PowerShell(*/planted.exe*)",
+    ],
+  );
+  assert.equal(
+    files["codex.rules"],
+    `prefix_rule(
+    pattern = ["planted.exe"],
+    decision = "forbidden",
+    justification = "Use \\"other\\" instead.",
+)
+
+prefix_rule(
+    pattern = ["bare.exe"],
+    decision = "forbidden",
+)
+`,
+  );
+  assert.deepEqual(JSON.parse(files["codex-not-enforced.json"]), []);
+});
+
+test("a planted command that Codex cannot enforce is reported and gets no rule", () => {
+  const files = renderPlanted(
+    { command: ["planted.exe"], argument: "open*page" },
+    { command: ["planted", "sub", "word"] },
+  );
+  assert.equal(files["codex.rules"], "");
+  assert.deepEqual(JSON.parse(files["codex-not-enforced.json"]), [
+    "planted.exe open*page",
+    "planted sub word",
   ]);
 });

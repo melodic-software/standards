@@ -21,7 +21,7 @@ trap 'rm -rf -- "$project"' EXIT
 make_repo "$project"
 mkdir -p "$project/.github/workflows"
 cp "$config" "$project/.github/"
-cp "$fixtures/good/first-party-float.yml" "$fixtures/good/vendor-float.yml" "$project/.github/workflows/"
+cp "$fixtures/good/first-party-float.yml" "$project/.github/workflows/"
 cp "$fixtures/good/dependabot.yml" "$project/.github/"
 
 flagged_triggers() { grep -A1 -F '[dangerous-triggers]' <<<"$1"; }
@@ -30,7 +30,7 @@ audit() { (cd "$project" && zizmor --offline --no-progress --color=never -- "$@"
 for input in . .github .github/workflows; do
   out="$(audit "$input")"
   rc=$?
-  assert_exit "first-party and vendor refs and a 7-day cooldown audit clean (input $input)" 0 "$rc"
+  assert_exit "first-party refs, commit pins and a 7-day cooldown audit clean (input $input)" 0 "$rc"
   assert_not_contains "no unpinned-uses finding (input $input)" "$out" 'unpinned-uses'
 done
 
@@ -41,13 +41,14 @@ assert_nonzero 'a 3-day cooldown fails with the config' "$rc"
 assert_contains 'dependabot-cooldown flags the 3-day cooldown' "$out" 'dependabot-cooldown'
 cp "$fixtures/good/dependabot.yml" "$project/.github/"
 
-cp "$fixtures/bad/third-party-tag.yml" "$project/.github/workflows/"
+cp "$fixtures/bad/third-party-tag.yml" "$fixtures/bad/vendor-tag.yml" "$project/.github/workflows/"
 out="$(audit .)"
 rc=$?
-assert_nonzero 'a third-party tag still fails with the config' "$rc"
+assert_nonzero 'a tag of another publisher fails with the config' "$rc"
 assert_contains 'the third-party tag is rejected' "$out" 'third-party-tag.yml:'
 assert_not_contains 'first-party refs stay admitted' "$out" 'first-party-float.yml:'
-assert_not_contains 'vendor refs stay admitted' "$out" 'vendor-float.yml:'
+vendor_uses="$(grep -c 'uses:' "$fixtures/bad/vendor-tag.yml")"
+assert_eq 'every vendor tag is rejected' "$vendor_uses" "$(grep -c 'vendor-tag.yml:' <<<"$out")"
 
 cat <<'EOF' >"$project/.github/workflows/parallel-steps.yml"
 name: parallel-steps
@@ -68,18 +69,37 @@ version: 'v0.0.3'
 workflows:
   '.github/workflows/third-party-tag.yml':
     - 'docker/setup-buildx-action@v3'
-dependencies:
-  'docker/setup-buildx-action@v3':
-    ref: 'v3'
-    commit: 'sha1-0123456789abcdef0123456789abcdef01234567'
-    owner_id: 5429470
-    repo_id: 295610011
+EOF
+lock="$project/.github/workflows/actions.lock"
+vendor_refs="$(sed -n 's/^ *- uses: //p' "$fixtures/bad/vendor-tag.yml")"
+{
+  printf "  '.github/workflows/vendor-tag.yml':\n"
+  while IFS= read -r ref; do printf "    - '%s'\n" "$ref"; done <<<"$vendor_refs"
+  printf 'dependencies:\n'
+  while IFS= read -r ref; do
+    printf "  '%s':\n    ref: '%s'\n" "$ref" "${ref##*@}"
+    printf "    commit: 'sha1-0123456789abcdef0123456789abcdef01234567'\n    owner_id: 1\n    repo_id: 1\n"
+  done <<<"docker/setup-buildx-action@v3"$'\n'"$vendor_refs"
+} >>"$lock"
+out="$(audit .)"
+rc=$?
+assert_exit 'tags locked in actions.lock and parallel steps audit clean' 0 "$rc"
+assert_not_contains 'actions.lock clears unpinned-uses for every tag' "$out" 'unpinned-uses'
+
+mkdir -p "$project/.github/actions/own"
+cat <<'EOF' >"$project/.github/actions/own/action.yml"
+name: own
+description: Uses a vendor tag that the lock names
+runs:
+  using: composite
+  steps:
+    - uses: github/codeql-action/init@v4
 EOF
 out="$(audit .)"
 rc=$?
-assert_exit 'third-party tag locked in actions.lock and parallel steps audit clean' 0 "$rc"
-assert_not_contains 'actions.lock clears unpinned-uses for the third-party tag' "$out" 'unpinned-uses'
-rm "$project/.github/workflows/parallel-steps.yml" "$project/.github/workflows/actions.lock"
+assert_nonzero 'actions.lock does not clear a tag inside an own composite action' "$rc"
+assert_contains 'the composite action is the one that fails' "$out" 'actions/own/action.yml:'
+rm -r "$project/.github/actions" "$project/.github/workflows/parallel-steps.yml" "$lock"
 
 callers=(
   components/pr-unblock/on-pull-request-unblock.yml
@@ -87,7 +107,7 @@ callers=(
   components/red-main-recovery/on-red-main-recovery.yml
   components/work-implement/on-work-implement.yml
 )
-rm "$project/.github/workflows/third-party-tag.yml"
+rm "$project/.github/workflows/third-party-tag.yml" "$project/.github/workflows/vendor-tag.yml"
 for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; done
 out="$(audit .)"
 rc=$?
@@ -106,7 +126,6 @@ out="$(audit .)"
 rc=$?
 assert_nonzero 'first-party refs fail without the config (removal tripwire)' "$rc"
 assert_contains 'control run flags first-party refs' "$out" 'first-party-float.yml:'
-assert_contains 'control run flags vendor tags' "$out" 'vendor-float.yml:'
 triggers="$(flagged_triggers "$out")"
 for caller in "${callers[@]}"; do
   assert_contains "control run flags the trigger of ${caller##*/}" "$triggers" "${caller##*/}:"
