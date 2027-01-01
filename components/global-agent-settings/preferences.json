@@ -50,6 +50,38 @@
     },
     {
       "command": ["git", "credential", "fill"]
+    },
+    {
+      "command": ["msedge.exe"],
+      "reason": "Open web pages with playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome."
+    },
+    {
+      "command": ["chrome.exe"],
+      "reason": "Open web pages with playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome."
+    },
+    {
+      "command": ["powershell.exe"],
+      "argument": "Start-Process*msedge"
+    },
+    {
+      "command": ["powershell.exe"],
+      "argument": "Start-Process*chrome"
+    },
+    {
+      "command": ["Start-Process"],
+      "argument": "msedge"
+    },
+    {
+      "command": ["Start-Process"],
+      "argument": "chrome"
+    },
+    {
+      "command": ["cmd.exe"],
+      "argument": "start*msedge"
+    },
+    {
+      "command": ["cmd.exe"],
+      "argument": "start*chrome"
     }
   ],
   "native": {
