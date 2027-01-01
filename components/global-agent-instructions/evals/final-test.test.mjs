@@ -59,16 +59,15 @@ function simulate(currentRates, proposedRates) {
   return { ships: shipped / RUNS, firstCaseCaught: firstCaseCaught / RUNS };
 }
 
-const isAbout = (share, expected) => Math.abs(share - expected) < 0.02;
+const assertAbout = (share, expected) =>
+  assert.ok(Math.abs(share - expected) < 0.02, `${share}, expected about ${expected}`);
 
 test("an identical text ships in about 92 % or 87 % of the runs", () => {
-  assert.ok(isAbout(simulate(LIVE_TEXT_PASS_RATES, LIVE_TEXT_PASS_RATES).ships, 0.92));
-  assert.ok(
-    isAbout(
-      simulate(PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31)
-        .ships,
-      0.87,
-    ),
+  assertAbout(simulate(LIVE_TEXT_PASS_RATES, LIVE_TEXT_PASS_RATES).ships, 0.92);
+  assertAbout(
+    simulate(PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31)
+      .ships,
+    0.87,
   );
 });
 
@@ -76,16 +75,14 @@ test("a text that is 2 points worse ships in about 4 % of the runs", () => {
   for (const rates of [LIVE_TEXT_PASS_RATES, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31]) {
     const kept = 1 - (0.02 * TOTAL_CASES) / rates.reduce((sum, rate) => sum + rate, 0);
     const worse = rates.map((rate) => rate * kept);
-    assert.ok(isAbout(simulate(rates, worse).ships, 0.04));
+    assertAbout(simulate(rates, worse).ships, 0.04);
   }
 });
 
 test("a case that always passed and then loses half is caught in about 80 % of the runs", () => {
-  assert.ok(
-    isAbout(
-      simulate([1, ...LIVE_TEXT_PASS_RATES], [0.5, ...LIVE_TEXT_PASS_RATES]).firstCaseCaught,
-      0.8,
-    ),
+  assertAbout(
+    simulate([1, ...LIVE_TEXT_PASS_RATES], [0.5, ...LIVE_TEXT_PASS_RATES]).firstCaseCaught,
+    0.8,
   );
 });
 
