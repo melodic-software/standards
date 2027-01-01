@@ -16,9 +16,9 @@ So a repository states only what differs. In a pull request the stricter of the 
 
 ## Git hook budget
 
-`gitHookBudgetMs` is the time in milliseconds that all jobs of one Git hook, such as `pre-commit`, may take together. It holds for every repository, so no `automation.json` can change it. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
+`gitHookBudgetMs` holds one number for each Git hook, `pre-commit` and `pre-push`: the time in milliseconds that all jobs of this hook may take together. The numbers hold for every repository, so no `automation.json` can change them. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
 
-A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
+A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
 ## Command timing
 
