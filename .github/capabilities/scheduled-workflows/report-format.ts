@@ -128,14 +128,14 @@ const VERSION = "The default branch of each listed repository at the time of its
 const RECOVERY_CRITERION =
   "- Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
 
-const FIX_CRITERION =
-  "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run.";
+const FIX =
+  "Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run.";
 
-const COUNTING_CRITERION =
-  "- A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
+const COUNTING_RULE =
+  "A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
 
-const NON_FIX_CRITERION =
-  "- Disabling the workflow, removing its schedule, ignoring the failed step, or only raising `timeout-minutes` is not a fix.";
+const NOT_A_FIX =
+  "Disabling the workflow, removing its schedule, ignoring the failed step, or only raising `timeout-minutes` is not a fix.";
 
 const LIMITS_SOURCE = `[the audit that sets these limits](https://github.com/${OWNER}/standards/blob/main/.github/capabilities/scheduled-workflows/report-format.ts)`;
 
@@ -192,9 +192,8 @@ export function renderIssueBody({
       "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
       "acceptance-criteria": [
         RECOVERY_CRITERION,
-        FIX_CRITERION,
-        COUNTING_CRITERION,
-        NON_FIX_CRITERION,
+        "",
+        [FIX, COUNTING_RULE, NOT_A_FIX].join(" "),
       ].join("\n"),
       ...(copy.outOfScope === undefined ? {} : { "out-of-scope": copy.outOfScope }),
       diagnosis: { "root-cause": stateText("unknown", states) },

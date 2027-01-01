@@ -18,7 +18,7 @@ const IMPACT =
   "Until they are fixed, its findings leave a gap in workflow security, action pinning or dependency updates.";
 const DEPENDABOT_FIX_NOTE = `Where a Dependabot finding names its own fix, make the change in the file it names, which can be the policy in \`${OWNER}/standards\`.`;
 const NOT_A_FIX =
-  "- Not a fix: a `# zizmor: ignore` comment, deleting `.github/dependabot.yml` or one of its `updates` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails";
+  "Not a fix: a `# zizmor: ignore` comment, deleting `.github/dependabot.yml` or one of its `updates` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails";
 
 export type FleetAuditIssueInput =
   | {
@@ -66,6 +66,7 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
           ...shared,
           "acceptance-criteria": [
             `- Every finding listed under ${actualHeading} is resolved on the default branch. Proof: the daily audit rewrites this list and closes this issue once the default branch passes.`,
+            "",
             `${NOT_A_FIX}.`,
           ].join("\n"),
           "expected-behavior": `The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
@@ -90,6 +91,7 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
           ...shared,
           "acceptance-criteria": [
             `- Every finding of the checks named under ${actualHeading} in \`${input.repository}\` is resolved on the default branch. Proof: the next daily fleet audit passes with zero findings; close this issue once it passes (the audit does not close it).`,
+            "",
             `${NOT_A_FIX}, because the next audit reopens it.`,
           ].join("\n"),
           "expected-behavior": [
