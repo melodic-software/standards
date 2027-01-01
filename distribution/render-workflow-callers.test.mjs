@@ -233,7 +233,6 @@ test("each caller job holds only the write permissions it needs", () => {
     ["analyze-telemetry", ["id-token", "issues"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
-    ["maintenance-scan-codeql", ["security-events"]],
     ["pr-check-contract", ["pull-requests"]],
     ["report-review-status", ["id-token"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
@@ -252,11 +251,7 @@ test("each caller job holds only the write permissions it needs", () => {
 });
 
 test("each lane checks both switches locally or through a shared workflow", () => {
-  const jobsOutsideLanes = new Set([
-    "maintenance-scan-codeql",
-    "maintenance-scan-secrets-and-code",
-    "pr-check-contract",
-  ]);
+  const jobsOutsideLanes = new Set(["maintenance-scan-secrets-and-code", "pr-check-contract"]);
   const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
   assert.ok(laneStarts.length > 0);
   for (const { source, id, job } of laneStarts) {

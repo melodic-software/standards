@@ -336,7 +336,6 @@ test("every online link-check caller is managed for exactly the repository it na
 test("only paid scanning features split callers by visibility", () => {
   const visibilities = (component) =>
     new Set(targetsManaging(component).map((target) => isPublicTarget(target)));
-  assert.deepEqual(visibilities("codeql-scan"), new Set([true]));
   assert.deepEqual(visibilities("security-scan-caller"), new Set([false]));
 });
 
@@ -349,7 +348,6 @@ test("the code scan that needs no paid feature goes to every private target", ()
 
 test("standards' own copies of the synced callers match their sources", async () => {
   for (const [source, local] of [
-    ["codeql-scan/maintenance-scan-codeql.yml", "maintenance-scan-codeql.yml"],
     ["pr-check-contract/pr-check-contract.yml", "pr-check-contract.yml"],
   ]) {
     assert.equal(
