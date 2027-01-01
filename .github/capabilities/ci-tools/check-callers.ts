@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parse as parseJsonc } from "jsonc-parser";
 import { parse as parseYaml } from "yaml";
 
-import { findPlace, type ZizmorFinding } from "../fleet-audit/repo-checks.ts";
+import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 
 interface Finding {
   readonly file: string;
