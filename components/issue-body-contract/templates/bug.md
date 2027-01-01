@@ -1,60 +1,84 @@
 ---
-# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json and components/pr-convention-policy/policy.json.
+# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.
 name: Bug
 about: Something works differently than agreed.
 title: ""
 type: Bug
 ---
 
-## Goal
+<!--
+Comments are instructions. Write the content, then delete the comment.
+If content is still missing, write the state that the comment gives in quotes.
+If the comment gives none, or the content will never come, delete the line or section. Whoever has the content later adds it back in the same place.
+-->
 
-<!-- Required when filing. The result and why it matters, in one to three sentences. No solution. Only the owner changes this. -->
+## Summary
 
-## Questions for @[person]
+<!-- What fails, where and for whom, in one or two sentences. -->
 
-<!-- Optional: delete this section if not used. Decisions and steps only this person can make or do, each with a recommendation. -->
+## Environment
 
-## Open questions
+**Version:** <!-- The version that showed the failure. "Unknown" -->
+**Commit:** <!-- If that version is not a release. -->
+**Operating system:** <!-- With the browser or runtime, if one was involved. "Unknown" -->
 
-<!-- Optional: delete this section if not used. What an agent must still find out, as a plain list. An answer moves to "Decisions". -->
+## Reproduction
 
-## Acceptance criteria
-
-<!-- Required before work starts. One result per item with its proof: "Result. Proof: how it is checked." Images, videos, reports and long logs belong in an issue artifact, added after filing: `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`. A single image may also be attached to the text itself: `gh issue edit <number> --attach ./image.png`. -->
-
-## Constraints
-
-<!-- Optional: delete this section if not used. Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone. -->
-
-## Out of scope
-
-<!-- Optional: delete this section if not used. What a reader could reasonably expect here but this issue does not do. -->
+**Steps:** <!-- Minimal steps to reproduce. Nobody has reproduced them: start with "Unverified". No steps: "Unknown". -->
+**Trigger:** <!-- The one condition that sets it off. -->
+**Frequency:** <!-- How often it fails, out of how many tries. "Unknown" -->
 
 ## Expected behavior
 
-<!-- Required when filing. What should happen, with a link to where it was agreed. If there is none: "Not agreed yet." -->
+<!-- What should happen, with a link to where it was agreed. Not agreed: start with "Proposed". No proposal: "Undecided". -->
 
 ## Actual behavior
 
-<!-- Required when filing. What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code. -->
+<!-- What happens instead. Observed or reported facts only. -->
 
-## Steps to reproduce
+## Evidence
 
-<!-- Optional: delete this section if not used. The shortest command or steps that show it. -->
+<!-- What shows the failure without running it. Long logs go into an issue artifact. -->
 
-## Root cause
+**Screenshot:**
+**Recording:**
+**Logs:**
 
-<!-- Optional: delete this section if not used. The checked cause. A guess belongs in "Open questions". -->
+## Acceptance criteria
+
+<!-- One testable result per item, with its verification method. "Undecided" -->
+
+## Key interfaces
+
+<!-- Names and contracts that the fix touches. No file paths. -->
+
+## Out of scope
+
+<!-- Deliberate exclusions that a reader could expect here. -->
+
+## Diagnosis
+
+**Root cause:** <!-- Only when proven. "Unknown" -->
+**Hypotheses:** <!-- Possible causes, until one is proven. -->
+
+## Open questions
+
+<!-- What research or a test can still answer. Decisions go into the pinned comment "Action required". -->
 
 ## Context
 
-<!-- Optional: delete this section if not used. Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked. -->
+<!-- Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field "Relationships". -->
+
+## Original report
+
+<!-- The first message about the bug, if someone else sent it. -->
+
+**Quote:** <!-- Verbatim, with who wrote it. "Unknown" -->
+**Source:** <!-- Permalink to the message. -->
 
 <details>
-<summary>Decisions</summary>
+<summary>Decision log</summary>
 
-## Decisions
-
-<!-- Optional: delete this section if not used. What was decided, by whom, when and why, newest first. Includes the approval of the goal. -->
+<!-- Each decision, with who, when and why. -->
 
 </details>

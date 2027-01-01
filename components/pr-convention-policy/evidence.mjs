@@ -1,7 +1,7 @@
 const fill = (text, values) =>
   text.replaceAll(/\{(\w+)\}/gu, (_, name) => values[name] ?? `{${name}}`);
 
-export const evidenceGuidance = ({ guidance, places }, kind) => fill(guidance, places[kind]);
+const evidenceGuidance = ({ guidance, places }, kind) => fill(guidance, places[kind]);
 
 const REPOSITORY = "owner/repository";
 

@@ -33,10 +33,10 @@ test("the text of the relock pull request passes the pull request convention", (
     fs.readFileSync(path.join(ROOT, "components/pr-convention-policy/policy.json"), "utf8"),
   );
   assert.ok(title.allowedTypes.includes(options.title.split(/[(!:]/u)[0]), options.title);
-  assert.ok(
-    rules.noIssueMarkers.some((marker) => body.startsWith(`${marker}: `)),
-    body,
-  );
+  const sections = [...rules.requiredSections, ...rules.optionalSections];
+  for (const [, heading] of body.matchAll(/^## (.+)$/gmu)) {
+    assert.ok(sections.includes(heading), heading);
+  }
   for (const section of rules.requiredSections) {
     assert.match(body, new RegExp(`^## ${section}\n\n[^#\\s]`, "mu"));
   }

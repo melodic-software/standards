@@ -34,7 +34,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## PR contract policy
 
-`prContractPolicy` in [`manifest.json`](manifest.json) supplies the organization's PR headings to repositories without a `PULL_REQUEST_TEMPLATE.md`. [`gh-preflight`](https://github.com/melodic-software/gh-preflight#external-provider-manifest-preflightproviderv1) and the [`check-contract` gate in `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/pr-require-checks/check-contract) honor [`body.sectionAliases`](../pr-convention-policy/policy.json).
+`prContractPolicy` in [`manifest.json`](manifest.json) supplies the organization's PR headings to repositories without a `PULL_REQUEST_TEMPLATE.md`. [`gh-preflight`](https://github.com/melodic-software/gh-preflight#external-provider-manifest-preflightproviderv1) and the [`check-contract` gate in `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/pr-require-checks/check-contract) read it.
 
 ## Policies for the built-in checks
 

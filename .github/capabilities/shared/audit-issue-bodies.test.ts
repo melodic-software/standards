@@ -140,6 +140,14 @@ const AUDIT_VARIANTS: readonly AuditVariant[] = [
 
 const LEGACY_HEADINGS = new Set(["severity", "severity justification", "fix"]);
 
+function withBugSections(
+  change: (keys: readonly string[]) => readonly string[],
+): IssueBodyContract["types"] {
+  const { bug } = COMMITTED_CONTRACT.types;
+  assert.ok(bug !== undefined);
+  return { ...COMMITTED_CONTRACT.types, bug: { ...bug, sections: change(bug.sections) } };
+}
+
 test("all four audit issue texts satisfy the live bug contract, keep line-1 markers, omit legacy headings, and keep all key facts", () => {
   const bugType = COMMITTED_CONTRACT.types.bug;
   assert.ok(bugType !== undefined);
@@ -162,7 +170,7 @@ test("all four audit issue texts satisfy the live bug contract, keep line-1 mark
       variant.name,
     );
 
-    const parsed = parseBodySections(body, COMMITTED_CONTRACT.headingLevels);
+    const parsed = parseBodySections(body, COMMITTED_CONTRACT);
     const headings = parsed.map((section) => section.heading);
     for (const requiredHeading of requiredHeadings) {
       const section = parsed.find((item) => item.heading === requiredHeading);
@@ -211,25 +219,21 @@ test("components/zizmor/file-issues.mjs delegates public fleet-audit rendering t
 
 test("contract evolution: adding a required section rejects all four rendered texts", () => {
   for (const stage of ["filing", "ready"] as const satisfies readonly RequirementStage[]) {
-    const mutated = structuredClone(COMMITTED_CONTRACT) as {
-      schemaVersion: number;
-      headingLevels: number[];
-      sections: Record<string, IssueBodyContract["sections"][string]>;
-      types: Record<
-        string,
-        { name: string; about: string; template: string; nativeType: string; sections: string[] }
-      >;
+    const mutated: IssueBodyContract = {
+      ...COMMITTED_CONTRACT,
+      sections: {
+        ...COMMITTED_CONTRACT.sections,
+        "verification-log": {
+          heading: "Verification log",
+          requiredFrom: stage,
+          description: "Evidence collected before filing or triage.",
+        },
+      },
+      types: withBugSections((keys) => [...keys, "verification-log"]),
     };
-    mutated.sections["verification-log"] = {
-      heading: "Verification log",
-      requiredFrom: stage,
-      description: "Evidence collected before filing or triage.",
-    };
-    mutated.types.bug?.sections.push("verification-log");
 
     for (const variant of AUDIT_VARIANTS) {
-      const body = variant.render();
-      const errors = validateIssueBody(body, { type: "bug", contract: mutated });
+      const errors = validateIssueBody(variant.render(), { type: "bug", contract: mutated });
       assert.ok(
         errors.some((error) => error.includes('Missing required section "Verification log"')),
         `${variant.name} (${stage}): ${errors.join("; ")}`,
@@ -238,25 +242,16 @@ test("contract evolution: adding a required section rejects all four rendered te
   }
 });
 
-test("contract evolution: removing an optional used section rejects all four rendered texts", () => {
-  for (const removedKey of ["constraints", "steps-to-reproduce"] as const) {
-    const mutated = structuredClone(COMMITTED_CONTRACT) as {
-      schemaVersion: number;
-      headingLevels: number[];
-      sections: Record<string, IssueBodyContract["sections"][string]>;
-      types: Record<
-        string,
-        { name: string; about: string; template: string; nativeType: string; sections: string[] }
-      >;
+test("contract evolution: removing a used section rejects all four rendered texts", () => {
+  for (const removedKey of ["diagnosis", "reproduction"] as const) {
+    const mutated: IssueBodyContract = {
+      ...COMMITTED_CONTRACT,
+      types: withBugSections((keys) => keys.filter((key) => key !== removedKey)),
     };
-    const bugType = mutated.types.bug;
-    assert.ok(bugType !== undefined);
-    bugType.sections = bugType.sections.filter((key) => key !== removedKey);
     const removedHeading = COMMITTED_CONTRACT.sections[removedKey]?.heading ?? "";
 
     for (const variant of AUDIT_VARIANTS) {
-      const body = variant.render();
-      const errors = validateIssueBody(body, { type: "bug", contract: mutated });
+      const errors = validateIssueBody(variant.render(), { type: "bug", contract: mutated });
       assert.ok(
         errors.some((error) => error.includes(`Unknown heading "${removedHeading}"`)),
         `${variant.name} (removed ${removedKey}): ${errors.join("; ")}`,
@@ -266,27 +261,23 @@ test("contract evolution: removing an optional used section rejects all four ren
 });
 
 test("contract evolution: renaming headings propagates dynamically to all four renderers without code changes", () => {
-  const renamed = structuredClone(COMMITTED_CONTRACT) as {
-    schemaVersion: number;
-    headingLevels: number[];
-    sections: Record<
-      string,
-      { heading: string; requiredFrom: RequirementStage; description: string; folded?: boolean }
-    >;
-    types: IssueBodyContract["types"];
+  const { summary, "actual-behavior": actual } = COMMITTED_CONTRACT.sections;
+  assert.ok(summary !== undefined && actual !== undefined);
+  const renamed: IssueBodyContract = {
+    ...COMMITTED_CONTRACT,
+    headingLevels: [3, 4],
+    sections: {
+      ...COMMITTED_CONTRACT.sections,
+      summary: { ...summary, heading: "Overview" },
+      "actual-behavior": { ...actual, heading: "Observed failure" },
+    },
   };
-  const goalDef = renamed.sections.goal;
-  const actualDef = renamed.sections["actual-behavior"];
-  assert.ok(goalDef !== undefined && actualDef !== undefined);
-  goalDef.heading = "Objective";
-  actualDef.heading = "Observed failure";
-  renamed.headingLevels = [3, 4];
 
   for (const variant of AUDIT_VARIANTS) {
     const body = variant.render(renamed);
-    assert.ok(body.includes("### Objective\n\n"), variant.name);
+    assert.ok(body.includes("### Overview\n\n"), variant.name);
     assert.ok(body.includes("### Observed failure\n\n"), variant.name);
-    assert.ok(!body.includes("## Goal\n"), variant.name);
+    assert.ok(!body.includes("## Summary\n"), variant.name);
     assert.ok(!body.includes("under Actual behavior"), variant.name);
     assert.deepEqual(validateIssueBody(body, { type: "bug", contract: renamed }), [], variant.name);
   }
@@ -334,18 +325,18 @@ test("property: all four audit renderers stay contract-compliant across randomiz
     "inline `code` with ## heading",
     "error[artipacked]: persist-credentials not disabled",
   ] as const;
-  const expectedBugOrder = (COMMITTED_CONTRACT.types.bug?.sections ?? [])
-    .filter((key) =>
-      [
-        "goal",
-        "acceptance-criteria",
-        "constraints",
-        "expected-behavior",
-        "actual-behavior",
-        "steps-to-reproduce",
-      ].includes(key),
-    )
-    .map((key) => COMMITTED_CONTRACT.sections[key]?.heading);
+  const headingsInOrder = (optionalKey: string): (string | undefined)[] =>
+    (COMMITTED_CONTRACT.types.bug?.sections ?? [])
+      .filter(
+        (key) => key === optionalKey || COMMITTED_CONTRACT.sections[key]?.requiredFrom !== "never",
+      )
+      .map((key) => COMMITTED_CONTRACT.sections[key]?.heading);
+  const expectedOrder: Readonly<Record<string, (string | undefined)[]>> = {
+    "scheduled-public": headingsInOrder("out-of-scope"),
+    "scheduled-private": headingsInOrder(""),
+    "fleet-public": headingsInOrder("context"),
+    "fleet-private": headingsInOrder("context"),
+  };
 
   const scheduledVisibilities: readonly RepositoryVisibility[] = ["public", "private"];
   for (let iteration = 0; iteration < 50; iteration += 1) {
@@ -414,8 +405,8 @@ test("property: all four audit renderers stay contract-compliant across randomiz
         `${item.name} #${String(iteration)}`,
       );
       assert.deepEqual(
-        parseBodySections(item.body, COMMITTED_CONTRACT.headingLevels).map((s) => s.heading),
-        expectedBugOrder,
+        parseBodySections(item.body, COMMITTED_CONTRACT).map((s) => s.heading),
+        expectedOrder[item.name],
         `${item.name} order #${String(iteration)}`,
       );
     }

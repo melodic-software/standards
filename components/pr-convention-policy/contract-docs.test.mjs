@@ -13,7 +13,6 @@ import {
   renderTemplate,
   validateInputs,
 } from "./contract-docs.mjs";
-import { evidenceGuidance } from "./evidence.mjs";
 
 const { policy, contract, issueFields } = await loadInputs();
 
@@ -27,29 +26,51 @@ test("the committed records validate", () => {
   assert.deepEqual(validate(policy), []);
 });
 
-test("sectionAliases targeting missing or declared sections are rejected", () => {
-  const missingKeyErrors = validate(withBody({ sectionAliases: { Missing: ["X"] } }));
-  assert.equal(missingKeyErrors.length, 1);
-  assert.match(missingKeyErrors[0], /is not in body\.requiredSections/u);
-
-  const overlapErrors = validate(withBody({ sectionAliases: { Fix: ["Related"] } }));
-  assert.equal(overlapErrors.length, 1);
-  assert.match(overlapErrors[0], /overlaps declared sections/u);
+test("section lines that miss a section or stand in another order are rejected", () => {
+  const { Risk: _risk, ...withoutRisk } = policy.body.sectionLines;
+  const { Summary, ...others } = policy.body.sectionLines;
+  for (const sectionLines of [withoutRisk, { ...others, Summary }]) {
+    const errors = validate(withBody({ sectionLines }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /body\.sectionLines keys .* must equal body\.requiredSections/u);
+  }
 });
 
-test("guidance keys that differ from requiredSections are rejected", () => {
-  const errors = validate(
-    withBody({
-      requiredSections: ["Summary", "Verification"],
-      sectionAliases: undefined,
-      sectionGuidance: { Summary: "s" },
-    }),
-  );
-  assert.equal(errors.length, 1);
-  assert.match(
-    errors[0],
-    /sectionGuidance keys \[Summary\] must equal .*\[Summary, Verification\]/,
-  );
+test("a section without an id, and an id of an undeclared or repeated section, are rejected", () => {
+  const { risk: _risk, ...withoutRisk } = policy.body.sectionIds;
+  for (const sectionIds of [
+    withoutRisk,
+    { ...policy.body.sectionIds, notes: "Notes" },
+    { ...policy.body.sectionIds, overview: "Summary" },
+  ]) {
+    const errors = validate(withBody({ sectionIds }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /body\.sectionIds headings .* must equal body\.requiredSections/u);
+  }
+});
+
+test("a labeled line without an id, a repeated id and a missing that is no state are rejected", () => {
+  const Summary = [
+    { label: "What" },
+    { id: "why", label: "Why" },
+    { id: "why", label: "Reason", description: "x", missing: "Later" },
+    { description: "y", missing: "Met" },
+  ];
+  const at = 'policy.json body.sectionLines["Summary"]';
+  assert.deepEqual(validate(withBody({ sectionLines: { ...policy.body.sectionLines, Summary } })), [
+    `${at} line "What" has no id`,
+    `${at} repeats the id why`,
+    `${at} missing "Later" must be one of Unknown, Undecided, Unverified`,
+    `${at} missing "Met" must be one of Unknown, Undecided, Unverified`,
+  ]);
+});
+
+test("a repeated id or text of a state is rejected", () => {
+  const [first] = policy.states;
+  assert.deepEqual(validate({ ...policy, states: [...policy.states, first] }), [
+    "policy.json states repeats the id unknown",
+    "policy.json states repeats the text Unknown",
+  ]);
 });
 
 test("a title type without a description is rejected", () => {
@@ -74,111 +95,44 @@ test("the guide describes each allowed title type on its own line", () => {
   assert.ok(text.includes("one of these:\n\n- `docs`: Words only.\n- `feat`: A new thing.\n\n"));
 });
 
-test("guidance in a different order than requiredSections is rejected", () => {
+const twoSections = withBody({
+  requiredSections: ["Summary"],
+  optionalSections: ["Notes"],
+  sectionLines: {
+    Summary: [
+      { id: "what", label: "What", description: "One line." },
+      { id: "why", label: "Why" },
+      { description: "A picture." },
+    ],
+    Notes: [{ description: "More.", missing: "Unknown" }],
+  },
+  closingGuidance: "Closes #N, for each issue.",
+});
+
+test("the template shows the lines of each section between its comment and the closing comment", () => {
+  assert.equal(
+    renderTemplate(twoSections, { templateComment: "Read\nthis." }),
+    "<!--\nRead\nthis.\n-->\n\n" +
+      "## Summary\n\n**What:** <!-- One line. -->\n**Why:**\n\n<!-- A picture. -->\n\n" +
+      '## Notes\n\n<!-- More. "Unknown" -->\n\n' +
+      "<!-- Closes #N, for each issue. -->\n",
+  );
+});
+
+test("the guide separates required from optional sections and names each missing state", () => {
+  const text = renderGuide(twoSections, contract, issueFields);
+  const [required, optional] = text.split("These sections are optional.");
+  assert.ok(required.includes("### Summary\n\n- **What:** One line.\n- **Why:**\n- A picture.\n"));
+  assert.ok(optional.includes('### Notes\n\n- More. If it is missing: "Unknown".\n'));
+  assert.ok(optional.includes("- Closes #N, for each issue.\n"));
+});
+
+test("a section that is both required and optional is rejected", () => {
+  const { Summary, Verification } = policy.body.sectionLines;
   const errors = validate(
-    withBody({
-      requiredSections: ["Summary", "Verification"],
-      sectionAliases: undefined,
-      sectionGuidance: { Verification: "v", Summary: "s" },
-    }),
+    withBody({ optionalSections: ["Summary"], sectionLines: { Summary, Verification } }),
   );
-  assert.equal(errors.length, 1);
-});
-
-test("a policy that drops the steered no-issue marker is rejected", () => {
-  const errors = validate(withBody({ noIssueMarkers: ["No linked issue"] }));
-  assert.deepEqual(errors, [
-    'policy.json body.noIssueMarkers no longer accepts "No related issue"',
-  ]);
-});
-
-test("a policy that drops the steered non-closing marker is rejected", () => {
-  const errors = validate(withBody({ nonClosingMarkers: ["Relates to"] }));
-  assert.deepEqual(errors, ['policy.json body.nonClosingMarkers no longer accepts "Refs"']);
-});
-
-test("a section added to policy appears in the template with its guidance", () => {
-  const text = renderTemplate(
-    withBody({
-      requiredSections: ["Summary", "Risk"],
-      sectionGuidance: { Summary: "one line", Risk: "first\nsecond" },
-      optionalSections: undefined,
-      optionalSectionGuidance: undefined,
-    }),
-  );
-  assert.ok(
-    text.endsWith("## Summary\n\n<!-- one line -->\n\n## Risk\n\n<!--\nfirst\nsecond\n-->\n"),
-  );
-});
-
-const aliasedSections = withBody({
-  requiredSections: ["Summary", "Risk", "Notes"],
-  sectionGuidance: { Summary: "Describe it.", Risk: "Assess it.", Notes: "Add context." },
-  sectionAliases: { Summary: ["Overview"], Risk: ["Impact", "Trade-offs"], Notes: [] },
-});
-
-test("the template keeps section aliases inside their canonical headings' comments", () => {
-  const text = renderTemplate(aliasedSections);
-  assert.ok(text.includes("## Summary\n\n<!-- Describe it. Accepted alias: ## Overview. -->"));
-  assert.ok(
-    text.includes("## Risk\n\n<!-- Assess it. Accepted aliases: ## Impact, ## Trade-offs. -->"),
-  );
-  assert.ok(text.includes("## Notes\n\n<!-- Add context. -->"));
-  assert.doesNotMatch(text, /—/u);
-});
-
-test("the guide lists each section's accepted heading aliases as code", () => {
-  const text = renderGuide(aliasedSections, contract);
-  assert.ok(text.includes("### Summary\n\nDescribe it. Accepted heading alias: `## Overview`.\n"));
-  assert.ok(
-    text.includes(
-      "### Risk\n\nAssess it. Accepted heading aliases: `## Impact`, `## Trade-offs`.\n",
-    ),
-  );
-  assert.ok(text.includes("### Notes\n\nAdd context.\n"));
-  assert.doesNotMatch(text, /—/u);
-});
-
-test("omitting sectionAliases leaves the template and guide free of alias guidance", () => {
-  const withoutAliases = withBody({ sectionAliases: undefined });
-  for (const text of [renderTemplate(withoutAliases), renderGuide(withoutAliases, contract)]) {
-    assert.doesNotMatch(text, /Accepted (?:heading )?alias/u);
-  }
-});
-
-test("optionalSectionGuidance keys must equal optionalSections and stay disjoint from requiredSections", () => {
-  const mismatch = validate(
-    withBody({
-      optionalSections: ["Loosened checks", "Follow-ups"],
-      optionalSectionGuidance: { "Loosened checks": "why" },
-    }),
-  );
-  assert.equal(mismatch.length, 1);
-  assert.match(mismatch[0], /optionalSectionGuidance keys/);
-
-  const overlap = validate(
-    withBody({ optionalSections: ["Summary"], optionalSectionGuidance: { Summary: "dup" } }),
-  );
-  assert.equal(overlap.length, 1);
-  assert.match(overlap[0], /overlaps body\.requiredSections/);
-});
-
-test("rendered template keeps conditional sections inside HTML comments so required headings stay exact", () => {
-  const text = renderTemplate(policy);
-  assert.match(text, /target <=40 lines/);
-  assert.ok(text.includes(evidenceGuidance(policy.evidence, "pullRequest")));
-  assert.match(text, /## Loosened checks/);
-  assert.match(text, /## Follow-ups/);
-  assert.match(text, /## Not verified/);
-  assert.match(
-    text,
-    /Full rules: https:\/\/github\.com\/melodic-software\/standards\/blob\/main\/standards\/process\/filing-prs-and-issues\.md/,
-  );
-  assert.doesNotMatch(text, /—/);
-  const uncommented = text.replace(/<!--[\s\S]*?-->/g, "");
-  assert.doesNotMatch(uncommented, /Closes #/);
-  const headings = [...uncommented.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-  assert.deepEqual(headings, policy.body.requiredSections);
+  assert.ok(errors.some((error) => /overlaps body\.requiredSections: \[Summary\]/u.test(error)));
 });
 
 test("the guide defines a section once and names the types that use it", () => {
@@ -187,6 +141,12 @@ test("the guide defines a section once and names the types that use it", () => {
     sections: {
       shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
       one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
+      two: {
+        heading: "Two",
+        requiredFrom: "ready",
+        lines: [{ id: "version", label: "Version", description: "Number.", missing: "Unknown" }],
+      },
+      "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
     },
     types: {
       a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
@@ -195,12 +155,17 @@ test("the guide defines a section once and names the types that use it", () => {
         about: "Second.",
         template: "b.md",
         nativeType: "Task",
-        sections: ["shared", "one"],
+        sections: ["shared", "one", "two"],
       },
     },
   });
   assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
-  assert.ok(text.includes("- `One` (optional; B; folded in a `<details>` block): Single."));
+  assert.match(text, /- `One` \(optional; B; a `<details>` block .*\): Single\./u);
+  assert.ok(
+    text.includes(
+      '- `Two` (required before work starts; B):\n  - **Version:** Number. If it is missing: "Unknown".\n',
+    ),
+  );
   assert.ok(text.includes("| A | First. | `a.md` | `Bug` |"));
 });
 
@@ -209,7 +174,8 @@ function withEvidence(overrides) {
 }
 
 test("the guide names the place, the commands and every wrong place of evidence once", () => {
-  const text = renderGuide(policy, contract, issueFields);
+  const guide = renderGuide(policy, contract, issueFields);
+  const text = guide.slice(guide.indexOf("\n## Evidence\n"), guide.indexOf("\n## Issues\n"));
   const { places, wrongPlaces } = policy.evidence;
   for (const { place, command, imageCommand } of Object.values(places)) {
     for (const part of [place, command, imageCommand]) {
@@ -217,7 +183,7 @@ test("the guide names the place, the commands and every wrong place of evidence 
     }
   }
   for (const { rule } of wrongPlaces) assert.equal(text.split(rule).length, 2, rule);
-  assert.equal(text.split("[Evidence](#evidence)").length, 3);
+  assert.equal(guide.split("[Evidence](#evidence)").length, 3);
 });
 
 test("an evidence section, placeholder or pattern that does not exist is rejected", () => {

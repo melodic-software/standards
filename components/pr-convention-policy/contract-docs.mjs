@@ -4,20 +4,19 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { evidenceGuidance, validateEvidence } from "./evidence.mjs";
+import { sectionHeading } from "../issue-body-contract/issue-body.mts";
+import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
+import { validateEvidence } from "./evidence.mjs";
+import { missingTexts, POLICY_PATH } from "./states.mts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
-export const POLICY_PATH = path.join(HERE, "policy.json");
 export const CONTRACT_PATH = path.join(ROOT, "components", "issue-body-contract", "contract.json");
 export const ISSUE_FIELDS_PATH = path.join(ROOT, "components", "issue-fields", "fields.json");
 export const OUTPUTS = {
   template: "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
   guide: "standards/process/filing-prs-and-issues.md",
 };
-
-export const NO_ISSUE_MARKER = "No related issue";
-export const NON_CLOSING_MARKER = "Refs";
 
 const STANDARDS_BLOB = "https://github.com/melodic-software/standards/blob/main";
 const OWNER_STOPS =
@@ -31,6 +30,40 @@ function keyMismatch(textsPath, texts, namesPath, names) {
         `policy.json ${textsPath} keys [${keys.join(", ")}] must equal ${namesPath} [${names.join(", ")}] in order`,
       ];
 }
+
+const repeated = (values) => values.filter((value, index) => values.indexOf(value) !== index);
+
+function validateSectionIds({ sectionIds, requiredSections, optionalSections = [] }) {
+  const headings = Object.values(sectionIds ?? {});
+  const sections = [...requiredSections, ...optionalSections];
+  return JSON.stringify(headings) === JSON.stringify(sections)
+    ? []
+    : [
+        `policy.json body.sectionIds headings [${headings.join(", ")}] must equal body.requiredSections and body.optionalSections [${sections.join(", ")}] in order`,
+      ];
+}
+
+function validateLines(name, lines, allowedMissing) {
+  const at = `policy.json body.sectionLines["${name}"]`;
+  const unnamed = lines.filter(({ id, label }) => label && !id);
+  const undefinedStates = lines.filter(
+    ({ missing }) => missing !== undefined && !allowedMissing.includes(missing),
+  );
+  return [
+    ...unnamed.map(({ label }) => `${at} line "${label}" has no id`),
+    ...repeated(lines.flatMap(({ id }) => id ?? [])).map((id) => `${at} repeats the id ${id}`),
+    ...undefinedStates.map(
+      ({ missing }) => `${at} missing "${missing}" must be one of ${allowedMissing.join(", ")}`,
+    ),
+  ];
+}
+
+const validateStates = (states) =>
+  ["id", "text"].flatMap((field) =>
+    repeated(states.map((state) => state[field])).map(
+      (value) => `policy.json states repeats the ${field} ${value}`,
+    ),
+  );
 
 function validateOptionalLifecycleChecks(lifecycle) {
   const checks = [
@@ -92,16 +125,15 @@ export function validateInputs(policy, contract) {
       title.allowedTypes,
     ),
     ...keyMismatch(
-      "body.sectionGuidance",
-      body.sectionGuidance,
-      "body.requiredSections",
-      body.requiredSections,
+      "body.sectionLines",
+      body.sectionLines,
+      "body.requiredSections and body.optionalSections",
+      [...body.requiredSections, ...optionalSections],
     ),
-    ...keyMismatch(
-      "body.optionalSectionGuidance",
-      body.optionalSectionGuidance,
-      "body.optionalSections",
-      optionalSections,
+    ...validateSectionIds(body),
+    ...validateStates(policy.states),
+    ...Object.entries(body.sectionLines).flatMap(([name, lines]) =>
+      validateLines(name, lines, missingTexts(policy.states)),
     ),
   ];
   const overlap = optionalSections.filter((section) => body.requiredSections.includes(section));
@@ -110,80 +142,16 @@ export function validateInputs(policy, contract) {
       `policy.json body.optionalSections overlaps body.requiredSections: [${overlap.join(", ")}]`,
     );
   }
-  for (const [canonical, aliases] of Object.entries(body.sectionAliases ?? {})) {
-    if (!body.requiredSections.includes(canonical)) {
-      errors.push(
-        `policy.json body.sectionAliases key "${canonical}" is not in body.requiredSections`,
-      );
-    }
-    const colliding = aliases.filter(
-      (alias) => body.requiredSections.includes(alias) || optionalSections.includes(alias),
-    );
-    if (colliding.length > 0) {
-      errors.push(
-        `policy.json body.sectionAliases.${canonical} overlaps declared sections: [${colliding.join(", ")}]`,
-      );
-    }
-  }
-  if (!body.noIssueMarkers.includes(NO_ISSUE_MARKER)) {
-    errors.push(`policy.json body.noIssueMarkers no longer accepts "${NO_ISSUE_MARKER}"`);
-  }
-  if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
-    errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
-  }
   errors.push(...validateLifecycle(policy.lifecycle), ...validateEvidence(policy, contract));
   return errors;
 }
 
-function htmlComment(text) {
-  return text.includes("\n") ? `<!--\n${text}\n-->` : `<!-- ${text} -->`;
-}
-
-function sectionGuidance(body, name, format) {
-  const guidance = body.sectionGuidance[name];
-  const aliases = body.sectionAliases?.[name];
-  if (!aliases?.length) return guidance;
-
-  const headings = aliases.map((alias) => `## ${alias}`);
-  const noun = headings.length === 1 ? "alias" : "aliases";
-  return format === "guide"
-    ? `${guidance} Accepted heading ${noun}: ${codeList(headings)}.`
-    : `${guidance} Accepted ${noun}: ${headings.join(", ")}.`;
-}
-
-function renderOptionalTemplateBlock(body) {
-  const optionalSections = body.optionalSections ?? [];
-  if (optionalSections.length === 0) {
-    return "";
-  }
-  const entries = optionalSections
-    .map((name) => `## ${name}: ${body.optionalSectionGuidance[name].replaceAll("\n", " ")}`)
-    .join("\n");
-  return `\n<!--\nOptional sections (uncomment and include only when applicable):\n${entries}\n-->\n`;
-}
-
-export function renderTemplate(policy) {
-  const { body, evidence } = policy;
-  const guidance = (name) => {
-    const own = sectionGuidance(body, name, "template");
-    return name === evidence.places.pullRequest.section
-      ? `${own} ${evidenceGuidance(evidence, "pullRequest")}`
-      : own;
-  };
-  const sections = body.requiredSections
-    .map((name) => `## ${name}\n\n${htmlComment(guidance(name))}\n`)
-    .join("\n");
-  const briefing =
-    body.briefingMaxLines === undefined ? "" : ` (target <=${body.briefingMaxLines} lines)`;
-  const optionalBlock = renderOptionalTemplateBlock(body);
-  return `<!--
-Linkage (first line, plain text, no backticks):
-${body.closingKeywords[0]} #<issue> | ${NON_CLOSING_MARKER}: #<issue> | ${NO_ISSUE_MARKER}: <reason>
-Fill every ## section below${briefing}.
-Full rules: ${STANDARDS_BLOB}/${OUTPUTS.guide}
--->
-
-${sections}${optionalBlock}`;
+export function renderTemplate(policy, contract) {
+  const sections = Object.entries(policy.body.sectionLines).map(
+    ([name, lines]) => `## ${name}\n\n${renderLines(lines)}`,
+  );
+  const closing = renderLines([{ description: policy.body.closingGuidance }]);
+  return `${[renderTemplateComment(contract.templateComment), ...sections, closing].join("\n\n")}\n`;
 }
 
 function codeList(items, separator = ", ") {
@@ -195,6 +163,15 @@ const REQUIRED_FROM = {
   ready: "required before work starts",
   never: "optional",
 };
+
+function renderGuideLine({ label, description, missing }) {
+  return [label && `**${label}:**`, description, missing && `If it is missing: "${missing}".`]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const quotedChoice = (words) =>
+  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(words.map((word) => `"${word}"`));
 
 const EVIDENCE_LINK = "Where evidence goes: [Evidence](#evidence).";
 
@@ -228,9 +205,13 @@ function renderIssueSection([key, section], types, evidenceKey) {
   const users = types.filter((type) => type.sections.includes(key));
   const usedBy =
     users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
-  const folded = section.folded ? "; folded in a `<details>` block" : "";
+  const folded = section.folded
+    ? "; a `<details>` block with this name as its `<summary>`, without a heading"
+    : "";
   const evidence = key === evidenceKey ? ` ${EVIDENCE_LINK}` : "";
-  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}): ${section.description}${evidence}`;
+  const text = renderGuideLine(section);
+  const lines = (section.lines ?? []).map((line) => `\n  - ${renderGuideLine(line)}`).join("");
+  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}):${text && ` ${text}`}${evidence}${lines}`;
 }
 
 function renderTypeRow(type) {
@@ -278,7 +259,7 @@ function renderWorkStatusSummary(issueFields) {
 }
 
 export function renderGuide(policy, contract, issueFields) {
-  const { title, body, evidence } = policy;
+  const { title, body, evidence, states, refusedWords } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
@@ -286,30 +267,24 @@ export function renderGuide(policy, contract, issueFields) {
     .map((entry) => renderIssueSection(entry, types, evidence.places.issue.section))
     .join("\n");
   const workStatusSummary = renderWorkStatusSummary(issueFields);
-  const sections = body.requiredSections
-    .map((name) => {
-      const guidance = sectionGuidance(body, name, "guide").replaceAll("\n", " ");
-      const link = name === evidence.places.pullRequest.section ? ` ${EVIDENCE_LINK}` : "";
-      return `### ${name}\n\n${guidance}${link}\n`;
-    })
-    .join("\n");
-  const optionalSectionsList = body.optionalSections ?? [];
-  const optionalSectionsBlock =
-    optionalSectionsList.length === 0
-      ? ""
-      : `Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):\n\n${optionalSectionsList
-          .map(
-            (name) =>
-              `- \`## ${name}\`: ${body.optionalSectionGuidance[name].replaceAll("\n", " ")}`,
-          )
-          .join("\n")}\n\n`;
+  const renderSections = (names) =>
+    names
+      .map((name) => {
+        const lines = body.sectionLines[name].map((line) => `- ${renderGuideLine(line)}\n`);
+        const link = name === evidence.places.pullRequest.section ? `\n${EVIDENCE_LINK}\n` : "";
+        return `### ${name}\n\n${lines.join("")}${link}`;
+      })
+      .join("\n");
+  const optionalSections = body.optionalSections?.length
+    ? `\nThese sections are optional. Delete one that does not apply, with its heading:\n\n${renderSections(body.optionalSections)}`
+    : "";
   const typeList = title.allowedTypes
     .map((type) => `- \`${type}\`: ${title.typeDescriptions[type]}`)
     .join("\n");
   const briefingLine =
     body.briefingMaxLines === undefined
       ? ""
-      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification.\n\n`;
+      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and why.\n\n`;
   return `# Filing pull requests and issues
 
 <!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json, components/issue-body-contract/contract.json, and components/issue-fields/fields.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
@@ -328,6 +303,17 @@ This guide is the organization default. Where a repository's own PR template, is
 \`AGENTS.md\` differ from it, the repository's own wins, as GitHub already prefers a repository's
 own templates over the organization's.
 
+## Missing or open content
+
+These words mean the same in every pull request and issue. Write one only where the comment in the
+template names it:
+
+${states.map(({ text, meaning }) => `- **${text}**: ${meaning}`).join("\n")}
+
+Delete a line or section whose content will never exist, or is missing while its comment gives no
+state; whoever has the content later adds it back in the same place. Never write
+${quotedChoice(refusedWords)}.
+
 ## Pull request title
 
 Conventional Commits: \`<type>[(<scope>)]: <subject>\`, with \`!\` before the colon for a breaking
@@ -340,20 +326,20 @@ fails a pull request that carries the \`do-not-merge\` label.
 
 ## Pull request body
 
-Open the body with one linkage line, written as plain text, never in backticks (the gate ignores
-code spans):
-
-- \`${first} #<issue>\` (or ${codeList(others, " or ")}) closes the issue on merge. Use one keyword
-  per issue; across repositories, \`${first} <owner>/<repo>#<issue>\`.
-- \`${NON_CLOSING_MARKER}: #<issue>\` links an issue without closing it. Never write a disclaimer such
-  as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
-- \`${NO_ISSUE_MARKER}: <reason>\` when no issue applies. The reason is required.
-
-${briefingLine}Then fill these sections, as \`## <name>\` headings in this order, each with real content. Their
+${briefingLine}Fill these sections, as \`## <name>\` headings in this order, each with real content. Their
 guidance is the org PR template's:
 
-${sections}
-${optionalSectionsBlock}A miss fails the check \`PR Check Contract\`. Draft from the repository's PR template, else the
+${renderSections(body.requiredSections)}${optionalSections}
+After the sections, end the body with the issues that it closes: no heading, as plain text, never
+in backticks (the gate ignores code spans):
+
+- ${body.closingGuidance}
+- ${codeList(others, " and ")} work like \`${first}\`. Use one keyword per issue; across repositories,
+  \`${first} <owner>/<repo>#<issue>\`.
+- Never write a disclaimer such as "does not close #12": GitHub closes the issue anyway, and the
+  gate reports it.
+
+A miss fails the check \`PR Check Contract\`. Draft from the repository's PR template, else the
 \`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
 ${renderLifecycleSection(policy)}
 ${renderEvidenceSection(evidence)}
@@ -388,6 +374,13 @@ The sections, each defined once:
 
 ${issueSections}
 
+### Action required
+
+What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
+its text. The comment has one item for each decision or step, and each item has one person, who is
+mentioned in it and assigned to the issue. Afterwards the answer goes into the section
+\`${sectionHeading("decision-log", contract)}\`, and the comment is unpinned.
+
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
@@ -413,14 +406,14 @@ label, and intake triage takes it from there.
 ## Named readers
 
 - \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\`, \`components/issue-body-contract/contract.json\`, and \`components/issue-fields/fields.json\`.
-- \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): links contributors and agents here for full PR rules.
+- \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): generated by the same script from the same records.
 - \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/naming.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
 `;
 }
 
 export function renderAll(policy, contract, issueFields) {
   return {
-    [OUTPUTS.template]: renderTemplate(policy),
+    [OUTPUTS.template]: renderTemplate(policy, contract),
     [OUTPUTS.guide]: renderGuide(policy, contract, issueFields),
   };
 }

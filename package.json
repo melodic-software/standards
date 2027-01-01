@@ -62,7 +62,7 @@
     "test:concurrency-policy": "node --test --config-file=harness/node-test.config.json components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --test --config-file=harness/node-test.config.json components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs components/configuration-switches/switch-docs.test.mjs",
     "test:ecosystem-radar": "node --test --config-file=harness/node-test.config.json components/ecosystem-radar/check-ecosystem-radar.test.mjs",
-    "test:contract-docs": "node --test --config-file=harness/node-test.config.json components/pr-convention-policy/contract-docs.test.mjs components/pr-convention-policy/policy-schema.test.mjs",
+    "test:contract-docs": "node --test --config-file=harness/node-test.config.json components/pr-convention-policy/contract-docs.test.mjs components/pr-convention-policy/renamed-texts.test.mjs components/pr-convention-policy/policy-schema.test.mjs",
     "test:dependabot-policy": "node --test --config-file=harness/node-test.config.json components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs",
     "test:dest-paths": "node --test --config-file=harness/node-test.config.json distribution/dest-paths.test.mjs",
     "test:distributed-workflows": "node --test --config-file=harness/node-test.config.json distribution/audit-distributed-workflows.test.mjs",
