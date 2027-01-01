@@ -435,6 +435,10 @@ test("the report names the failed check, links it, and tells the two ways to rep
   );
   assert.doesNotMatch(opened.body, /CI \/ Lint|CI \/ Docs|PR Check Contract/u);
   assert.match(opened.body, /^- .*`base\.txt`.* repair it in this repository/imu);
+  assert.match(
+    opened.body,
+    /^- .*`actions\.lock` pins.* in the repository of that action\..*advance-own on/mu,
+  );
   assert.match(opened.body, /^- .*melodic-software\/alpha owns it/mu);
   assert.doesNotMatch(opened.body, /Auto-merge is off/u);
 });

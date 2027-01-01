@@ -214,9 +214,10 @@ function describeStuckPullRequest(pullRequest, syncedFiles) {
 Open the log of the failed check. The file that its error names decides where to repair it:
 
 - It is ${syncedFiles.map((file) => `\`${file}\``).join(", ")}, or a file that \`shared-files.json\` fetches from this repository: repair it in this repository.
+- It belongs to an action or a workflow that \`actions.lock\` pins, for example one of melodic-software/ci-workflows: repair it in the repository of that action. Then turn advance-own on for the sync below.
 - It is any other file, for example a test that a synced change breaks: ${target} owns it. Repair it there, in a pull request of its own.
 
-Once the repair is merged, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. That builds the sync pull request again on the newest commits of both repositories; a rerun of the failed check would test the old ones. When the repair is in an action that actions.lock pins, turn advance-own on too. Only when no file is at fault, for example because the workflow was cancelled, rerun it.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""}
+Once the repair is merged, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. That builds the sync pull request again on the newest commits of both repositories; a rerun of the failed check would test the old ones. Only when no file is at fault, for example because the workflow was cancelled, rerun it.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""}
 
 This issue closes once the pull request passes, with auto-merge on unless the target turns it off. Not a fix: closing that pull request, or editing the synced files in it.
 
