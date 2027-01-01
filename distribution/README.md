@@ -35,7 +35,9 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 `targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
 
-The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. It opens one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`), with the way to fix it, and closes the issue once the pull request passes and can merge, or is gone. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+
+Every hour, [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) keeps one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`). The issue names and links the failed checks and says how to tell whether the repair belongs here or in the target. A new failed run adds a comment. The issue closes once the pull request passes and can merge, or is gone.
 
 The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
 
@@ -83,7 +85,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 The fleet merges in this repository and in every public repository that receives shared files, by decision of the owner. GitHub says which repositories are public. To cover the private ones too, set `INCLUDE_PRIVATE_REPOSITORIES` in the workflow to `"true"`. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
 
-To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is queued, remove it from the queue first: GitHub also merges a queued draft. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
+To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is queued, remove it from the queue first: GitHub also merges a queued draft. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow. That also stops the hourly report on sync pull requests that cannot merge, so check those by hand.
 
 ## pr-review caller components
 
