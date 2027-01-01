@@ -176,15 +176,19 @@ rather than adding inline suppressions.
 
 ## Rules that read other files
 
-Nine rules, listed as `CROSS_FILE_RULES` in
-[`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs), follow imports or need types, for
-example `noImportCycles` and `noFloatingPromises`. Each of them makes Biome read the whole
-repository: one file then takes 2 to 3 seconds of processor time instead of 0.04. So
-`standards-lint-js` leaves them out at a commit, together with the report of an unused
-`biome-ignore`, and they stay on in the push check, `biome.sh`, `gh preflight check` and CI.
+The rules of Biome's `project` and `types`
+[domains](https://biomejs.dev/linter/domains/) follow imports or need types, for example
+`noImportCycles` and `noFloatingPromises`. One of them is enough to make Biome read the
+whole repository: one file then takes 2 to 3 seconds of processor time instead of 0.04.
 
-The test of the layers fails when a rule outside the list makes Biome read the whole
-repository.
+So `standards-lint-js` leaves out every rule of both domains at a commit, also one that
+the repository itself turns on, together with the report of an unused `biome-ignore`. They
+stay on in the push check, `biome.sh`, `gh preflight check` and CI.
+
+`CROSS_FILE_RULES` in [`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs) lists those
+that the shared files turn on, because Biome reads the repository for them even when a
+command skips them. A test fails when one is missing there. A repository that turns on
+another one gets slower commits until the list names it.
 
 ## Import boundaries
 
