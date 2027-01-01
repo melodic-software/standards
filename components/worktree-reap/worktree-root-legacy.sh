@@ -7,8 +7,9 @@ worktree_root_legacy_read_only() {
 }
 
 worktree_root_legacy_pairs() {
-  local repo="$1" line origin val
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  local repo="$1" rows line origin val
+  rows="$(worktree_root_git -C "$repo" config --show-origin --get-all --type=path "$WORKTREE_ROOT_LEGACY_KEY")" || return
+  while IFS= read -r line; do
     line="${line%$'\r'}"
     origin="${line%%$'\t'*}"
     if [[ "$origin" == "$line" ]]; then
@@ -22,8 +23,7 @@ worktree_root_legacy_pairs() {
       origin=""
     fi
     printf '%s\t%s\n' "$origin" "$val"
-  done < <(worktree_root_git -C "$repo" config --show-origin --get-all --type=path \
-    "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null)
+  done <<<"$rows"
 }
 
 _worktree_root_legacy_config() {
@@ -45,16 +45,17 @@ worktree_root_legacy_unset_file() {
 }
 
 worktree_root_legacy_promote() {
-  local repo="$1" line origin win_origin="" win_val=""
+  local repo="$1" pairs line origin win_origin="" win_val=""
   local -a origins=()
   worktree_root_legacy_read_only && return 0
   [[ -n "$WORKTREE_ROOT_LEGACY_KEY" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  pairs="$(worktree_root_legacy_pairs "$repo")" || return
+  while IFS= read -r line; do
     origin="${line%%$'\t'*}"
     origins+=("$origin")
     win_origin="$origin"
     win_val="${line#*$'\t'}"
-  done < <(worktree_root_legacy_pairs "$repo")
+  done <<<"$pairs"
   [[ -n "$win_val" ]] || return 0
   worktree_root_legacy_write_current "$repo" "$win_origin" "$win_val" || return 1
   for origin in "${origins[@]}"; do
@@ -63,13 +64,14 @@ worktree_root_legacy_promote() {
 }
 
 worktree_root_legacy_retire() {
-  local repo="$1" line origin
+  local repo="$1" pairs line origin
   worktree_root_legacy_read_only && return 0
   [[ "${WORKTREE_ROOT_SKIP_RETIRE:-}" == "1" ]] && return 0
   [[ -n "$WORKTREE_ROOT_LEGACY_KEY" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  pairs="$(worktree_root_legacy_pairs "$repo")" || return 0
+  while IFS= read -r line; do
     origin="${line%%$'\t'*}"
     worktree_root_legacy_unset_file "$repo" "$origin"
-  done < <(worktree_root_legacy_pairs "$repo")
+  done <<<"$pairs"
   return 0
 }

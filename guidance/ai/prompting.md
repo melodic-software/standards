@@ -5,6 +5,7 @@
 - Scope each instruction to the narrowest surface. A convention one component reads lives in that component's config. A cross-cutting one goes in a dedicated doc pointed to from the global file. Instructions for every project go in user-level config. A correction for one skill never becomes a global rule. Classify new content by taxonomy, semantics and scope before placing it.
 - Keep conventions in AGENTS.md as the cross-tool shared file, with each tool-specific file importing it and holding only what that tool needs. Instruction tooling targets whichever file the consumer uses and knows how each one loads.
 - Give each skill one responsibility, linking related skills (named successor and related) rather than merging them. Ship stack-agnostic skills that discover the consumer's stack at run time and point to upstream docs, or a generator that writes repository-specific skills, with a per-repository place for learned gotchas. Keep bodies within the vendor's size guidance with progressive disclosure.
+- For work on agent instructions, skills and agent workflows, Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (GitHub [poteto](https://github.com/poteto)) and Matt Pocock's [skills](https://github.com/mattpocock/skills) and [AI Hero](https://www.aihero.dev) are starting points, never a replacement for independent sources.
 
 ## Build
 

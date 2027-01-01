@@ -56,9 +56,10 @@ express, and then it cites the source instead of restating it. When in doubt, it
 | Comment | In its place |
 |---|---|
 | A pointer to one of this repository's own decision records (`# See docs/adr/0042`) | Nothing. The record is inside the codebase, and a search in its folder finds it |
-| A surprise in our own code, or the reason for our own choice | A rename, an extract, a type or a redesign, until the code shows it |
+| A surprise in our own code, or the reason for our own choice, also behind an opening such as `Why:` or `Invariant:` | A rename, an extract, a type or a redesign, until the code shows it |
 | A rule that could do harm when broken | A test, a type or a lint check that fails when someone breaks it. The commit message records the reason, but it stops nobody, so it is not enough alone |
-| A workaround, linked or not | The fix of the root cause. What cannot be fixed now is open work: a `TODO(#issue)` marker or an item in the report, never an explanation |
+| A workaround, linked or not | The fix of the root cause. What cannot be fixed now goes into an issue |
+| A marker of open work (`TODO`, `FIXME`, `HACK`, `XXX`), with or without an issue | The work itself, or an issue or a pull request that holds it |
 | A lint, type or security suppression | The fix in the code. The suppression stays only when its rule is wrong here, pedantic or about style, never when the rule catches real defects or protects correctness or safety |
 
 ## Our additions
@@ -78,5 +79,4 @@ The source does not name these.
   when a caller outside the script branches on the codes or a tool prints the header, and each
   number is one the script can exit with; an entry the code contradicts is class A. The rest of that
   header, and the same text after the first line of code, is not this keep.
-- In the floor: **machine-read directives**, which are input to a tool and not prose, and
-  **`TODO(#issue)`** markers, which the tracker and the debt-marker check read.
+- In the floor: **machine-read directives**, which are input to a tool and not prose.

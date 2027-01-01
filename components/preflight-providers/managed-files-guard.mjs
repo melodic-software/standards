@@ -136,7 +136,6 @@ function matchesGitCopy({ repoRoot, base, file, mode }, bytes, stat) {
   }).trim();
   const diff = (...refs) =>
     gitPaths(repoRoot, ["diff", "--raw", "--no-abbrev", "--no-renames", "-z", ...refs], [file]);
-  // Why: a local copy can hide a different blob or mode in HEAD or the index.
   for (const change of [diff(mergeBase, "HEAD"), diff("--cached", mergeBase)]) {
     if (change.length && !matchesChange(change, file, mode, blob)) return false;
   }

@@ -8,7 +8,69 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, NotRequired, TypedDict
+
+
+class SccCounts(TypedDict):
+    language: str
+    comment_lines: int
+    code_lines: int
+    lines: int
+    complexity: int
+
+
+class PygmentsCounts(TypedDict):
+    language: str | None
+    comment_lines: int
+    comment_bytes: int
+    lines: int
+    lexed: bool
+
+
+class FileRecord(TypedDict):
+    path: str
+    sha256: str
+    size: int
+    language: NotRequired[str | None]
+    comment_lines: NotRequired[int]
+    comment_bytes: NotRequired[int]
+    code_lines: NotRequired[int]
+    lines: NotRequired[int]
+    complexity: NotRequired[int]
+    unread: NotRequired[bool]
+
+
+class Totals(TypedDict):
+    files: int
+    duplicate_copies_collapsed: int
+    comment_lines: int
+    lines: int
+    comment_ratio: float
+    comment_bytes: int
+    approx_tokens: int
+    unread_files: int
+
+
+class LanguageCounts(TypedDict):
+    files: int
+    comment_lines: int
+    lines: int
+    comment_bytes: int
+
+
+class LanguageRow(LanguageCounts):
+    language: str | None
+    comment_ratio: float
+
+
+class CensusReport(TypedDict):
+    sources: dict[str, str | None]
+    raw: Totals
+    deduped: Totals
+    by_language: list[LanguageRow]
+    files: list[FileRecord]
+    token_estimate: str
+    delta: NotRequired[dict[str, int]]
 
 
 class CliConfig(NamedTuple):
@@ -19,17 +81,17 @@ class CliConfig(NamedTuple):
     exit_no_extension_list: int
     code_extensions: Callable[[], set[str]]
     tracked_files: Callable[[list[Path], set[str] | None], list[Path]]
-    census: Callable[[list[Path], str], tuple[list[dict], dict]]
+    census: Callable[[list[Path], str], tuple[list[FileRecord], dict[str, str | None]]]
 
 
-def _one_per_content(records: list[dict]) -> list[dict]:
-    by_hash: dict[str, dict] = {}
+def _one_per_content(records: list[FileRecord]) -> list[FileRecord]:
+    by_hash: dict[str, FileRecord] = {}
     for r in records:
         by_hash.setdefault(r["sha256"], r)
     return list(by_hash.values())
 
 
-def totals(records: list[dict], dedupe: bool) -> dict:
+def totals(records: list[FileRecord], dedupe: bool) -> Totals:
     chosen = _one_per_content(records) if dedupe else records
     cl = sum(r.get("comment_lines", 0) for r in chosen)
     lines = sum(r.get("lines", 0) for r in chosen)
@@ -46,8 +108,8 @@ def totals(records: list[dict], dedupe: bool) -> dict:
     }
 
 
-def by_language(records: list[dict]) -> list[dict]:
-    agg: dict[str, dict] = defaultdict(
+def by_language(records: list[FileRecord]) -> list[LanguageRow]:
+    agg: dict[str | None, LanguageCounts] = defaultdict(
         lambda: {"files": 0, "comment_lines": 0, "lines": 0, "comment_bytes": 0}
     )
     for r in records:
@@ -56,7 +118,7 @@ def by_language(records: list[dict]) -> list[dict]:
         a["comment_lines"] += r.get("comment_lines", 0)
         a["lines"] += r.get("lines", 0)
         a["comment_bytes"] += r.get("comment_bytes", 0)
-    rows = [
+    rows: list[LanguageRow] = [
         {
             "language": lang,
             **a,
@@ -69,14 +131,14 @@ def by_language(records: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: (-r["comment_lines"], r["language"]))
 
 
-def _total_line(label: str, t: dict) -> str:
+def _total_line(label: str, t: Totals) -> str:
     return (
         f"{label}: files={t['files']} comment_lines={t['comment_lines']} lines={t['lines']} "
         f"ratio={t['comment_ratio']:.1%} comment_bytes={t['comment_bytes']} approx_tokens={t['approx_tokens']}"
     )
 
 
-def _most_commented(files: list[dict], top: int) -> list[str]:
+def _most_commented(files: list[FileRecord], top: int) -> list[str]:
     ranked = sorted(files, key=lambda r: (-r.get("comment_lines", 0), r["path"]))
     return [
         f"{r.get('comment_lines', 0)}\t{r.get('lines', 0)}\t{r['path']}"
@@ -84,7 +146,7 @@ def _most_commented(files: list[dict], top: int) -> list[str]:
     ]
 
 
-def render(report: dict, top: int) -> str:
+def render(report: CensusReport, top: int) -> str:
     out = []
     src = report["sources"]
     out.append(
@@ -167,7 +229,7 @@ def run_cli(argv: list[str] | None, cfg: CliConfig) -> int:
     if "error" in sources:
         print(f"comment-census: UNAVAILABLE: {sources['error']}", file=sys.stderr)
         return cfg.exit_no_layer
-    report = {
+    report: CensusReport = {
         "sources": sources,
         "raw": totals(records, dedupe=False),
         "deduped": totals(records, dedupe=True),

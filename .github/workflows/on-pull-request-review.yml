@@ -4,10 +4,9 @@ run-name: ${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dep
 on:
   workflow_run:
     workflows: [PR Require Checks]
-    branches-ignore: ["gh-readonly-queue/**"]
     types: [completed]
   pull_request:
-    types: [unlabeled, ready_for_review]
+    types: [labeled, unlabeled, ready_for_review, edited]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -33,7 +32,7 @@ jobs:
     name: Resolve Review Trigger
     if: >-
       ${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || contains(' needs-human do-not-merge ', format(' {0} ', github.event.label.name))) }}
     permissions:
       actions: read
       pull-requests: read
@@ -46,6 +45,9 @@ jobs:
 
   review-pull-request:
     name: Review Pull Request
+    strategy:
+      matrix:
+        group: [""]
     needs: [resolve-review-trigger]
     concurrency:
       group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
@@ -63,7 +65,34 @@ jobs:
     with:
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","approval-environment":"merge-approval","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  report-review-status:
+    name: Report Review Status
+    strategy:
+      matrix:
+        group: [""]
+    needs: [resolve-review-trigger, review-pull-request]
+    if: >-
+      ${{ !cancelled()
+      && (needs.review-pull-request.outputs.pipeline-outcome != ''
+      || github.event.label.name == 'needs-human'
+      || github.event.workflow_run.event == 'merge_group'
+      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+      pull-requests: read
+      statuses: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml@v1
+    with:
+      review-outcome: ${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: ${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      merge-after-approval: ${{ needs.review-pull-request.outputs.merge-after-approval || 'false' }}
+      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}

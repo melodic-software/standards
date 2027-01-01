@@ -12,6 +12,12 @@ const READS_STANDARDS = "REAL_STANDARDS_ROOT|download-standards/checkout\\.sh";
 const MAX_BUFFER = 64 * 1024 * 1024;
 const SHOWN_LINES = 40;
 
+const NODE_TEST_RUNNER = [process.execPath, "--test"];
+const TEST_RUNNERS: Readonly<Record<string, readonly string[]>> = {
+  ".ps1": ["pwsh", "-NoProfile", "-File"],
+  ".sh": ["bash"],
+};
+
 interface Outcome {
   readonly passed: boolean;
   readonly output: string;
@@ -39,7 +45,6 @@ function findTests(ciWorkflows: string): string[] {
   }
 }
 
-// Why: the tests ask for the branch main, look at the remote, and use the installed packages.
 function cloneAsMain(commit: string, directory: string): string {
   git(".", "clone", "--quiet", "--no-checkout", "--", ".", directory);
   git(directory, "remote", "set-url", "origin", git(".", "remote", "get-url", "origin").trim());
@@ -58,7 +63,7 @@ function cloneAsMain(commit: string, directory: string): string {
 
 async function runTest(test: string, ciWorkflows: string, standards: string): Promise<Outcome> {
   const { GH_TOKEN: _token, ...env } = process.env;
-  const command = test.endsWith(".sh") ? ["bash", test] : [process.execPath, "--test", test];
+  const command = [...(TEST_RUNNERS[path.extname(test)] ?? NODE_TEST_RUNNER), test];
   const settings = ".github/scripts/with-test-git-settings.sh";
   try {
     await runFile("bash", [settings, ...command], {

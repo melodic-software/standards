@@ -213,7 +213,7 @@
         "**/*.jsonl"
       ],
       "message": "Legacy orphan artifact branch prefix (`dossier/` or `investigation/item-`) referenced.",
-      "fixGuidance": "Attach sanitized logs, research findings, and verification bundles as native GitHub Issue Artifacts (`gh issue artifact`) instead of ephemeral Git branches per components/literal-ban-policy/README.md in melodic-software/standards.",
+      "fixGuidance": "Put the files where standards/process/filing-prs-and-issues.md#evidence in melodic-software/standards says, not on a Git branch.",
       "notAFix": "another ephemeral branch prefix such as `artifacts/`, or an exception.",
       "sourceStandard": "components/literal-ban-policy/README.md#artifact-branches"
     },
@@ -326,6 +326,17 @@
       "fixGuidance": "Allocate an isolated temporary directory via `mktemp -d \"${TMPDIR:-/tmp}/...\"` or `$RUNNER_TEMP`.",
       "notAFix": "another fixed filename under `/tmp/`, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "biome-schema-version",
+      "target": "content",
+      "pattern": "\\bbiomejs\\.dev/schemas/\\d",
+      "flags": "",
+      "pathGlobs": ["**/*.json", "**/*.jsonc"],
+      "message": "Biome schema with a version, which Biome warns about after its next update.",
+      "fixGuidance": "Name `https://biomejs.dev/schemas/latest/schema.json`.",
+      "notAFix": "a newer version, or an exception.",
+      "sourceStandard": "standards/engineering/reference-dont-duplicate.md"
     }
   ]
 }

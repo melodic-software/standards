@@ -27,13 +27,12 @@ A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read
 ## What is not here
 
 - **Ratchets:** the defaults of `checks.ratchets` are in [`policy.json`](../policy-ratchets/policy.json).
-- **`checks.tools`:** this list says which tools an agent run installs. It is not a CI toggle, so do not trim it from an `automation.json` as a repeat of these defaults.
 - **Detected checks:** `tsc`, `pyright`, `shfmt`, `psscriptanalyzer` and `dotnetFormat` have no fixed default. Each runs where the repository has the config or source files it needs.
 - **`goTest`:** `run-checks` runs no Go tests. The key switches off only the check `go-test` of [`gh preflight`](../preflight-providers/README.md), which is on where a repository sets nothing.
 
 ## Delivery
 
-The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. `gitHookBudgetMs` has no effect in that copy. Edit it here, never there.
+No repository gets a copy. The action `resolve-run-checks-options` of `melodic-software/ci-workflows` downloads this repository and reads the file there, and the Biome commit hooks read it in the checkout they run from. A change takes effect in every repository with its merge, and a key that the released action does not know fails the checks everywhere. So add support for a new check in `ci-workflows` first, and remove it there last.
 
 ## Language coverage registry
 

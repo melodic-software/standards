@@ -191,11 +191,7 @@ function fakeGh(github: FakeGitHub) {
 
 function audit(github: FakeGitHub) {
   const { gh, writes } = fakeGh(github);
-  const options = {
-    repository: "melodic-software/standards",
-    runUrl: RUN_URL,
-    now: NOW,
-  };
+  const options = { repository: "melodic-software/standards", runUrl: RUN_URL, now: NOW };
   const summary = auditScheduledWorkflows(gh, options);
   return { summary, writes, issueBody: String(writes[0]?.body.body ?? "") };
 }
@@ -522,11 +518,7 @@ test("a failed or incomplete read stops the audit before any write", () => {
   };
   for (const failOn of [/^--paginate --slurp orgs/u, /graphql/u, /workflows\?/u, /runs\?/u]) {
     const { gh, writes } = fakeGh({ ...github, failOn });
-    const options = {
-      repository: "melodic-software/standards",
-      runUrl: RUN_URL,
-      now: NOW,
-    };
+    const options = { repository: "melodic-software/standards", runUrl: RUN_URL, now: NOW };
     assert.throws(() => auditScheduledWorkflows(gh, options), /HTTP 502/u);
     assert.deepEqual(writes, []);
   }
@@ -577,12 +569,7 @@ function privateWorkflow(workflow: Partial<FakeWorkflow>): FakeWorkflow {
 
 function auditPrivate(github: FakeGitHub, repositories = ["secret-app"]) {
   const { gh, writes } = fakeGh({ issueAuthor: APP_AUTHOR, ...github });
-  const options = {
-    repositories,
-    issueAuthor: APP_AUTHOR,
-    runUrl: RUN_URL,
-    now: NOW,
-  };
+  const options = { repositories, issueAuthor: APP_AUTHOR, runUrl: RUN_URL, now: NOW };
   return { ...auditPrivateRepositories(gh, options), writes };
 }
 

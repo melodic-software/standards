@@ -1,6 +1,5 @@
 # shellcheck shell=bash
 
-# Why: it starts no process, because a hook pays up to 50 ms for each one on Windows.
 read_git_hook_budget_ms() {
   local variable="$1" folder="${BASH_SOURCE[0]%/*}" text=""
   { IFS= read -r -d '' text <"$folder/check-defaults.json"; } 2>/dev/null

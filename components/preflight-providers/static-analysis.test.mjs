@@ -16,7 +16,9 @@ import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
+const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
 const RESOLVES = `import { appendFileSync } from "node:fs";
+if (process.env.STANDARDS_DIR !== ${JSON.stringify(STANDARDS_DIR)}) throw new Error("not the standards checkout");
 appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
 `;
 
@@ -33,13 +35,18 @@ const engineThat = ({
   exits = 0,
   runsWith = "",
   shows = [],
+  printsNewFiles = false,
   base = "main",
-}) => `import { appendFileSync } from "node:fs";
+}) => `import { appendFileSync, readFileSync } from "node:fs";
 if (process.env.OPTIONS_JSON !== '${OPTIONS}') throw new Error("not the resolved options");
 if (process.env.BASE_REF !== ${JSON.stringify(base)}) throw new Error("not the base branch");
 if (process.argv.slice(2).join(" ") !== ${JSON.stringify(runsWith)}) throw new Error("not the tools");
 for (const line of ${JSON.stringify(prints)}) console.log(line);
 for (const name of ${JSON.stringify(shows)}) console.log("[warning] " + process.env[name]);
+if (${printsNewFiles}) {
+  const list = readFileSync(process.env.AUTOMATION_SA_NEW_FILES_LIST, "utf8");
+  for (const file of list.split("\\0").filter(Boolean)) console.log("[warning] " + file + ": new");
+}
 appendFileSync(process.env.GITHUB_OUTPUT, ${JSON.stringify(outcomes.map((line) => `${line}\n`).join(""))});
 process.exit(${exits});
 `;
@@ -51,12 +58,13 @@ function check(
     resolver = RESOLVES,
     repoRoot = temporaryFolder(t, { "src/a b.ts": "" }),
     baseRef = "origin/main",
+    files = ["src/a b.ts"],
     ...engine
   },
 ) {
   const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
   const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
-  return run({ repoRoot, files: ["src/a b.ts"], baseRef, env });
+  return run({ repoRoot, files, baseRef, env });
 }
 
 test("a change that the engine accepts has no diagnostics", async (t) => {
@@ -214,6 +222,32 @@ test("the engine keeps its results per worktree and shares the installed package
     "upstream/.git/worktrees/other/static-analysis-cache",
     packages,
   ]);
+});
+
+test("the engine learns which of the requested files Git does not track yet", async (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { ".gitignore": "ignored.ts\n", "a.ts": "" });
+  writeFiles(rootDir, { "a.ts": "1", "b c.ts": "", "ignored.ts": "", "unrequested.ts": "" });
+  const found = await check(t, {
+    repoRoot: rootDir,
+    files: ["a.ts", "b c.ts", "ignored.ts"],
+    printsNewFiles: true,
+    outcomes: ["knip-outcome=success"],
+  });
+  assert.deepEqual(
+    found.map(({ file }) => file),
+    ["b c.ts"],
+  );
+});
+
+test("a list of new files that Git cannot give stops the check", async (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { "a.ts": "" });
+  writeFiles(rootDir, { ".git/index": "broken" });
+  await assert.rejects(
+    check(t, { repoRoot: rootDir, outcomes: ["knip-outcome=success"] }),
+    /git ls-files failed: .+/u,
+  );
 });
 
 test("the name of a tool is not taken for a file", async (t) => {

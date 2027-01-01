@@ -40,7 +40,7 @@
     {
       "name": "CLAUDE_EVALS_DISABLED",
       "scope": "organization",
-      "description": "Kill switch for the review evals of ci-workflows, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
+      "description": "Kill switch for the review evals of ci-workflows and the rule evals of standards, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
     },
     {
       "name": "CI_BUDGET_ACTIVE_TIER",
@@ -61,11 +61,6 @@
       "name": "AUTOMATION_LANES_APP_SENDER_ID",
       "scope": "repository",
       "description": "Sender ID of the automation lanes GitHub App, set in each repository that runs the lanes."
-    },
-    {
-      "name": "AUTOMATIONS_ALLOWLIST",
-      "scope": "repository",
-      "description": "Names of the automations that on-automation-event.yml may start, separated by spaces. Unset starts none."
     }
   ]
 }

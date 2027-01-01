@@ -23,9 +23,7 @@ Third-party files belong in a `vendor/` folder. `biome-layers.mjs` leaves out ev
 folder of that name, so no repository needs an entry for it.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
-For YAML it owns only the format, and yamllint stays the linter. Write a mapping in
-braces only where it fits on one line. Biome indents a longer one deeper than the
-`indentation` rule of yamllint allows, so write that one as a block.
+For YAML it owns only the format, and yamllint stays the linter.
 Project scope belongs in the target's root config and is intentionally absent
 from the shared file: Biome joins the lists of both files, so an entry there would
 widen or replace the scope of a target. For `packages.lock.json` the shared file
@@ -34,6 +32,12 @@ only turns the formatter off, because
 writes it in its own layout. The ruleset needs Biome 2.6.11 or later within major
 version 2. `fixtures/` and `biome.test.sh` prove named non-default rules fire
 through a relative-path extends.
+
+`javascript.formatter.expand` is `never`, so code has one layout, however it was laid out
+before: an object that fits on a line goes on one line. With Biome's default, `auto`, a
+line break after `{` keeps the object split, so one run with a shorter `lineWidth`, such
+as a direct `biome` run, would leave its line breaks behind. JSON keeps `auto`, because
+npm writes `package.json` with one entry per line.
 
 `noUnnecessaryConditions` is left off on purpose. Of its 405 findings in
 automation-console and ci-workflows (Biome 2.6.11), only 15 proved real. The others
@@ -45,14 +49,14 @@ Calls of functions and options that a library marks `@deprecated` are left to re
 purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
 [`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
 in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
-(`claude-code-plugins` and `game-studio` not counted). It would also need ESLint and
+(`game-studio` not counted). It would also need ESLint and
 [TypeScript 6 beside version 7](https://typescript-eslint.io/users/dependency-versions/#typescript-7).
 
 Type casts and state at module level are left to review on purpose. A check here needs
 at least 9 useful findings in 10, the
 [limit that Google sets for a new check](https://abseil.io/resources/swe-book/html/ch20.html).
 In a trial on 2026-12-30 one agent judged random samples of the findings outside tests,
-and nobody repeated its judgment (`claude-code-plugins` not counted):
+and nobody repeated its judgment:
 
 | Left to review | Findings | Real | Why, and when to try again |
 |---|---|---|---|
@@ -97,15 +101,21 @@ none was a mistake (Biome 2.6.12). `window.print` stays allowed.
 non-test helpers such as `fit(...)` are not falsely flagged. `noGlobalDirnameFilename`
 is scoped through `overrides` to `**/*.mjs`, `**/*.mts`, `**/*.ts`, and `**/*.tsx` so
 valid CommonJS `.cjs` and `.js` files are not broken while ESM and TypeScript enforce
-`import.meta.dirname` and `import.meta.filename`. `javascript.globals` declares Node 24
-explicit resource management globals (`AsyncDisposableStack`, `DisposableStack`, and
-`SuppressedError`) for `noUndeclaredVariables`.
+`import.meta.dirname` and `import.meta.filename`. Because Biome evaluates `overrides`
+after top-level rules, a repository that needs to adjust either rule must do so inside
+a matching `overrides` entry rather than at the top level of its `biome.json`.
+`javascript.globals` declares Node 24 explicit resource management globals
+(`AsyncDisposableStack`, `DisposableStack`, and `SuppressedError`) for
+`noUndeclaredVariables`. `noEvolvingTypes` requires explicit type annotations on empty
+arrays and uninitialized `let` bindings so their types do not silently evolve.
 
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
 `biome-complexity.json`. The later file wins, so the repository's own file needs
-only its scope and the rules it changes. The hooks, `biome.sh`,
+only its scope and the rules it changes. A repository with more than one
+Biome file in its root is refused, because Biome reads only the first. Without Node, the
+commit hooks cannot see that. The hooks, `biome.sh`,
 `gh preflight check` and CI all build these layers with
 [`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs). An editor or a direct `biome` run reads
 only that file and what it extends. For the hooks, `automation.json`, or

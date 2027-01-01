@@ -41,10 +41,6 @@ export function isRunCheckEnabled(automation, checkName) {
   if (typeof toolToggle === "boolean") {
     return toolToggle;
   }
-  const legacyToggle = checks.tools?.[checkName];
-  if (typeof legacyToggle === "boolean") {
-    return legacyToggle;
-  }
   const defaultValue = checkDefaults.runChecks?.[camel];
   return typeof defaultValue === "boolean" ? defaultValue : true;
 }
@@ -77,17 +73,20 @@ export function getToolExcludeGlobs(automation, toolName) {
   return globs;
 }
 
-function isRegularFile(file) {
+function lstatIfPresent(file) {
   try {
-    return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+    return lstatSync(file, { throwIfNoEntry: false });
   } catch (error) {
-    if (error.code === "ENOTDIR") return false;
+    if (error.code === "ENOTDIR") return undefined;
     throw error;
   }
 }
 
+export const keepPresentFiles = (repoRoot, files) =>
+  files.filter((file) => lstatIfPresent(path.join(repoRoot, file)));
+
 export const keepRegularFiles = (repoRoot, files) =>
-  files.filter((file) => isRegularFile(path.join(repoRoot, file)));
+  files.filter((file) => lstatIfPresent(path.join(repoRoot, file))?.isFile());
 
 export function filterExcludedFiles(files, excludeGlobs) {
   if (!Array.isArray(excludeGlobs) || excludeGlobs.length === 0) {

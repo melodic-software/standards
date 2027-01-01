@@ -59,7 +59,16 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from types import ModuleType
 
+    from comment_census_report import (
+        CensusReport,
+        FileRecord,
+        LanguageRow,
+        PygmentsCounts,
+        SccCounts,
+        Totals,
+    )
     from pygments.lexer import Lexer
 
 Token = tuple[Any, str]
@@ -72,7 +81,7 @@ EXIT_USAGE = 2
 EXIT_NO_EXTENSION_LIST = 4
 
 
-def _sibling(name: str):
+def _sibling(name: str) -> ModuleType:
     folder = str(Path(__file__).resolve().parent)
     if folder not in sys.path:
         sys.path.append(folder)
@@ -161,7 +170,7 @@ def argv_safe(path: Path) -> str:
     return str(path) if path.is_absolute() else f".{os.sep}{path}"
 
 
-def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
+def scc_counts(files: list[Path]) -> dict[Path, SccCounts] | None:
     if not files:
         return None
     listing = _tool_output(
@@ -175,7 +184,7 @@ def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
     )
     if listing is None:
         return None
-    by_path: dict[Path, dict] = {}
+    by_path: dict[Path, SccCounts] = {}
     for lang in json.loads(listing or b"[]"):
         for f in lang.get("Files", []):
             by_path[Path(f["Location"]).resolve()] = {
@@ -406,7 +415,7 @@ def template_text(text: str) -> str:
     return out
 
 
-def _action_spans(text: str):
+def _action_spans(text: str) -> Iterator[tuple[int, int]]:
     at = 0
     while (start := text.find("{{", at)) >= 0:
         at = next(
@@ -449,7 +458,7 @@ def _line_at(text: str, at: int) -> str:
 
 
 class _Block:
-    def __init__(self, can_open_render: bool):
+    def __init__(self, can_open_render: bool) -> None:
         self.can_open_render = can_open_render
         self.branch_rendered = False
 
@@ -551,7 +560,7 @@ def _file_lexer(name: str, text: str) -> Lexer | None:
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
-def _not_lexed(language: str | None) -> dict[str, str | int | None]:
+def _not_lexed(language: str | None) -> PygmentsCounts:
     return {
         "language": language,
         "comment_lines": 0,
@@ -561,7 +570,7 @@ def _not_lexed(language: str | None) -> dict[str, str | int | None]:
     }
 
 
-def pygments_counts(path: Path) -> dict | None:
+def pygments_counts(path: Path) -> PygmentsCounts | None:
     if not pygments_available():
         return None
     src = path.read_text(encoding="utf-8", errors="replace")
@@ -603,12 +612,16 @@ def sha256_of(path: Path) -> str:
 
 
 def _record_and_layers(
-    path: Path, scc: dict | None, pygments: dict | None
-) -> tuple[dict, dict[str, str]]:
-    record = {"path": str(path), "sha256": sha256_of(path), "size": path.stat().st_size}
+    path: Path, scc: SccCounts | None, pygments: PygmentsCounts | None
+) -> tuple[FileRecord, dict[str, str]]:
+    record: FileRecord = {
+        "path": str(path),
+        "sha256": sha256_of(path),
+        "size": path.stat().st_size,
+    }
     layers: dict[str, str] = {}
     if scc:
-        record |= scc
+        record = {**record, **scc}
         layers |= dict.fromkeys(("comment_lines", "lines", "complexity"), "scc")
     if pygments and pygments["lexed"]:
         record.setdefault("language", pygments["language"])
@@ -623,7 +636,9 @@ def _record_and_layers(
     return record, layers
 
 
-def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
+def census(
+    files: list[Path], layer: str
+) -> tuple[list[FileRecord], dict[str, str | None]]:
     use_scc = layer in ("auto", "scc")
     use_pygments = layer in ("auto", "pygments")
     if files and layer == "pygments" and not pygments_available():
@@ -653,15 +668,15 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     }
 
 
-def totals(records: list[dict], dedupe: bool) -> dict:
+def totals(records: list[FileRecord], dedupe: bool) -> Totals:
     return _sibling("comment_census_report").totals(records, dedupe)
 
 
-def by_language(records: list[dict]) -> list[dict]:
+def by_language(records: list[FileRecord]) -> list[LanguageRow]:
     return _sibling("comment_census_report").by_language(records)
 
 
-def render(report: dict, top: int) -> str:
+def render(report: CensusReport, top: int) -> str:
     return _sibling("comment_census_report").render(report, top)
 
 

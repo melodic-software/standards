@@ -72,6 +72,7 @@ body:
 `,
     ".github/scripts/runner-v2.mjs": "export {};\n",
     "tests/bad.spec.ts": "await page.waitForTimeout(500);\n",
+    "biome.jsonc": '{ "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json" }\n',
   });
   const rules = new Set(findings.map((item) => item.rule));
   assert.deepEqual(

@@ -68,6 +68,8 @@ assert_contains 'standards-typos passes --force-exclude' "$(cat "$work/typos.log
 if command -v typos >/dev/null 2>&1; then
   (cd "$consumer_typos" && lefthook run pre-commit --job standards-typos >/dev/null 2>&1)
   assert_exit 'real typos merges consumer _typos.toml with standards --config' 0 "$?"
+else
+  skip_case 'typos not installed'
 fi
 
 ec_only_shims="$work/ec-only-shims"

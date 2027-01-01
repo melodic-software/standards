@@ -182,7 +182,7 @@ def _go_internal_reason(path: str) -> str:
 
 
 class _EnclosingLines:
-    def __init__(self, source: list[str]):
+    def __init__(self, source: list[str]) -> None:
         self.source = source
         self.at = 0
         self.open: list[tuple[int, str]] = []
@@ -280,7 +280,7 @@ def _python(file: DocFile) -> list[Block]:
 
 
 class _PythonDocs:
-    def __init__(self, tree: ast.Module, path: str):
+    def __init__(self, tree: ast.Module, path: str) -> None:
         self.why = reason_in_test_code(path)
         self.blocks: list[Block] = []
         self.documented: set[ast.AST] = set()

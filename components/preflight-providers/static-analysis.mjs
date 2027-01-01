@@ -96,6 +96,19 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
   return [...diagnostics, unexplained];
 }
 
+function listNewFiles(repoRoot, files) {
+  if (!existsSync(path.join(repoRoot, ".git"))) return [];
+  const { error, status, stdout, stderr } = spawnSync(
+    "git",
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+  );
+  if (error) throw error;
+  if (status !== 0) throw new Error(`git ls-files failed: ${stderr.trim()}`);
+  const wanted = new Set(files);
+  return stdout.split("\0").filter((file) => wanted.has(file));
+}
+
 function speedUpLaterRuns(repoRoot, env) {
   const { status, stdout } = spawnSync(
     "git",
@@ -114,21 +127,24 @@ function speedUpLaterRuns(repoRoot, env) {
   };
 }
 
-function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir }) {
-  const output = (name) => {
+function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir }) {
+  const output = (name, content = "") => {
     const file = path.join(workDir, name);
-    writeFileSync(file, "");
+    writeFileSync(file, content);
     return file;
   };
+  const newFiles = listNewFiles(repoRoot, files).map((file) => `${file}\0`);
   const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
+    AUTOMATION_SA_NEW_FILES_LIST: output("new-files", newFiles.join("")),
     BASE_REF: branchName(base),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
     RUNNER_TEMP: workDir,
+    STANDARDS_DIR: getStandardsRoot(),
   };
 
   const options = output("options");
@@ -149,7 +165,6 @@ function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, work
       ...shared,
       GITHUB_OUTPUT: outcomes,
       OPTIONS_JSON: optionsJson,
-      STANDARDS_DIR: getStandardsRoot(),
       STATIC_ANALYSIS_DEFAULT_BRANCH: branchName(defaultBranch),
     },
     repoRoot,
@@ -194,7 +209,7 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   }
   const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
   try {
-    return runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir });
+    return runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

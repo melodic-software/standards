@@ -28,6 +28,7 @@ out="$(run_suites '' passing skipping partial)"
 rc=$?
 assert_exit 'a local run accepts skips' 0 "$rc"
 assert_contains 'a local run counts the skipped suite' "$out" '3 files: 2 passed, 0 failed, 1 skipped'
+assert_contains 'a local run shows the skipped case of a passing suite' "$out" 'SKIP: one case needs an engine'
 
 out="$(run_suites true passing)"
 rc=$?
@@ -72,5 +73,17 @@ out="$(cd "$scratch/no-suites" && CI='' bash "$runner" 2>&1)"
 rc=$?
 assert_exit 'a repository with no suite passes' 0 "$rc"
 assert_contains 'a repository with no suite counts none' "$out" '0 files: 0 passed, 0 failed, 0 skipped'
+
+mkdir "$scratch/no-suites/node_modules" "$scratch/broken"
+printf 'echo "PASS: [1] works"\n' >"$scratch/no-suites/own.test.sh"
+printf 'exit 1\n' >"$scratch/no-suites/node_modules/vendored.test.sh"
+out="$(cd "$scratch/no-suites" && CI='' bash "$runner" 2>&1)"
+assert_contains 'only suites outside node_modules run' "$out" '1 files: 1 passed, 0 failed, 0 skipped'
+printf '#!/bin/sh\necho "find: planted" >&2\nexit 1\n' >"$scratch/broken/find"
+chmod +x "$scratch/broken/find"
+out="$(cd "$scratch/no-suites" && CI='' PATH="$scratch/broken:$PATH" bash "$runner" 2>&1)"
+rc=$?
+assert_exit 'a failed search for suites stops the run' 2 "$rc"
+assert_contains 'the failed search is named' "$out" 'run-tests: could not list the suites'
 
 [[ $FAILED -eq 0 ]] || exit 1

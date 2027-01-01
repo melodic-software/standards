@@ -524,7 +524,7 @@ const FAULTS = [
   {
     name: "an exclusion that extends the shared one",
     record: "python",
-    change: ["--extend-select C901", "--extend-exclude vendor --extend-select C901"],
+    change: ["--extend-select PLR0913", "--extend-exclude vendor --extend-select PLR0913"],
     problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
   },
   {

@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -38,10 +39,12 @@ class ExitDuringScan(unittest.TestCase):
         )
         return entry
 
-    def context(self, proc_root: str) -> tuple:
+    def context(
+        self, proc_root: str
+    ) -> tuple[str, int, bool, Callable[[set[str], str], None]]:
         return (proc_root, os.getuid(), False, lambda found, path: found.add(path))
 
-    def scan_process(self, entry: Path, proc_root: str) -> tuple:
+    def scan_process(self, entry: Path, proc_root: str) -> tuple[bool, str | None]:
         return scan._scan_one_proc(entry, self.context(proc_root), self.paths, [])
 
     def scan_fds(self, entry: Path, proc_root: str) -> str | None:
@@ -50,7 +53,9 @@ class ExitDuringScan(unittest.TestCase):
     def test_a_missing_cwd_is_an_exit_only_under_proc(self) -> None:
         entry = self.process("42424", "S")
         self.assertEqual(self.scan_process(entry, "/proc"), (False, None))
-        self.assertIn("unreadable cwd", self.scan_process(entry, str(self.root))[1])
+        self.assertIn(
+            "unreadable cwd", self.scan_process(entry, str(self.root))[1] or ""
+        )
 
     def test_a_zombie_with_unreadable_open_files_is_skipped_only_under_proc(
         self,
@@ -116,7 +121,7 @@ class ExitDuringScan(unittest.TestCase):
         entry = self.process("42426", "S")
         with mock.patch.object(Path, "readlink", side_effect=UNREADABLE):
             error = self.scan_process(entry, "/proc")[1]
-        self.assertIn("unreadable cwd for owned pid", error)
+        self.assertIn("unreadable cwd for owned pid", error or "")
 
     def test_a_process_that_exits_before_its_open_files_are_listed_is_skipped(
         self,

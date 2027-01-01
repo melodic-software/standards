@@ -1,15 +1,11 @@
 # Comment hygiene
 
 Detection policy for comments that carry deferred-work markers (`TODO`,
-`FIXME`, `HACK`, `XXX`) or issue-tracker references. Outstanding work belongs
-in a visible tracker, not a comment that silently rots. A `TODO` that names
-its issue, `TODO(#123)` or `TODO(owner/repo#123)`, already points at the
-tracker and passes: the `necessary` posture's
-[floor](../../standards/engineering/code-comments.md#our-additions)
-keeps `TODO(#issue)`, and the
-[comment lint](../lefthook/comment-lint/comment-lint.sh) passes both forms.
-A bare `TODO`, and `FIXME`, `HACK` or `XXX` in any form, still fails. The comment
-lint also fails a `TODO` without an issue when a link or a directive stands beside it.
+`FIXME`, `HACK`, `XXX`) or issue-tracker references. By the
+[comment rule](../../standards/engineering/code-comments.md#what-goes-and-what-takes-its-place),
+open work lives in an issue or a pull request, so each marker fails, with or without an
+issue number. The [comment lint](../lefthook/comment-lint/comment-lint.sh) judges a `TODO`
+the same way, in more languages and also behind code.
 Both pass a comment that only mentions the word: in a link or a path, or after an article,
 as in "flags a `TODO` that names none". Any other mention writes to-do.
 

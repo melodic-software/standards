@@ -296,14 +296,16 @@ worktree_removal_guard() {
     return 1
   fi
   if [[ -f "$wt/.gitmodules" ]]; then
-    local _sub_key _sub_path
+    local _sub_key _sub_path _sub_rows
+    guard_reason="submodules-unreadable"
+    _sub_rows="$(git -C "$wt" config --file "$wt/.gitmodules" --get-regexp '^submodule\..*\.path$')" || (($? == 1)) || return 1
     while IFS=' ' read -r _sub_key _sub_path; do
       _sub_path="${_sub_path%$'\r'}"
       if [[ -n "$_sub_path" && -e "$wt/$_sub_path/.git" ]]; then
         guard_reason="submodules-initialized"
         return 1
       fi
-    done < <(git -C "$wt" config --file "$wt/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null)
+    done <<<"$_sub_rows"
   fi
   guard_reason="operation-in-progress"
   worktree_operation_idle "$gd" || return 1

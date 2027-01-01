@@ -26,8 +26,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'the check defaults go only to the repository that resolves the check options' \
-  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
   '["melodic-software/ci-workflows"]' "$(managing_targets github-actions-workflow-yaml)"
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
@@ -38,17 +36,14 @@ assert_eq 'pr-check-contract-hosted-caller covers the trust roots' \
 cmp -s "$root/components/lefthook/lib/yaml-subset.awk" "$root/components/worktree-reap/lib/yaml-subset.awk"
 assert_exit 'the copy of yaml-subset.awk in worktree-reap equals the one in lefthook/lib' 0 "$?"
 
-assert_eq 'dependabot-github-actions covers the four pure github-actions repositories' \
-  '["melodic-software/.github","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
+assert_eq 'dependabot-github-actions covers the pure github-actions repositories' \
+  '["melodic-software/.github","melodic-software/asset-library","melodic-software/control-hub","melodic-software/knowledge-corpus","melodic-software/pr-pipeline-sandbox"]' \
   "$(managing_targets dependabot-github-actions)"
-assert_eq 'automation-event-caller goes only to repositories that have switched to it' \
-  '["melodic-software/.github","melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-account-rotation","melodic-software/gh-preflight","melodic-software/pr-pipeline-sandbox","melodic-software/tools"]' \
-  "$(managing_targets automation-event-caller)"
 assert_eq 'policy-ratchets-schema goes to ci-workflows' \
   '["melodic-software/ci-workflows"]' \
   "$(managing_targets policy-ratchets-schema)"
 assert_eq 'every active target gets the shared lefthook.yml or records why not. Fix: add lefthook-config to managed of the repository named here and put its own jobs in .lefthook/repository.yml, or opt out as distribution/ESCAPE-HATCHES.md describes' \
-  '["melodic-software/claude-code-plugins"]' \
+  '[]' \
   "$(yq -o=json -I=0 '[.targets | to_entries[] | select([.value.managed[] | select(. == "lefthook-config")] | length == 0) | select(.value."locally-owned" // {} | has("lefthook-config") | not) | .key] | sort' "$actual_manifest")"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/game-studio enrolls $enrolled" '1' \
@@ -56,26 +51,24 @@ for enrolled in ad-hoc-agent-caller command-label-caller; do
       '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
 done
-for deferred in work-admission-caller work-implement-caller; do
-  assert_eq "melodic-software/game-studio keeps $deferred deferred" '0' \
-    "$(COMPONENT="$deferred" yq -r \
-      '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
-      "$actual_manifest")"
-done
-for enrolled in ad-hoc-agent-caller automation-event-caller; do
+assert_eq 'melodic-software/game-studio keeps work-implement-caller deferred' '0' \
+  "$(yq -r \
+    '[.targets."melodic-software/game-studio".managed[] | select(. == "work-implement-caller")] | length' \
+    "$actual_manifest")"
+for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \
       '[.targets."melodic-software/tools".managed[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
 done
 
-for component in agent-orientation engineering-standards filing-guide review-instructions \
+for component in automation-event-caller agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
   silent-revert-canary-fleet-caller silent-revert-canary-main-caller \
   comment-policy commit-convention policy-ratchets-engine actions-lock-engine runner-roles-engine \
-  api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime; do
+  api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime work-admission-caller; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

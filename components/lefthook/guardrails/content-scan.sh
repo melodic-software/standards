@@ -1,11 +1,10 @@
-# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection
+# shellcheck shell=bash source-path=SCRIPTDIR/../hooks
 # shellcheck disable=SC2154 # outside-limit: the entry that sources this file and check-lib.sh set here, CHECKS_TMP and CHECKS_MODE
 
 find_part() {
   printf -v "$1" '%s' "$here/$2"
   [[ -f "$here/$2" || ! -d "$here/../$3" ]] || printf -v "$1" '%s' "$here/../$3/$2"
 }
-find_part secret_lib secret-patterns.sh lib/secret-detection
 find_part hook_json hook-json.sh hooks
 find_part hook_stdin hook-stdin.sh hooks
 find_part hook_git hook-git.sh hooks
@@ -21,7 +20,7 @@ require_scan_program() {
     "${1##*/}" "$(cd "${1%/*}" && pwd)" "$HOW_TO_RESTORE" >&2
   return 1
 }
-for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$secret_lib" "$gitleaks_scan"; do
+for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$gitleaks_cfg_base" "$gitleaks_scan"; do
   require_scan_program "$scan_part" || return 1
 done
 # shellcheck source=hook-json.sh
@@ -32,8 +31,6 @@ done
 . "$hook_git" || return 1
 # shellcheck source=hook-path.sh
 . "$hook_path" || return 1
-# shellcheck source=secret-patterns.sh
-. "$secret_lib" || return 1
 # shellcheck source=gitleaks-scan.sh
 . "$gitleaks_scan" || return 1
 
@@ -92,7 +89,7 @@ builtin_exempt() {
     *.env.example | *.env.sample | *.env.template) return 0 ;;
     *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
     */lib/secret-detection/*) return 0 ;;
-    .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/gitleaks-content.toml) return 0 ;;
+    .githooks/guardrails/gitleaks-content.toml) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -106,18 +103,28 @@ secret_exempt() {
 }
 
 read_default_branch_exemptions() {
-  local ref=refs/remotes/origin/HEAD start=$'\x01' line file=-1
+  local ref=refs/remotes/origin/HEAD start=$'\x01' line file=-1 listed="$CHECKS_TMP/exemptions"
   default_branch_files=("" "")
+  printf '%s\n' "$ref:$AUTOMATION_JSON" "$ref:$EXEMPT_LIST" | git cat-file --batch="$start%(objectsize)" >"$listed" ||
+    checks_tool_failed git "$?" 'reading the exemptions of the default branch'
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
       "$start"*) file=$((file + 1)) ;;
       "$ref:$AUTOMATION_JSON missing" | "$ref:$EXEMPT_LIST missing") file=$((file + 1)) ;;
       *) default_branch_files[file]+="$line"$'\n' ;;
     esac
-  done < <(printf '%s\n' "$ref:$AUTOMATION_JSON" "$ref:$EXEMPT_LIST" | git cat-file --batch="$start%(objectsize)" 2>/dev/null)
+  done <"$listed"
+}
+
+require_gitleaks() {
+  command -v gitleaks >/dev/null 2>&1 && return 0
+  printf 'guardrails: gitleaks is not on PATH, so the content scan did not run. Fix: install it, https://github.com/gitleaks/gitleaks#installing, then %s again. Not a fix: skipping the hook.\n' \
+    "$(checks_git_verb)" >&2
+  exit 1
 }
 
 content_scan_init() {
+  require_gitleaks
   scan_error="$CHECKS_TMP/scan-error"
   local row auto_out auto_rc=1 auto_lib auto_reason auto_key=conventions.sourceControl.contentScanExempt
   local -a default_branch_files
@@ -148,9 +155,10 @@ content_scan_init() {
       [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
     done <<<"${default_branch_files[1]}"
   fi
+  gl_write_config
   gl_available=0
-  if [[ "$CHECKS_MODE" != worktree ]] && command -v gitleaks >/dev/null 2>&1; then
-    gl_write_config && gl_available=1
+  if [[ "$CHECKS_MODE" != worktree ]]; then
+    gl_reads_repository && gl_available=1
   fi
 }
 
@@ -285,14 +293,29 @@ added_only() {
 }
 
 withhold_secret_names() {
-  local pattern sep=$'\x01' start=$'\x02' held=$'\x03'
-  local -a edits=(-e "s${sep}[/:]${sep}&${start}${sep}g")
-  for pattern in "${SECRET_PATTERNS[@]}"; do
-    edits+=(-e "s${sep}[^/:]*(${pattern})[^/:]*${sep}${held}${sep}g")
-  done
-  LC_ALL=C sed -E "${edits[@]}" -e "s${sep}${start}${sep}${sep}g" \
-    -e "s${sep}${held}/${sep}[a folder whose name contains a secret; rename it]/${sep}g" \
-    -e "s${sep}${held}${sep}[a file whose name contains a secret; rename it]${sep}g"
+  local shown="$CHECKS_TMP/shown"
+  if ! { rm -rf "$shown" && mkdir "$shown" && cat >"$shown.txt" &&
+    LC_ALL=C tr '/:' '[\n*]' <"$shown.txt" >"$shown/0" && gl_scan_texts shown; }; then
+    echo '[text withheld, because Gitleaks could not check it for secrets]'
+    return 0
+  fi
+  LC_ALL=C awk -v rows="$shown.rows" '
+    BEGIN {
+      while ((got = (getline l < rows)) > 0) { split(l, r, "\t"); if (r[3] ~ /^secret-/) held[r[2] + 0] = 1 }
+      if (got < 0) exit 2
+    }
+    {
+      rest = $0; line = ""
+      do {
+        end = match(rest, /[\/:]/)
+        part = end ? substr(rest, 1, end - 1) : rest
+        mark = end ? substr(rest, end, 1) : ""
+        if (++k in held) part = "[a " (mark == "/" ? "folder" : "file") " whose name contains a secret; rename it]"
+        line = line part mark
+        rest = substr(rest, end + 1)
+      } while (end)
+      print line
+    }' "$shown.txt"
 }
 
 shown_path() {
@@ -300,8 +323,13 @@ shown_path() {
 }
 
 scan_failed() {
+  local subject='this change'
+  case "$1" in
+    . | "$CHECKS_TMP"/*) ;;
+    *) subject="$(shown_path "$1")" ;;
+  esac
   printf 'guardrails: %s: could not be scanned (is %s full?); free space there, then %s again.\n' \
-    "$(shown_path "$1")" "$CHECKS_TMP" "$(checks_git_verb)" >&2
+    "$subject" "$CHECKS_TMP" "$(checks_git_verb)" >&2
   exit 1
 }
 
@@ -310,36 +338,23 @@ untag() {
   sort -s -t "$tab" -k1,1n -k2,2n "$1" | cut -f3-
 }
 
-secret_findings() {
-  sed -n -e 's/^\(.*\) (line \([0-9,]*\))$/\2 \1/p' -e 's/^\(.* (line unknown)\)$/unknown \1/p' |
-    while read -r nums label; do
-      if [[ "$nums" == unknown ]]; then
-        printf '%s\t0\t%s: secret or credential pattern: %s\n' "$2" "$1" "$label" >&3
-        continue
-      fi
-      for n in ${nums//,/ }; do
-        printf '%s\t0\t%s:%s: secret or credential pattern: %s\n' "$2" "$1" "$n" "$label"
-      done
-    done
+scan_texts() {
+  gl_scan_texts "$1" || [[ -e "$scan_error" ]] || scan_failed .
 }
 
-home_folder_rows() {
-  local rc=0
-  if ! command -v gitleaks >/dev/null 2>&1; then
-    echo 'guardrails: gitleaks is not on PATH, so the home folder rule did not run. Fix: install it, https://github.com/gitleaks/gitleaks#installing. Not a fix: skipping the hook.' >>"$scan_error"
-    return 0
-  fi
-  cp "$gitleaks_cfg_base" "$CHECKS_TMP/home.toml" || scan_failed .
-  printf '%s' '{{range .}}{{.File}}{{"\t"}}{{.StartLine}}{{"\t"}}{{.Description}}{{"\n"}}{{end}}' >"$CHECKS_TMP/home.tmpl" || scan_failed .
-  : >"$CHECKS_TMP/home-rows"
-  (cd "$CHECKS_TMP/home-texts" && command gitleaks dir . -c ../home.toml --enable-rule path-home-folder --ignore-gitleaks-allow \
-    --max-decode-depth 0 --no-banner --redact --log-level error --exit-code 99 -f template --report-template ../home.tmpl \
-    -r ../home-rows) >/dev/null 2>"$CHECKS_TMP/home.err" || rc=$?
-  ((rc == 0 || rc == 99)) || {
-    printf 'guardrails: gitleaks exited %s during the content scan\n' "$rc"
-    cat "$CHECKS_TMP/home.err"
-  } >>"$scan_error"
-  sort -t "$tab" -k1,1n -k2,2n -u "$CHECKS_TMP/home-rows" | awk -F "$tab" '++seen[$1] <= 3'
+text_findings() {
+  local i n rule label
+  scan_texts scan
+  sort -t "$tab" -k1,1n -k2,2n "$CHECKS_TMP/scan.rows" | awk -F "$tab" -v OFS="$tab" '
+    sub(/\.[tp]$/, "", $1) && $3 ~ /^path-/ { next }
+    !seen[$1, $4, $2]++ && ++count[$1, $4] <= 3' >"$CHECKS_TMP/scan.kept"
+  while IFS="$tab" read -r i n rule label; do
+    gl_finding_exempt "$rule" "${paths[i]}" && continue
+    case "$rule" in
+      secret-*) printf '%s\t0\t%s:%s: secret or credential pattern: %s\n' "$i" "${labels[i]}" "$n" "$label" >>"${sinks[i]}" ;;
+      *) printf '%s\t1\t%s:%s: machine-specific path (%s)\n' "$i" "${labels[i]}" "$n" "$label" >>"${sinks[i]}" ;;
+    esac
+  done <"$CHECKS_TMP/scan.kept"
 }
 
 retyped_ranges() {
@@ -372,7 +387,8 @@ starts_with_nul() {
 
 oversize_readable() {
   local old=$1 new=$2
-  if starts_with_nul < <(git cat-file blob "$new" 2>/dev/null); then
+  git cat-file blob "$new" >"$CHECKS_TMP/large-blob" || checks_tool_failed git "$?" 'reading a large file'
+  if starts_with_nul <"$CHECKS_TMP/large-blob"; then
     OVERSIZE_REASON="$NOT_TEXT"
     return 1
   fi
@@ -447,9 +463,11 @@ list_changes() {
   local f changes="$CHECKS_TMP/changes"
   scan_raw >"$changes" || checks_tool_failed git "$?" 'listing the changed files'
   [[ "$CHECKS_MODE" == worktree ]] || return 0
+  git ls-files --others --exclude-standard -z >"$changes.untracked" ||
+    checks_tool_failed git "$?" 'listing the untracked files'
   while IFS= read -r -d '' f; do
     printf ': A\0%s\0' "$f"
-  done < <(git ls-files --others --exclude-standard -z) >>"$changes"
+  done <"$changes.untracked" >>"$changes"
 }
 
 next_change() {
@@ -492,14 +510,16 @@ read_blob_sizes() {
   local size
   sizes=()
   ((${#blobs[@]})) || return 0
+  printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' >"$CHECKS_TMP/blob-sizes" ||
+    checks_tool_failed git "$?" 'reading the sizes of the changed files'
   while read -r size; do
     [[ "$size" =~ ^[0-9]+$ ]] || size=0
     sizes+=("$size")
-  done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+  done <"$CHECKS_TMP/blob-sizes"
 }
 
 file_name_findings() {
-  local added="$CHECKS_TMP/added-names" p text i line k
+  local names_dir="$CHECKS_TMP/added-names" p i line k rule label
   local -a names=() tags=() lines=() labels=()
   list_changes
   while next_change; do
@@ -509,20 +529,16 @@ file_name_findings() {
     lines+=("${change_path//[[:cntrl:]]/?}")
   done <"$CHECKS_TMP/changes"
   ((${#names[@]})) || return 0
-  printf -v text '%s\n' "${lines[@]}"
-  secrets::any_match "$text"
-  (($? != 1)) || return 0
-  printf '%s' "$text" >"$added.lines" || scan_failed .
-  for i in "${!SECRET_PATTERNS[@]}"; do
-    while IFS=: read -r line _; do
-      k=$((line - 1))
-      [[ "${labels[k]:-}" == *"${SECRET_LABELS[i]}"* ]] || labels[k]="${labels[k]:+${labels[k]}, }${SECRET_LABELS[i]}"
-    done < <(LC_ALL=C grep -nE -- "${SECRET_PATTERNS[i]}" "$added.lines")
-  done
-  if ((${#labels[@]} == 0)); then
-    [[ -e "$scan_error" ]] || scan_failed .
-    return 0
-  fi
+  rm -rf "$names_dir"
+  mkdir "$names_dir" || scan_failed .
+  printf '%s\n' "${lines[@]}" >"$names_dir/0" || scan_failed .
+  scan_texts added-names
+  while IFS="$tab" read -r _ line rule label; do
+    [[ "$rule" == secret-* ]] || continue
+    k=$((line - 1))
+    [[ "${labels[k]:-}" == *"$label"* ]] || labels[k]="${labels[k]:+${labels[k]}, }$label"
+  done < <(sort -t "$tab" -k2,2n -k4,4 "$names_dir.rows")
+  ((${#labels[@]})) || return 0
   for i in "${!labels[@]}"; do
     secret_exempt "${names[i]}" && continue
     for p in ${other_parents[@]+"${other_parents[@]}"}; do
@@ -532,10 +548,23 @@ file_name_findings() {
   done
 }
 
+scan_beside_names() {
+  local result=$1 name_rows="$CHECKS_TMP/name-findings" names_run
+  shift
+  list_changes
+  {
+    file_name_findings
+    exit 0
+  } >"$name_rows" &
+  names_run=$!
+  "$@"
+  wait "$names_run" || exit 1
+  cat "$name_rows" >>"$result" || scan_failed .
+}
+
 content_scan() {
   changes_listed=""
-  content_scan_text "$1"
-  file_name_findings >>"$1"
+  scan_beside_names "$1" content_scan_text "$1"
 }
 
 content_scan_text() {
@@ -552,7 +581,7 @@ content_scan_text() {
 }
 
 content_scan_fallback() {
-  local result=$1 i f s sink text p
+  local result=$1 i f s p
   shift
   local -a only_keys=("$@") retyped=()
   paths=()
@@ -563,8 +592,8 @@ content_scan_fallback() {
   big_labels=()
   big_commits=()
   big_blobs=()
-  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/home-texts"
-  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/home-texts" || scan_failed .
+  rm -rf "$CHECKS_TMP/scan"
+  mkdir "$CHECKS_TMP/scan" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       retyped+=("$f")
@@ -639,102 +668,33 @@ content_scan_fallback() {
   local out="$CHECKS_TMP/findings" whole="$CHECKS_TMP/findings-whole"
   : >"$out"
   : >"$whole"
-  texts=()
   sinks=()
   load_blobs
-  local -a nuls=() listed=()
+  local -a listed=()
   for ((i = 0; i < ${#paths[@]}; i++)); do
     f="${paths[i]}"
+    sinks[i]="$whole"
     if ((b_bin[i])); then
-      secret_exempt "$f" && continue
-      nuls+=("$i")
-      printf '%s' "${b_spaced[i]}" >"$CHECKS_TMP/nul/$i.t" || scan_failed "$f"
-      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/nul/$i.p" || scan_failed "$f"
+      printf '%s' "${b_spaced[i]}" >"$CHECKS_TMP/scan/$i.t" || scan_failed "$f"
+      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/scan/$i.p" || scan_failed "$f"
     elif [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
       printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/scan/$i" || scan_failed "$f"
     else
+      sinks[i]="$out"
       listed+=("$i")
     fi
   done
   add_oversize_files
+  for ((i = ${#sinks[@]}; i < ${#paths[@]}; i++)); do
+    sinks[i]="$out"
+  done
   ((${#listed[@]} == 0)) || added_only <(
     for i in "${listed[@]}"; do
       byte_count "$i"
       printf '%s\t%s\t%s\n%s\n' "$i" "${labels[i]}" "$blob_len" "${b_packed[i]}" || exit 1
     done
   )
-  for ((i = 0; i < ${#paths[@]}; i++)); do
-    f="${paths[i]}"
-    ((b_bin[i])) && continue
-    sink="$out"
-    if [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
-      text="${b_packed[i]}"
-      sink="$whole"
-    else
-      text=""
-      [[ ! -e "$CHECKS_TMP/scan/$i" ]] || read_file text "$CHECKS_TMP/scan/$i"
-    fi
-    [[ "$text" == *[![:space:]]* ]] || continue
-    texts[i]="$text"
-    sinks[i]="$sink"
-  done
-
-  local -a secret_args=()
-  for p in "${SECRET_PATTERNS[@]}"; do
-    secret_args+=(-e "$p")
-  done
-  hits=()
-  local -a nul_hits=()
-  if ((${#texts[@]} || ${#nuls[@]})); then
-    : >"$CHECKS_TMP/secret-hits" || scan_failed .
-    LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" >"$CHECKS_TMP/secret-hits" 2>/dev/null
-    if (($? > 1)); then
-      for ((i = 0; i < ${#paths[@]}; i++)); do
-        hits[i]=1
-      done
-      for i in ${nuls[@]+"${nuls[@]}"}; do
-        nul_hits[i]=1
-      done
-    else
-      while IFS= read -r p; do
-        p="${p##*/}"
-        if [[ "$p" =~ ^[0-9]+$ ]]; then
-          hits[p]=1
-        elif [[ "$p" =~ ^([0-9]+)\.[tp]$ ]]; then
-          nul_hits[BASH_REMATCH[1]]=1
-        fi
-      done <"$CHECKS_TMP/secret-hits"
-    fi
-  fi
-  for i in ${nuls[@]+"${nuls[@]}"}; do
-    [[ -n "${nul_hits[i]:-}" ]] || continue
-    {
-      secrets::scan_text "${b_spaced[i]}"
-      echo --
-      secrets::scan_text "${b_packed[i]}"
-    } | awk '$0 == "--" { p2 = 1; next }
-      { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
-      p2 && (l in seen) { next }
-      !p2 { seen[l] } { print }' | secret_findings "${labels[i]}" "$i" 3>>"$whole" >>"$whole"
-  done
-  for ((i = 0; i < ${#paths[@]}; i++)); do
-    [[ -n "${texts[i]:-}" && -n "${hits[i]:-}" ]] || continue
-    secret_exempt "${paths[i]}" && continue
-    secrets::scan_text "${texts[i]}" | secret_findings "${labels[i]}" "$i" 3>>"$whole" >>"${sinks[i]}"
-  done
-
-  local n label judged=0
-  for ((i = 0; i < ${#paths[@]}; i++)); do
-    [[ -n "${texts[i]:-}" ]] || continue
-    path_exempt "${paths[i]}" && continue
-    printf '%s' "${texts[i]}" >"$CHECKS_TMP/home-texts/$i" || scan_failed "${paths[i]}"
-    judged=1
-  done
-  if ((judged)); then
-    while IFS="$tab" read -r i n label; do
-      printf '%s\t1\t%s:%s: machine-specific path (%s)\n' "$i" "${labels[i]}" "$n" "$label" >>"${sinks[i]}"
-    done < <(home_folder_rows)
-  fi
+  ((${#paths[@]} == 0)) || text_findings
 
   if [[ -f "$out" && -r "$out" && ! -s "$out" &&
     -f "$whole" && -r "$whole" && ! -s "$whole" &&
@@ -775,6 +735,15 @@ commits_ranges() {
   ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'
 }
 
+scan_listed_commits() {
+  if ((gl_available)); then
+    gl_content_scan "$1"
+    return
+  fi
+  commits_ranges
+  content_scan_fallback "$1"
+}
+
 content_scan_commits() {
   local result=$1 f k c
   shift
@@ -782,13 +751,7 @@ content_scan_commits() {
   changes_listed=""
   other_parents=()
   printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
-  if ((gl_available)); then
-    gl_content_scan "$CHECKS_TMP/scan-tagged"
-  else
-    commits_ranges
-    content_scan_fallback "$CHECKS_TMP/scan-tagged"
-  fi
-  file_name_findings >>"$CHECKS_TMP/scan-tagged"
+  scan_beside_names "$CHECKS_TMP/scan-tagged" scan_listed_commits "$CHECKS_TMP/scan-tagged"
   scan_ids=()
   while IFS= read -r f; do
     if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then

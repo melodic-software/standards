@@ -260,11 +260,7 @@ test("both baselines shrink on deletion and correction, even with no ADRs", () =
 
 test("changed paths retain related duplicates and deletions", async (t) => {
   const repoRoot = useDirectory(t);
-  writeFiles(repoRoot, {
-    [A]: "# One",
-    [B]: "# Two",
-    [C]: "# Other",
-  });
+  writeFiles(repoRoot, { [A]: "# One", [B]: "# Two", [C]: "# Other" });
   const scoped = async (...changedFiles) => {
     const result = await checkRepository({ repoRoot, changedFiles });
     return result.findings.map((item) => item.rule);
@@ -276,9 +272,7 @@ test("changed paths retain related duplicates and deletions", async (t) => {
   assert.deepEqual(await scoped(C), []);
   assert.deepEqual(await scoped(REPO_CONFIG_RELATIVE_PATH), ["duplicate-number"]);
   writeFiles(repoRoot, {
-    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({
-      allowDuplicateBaselines: [A, B],
-    }),
+    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowDuplicateBaselines: [A, B] }),
   });
   assert.deepEqual(await scoped(REPO_CONFIG_RELATIVE_PATH), []);
   git(repoRoot, "init", "-q");

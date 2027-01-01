@@ -39,18 +39,23 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         }
       ],
-      "allowedCallerPermissions": {
-        "actions": "read",
-        "contents": "read",
-        "id-token": "write",
-        "issues": "read",
-        "pull-requests": "read"
-      }
-    },
-    "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
-      "allowedInputs": ["issue-number", "work-item-id", "options-json"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
+      "allowedCallerPermissions": [
+        {
+          "actions": "read",
+          "contents": "read",
+          "id-token": "write",
+          "issues": "read",
+          "pull-requests": "read"
+        },
+        {
+          "actions": "read",
+          "contents": "read",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "read"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2027-01-15"
     },
     "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml": {
       "allowedInputs": [
@@ -80,16 +85,12 @@
           "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
         }
       ],
-      "allowedCallerPermissions": [
-        { "contents": "read", "issues": "write", "pull-requests": "read" },
-        {
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "read"
-        }
-      ],
-      "allowedCallerPermissionsUntil": "2027-01-31"
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "read"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
       "allowedInputs": ["timeout-minutes", "opt-in-property", "config", "extra-args", "globs"],
@@ -231,7 +232,12 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
-      "allowedInputs": ["review-outcome", "approval-environment", "head-sha"],
+      "allowedInputs": [
+        "review-outcome",
+        "approval-environment",
+        "merge-after-approval",
+        "head-sha"
+      ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",
@@ -255,11 +261,6 @@
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml": {
       "allowedInputs": ["lint-mode"],
       "allowedSecrets": {}
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
-      "allowedInputs": ["fail-on-vuln", "scan-args", "allow-no-lockfiles"],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml": {
       "allowedInputs": ["config-path", "enforcement-mode", "attach-pr-artifact", "artifact-suffix"],
@@ -352,22 +353,6 @@
         "pull-requests": "write"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/run-automations.yml": {
-      "allowedInputs": ["allowlist"],
-      "allowedSecrets": {
-        "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
-      "allowedCallerPermissions": {
-        "actions": "read",
-        "checks": "read",
-        "contents": "read",
-        "id-token": "write",
-        "issues": "write",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "allowedInputs": [
         "runner-role",
@@ -378,22 +363,6 @@
       ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml": {
-      "role": "automations",
-      "roleDefault": true,
-      "allowedInputs": ["head-sha", "role", "options-json"],
-      "allowedSecretsMode": "alternatives",
-      "allowedSecrets": { "$preset": "automations-alternatives" },
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/scan-architecture.yml": {
-      "role": "automations",
-      "roleDefault": true,
-      "allowedInputs": ["role", "options-json"],
-      "allowedSecretsMode": "alternatives",
-      "allowedSecrets": { "$preset": "automations-alternatives" },
-      "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/simplify-code.yml": {
       "role": "automations",
@@ -464,9 +433,6 @@
   "approvedActionContracts": {
     "melodic-software/ci-workflows/.github/actions/actionlint": {
       "allowedInputs": ["options-json"]
-    },
-    "melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings": {
-      "allowedInputs": ["drop-in-file", "drop-in-name"]
     },
     "melodic-software/ci-workflows/.github/actions/biome": { "allowedInputs": ["config"] },
     "melodic-software/ci-workflows/.github/actions/build-sync-prepared-tree": {
@@ -550,12 +516,8 @@
       "allowedInputs": ["target-workflow"]
     },
     "melodic-software/ci-workflows/.github/actions/detect-changes": {
-      "allowedInputs": ["filters"],
+      "allowedInputs": ["filters", "merge-queue-selective-ci"],
       "allowedOutputs": ["results", "skipped"]
-    },
-    "melodic-software/ci-workflows/.github/actions/detect-earlier-pass": {
-      "allowedInputs": ["live-repositories", "skippable-jobs"],
-      "allowedOutputs": ["run-url"]
     },
     "melodic-software/ci-workflows/.github/actions/dotnet-build": {
       "allowedInputs": ["cache", "dotnet-version", "project"]
@@ -586,6 +548,7 @@
       "allowedInputs": ["cli-version"],
       "allowedOutputs": ["cli-path", "cli-version"]
     },
+    "melodic-software/ci-workflows/.github/actions/install-golangci-lint": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
       "allowedInputs": ["install-bwrap", "remove-sudo"]
@@ -735,7 +698,7 @@
       "allowedOutputs": ["exit-code", "sarif", "version"]
     },
     "melodic-software/ci-workflows/.github/actions/scan-upload": {
-      "allowedInputs": ["gate-path", "path"],
+      "allowedInputs": ["path"],
       "allowedOutputs": ["clean"]
     },
     "melodic-software/ci-workflows/.github/actions/select-model-credential": {
@@ -764,14 +727,14 @@
     "melodic-software/ci-workflows/.github/actions/shfmt": { "allowedInputs": ["install-only"] },
     "melodic-software/ci-workflows/.github/actions/typos": { "allowedInputs": ["options-json"] },
     "melodic-software/ci-workflows/.github/actions/upload-lane-transcript": {
-      "allowedInputs": ["execution-file", "gate-path", "hide-trace-ids", "job-id", "public-key"]
+      "allowedInputs": ["execution-file", "hide-trace-ids", "job-id", "public-key"]
     },
     "melodic-software/ci-workflows/.github/actions/verify-pulumi-deploy-policy": {
       "allowedInputs": ["operational-resource-urns-json", "policy-contract", "stack-name"],
       "allowedOutputs": ["existing-count", "existing-targets", "missing-count", "missing-urns-json"]
     },
     "melodic-software/ci-workflows/.github/actions/zizmor": {
-      "allowedInputs": ["options-json", "paths", "token"],
+      "allowedInputs": ["install-only", "options-json", "paths", "token"],
       "allowedOutputs": ["zizmor-path"]
     }
   },
