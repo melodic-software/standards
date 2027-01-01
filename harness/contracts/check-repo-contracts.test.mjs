@@ -546,13 +546,6 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
     readInputs([toolchains.if]),
     "a lane that a step reads must be able to start the job, and the other way round",
   );
-
-  const skippable = jobs["detect-changes"].steps
-    .find((step) => step.with?.["skippable-jobs"])
-    .with["skippable-jobs"].split("\n");
-  for (const { name } of Object.values(languageJobs)) {
-    assert.ok(skippable.includes(`CI / Check Languages / ${name}`), name);
-  }
 });
 
 const LOADED_PROGRAMS = {
@@ -659,15 +652,12 @@ test("a lane starts when a file changes that its commands or its tests name", as
 test("a skipped policy job or step means that no path of its filter group changed", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
-  const policyInputs = Object.fromEntries(
-    Object.entries(jobs["check-policies"].with).filter(([key]) => key !== "earlier-pass"),
-  );
+  const policyInputs = jobs["check-policies"].with;
   const jobsAndSteps = Object.values(policyJobs).flatMap((job) => [
     job,
     ...job.steps.flatMap((step) => step.parallel ?? [step]),
   ]);
   const inputs = readInputs(jobsAndSteps.map((part) => part.if));
-  inputs.delete("earlier-pass");
   assert.deepEqual(inputs, new Set(Object.keys(policyInputs)));
 
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");

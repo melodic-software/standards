@@ -16,40 +16,16 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     permissions:
-      actions: read
       contents: read
       pull-requests: read
     outputs:
-      run-url: ${{ steps.earlier-pass.outputs.run-url }}
       results: ${{ steps.detect.outputs.results }}
     steps:
-      - name: Detect a pass of the same checks on the same files
-        id: earlier-pass
-        if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' }}
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
-        with:
-          live-repositories: |
-            melodic-software/.github
-            melodic-software/ci-workflows
-          skippable-jobs: |
-            CI / PR Run Checks Queue
-            CI / Check Languages
-            CI / Check Languages / Check Lua
-            CI / Check Languages / Check Toolchains
-            CI / Check Languages / Check Hook Budget
-            CI / Check Policies
-            CI / Check Policies / Check Policy Suites
-            CI / Check Policies / Check Distribution And PR Convention
-            CI / Check Policies / Check Cloud And Actions
-            CI / Check Policies / Check Callers
-            CI / Check Policies / Check Core Languages
-            CI / Check Policies / Check Platforms
       - name: Detect relevant jobs
         id: detect
-        if: ${{ !cancelled() && steps.earlier-pass.outputs.run-url == '' }}
         uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
         with:
+          merge-queue-selective-ci: ${{ vars.MERGE_QUEUE_SELECTIVE_CI_ENABLED }}
           filters: |
             lefthook:
               .github/workflows/pr-require-checks.yml
@@ -411,7 +387,7 @@ jobs:
       matrix:
         group: [""]
     needs: detect-changes
-    if: ${{ !cancelled() && github.event_name == 'merge_group' && needs.detect-changes.outputs.run-url == '' }}
+    if: ${{ !cancelled() && github.event_name == 'merge_group' }}
     permissions:
       contents: read
       pull-requests: read
@@ -422,7 +398,7 @@ jobs:
   check-languages:
     name: Check Languages
     needs: detect-changes
-    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
+    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"languages":"false"') }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
@@ -437,12 +413,11 @@ jobs:
   check-policies:
     name: Check Policies
     needs: detect-changes
-    if: ${{ !cancelled() && (needs.detect-changes.outputs.run-url != '' || !contains(needs.detect-changes.outputs.results, '"policies":"false"')) }}
+    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"policies":"false"') }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
     with:
-      earlier-pass: ${{ needs.detect-changes.outputs.run-url != '' }}
       run-shell: ${{ !contains(needs.detect-changes.outputs.results, '"shell":"false"') }}
       run-powershell: ${{ !contains(needs.detect-changes.outputs.results, '"powershell":"false"') }}
       run-typescript: ${{ !contains(needs.detect-changes.outputs.results, '"typescript":"false"') }}
