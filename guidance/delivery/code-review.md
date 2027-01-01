@@ -2,7 +2,7 @@
 
 ## Design and review
 
-- Let the pull request, with CI and automated review, be the review step and the single gate for what ships. A review lane that is down (usage limit, refused login, provider outage) fails fast and never queues or blocks the merge. The agent that merges then reviews the diff locally first, because nobody else has. Remove approval gates and holds that guard no real exposure. A sensitive change (workflows, permissions, trust gates, secret handling) waits for its security review, as ai.model-security says, and needs a person's approval only to merge while that review is down.
+- Let the pull request, with CI and automated review, be the review step and the single gate for what ships. A review lane that is down (usage limit, refused login, provider outage) fails fast and never queues or blocks the merge. The agent that merges then reviews the diff locally first, because nobody else has: one code review and one security review, in parallel, each in a fresh subagent that did not write the change, with the tool's own review commands where it has them. If the owner says to merge without a review, it merges. Remove approval gates and holds that guard no real exposure. A sensitive change (workflows, permissions, trust gates, secret handling) waits for its security review, as ai.model-security says, and needs a person's approval only to merge while that review is down.
 
 ## Plan
 

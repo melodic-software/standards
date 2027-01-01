@@ -32,17 +32,27 @@ Every repository gets the same file. Where no ruleset requires the status, it on
 
 ## When the AI review is down
 
-A missing AI review does not block a merge, and a pull request never looks reviewed if nobody reviewed it. The review is down if a usage limit, a refused login or an outage of the AI provider stops it and the fallback reviewer, or if workflows are paused.
+A missing AI review does not block a merge, and a pull request never looks reviewed if nobody reviewed it. The review is down if a usage limit, a refused login or an outage of the AI provider stops it and the fallback reviewer. It also does not run while it is switched off or workflows are paused.
 
 | Situation | `Pull Request Review` | Next step |
 | --- | --- | --- |
-| The review is down | success, `NOT reviewed: AI review is down` with the time of the reset if known | Review the whole diff locally, fix what you find, then merge. The review comment says so too. |
+| The review is down | success, `NOT reviewed: AI review is down` with the time of the reset if known | [Review locally](#reviewing-locally), then merge. The review comment says so too. |
 | The review is down and the change is security-sensitive | pending | The owner approves it in `merge-approval`, or the security review passes after the reset. |
 | The review is down and auto-merge is on | pending | Turn auto-merge off and run the job again: nothing merges an unreviewed change by itself. |
-| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused` | Review the whole diff locally, then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. |
+| AI reviews are switched off (`PR_REVIEW_DISABLED`) | success, `NOT reviewed: AI reviews are switched off`, also for a security-sensitive change and with auto-merge on | [Review locally](#reviewing-locally), then merge. |
+| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused` | [Review locally](#reviewing-locally), then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. |
 | An earlier review of the same commit failed or holds it | unchanged | Fix the findings or wait for the approval. |
 
 A review that crashes or runs into its time limit counts as failed, not as down. An update of Dependabot without a passing review waits for an agent session.
+
+### Reviewing locally
+
+- Run one code review and one security review of the whole diff, in parallel, each in its own fresh subagent that did not write the change. Use the review commands of the tool where it has them; no product is required. Fix what they find, and say in the pull request what was reviewed.
+- If the owner told the agent to merge without a review, skip it and merge. For a security-sensitive change the agent then approves the waiting `merge-approval` request for the owner.
+
+### Turning all AI reviews off
+
+Set the variable `PR_REVIEW_DISABLED` to `true`, for the organization (`gh variable set PR_REVIEW_DISABLED --org melodic-software --visibility all --body true`) or for one repository (`gh variable set PR_REVIEW_DISABLED --repo melodic-software/<name> --body true`, which wins over the organization). Set it to `false` to turn them on again. A pull request that already waits gets its new status with its next commit, or when `On Pull Request Review` is started by hand for it.
 
 ## Starting reviews and checks again
 
