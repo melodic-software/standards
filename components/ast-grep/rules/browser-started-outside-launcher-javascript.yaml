@@ -1,0 +1,40 @@
+id: browser-started-outside-launcher-javascript
+language: JavaScript
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This starts or joins a browser by itself, so the run can open a window, use a person's profile or lock the mouse.
+  Fix: in a test or script, open the browser with `browserNamed` from `libraries/browser-launcher` of melodic-software/tools;
+  it is always a clean one. For a site on which the owner is signed in, and only when asked:
+  `playwright-cli attach --extension=chrome`.
+  Not a fix: another driver, the path of the program in a variable, or an `ast-grep-ignore` comment.
+ignores:
+  - "libraries/browser-launcher/**"
+  - "**/{fixture,fixtures,__fixtures__,testdata}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
+rule:
+  kind: call_expression
+  any:
+    - has:
+        field: function
+        kind: member_expression
+        all:
+          - has: { field: object, regex: '(^|\.)(chromium|firefox|webkit|puppeteer)$' }
+          - has: { field: property, regex: "^(launch|launchServer)$" }
+    - has:
+        field: function
+        kind: member_expression
+        has: { field: property, regex: "^(launchPersistentContext|connectOverCDP)$" }
+    - all:
+        - has:
+            {
+              field: function,
+              regex: '(^|\.)(spawn|spawnSync|exec|execSync|execFile|execFileSync)$',
+            }
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              any: [{ kind: string }, { kind: template_string }]
+              regex: '^["''`]([^"''`]*[\\/])?(google-chrome(-stable|-beta|-unstable)?|chromium(-browser)?|chrome|msedge|microsoft-edge(-stable|-beta|-dev)?|firefox)(\.exe)?(["''`]|\s)'

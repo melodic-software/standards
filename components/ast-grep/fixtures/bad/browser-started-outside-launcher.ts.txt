@@ -1,0 +1,16 @@
+import { exec, execFile, spawn } from "node:child_process";
+import * as pw from "playwright";
+import { chromium, firefox } from "playwright";
+import puppeteer from "puppeteer";
+
+export async function open(url: string, folder: string) {
+  await chromium.launch(); // finding
+  await pw.chromium.launch({ headless: true }); // finding
+  await firefox.launchServer(); // finding
+  await puppeteer.launch(); // finding
+  await chromium.launchPersistentContext(folder); // finding
+  await chromium.connectOverCDP("http://localhost:9222"); // finding
+  spawn("google-chrome", [url]); // finding
+  execFile("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", [url]); // finding
+  exec(`firefox ${url}`); // finding
+}
