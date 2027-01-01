@@ -1,5 +1,11 @@
 {
   "$schema": "https://biomejs.dev/schemas/latest/schema.json",
   "root": true,
-  "extends": ["./components/biome/biome.json"]
+  "extends": ["./components/biome/biome.json"],
+  "overrides": [
+    {
+      "includes": ["distribution/dest-paths.json"],
+      "json": { "formatter": { "expand": "always" } }
+    }
+  ]
 }

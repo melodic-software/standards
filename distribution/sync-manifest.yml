@@ -91,9 +91,6 @@ components:
   winget-exit-codes:
     files:
       components/winget-exit-codes/WinGetExitCodes.json: .github/standards/winget-exit-codes/WinGetExitCodes.json
-  work-admission-caller:
-    files:
-      components/work-admission/on-work-admission.yml: .github/workflows/on-work-admission.yml
   work-implement-caller:
     files:
       components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
@@ -282,7 +279,6 @@ targets:
       - security-scan-caller
       - telemetry-schedule-caller
       - winget-exit-codes
-      - work-admission-caller
       - work-implement-caller
     dest-overrides:
       winget-exit-codes:
@@ -360,7 +356,6 @@ targets:
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
-      - work-admission-caller
       - work-implement-caller
     locally-owned:
       repository-text:
@@ -420,7 +415,6 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-      - work-admission-caller
       - work-implement-caller
   melodic-software/tools:
     managed:
