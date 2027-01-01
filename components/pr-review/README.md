@@ -40,8 +40,12 @@ A missing AI review does not block a merge, and a pull request never looks revie
 | The review is down and the change is security-sensitive | pending | The owner approves it in `merge-approval`, or the security review passes after the reset. |
 | The review is down and auto-merge is on | pending | Turn auto-merge off and run the job again: nothing merges an unreviewed change by itself. |
 | AI reviews are switched off (`PR_REVIEW_DISABLED`) | success, `NOT reviewed: AI reviews are switched off`, also for a security-sensitive change and with auto-merge on | [Review locally](#reviewing-locally), then merge. |
-| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused` | [Review locally](#reviewing-locally), then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. |
+| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused` | [Review locally](#reviewing-locally), then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. Turn auto-merge off first. |
+| The review is down, and the last review held an earlier commit, the owner rejected it, or the history was rewritten after that review | pending | The owner approves it in `merge-approval`, or the review passes after the reset. |
+| The review is down, and the last review of an earlier commit failed | success, and the text adds that the last review failed | Check that the new commit fixes the findings, [review locally](#reviewing-locally), then merge. |
 | An earlier review of the same commit failed or holds it | unchanged | Fix the findings or wait for the approval. |
+
+While reviews are switched off or workflows are paused, only the status of the newest commit counts: a new commit also gets past an earlier hold.
 
 A review that crashes or runs into its time limit counts as failed, not as down. An update of Dependabot without a passing review waits for an agent session.
 
@@ -67,7 +71,7 @@ A review that is down ends with `outcome=waiting`. A review is lost if its resul
 - It reports a review or missing checks that it cannot start, also if GitHub created no run at all, as a warning of its run and goes on with the others. After 10 attempts, or 30 days after the run was created, a person starts the review or pushes a commit; GitHub [repeats a run at most 50 times and for 30 days](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 - Its summary counts the open pull requests and repositories that it read, and names each pull request that it starts with the reason. The run fails and starts nothing if it read none, or if the search returned fewer pull requests than it counted. It also fails if GitHub did not answer for a refused or lost review, but the other reviews still start.
 - After a login was replaced, start the workflow by hand with `start-now`.
-- It does not start a review that was left out because workflows were paused: that commit has a status. Push a commit or start the review by hand.
+- It does not start a review that was left out because workflows were paused or reviews were switched off: that commit has a status. Push a commit or start the review by hand.
 - It does not read private repositories. There, start `On Pull Request Review` by hand or push a commit.
 
 ## Dependabot updates
