@@ -522,6 +522,18 @@ test("a sync pull request that passes but that nothing merges for a day gets one
   assert.match(failing.body, /Auto-merge is off too/u);
 });
 
+test("an issue about a failed check is updated when only auto-merge is missing afterwards", (t) => {
+  const withoutAutoMerge = { auto_merge: null };
+  const [failing] = readReport(t, alphaFailsIn(41));
+  const passes = alphaPullWith([alphaRun(42, "success")], withoutAutoMerge);
+
+  const [update, ...others] = readReport(t, { ...passes, ...openIssueWith(failing) });
+  assert.deepEqual(others, []);
+  assert.match(update.body, /turn auto-merge on again/u);
+  const isUpdated = openIssueWith(failing, [update.body]);
+  assert.deepEqual(readReport(t, { ...passes, ...isUpdated }), []);
+});
+
 test("the report fails when GitHub cannot be read, instead of reporting nothing", (t) => {
   const unread = runScript(t, { [ALPHA_PULLS]: [] }, { args: ["report"] });
   assert.notEqual(unread.status, 0);

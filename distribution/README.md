@@ -85,7 +85,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 The fleet merges in this repository and in every public repository that receives shared files, by decision of the owner. GitHub says which repositories are public. To cover the private ones too, set `INCLUDE_PRIVATE_REPOSITORIES` in the workflow to `"true"`. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
 
-To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is queued, remove it from the queue first: GitHub also merges a queued draft. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
+To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is queued, remove it from the queue first: GitHub also merges a queued draft. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow. That also stops the hourly report on sync pull requests that cannot merge, so check those by hand.
 
 ## pr-review caller components
 

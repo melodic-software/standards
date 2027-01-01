@@ -191,10 +191,12 @@ function readFailedChecks({ target, runs }) {
     });
 }
 
+const autoMergeOffMarker = (url) => `<!-- auto-merge-off: ${url} -->`;
+
 function describeStuckPullRequest(pullRequest, syncedFiles) {
   const { target, url, runs, needsAutoMerge } = pullRequest;
   if (!hasFailingWorkflow(runs)) {
-    return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.`;
+    return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.\n\n${autoMergeOffMarker(url)}`;
   }
   const checks = readFailedChecks(pullRequest).map(
     ({ name, html_url: link }) => `[${name}](${link})`,
@@ -217,7 +219,8 @@ function readOpenIssues() {
 
 function isReported({ url, runs }, issue) {
   const failedRuns = readNewestRuns(runs).filter(hasFailed);
-  const evidence = failedRuns.length > 0 ? failedRuns.map((run) => run.html_url) : [url];
+  const evidence =
+    failedRuns.length > 0 ? failedRuns.map((run) => run.html_url) : [autoMergeOffMarker(url)];
   const comments = readGitHub(`${ISSUES}/${issue.number}/comments?per_page=100`);
   const text = [issue, ...comments].map(({ body }) => body).join("\n");
   return evidence.every((link) => text.includes(link));
