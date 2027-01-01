@@ -1,4 +1,8 @@
 rules:
+  dangerous-triggers:
+    ignore:
+      # outside-limit: GitHub runs the workflow file of a pull request on `pull_request`; the README says what stops outside code: https://github.com/melodic-software/standards/blob/main/components/global-agent-instructions/evals/README.md#new-cases-on-a-pull-request
+      - pr-verify-eval-cases.yml
   github-app:
     ignore:
       # outside-limit: only a token for the whole installation lists its repositories: https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation

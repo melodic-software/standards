@@ -10,6 +10,7 @@
   },
   "imports": {
     "#components/*": "./components/*",
+    "#distribution/*": "./distribution/*",
     "#harness/*": "./harness/*"
   },
   "devDependencies": {

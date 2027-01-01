@@ -1,0 +1,99 @@
+name: PR Verify Eval Cases
+run-name: Eval cases of ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [completed]
+    branches-ignore: ["gh-readonly-queue/**"]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  verify-eval-cases:
+    name: Verify Eval Cases
+    if: >-
+      ${{ vars.WORKFLOWS_DISABLED != 'true' && vars.CLAUDE_EVALS_DISABLED == 'false'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      cases: ${{ steps.find.outputs.cases }}
+      proceed: ${{ steps.gate.outputs.proceed }}
+    steps:
+      - name: Check out the evals of the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check who started the run and find the pull request
+        id: gate
+        uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
+        with:
+          standards-path: ${{ github.workspace }}
+      - name: Set up Node
+        if: ${{ steps.gate.outputs.proceed == 'true' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Find the changed cases
+        id: find
+        if: ${{ steps.gate.outputs.proceed == 'true' }}
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CASES_DIR: ${{ runner.temp }}/changed-cases
+        run: |
+          git fetch --quiet --no-tags origin "$HEAD_SHA"
+          cases="$(node components/global-agent-instructions/evals/changed-cases.mjs --head "$HEAD_SHA" --out "$CASES_DIR")"
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
+      - name: Install Claude Code
+        if: ${{ steps.find.outputs.cases > 0 }}
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+      - name: Grade the known answers of the changed cases
+        if: ${{ steps.find.outputs.cases > 0 }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
+          CASES_DIR: ${{ runner.temp }}/changed-cases
+          OUT_DIR: ${{ runner.temp }}/rule-evals
+        run: |
+          node components/global-agent-instructions/evals/check-grader.mjs \
+            --from "$CASES_DIR" --cases all --out "$OUT_DIR" --workers 6
+      - name: Show the result
+        if: ${{ !cancelled() && steps.find.outputs.cases > 0 }}
+        env:
+          OUT_DIR: ${{ runner.temp }}/rule-evals
+        run: cat "$OUT_DIR/results/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+  report-status:
+    name: Report Status
+    needs: verify-eval-cases
+    if: >-
+      ${{ !cancelled() && vars.WORKFLOWS_DISABLED != 'true'
+      && needs.verify-eval-cases.outputs.proceed == 'true' && needs.verify-eval-cases.outputs.cases != '0' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      statuses: write
+    steps:
+      - name: Write the result to the commit of the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          STATE: ${{ needs.verify-eval-cases.result == 'success' && 'success' || 'failure' }}
+          DESCRIPTION: ${{ needs.verify-eval-cases.result == 'success' && 'All known answers of the changed cases are graded as expected' || 'Not every changed case is graded as expected, see the run for the cases' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent
+          -f context="Rule Eval Cases" -f state="$STATE"
+          -f description="$DESCRIPTION" -f target_url="$RUN_URL"

@@ -57,7 +57,7 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 <!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
 
-A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` and `compare-graders.mjs` don't check the usage.
+A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` keeps the same limit. `compare-graders.mjs` doesn't check the usage.
 
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 
@@ -68,8 +68,15 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 `cases/<set>/<topic>.json` holds 553 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
-- **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
+- **Grader:** `good` and `bad` are known answers. A pull request [grades its new and changed cases](#new-cases-on-a-pull-request). With a login, you can grade them before that with `node check-grader.mjs --cases <ids> --out <folder>`.
 - **Privacy:** this repository is public. Use no real private person, address, private repository, path or amount. Practitioners who publish their work may be named as a source to look at, never with an invented statement.
+
+## New cases on a pull request
+
+After `PR Require Checks` passed, [`pr-verify-eval-cases.yml`](../../../.github/workflows/pr-verify-eval-cases.yml) grades the known answers of the cases that the pull request adds or changes. The commit gets the status `Rule Eval Cases`, and the summary of the run names each case that was not graded as expected. A draft is graded once it is ready for review. Without a changed case there is no status and no Claude run. Above 80 % of a usage limit nothing is graded and the status fails: run the workflow again after the reset.
+
+- **Who can start it:** the shared action `check-trusted-trigger` lets only accounts in [`trusted-actors.json`](../../trusted-actors/trusted-actors.json) start it, for an open pull request from a branch of this repository. A fork starts no job.
+- **What sees the login:** the workflow file and the scripts come from `main`. From the branch, [`changed-cases.mjs`](changed-cases.mjs) reads only the JSON files of the cases, as git objects that are never checked out. The grader gets their text without any tool.
 
 ## Which cases run
 

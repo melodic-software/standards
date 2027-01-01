@@ -26,7 +26,7 @@ on:
         type: string
         default: "5"
       max-usage-percent:
-        description: Highest used share of the 5-hour and the weekly limit in percent. Above it, compare-texts does not start, and a started one stops
+        description: Highest used share of the 5-hour and the weekly limit in percent. Above it, compare-texts and check-grader do not start, and a started one stops
         type: string
         default: "80"
       earlier-run-id:
@@ -117,8 +117,11 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
           CASES: ${{ inputs.cases }}
+          MAX_USAGE_PERCENT: ${{ inputs.max-usage-percent }}
           OUT_DIR: ${{ runner.temp }}/rule-evals
-        run: node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" --workers 6
+        run: |
+          node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" \
+            --workers 6 --max-usage-percent "$MAX_USAGE_PERCENT"
       - name: Compare the grader with a second one
         if: ${{ inputs.task == 'compare-graders' }}
         env:
