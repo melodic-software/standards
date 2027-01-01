@@ -28,6 +28,7 @@ export interface NextAlarm extends Alarm {
 export interface Situation<Found extends Review> {
   refused: readonly (Found & Refusal)[];
   lost: readonly Found[];
+  unchecked: readonly Found[];
   resultTimes: readonly number[];
   alarm: Alarm | undefined;
   ignoreBefore: number | undefined;
@@ -69,7 +70,7 @@ export function nextLookAt(startedAt: number, now: number, settings: Settings): 
 }
 
 export function decideStarts<Found extends Review>(
-  { refused, lost, resultTimes, alarm, ignoreBefore, tried, now }: Situation<Found>,
+  { refused, lost, unchecked, resultTimes, alarm, ignoreBefore, tried, now }: Situation<Found>,
   settings: Settings,
 ): Plan<Found> {
   const refusalsCountFrom = ignoreBefore ?? alarm?.ignoreBefore;
@@ -86,7 +87,7 @@ export function decideStarts<Found extends Review>(
     ...refused.filter((review) => review.startedAt > review.refusedAt && mayStillRun(review)),
     ...lost.filter(mayStillRun),
   ];
-  const resting = [...refused, ...lost].filter((review) => !running.includes(review));
+  const resting = [...refused, ...lost, ...unchecked].filter((review) => !running.includes(review));
   const notStarted = resting.filter((review) => tried.has(attemptKey(review)));
   const ready = resting
     .filter((review) => !tried.has(attemptKey(review)))
