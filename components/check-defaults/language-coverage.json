@@ -147,7 +147,7 @@
     },
     {
       "globs": ["**/*.gdshader"],
-      "reason": "Godot shaders: only the Godot engine compiles .gdshader files, so the project that uses them checks them."
+      "reason": "Only the Godot engine compiles this type. No run in GitHub Actions has Godot, so a mistake shows when somebody opens the scene."
     },
     {
       "globs": ["**/*.toc"],
@@ -568,13 +568,13 @@
       "extensions": [".wgsl"],
       "capabilities": {
         "formatter": {
-          "reason": "No standalone WGSL formatter is enrolled yet."
+          "reason": "A further tool costs more than it finds: only games have shaders, and few."
         },
         "linter": {
-          "reason": "No standalone WGSL linter is enrolled yet; repository tests and WebGPU validation check shaders."
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which reports every mistake in syntax and types."
         },
         "typecheck": {
-          "reason": "No standalone WGSL type checker is enrolled yet; naga can validate WGSL without a graphics device if later enrolled."
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which checks the types."
         },
         "deadCode": {
           "reason": "No chosen tool finds unused shader functions."
