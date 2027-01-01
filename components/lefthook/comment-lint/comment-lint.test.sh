@@ -174,6 +174,20 @@ printf '__version__ = "0.0.1"\n' >"$OWN_PACKAGES/pygments/__init__.py"
 expect "a python3 with another pygments before the pinned one: the pinned one judges" \
   "1|$(finding planted.sh 2 necessary)" "$(lint_beside_own_python)"
 
+rm -r "${OWN_PACKAGES:?}/pygments"
+BY_FOLDER="$WORK/by-folder"
+mkdir "$BY_FOLDER"
+printf '#!/bin/sh\ncase "$PWD" in */comment-lint) exec "%s" "$@" ;; *) exec "%s" "$@" ;; esac\n' \
+  "$REAL_PY" "$OWN/bin/python3" >"$BY_FOLDER/python3"
+chmod +x "$BY_FOLDER/python3"
+lint_beside_python_by_folder() {
+  PATH="$BY_FOLDER:${REAL_PY%/*}:$PATH" CLAUDECODE=1 CHECK="$PINNING/comment-lint/comment-lint.sh" \
+    timeout 60 bash -c 'cd "$1" && bash "$CHECK" 2>&1' _ "$REPO"
+}
+out="$(lint_beside_python_by_folder)"
+expect "a python3 that depends on the folder before the pinned one: judged once, no endless handover" \
+  "1|yes" "$?|$(grep -qF "$(finding planted.sh 2 necessary)" <<<"$out" && echo yes)"
+
 UNPARSED="$WORK/unparsed"
 mkdir -p "$UNPARSED"
 printf '#!/bin/sh\nprintf "%%s\\n" "%s"\necho "comment-lint: bad.sh: not judged, the comment reader failed: boom" >&2\nexit 5\n' \

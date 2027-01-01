@@ -153,6 +153,7 @@ BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
 PINS = Path(__file__).resolve().with_name("requirements.txt")
 PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
+PYGMENTS_VERSION = "import sys; sys.path[:] = filter(None, sys.path); import pygments; print(pygments.__version__)"
 EXIT_HEADING = re.compile(
     r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
 )
@@ -881,11 +882,10 @@ def _pinned_pygments() -> str:
 def _pygments_of(python: str) -> str:
     try:
         return subprocess.run(  # noqa: S603  # false-positive: a python3 on PATH, no shell, a fixed program
-            [python, "-c", "import pygments; print(pygments.__version__)"],
+            [python, "-c", PYGMENTS_VERSION],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            cwd=PINS.parent,
             text=True,
             check=False,
         ).stdout.strip()
