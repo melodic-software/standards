@@ -1,6 +1,8 @@
 # Pin actions of other publishers to a commit, and let our own follow v1
 
-Every action of another publisher, official vendors included, is written with its full commit and its full version as a comment. Our own actions and reusable workflows follow [`@v1`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md), which moves only after a canary passes. No repository keeps an `actions.lock`. One written form then covers workflows and composite actions alike, which a lockfile [cannot do](https://docs.zizmor.sh/usage/#workflow-lockfiles), and a change to our own actions needs no relock in each caller.
+Every action of another publisher, official vendors included, is written with its full commit and its full version as a comment. Our own actions and reusable workflows follow [`@v1`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md), which moves only after a canary passes. No repository keeps an `actions.lock`.
+
+The reason is upkeep and delay: every change of a shared action needed a new lockfile in each caller, which made 18 to 51 lockfile commits a week in each of six repositories before this decision, and our own changes arrived only with the next of them. One written form now also covers workflows and composite actions alike, which a lockfile [cannot do](https://docs.zizmor.sh/usage/#workflow-lockfiles).
 
 ## Considered options
 
