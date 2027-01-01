@@ -60,9 +60,7 @@ def lint_change(change, count):
         *bottom,
     ]
     options = lint.LintOptions(
-        doc_scope="public",
-        hunks=[(1 if old else 0, old, 1, len(new))],
-        orphans=True,
+        doc_scope="public", hunks=[(1 if old else 0, old, 1, len(new))], orphans=True
     )
     text = "\n".join(new) + "\n"
     ranges = [(1, len(new))] if change.judges_added else []

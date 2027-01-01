@@ -11,7 +11,7 @@ import {
   DEFAULT_BRANCH_REF,
   REUSABLE_WORKFLOW_PREFIX,
 } from "../components/github-actions-conventions/first-party-refs.mjs";
-import { changedLabelIsOneOf, HOLD_LABELS } from "./caller-labels.mjs";
+import { HOLD_LABELS } from "./caller-labels.mjs";
 import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import {
   renderCommandLabel,
@@ -25,7 +25,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 export const DEFAULT_BRANCH = "main";
 export const GATE_NAME = "PR Require Checks";
-const PR_WORKFLOW_RUN_BRANCH_FILTER = 'branches-ignore: ["gh-readonly-queue/**"]';
 const REVIEW_NAME = "On Pull Request Review";
 
 const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
@@ -149,7 +148,6 @@ function renderPrUnblock() {
 on:
   workflow_run:
     workflows: [${REVIEW_NAME}, ${GATE_NAME}]
-    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -195,7 +193,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     if: >-
       \${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || ${changedLabelIsOneOf(HOLD_LABELS)}) }}
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.changes.base || contains(' ${HOLD_LABELS.join(" ")} ', format(' {0} ', github.event.label.name))) }}
     permissions:
       actions: read
       pull-requests: read
@@ -228,19 +226,20 @@ const REPORT_STATUS_JOB = `
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
       approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      merge-after-approval: \${{ needs.review-pull-request.outputs.merge-after-approval || 'false' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
-function renderPrReview({ reportsStatus = false } = {}) {
+function renderPrReview() {
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
     workflows: [${GATE_NAME}]
-${reportsStatus ? "" : `    ${PR_WORKFLOW_RUN_BRANCH_FILTER}\n`}    types: [completed]
+    types: [completed]
   pull_request:
-    types: [${reportsStatus ? "labeled, " : ""}unlabeled, ready_for_review]
+    types: [labeled, unlabeled, ready_for_review, edited]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -283,11 +282,11 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json",${reportsStatus ? '"approval-environment":"merge-approval",' : ""}"broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","approval-environment":"merge-approval","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${reportsStatus ? REPORT_STATUS_JOB : ""}`;
+${REPORT_STATUS_JOB}`;
 }
 
 function renderTelemetrySchedule() {
@@ -423,9 +422,6 @@ export function renderAllCallers() {
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-review/on-pull-request-review.yml": prReview,
-    "components/pr-review/on-pull-request-review-status.yml": renderPrReview({
-      reportsStatus: true,
-    }),
     ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),

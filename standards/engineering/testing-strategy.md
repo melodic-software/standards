@@ -26,6 +26,24 @@ Invest effort where confidence per unit of maintenance cost is highest:
 - **No coverage percentage target:** treat line and branch coverage as a diagnostic aid, never as a definition of done or a default gate ([test effectiveness](https://github.com/melodic-software/standards/blob/main/guidance/correctness/test-effectiveness.md)).
 - **No tautological tests or empty test bodies:** every test must fail when the behavior it protects regresses. Always-green self-comparisons and empty test callbacks are defects, not coverage.
 
+## Which tests run when
+
+| Event | Tests | Why |
+|---|---|---|
+| Pull request | Only those that the change can break ([test impact analysis](https://learn.microsoft.com/en-us/azure/devops/pipelines/test/test-impact-analysis)) | Fast feedback |
+| Merge queue | All, as part of full CI on the exact commit that becomes the new `main` | A test that the selection missed fails here and not on `main` |
+| Schedule, weekly by default | All | Finds faults that no change caused, such as a new runner image |
+| Any other event, or a selection that fails | All | An unknown case never runs fewer tests by accident |
+
+Pull requests use selective CI: a run contains only the jobs or tests that the change needs. The merge queue uses full CI: no job is left out because of what the change touched, static analysis included. [Mergify](https://docs.mergify.com/merge-queue/batches/selective-ci) and [Apache Airflow](https://github.com/apache/airflow/blob/main/dev/breeze/doc/ci/04_selective_checks.md) use these terms the same way. For tests alone, the term is test impact analysis.
+
+- **Unknown files select everything.** A changed file that no selection rule covers starts all tests. Give such files a rule, so that this stays rare.
+- **Declare links between languages.** When a test in one language checks a file in another, the selection rule names that file.
+- **A selective pass is not a full pass.** The merge queue does not reuse a pull request run while it runs full CI.
+- **Every part is a setting.** The table is the default. On/off parts are [configuration switches](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md) with an organization value that a repository can override (`MERGE_QUEUE_SELECTIVE_CI_ENABLED` for the merge queue), the selection rules live in each repository, and the time of the scheduled run is the `cron` line of its `pr-require-checks.yml`.
+
+A full queue run keeps out every fault that the tests can find. A fault from outside, or a test that passes only sometimes, can still turn `main` red later; the scheduled run finds it.
+
 ## Property-based testing
 
 Apply property-based testing (PBT) proportionally to input space and defect blast radius:

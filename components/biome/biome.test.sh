@@ -237,6 +237,11 @@ biome_sh format --write -- src/id.ts vendor/id.ts >/dev/null
 assert_exit 'biome.sh formats' 0 "$?"
 assert_eq 'biome.sh formats with the shared indent' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
 assert_eq 'biome.sh leaves a file that biome.json leaves out alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
+printf 'export const size = { width: 1, height: 2 };\n' >"$layered/src/joined.ts"
+printf 'export const size = {\n  width: 1,\n  height: 2,\n};\n' >"$layered/src/split.ts"
+biome_sh format --write -- src/joined.ts src/split.ts >/dev/null
+assert_eq 'biome.sh gives the same code one layout, however it was laid out before' \
+  "$(<"$layered/src/joined.ts")" "$(<"$layered/src/split.ts")"
 assert_eq 'biome.sh removes its configuration' '' "$(find "$layered/.git" -name 'biome-hook.*')"
 
 out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 2>&1)"

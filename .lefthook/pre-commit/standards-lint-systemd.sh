@@ -10,7 +10,6 @@ checks_require_tool systemd-analyze 'sudo apt-get install systemd, or the system
 
 missing_here=': (Command .+ is not executable: No such file or directory|service .+ not loaded, socket cannot be started\.)$'
 status=0
-# Why: in one call for all files, systemd-analyze reads only the first of two units with the same name.
 for unit in "$@"; do
   output=$(LC_ALL=C systemd-analyze verify --man=no --recursive-errors=no "$unit" 2>&1) && continue
   [ -n "$output" ] || output="$unit: systemd-analyze failed without a message"

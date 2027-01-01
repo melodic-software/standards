@@ -23,13 +23,15 @@ _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
 NECESSARY = (
-    "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
-    "a test, or state a concise local invariant (Why: / Invariant:) or cite the outside "
-    "source that forces this code in at most 2 comment lines"
+    "comment outside the necessary posture: delete it and hold its rule in a clearer name, "
+    "type or structure, or in a test or a check that fails when somebody breaks it; put open "
+    "work in an issue; only where an outside source forces this code, keep the link to it, in "
+    "at most 2 comment lines"
 )
 NONE = (
-    "comment outside the none posture: delete it and hold its rule in a name, a type or a "
-    "test"
+    "comment outside the none posture: delete it and hold its rule in a clearer name, type or "
+    "structure, or in a test or a check that fails when somebody breaks it; put open work in "
+    "an issue"
 )
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
@@ -801,40 +803,6 @@ class MoreDirectives(unittest.TestCase):
         for path, text in cases:
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), [])
-
-    def test_concise_local_invariant_why_comments_pass_under_necessary(self):
-        cases = [
-            (
-                "a.ts",
-                "// Why: sort before dedupe so equal keys collapse.\nconst x = 1;\n",
-            ),
-            (
-                "a.py",
-                "# Invariant: callers hold the queue lock before mutating.\nx = 1\n",
-            ),
-            (
-                "a.sh",
-                "# Safety: temp file is renamed atomically before the stamp.\nx=1\n",
-            ),
-            (
-                "a.go",
-                "// Constraint: buffer size must stay below PIPE_BUF.\nvar x = 1\n",
-            ),
-            (
-                "a.py",
-                "# Why: write status JSON before stamp\n# so readers never see a half-written state.\nx = 1\n",
-            ),
-        ]
-        for path, text in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged(path, text), [])
-
-        too_long = "# Why: line one\n# line two\n# line three\nx = 1\n"
-        self.assertEqual(flagged("a.py", too_long), [1, 2, 3])
-        self.assertEqual(flagged("a.py", "# Why: TODO fix later\nx = 1\n"), [1])
-        self.assertEqual(
-            flagged("a.py", "# Why: local invariant\nx = 1\n", posture="none"), [1]
-        )
 
 
 if __name__ == "__main__":

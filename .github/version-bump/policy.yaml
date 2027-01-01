@@ -209,6 +209,21 @@ tools:
       - path: { regex: '^  hyperfine: "([0-9a-f]{64})",$' }
         digest: { assetFile: "hyperfine-v{version}-aarch64-unknown-linux-musl.tar.gz" }
 
+  scc:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: { regex: '^const SCC_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: boyter/scc, tagPrefix: v }
+    verify:
+      checksums: { asset: checksums.txt, algo: sha256 }
+    fields:
+      - path: { regex: '^const SCC_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { asset: scc_Linux_x86_64.tar.gz }
+      - path: { regex: '^  scc: "([0-9a-f]{64})",$' }
+        digest: { asset: scc_Linux_arm64.tar.gz }
+
   typescript:
     class: third-party
     trustTier: platform

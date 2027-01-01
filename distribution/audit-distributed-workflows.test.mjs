@@ -367,10 +367,7 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
     caller,
     fleetRoot,
     manifest: stringify(manifest),
-    extraFiles: {
-      [GATE]: GATE_FIXTURE,
-      "automation.json": "{}",
-    },
+    extraFiles: { [GATE]: GATE_FIXTURE, "automation.json": "{}" },
   });
   const errors = findings.join("\n");
   for (const [issue, pattern] of Object.entries({

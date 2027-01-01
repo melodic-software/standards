@@ -563,6 +563,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
     "origin-repository.mjs",
     "platform-boundary.mjs",
     "queue-reuse.mjs",
+    "run-graph.mjs",
     "vocabulary-validation.mjs",
     "workflow-guardrails.mjs",
     "workflows-switch.mjs",

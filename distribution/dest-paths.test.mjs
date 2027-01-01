@@ -251,11 +251,7 @@ test("a new sync target joins both lists without changing the workflow", async (
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets }));
   assert.deepEqual(
     await selectRepositories({ env, publicRepositories: [added, localMerge, source] }),
-    {
-      merge: [added, source],
-      report: [],
-      waiting: ["merges-itself", "new-target", "standards"],
-    },
+    { merge: [added, source], report: [], waiting: ["merges-itself", "new-target", "standards"] },
   );
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets: { "other/repo": [] } }));
   await assert.rejects(selectRepositories({ env }), /invalid repository/u);

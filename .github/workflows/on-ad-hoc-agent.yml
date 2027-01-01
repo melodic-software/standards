@@ -73,7 +73,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
-      issues: read
+      issues: write
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1
     with:

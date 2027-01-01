@@ -11,6 +11,7 @@ import { parse as parseYaml } from "yaml";
 
 import { loadIssueFieldsManifest } from "../../components/issue-fields/fields.mjs";
 import { listTrackedFiles } from "../../components/literal-ban-policy/check-literal-bans.mjs";
+import { checkSkippedTestsFailInCi } from "./skipped-tests.mjs";
 
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
@@ -558,6 +559,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkComponentStructureAndPins(root),
     checkIssueFieldsContract(root),
     checkSelfWorkflowCallerParity(root),
+    useGit ? checkSkippedTestsFailInCi(root) : [],
   ]);
   return groups.flat();
 }

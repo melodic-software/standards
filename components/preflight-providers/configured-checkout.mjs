@@ -24,7 +24,6 @@ export function resolvePackagesFromConfiguredCheckout(env = process.env) {
   registerHooks({
     resolve(specifier, context, nextResolve) {
       const isPackage = /^(?:@|\w)/u.test(specifier) && !URL.canParse(specifier);
-      // Why: the normal lookup from a hook checkout reaches the node_modules of the checked repository.
       const isImportedHere = context.parentURL?.startsWith(OWN_ROOT_URL);
       return nextResolve(
         specifier,

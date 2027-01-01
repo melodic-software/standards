@@ -257,7 +257,7 @@ export function renderWorkImplement(ciUses) {
 
 on:
   issues:
-    types: [labeled]
+    types: [labeled, closed]
   workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
@@ -278,6 +278,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch'
       || github.event.label.name == '${IMPLEMENT_LABEL}'
+      || github.event.action == 'closed'
       || (github.event.workflow_run.conclusion == 'success'
         && github.event.workflow_run.event != 'pull_request')
     cache-mode: none
@@ -287,7 +288,7 @@ jobs:
       issues: read
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}
     with:
-      options-json: '{"app-label":"${IMPLEMENT_LABEL}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+      options-json: \${{ format('{{"app-label":"${IMPLEMENT_LABEL}","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json","bot-sender-ids":{0}}}', toJSON(github.event.action == 'closed' && github.event.sender.login == 'melodic-automation-lanes[bot]' && format('{0}', github.event.sender.id) || '')) }}
       run-when-disabled: false
 
   implement-work-item:
@@ -295,9 +296,10 @@ jobs:
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (github.event_name != 'issues' || github.event.label.name == '${IMPLEMENT_LABEL}')
+      (github.event_name != 'issues' || github.event.label.name == '${IMPLEMENT_LABEL}'
+      || github.event.action == 'closed')
     concurrency:
-      group: on-work-implement-\${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
+      group: on-work-implement-\${{ inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number) || 'allocate' }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -305,7 +307,7 @@ jobs:
       id-token: write
     uses: ${ciUses(".github/workflows/implement-work-item.yml")}
     with:
-      issue-number: \${{ format('{0}', inputs['issue-number'] || github.event.issue.number || '') }}
+      issue-number: \${{ format('{0}', inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number) || '') }}
       options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

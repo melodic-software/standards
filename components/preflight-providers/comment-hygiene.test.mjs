@@ -56,6 +56,28 @@ test("the number of programs started does not grow with the number of files", as
   assert.deepEqual(readFileSync(log, "utf8").split("\n").filter(Boolean), ["awk"]);
 });
 
+test("a TODO is reported with and without an issue, and the fix offers no other marker", async (t) => {
+  const repoRoot = makeTempDir(t);
+  const word = "TO" + "DO";
+  const comments = [`${word}: later`, `${word}(#12): later`, `${word}(owner/repo#12): later`];
+  writeFileSync(
+    path.join(repoRoot, "a.ts"),
+    comments.map((comment) => `// ${comment}\n`).join(""),
+    "utf8",
+  );
+
+  const diagnostics = await runCommentHygiene({ repoRoot, files: ["a.ts"], env: {} });
+
+  assert.deepEqual(
+    diagnostics.map(({ line, rule }) => ({ line, rule })),
+    comments.map((_, index) => ({ line: index + 1, rule: "warning-marker" })),
+  );
+  for (const { remediation } of diagnostics) {
+    assert.match(remediation, /put it in an issue/u);
+    assert.doesNotMatch(remediation, /\(#/u);
+  }
+});
+
 test("binary files are not read, and the text files beside them are", async (t) => {
   const repoRoot = makeTempDir(t);
   const files = ["talk.mp4", "PHOTO.JPG", "a.ts"];

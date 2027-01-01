@@ -6,6 +6,9 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { parse as parseJsonc } from "jsonc-parser";
+import { parse as parseYaml } from "yaml";
+
+import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 
 interface Finding {
   readonly file: string;
@@ -28,6 +31,14 @@ const LANGUAGE_COVERAGE_ENGINE = "components/check-defaults/check-language-cover
 const RATCHET_ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const STATIC_ANALYSIS = ".github/actions/check-static-analysis/run.mjs";
 const RUN_CHECKS_OPTIONS = ".github/actions/resolve-run-checks-options/resolve.ts";
+const ZIZMOR_CONFIG_RESOLVER = ".github/actions/resolve-zizmor-config";
+const ZIZMOR_INPUTS = ".github/actions/zizmor/collected-files.sh";
+const ZIZMOR_AUDITED = [0, 11, 12, 13, 14];
+const ZIZMOR_NOT_BLOCKING: Readonly<Record<string, readonly string[]>> = {
+  low: [],
+  medium: ["Informational", "Low"],
+  high: ["Informational", "Low", "Medium"],
+};
 const BIOME_CONFIG_NAMES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 
 const { GH_TOKEN: _token, GITHUB_REPOSITORY: _repository, ...callerEnv } = process.env;
@@ -84,17 +95,18 @@ export function removeBiomePlugins(caller: string): void {
   }
 }
 
+const inCiWorkflows = (file: string): string =>
+  path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", file);
+
 async function importFromCiWorkflows(file: string): Promise<unknown> {
-  const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", file);
-  return await import(pathToFileURL(module).href);
+  return await import(pathToFileURL(inCiWorkflows(file)).href);
 }
 
-async function findStaticAnalysisBreaches(
-  tool: string,
+async function resolveCallerOptions(
   standards: string,
   caller: string,
-  extraOptions: Readonly<Record<string, unknown>> = {},
-): Promise<Finding[]> {
+  optionsJson = "{}",
+): Promise<Readonly<Record<string, string>>> {
   const { resolveRunChecksOptions } = (await importFromCiWorkflows(RUN_CHECKS_OPTIONS)) as {
     readonly resolveRunChecksOptions: (
       opts: Readonly<Record<string, unknown>>,
@@ -103,7 +115,16 @@ async function findStaticAnalysisBreaches(
   const checkDefaults: unknown = JSON.parse(
     fs.readFileSync(path.join(standards, CHECK_DEFAULTS), "utf8"),
   );
-  const options = resolveRunChecksOptions({ rootDir: caller, checkDefaults });
+  return resolveRunChecksOptions({ rootDir: caller, checkDefaults, optionsJson });
+}
+
+async function findStaticAnalysisBreaches(
+  tool: string,
+  standards: string,
+  caller: string,
+  extraOptions: Readonly<Record<string, unknown>> = {},
+): Promise<Finding[]> {
+  const options = await resolveCallerOptions(standards, caller);
   if (options[tool] === "false") return [];
   const mode = options[`${tool}-mode`];
   if (options[tool] !== "true" || !mode) {
@@ -137,6 +158,120 @@ async function findBiomeBreaches(standards: string, caller: string): Promise<Fin
     return await findStaticAnalysisBreaches("biome", standards, copy, { includePlugins: false });
   } finally {
     fs.rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+interface WorkflowJob {
+  readonly uses?: string;
+  readonly with?: { readonly repository?: string; readonly "options-json"?: string };
+}
+
+function listRunChecksOptions(caller: string): string[] {
+  const files = git(caller, "ls-files", "-z", "--", ".github/workflows").split("\0");
+  const calls = files
+    .filter((file) => /\.ya?ml$/u.test(file))
+    .flatMap((file) => {
+      const text = fs.readFileSync(path.join(caller, file), "utf8");
+      const { jobs } = (parseYaml(text) ?? {}) as { jobs?: Record<string, WorkflowJob> | null };
+      return Object.values(jobs ?? {});
+    })
+    .filter(({ uses = "" }) => /\/\.github\/workflows\/run-checks\.yml(?:@|$)/u.test(uses))
+    .filter((job) => job.with?.repository === undefined);
+  return [...new Set(calls.map((job) => job.with?.["options-json"] ?? "{}"))];
+}
+
+function runInCaller(
+  caller: string,
+  command: string,
+  args: readonly string[],
+  {
+    env = {},
+    passing = [0],
+  }: { env?: Readonly<Record<string, string>>; passing?: readonly number[] } = {},
+): string {
+  const { error, status, stdout, stderr } = spawnSync(command, args, {
+    cwd: caller,
+    env: { ...callerEnv, ...env },
+    encoding: "utf8",
+    maxBuffer: MAX_BUFFER,
+  });
+  if (error) throw error;
+  if (status === null || !passing.includes(status)) {
+    throw new Error(`${stdout}${stderr}`.trim() || `${command}: exit code ${String(status)}`);
+  }
+  return stdout;
+}
+
+function resolveZizmorConfig(standards: string, caller: string, scratch: string): string {
+  const output = path.join(scratch, "output");
+  const run = (script: string, name: string, env: Readonly<Record<string, string>>): string => {
+    runInCaller(caller, "bash", [inCiWorkflows(path.join(ZIZMOR_CONFIG_RESOLVER, script))], {
+      env: { ...env, RUNNER_TEMP: scratch, GITHUB_OUTPUT: output },
+    });
+    const lines = fs.readFileSync(output, "utf8").split("\n");
+    const line = lines.find((it) => it.startsWith(`${name}=`));
+    if (line === undefined) throw new Error(`${script} wrote no output ${name}`);
+    return line.slice(name.length + 1);
+  };
+  const file = run("find-caller-config.sh", "file", { BASE_SHA: "", REPOSITORY: caller });
+  return run("resolve-effective-config.sh", "config", {
+    CALLER_CONFIG: file,
+    STANDARDS_CHECKOUT: standards,
+  });
+}
+
+function listZizmorInputs(caller: string, paths: string): string[] {
+  const targets = paths
+    .split(/\s+/u)
+    .filter((it) => it && (it !== ".github/actions" || fs.existsSync(path.join(caller, it))));
+  const collect = 'source "$1"; shift; for target; do collected "$target"; done';
+  const args = ["-euo", "pipefail", "-c", collect, "bash", inCiWorkflows(ZIZMOR_INPUTS)];
+  const files = runInCaller(caller, "bash", [...args, ...targets]).split("\0");
+  return [...new Set(files.filter(Boolean))];
+}
+
+function runZizmor(caller: string, config: string, paths: string): ZizmorFinding[] {
+  const report = runInCaller(
+    caller,
+    "zizmor",
+    [
+      ...["--offline", "--format=json-v1", "--strict-collection", "--persona=regular"],
+      ...["--color=never", "--no-progress", `--config=${config}`, "--"],
+      ...listZizmorInputs(caller, paths),
+    ],
+    { passing: ZIZMOR_AUDITED },
+  );
+  return JSON.parse(report) as ZizmorFinding[];
+}
+
+async function findZizmorBreaches(standards: string, caller: string): Promise<Finding[]> {
+  const breaches: Finding[] = [];
+  const scratch = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "zizmor-"));
+  try {
+    for (const optionsJson of listRunChecksOptions(caller)) {
+      const options = await resolveCallerOptions(standards, caller, optionsJson);
+      const threshold = options["zizmor-fail-on-severity"] ?? "";
+      if (options.zizmor === "false" || threshold === "never") continue;
+      const notBlocking = ZIZMOR_NOT_BLOCKING[threshold];
+      const paths = options["zizmor-paths"];
+      if (options.zizmor !== "true" || !notBlocking || !paths) {
+        throw new Error(
+          `resolve-run-checks-options returned no switch, paths and known threshold for zizmor: "${threshold}"`,
+        );
+      }
+      const config = resolveZizmorConfig(standards, caller, scratch);
+      const blocking = runZizmor(caller, config, paths).filter(
+        ({ ignored, determinations }) =>
+          !ignored && !notBlocking.includes(determinations?.severity ?? ""),
+      );
+      for (const finding of blocking) {
+        const { file = "", line } = findPlace(finding);
+        breaches.push({ file, line, rule: finding.ident ?? "", message: finding.desc ?? "" });
+      }
+    }
+    return breaches;
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -217,6 +352,11 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
   staticAnalysisCheck("ty", ["components/ty/ty.toml"]),
   staticAnalysisCheck("hadolint", [".hadolint.yaml"]),
   staticAnalysisCheck("yamllint", [".yamllint.yaml"]),
+  {
+    name: "zizmor",
+    sources: [CHECK_DEFAULTS, ".github/zizmor.yaml"],
+    findBlocking: findZizmorBreaches,
+  },
   workflowPolicyCheck(
     "naming-lint",
     "components/github-actions-conventions",
@@ -309,6 +449,9 @@ const toOneLine = (text: string): string => text.replace(/[\r\n]+/gu, " ");
 
 const ruleOf = ({ rule, code }: Finding): string => rule ?? code ?? "";
 
+const placeOf = ({ file, line }: Finding): string =>
+  line === undefined ? file : `${file}:${String(line)}`;
+
 async function compareRules(
   check: SharedCheck,
   { base, changed }: RuleVersions,
@@ -319,12 +462,13 @@ async function compareRules(
   process.stdout.write(`${check.name} ${repository}: ${before.label} -> ${after.label}\n`);
   const known = Map.groupBy(before.findings, ruleOf);
   for (const [rule, found] of Map.groupBy(after.findings, ruleOf)) {
-    const count = known.get(rule)?.length ?? 0;
-    const [{ file, line, message }] = found as [Finding];
-    const place = line === undefined ? file : `${file}:${String(line)}`;
+    const knownPlaces = known.get(rule)?.map(placeOf) ?? [];
+    const count = knownPlaces.length;
+    const [first] = found as [Finding];
+    const example = found.find((it) => !knownPlaces.includes(placeOf(it))) ?? first;
     if (found.length > count) {
       process.stdout.write(
-        `  ${toOneLine(`${rule}: ${String(count)} -> ${String(found.length)}, as in ${place}: ${message}`)}\n`,
+        `  ${toOneLine(`${rule}: ${String(count)} -> ${String(found.length)}, as in ${placeOf(example)}: ${example.message}`)}\n`,
       );
     }
   }
@@ -367,6 +511,7 @@ export function probeNeededTools(checks: readonly SharedCheck[]): Record<string,
     "needs-go": String(needsGo),
     "needs-golangci": String(needsGo),
     "needs-hadolint": String(names.has("hadolint")),
+    "needs-zizmor": String(names.has("zizmor")),
   };
 }
 

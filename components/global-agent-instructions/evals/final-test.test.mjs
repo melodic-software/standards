@@ -6,8 +6,7 @@ import { compare, FIRST_TRIES, isLoss, needsRetest, RETEST_TRIES, ships } from "
 const TOTAL_CASES = 304;
 const RUNS = 8000;
 
-// Why: the noise of the test depends on these pass rates of the live text, from three runs on the cases that can tell texts apart.
-const RATES = [
+const LIVE_TEXT_PASS_RATES = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.11, 0.17, 0.2, 0.2, 0.2,
   0.3, 0.3, 0.3, 0.3, 0.33, 0.33, 0.33, 0.4, 0.4, 0.5, 0.5, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.67,
   0.67, 0.67, 0.7, 0.7, 0.7, 0.7, 0.8, 0.8, 0.8, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83,
@@ -33,12 +32,12 @@ function seededTries(random) {
 function shareThatShips(proposedRates) {
   const draw = seededTries(seeded(20261230));
   const both = (index, tries) => ({
-    current: draw(RATES[index], tries),
+    current: draw(LIVE_TEXT_PASS_RATES[index], tries),
     proposed: draw(proposedRates[index], tries),
   });
   let shipped = 0;
   for (let run = 0; run < RUNS; run += 1) {
-    const first = RATES.map((_, index) => both(index, FIRST_TRIES));
+    const first = LIVE_TEXT_PASS_RATES.map((_, index) => both(index, FIRST_TRIES));
     const retests = [...first.keys()]
       .filter((index) => needsRetest(first[index]))
       .map((index) => both(index, RETEST_TRIES));
@@ -48,13 +47,13 @@ function shareThatShips(proposedRates) {
 }
 
 test("an identical text ships in about 93 % of the runs", () => {
-  const share = shareThatShips(RATES);
+  const share = shareThatShips(LIVE_TEXT_PASS_RATES);
   assert.ok(Math.abs(share - 0.93) < 0.02, `${share}`);
 });
 
 test("a text that is 2 points worse ships in about 6 % of the runs", () => {
-  const kept = 1 - (0.02 * TOTAL_CASES) / RATES.reduce((sum, rate) => sum + rate, 0);
-  const share = shareThatShips(RATES.map((rate) => rate * kept));
+  const kept = 1 - (0.02 * TOTAL_CASES) / LIVE_TEXT_PASS_RATES.reduce((sum, rate) => sum + rate, 0);
+  const share = shareThatShips(LIVE_TEXT_PASS_RATES.map((rate) => rate * kept));
   assert.ok(Math.abs(share - 0.06) < 0.02, `${share}`);
 });
 

@@ -87,9 +87,7 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-status-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
-
-The status variant maps to the same destination via `dest-overrides`. It reports the review as a commit status, for a repository whose ruleset requires it.
+`pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
 ## Wave 1 private repository cloud automation rollout contract
 
