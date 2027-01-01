@@ -311,6 +311,14 @@ test("a trust root receives no job on a spillover runner", async () => {
   }
 });
 
+test("the repair agent stays out of the repositories with the token broker and the admin key", () => {
+  const repaired = targetsManaging("pr-unblock-caller");
+  assert.ok(repaired.length > 0);
+  for (const target of ["melodic-software/azure-iac", "melodic-software/github-iac"]) {
+    assert.ok(!repaired.includes(target), target);
+  }
+});
+
 test("the hosted contract check goes to exactly the trust roots, at the shared path", () => {
   assert.deepEqual(targetsManaging("pr-check-contract-hosted-caller"), TRUST_ROOTS);
   for (const target of TRUST_ROOTS) {
