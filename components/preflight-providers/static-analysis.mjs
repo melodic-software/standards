@@ -96,6 +96,16 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
   return [...diagnostics, unexplained];
 }
 
+function listNewFiles(repoRoot, files) {
+  const { stdout } = spawnSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: MAX_OUTPUT_BYTES,
+  });
+  const wanted = new Set(files);
+  return stdout.split("\0").filter((file) => wanted.has(file));
+}
+
 function speedUpLaterRuns(repoRoot, env) {
   const { status, stdout } = spawnSync(
     "git",
@@ -114,16 +124,18 @@ function speedUpLaterRuns(repoRoot, env) {
   };
 }
 
-function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir }) {
-  const output = (name) => {
+function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir }) {
+  const output = (name, content = "") => {
     const file = path.join(workDir, name);
-    writeFileSync(file, "");
+    writeFileSync(file, content);
     return file;
   };
+  const newFiles = listNewFiles(repoRoot, files).map((file) => `${file}\0`);
   const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
+    AUTOMATION_SA_NEW_FILES_LIST: output("new-files", newFiles.join("")),
     BASE_REF: branchName(base),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
@@ -194,7 +206,7 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   }
   const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
   try {
-    return runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, workDir });
+    return runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
