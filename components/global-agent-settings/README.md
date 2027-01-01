@@ -13,7 +13,7 @@
 | `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
 | `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
 | `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
-| `refusedCommands` | Deny rules, also with options between the words, and with a path before a command of one word | [`prefix_rule` entries](https://learn.chatgpt.com/docs/agent-configuration/rules) in `codex.rules`, only for a [command of one word](#commands-that-codex-does-not-refuse) | Deny rules that match only the first words. A command refused by another argument than an option is left out |
+| `refusedCommands` | Deny rules, also with options between the words, and with a path before a program whose name ends in `.exe` | [`prefix_rule` entries](https://learn.chatgpt.com/docs/agent-configuration/rules) in `codex.rules`, only for a [command of one word](#commands-that-codex-does-not-refuse) | Deny rules that match only the first words. A command refused by another argument than an option is left out |
 
 **Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
