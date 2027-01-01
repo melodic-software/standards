@@ -271,11 +271,6 @@
       "allowedInputs": ["lint-mode"],
       "allowedSecrets": {}
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
-      "allowedInputs": ["fail-on-vuln", "scan-args", "allow-no-lockfiles"],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml": {
       "allowedInputs": ["config-path", "enforcement-mode", "attach-pr-artifact", "artifact-suffix"],
       "allowedSecrets": {},
