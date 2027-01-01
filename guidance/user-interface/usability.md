@@ -15,7 +15,7 @@
 
 ## Design and build
 
-- In software you build, separate commands that change something from queries that only report ([command-query separation](https://martinfowler.com/bliki/CommandQuerySeparation.html), Meyer), and give a changing command a dry run. Retry safety follows [idempotency by default](https://github.com/melodic-software/standards/blob/main/standards/engineering/engineering-philosophy.md#correctness-and-resilience).
+- Apply [command-query separation](https://martinfowler.com/bliki/CommandQuerySeparation.html). In command-line tools and scripts, give state-changing commands a dry run (our preference; the [Command Line Interface Guidelines](https://clig.dev/) suggest it for riskier operations). Retry safety follows [idempotency by default](https://github.com/melodic-software/standards/blob/main/standards/engineering/engineering-philosophy.md#correctness-and-resilience).
 - Give terminal and CLI output the same design care as a web app, aware of the target OS, shell and the surface's native affordances. Use one consistent format that machines can parse and people can scan, and put each list item on its own bulleted line down the left edge instead of running items together inline.
 - When presenting decisions or items to a person:
   - Size each batch to what working memory can hold.
