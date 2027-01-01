@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { after, test } from "node:test";
+import { after, type TestContext, test } from "node:test";
 import { gzipSync } from "node:zlib";
 
 import { resolveCiWorkflowsCheckout } from "../fleet-audit/fleet-plan.ts";
@@ -86,6 +86,8 @@ const standards = copySources("policy-ratchets", path.join(work, "standards"));
 
 const answerOptions = (options: string): Record<string, string> => ({
   ".github/actions/resolve-run-checks-options/resolve.ts": `export const resolveRunChecksOptions = ({ checkDefaults }) => (${options});`,
+  ".github/actions/resolve-run-checks-options/check-defaults.ts": `import fs from "node:fs";
+export const readCheckDefaults = (root) => JSON.parse(fs.readFileSync(\`\${root}/${CHECK_DEFAULTS}\`, "utf8"));`,
 });
 
 function runCheck(cwd: string, repositories: string, ciWorkflows = "") {
@@ -659,13 +661,39 @@ test("a zizmor finding that both configurations give passes", () => {
   assert.equal(status, 0, stderr);
 });
 
-test("zizmor follows the switch, the threshold and the own exceptions of a caller", async (t) => {
+function useRealCiWorkflows(t: TestContext): void {
   const { CI_WORKFLOWS_DIR: before } = process.env;
   t.after(() => {
     if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
     else process.env.CI_WORKFLOWS_DIR = before;
   });
   process.env.CI_WORKFLOWS_DIR = resolveCiWorkflowsCheckout(ROOT);
+}
+
+test("a default that ci-workflows does not know stops the check, as it would stop every caller", async (t) => {
+  useRealCiWorkflows(t);
+  const findBlocking = SHARED_CHECKS.find(({ name }) => name === "zizmor")?.findBlocking;
+  const caller = commitFiles(path.join(work, "unknown-default-caller"), {
+    ".github/workflows/pr.yml": callRunChecks({ zizmor: false }),
+  });
+  const withDefaults = (name: string, more: Readonly<Record<string, unknown>>): string => {
+    const defaults = JSON.parse(fs.readFileSync(path.join(ROOT, CHECK_DEFAULTS), "utf8")) as {
+      readonly runChecks: object;
+    };
+    const runChecks = { ...defaults.runChecks, ...more };
+    return commitFiles(path.join(work, name), {
+      [CHECK_DEFAULTS]: JSON.stringify({ ...defaults, runChecks }),
+    });
+  };
+  assert.deepEqual(await findBlocking?.(withDefaults("known-default", {}), caller), []);
+  await assert.rejects(
+    async () => await findBlocking?.(withDefaults("unknown-default", { newCheck: true }), caller),
+    /runChecks\.newCheck is not a key that check-defaults\.ts knows/u,
+  );
+});
+
+test("zizmor follows the switch, the threshold and the own exceptions of a caller", async (t) => {
+  useRealCiWorkflows(t);
   const findBlocking = SHARED_CHECKS.find(({ name }) => name === "zizmor")?.findBlocking;
   const findRules = async (
     name: string,
