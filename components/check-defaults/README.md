@@ -33,7 +33,7 @@ A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read
 
 ## Delivery
 
-The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. `gitHookBudgetMs` has no effect in that copy. Edit it here, never there.
+No repository gets a copy. The action `resolve-run-checks-options` of `melodic-software/ci-workflows` downloads this repository and reads the file there, and the Biome commit hooks read it in the checkout they run from. A change takes effect in every repository with its merge, and a key that the released action does not know fails the checks everywhere. So add support for a new check in `ci-workflows` first, and remove it there last.
 
 ## Language coverage registry
 
