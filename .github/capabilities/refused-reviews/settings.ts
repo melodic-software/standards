@@ -24,6 +24,7 @@ export const settings = {
   unknownResetWaitMs: source.unknownResetWaitMinutes.map(toMs),
   recheckMs: source.recheckMinutes.map(toMs),
   reviewMaxMs: toMs(source.reviewMaxMinutes),
+  checksMissingAfterMs: toMs(source.checksMissingAfterMinutes),
   reviewsAtOnce: source.reviewsAtOnce,
   maxAttempts: source.maxAttempts,
   maxRunAgeMs: toMs(source.maxRunAgeDays * MINUTES_PER_DAY),
