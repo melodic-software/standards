@@ -180,8 +180,8 @@ instead.
 and `fixtures/`. A first-party reusable on `@main` and `@v1`, a first-party composite action on `@main`, a
 GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
 each other vendor owner, and a Dependabot file with a 7-day cooldown audit
-clean whether the input is `.`, `.github` or `.github/workflows`. So do the five
-ignored callers, while the same trigger in another file fails. A third-party
+clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
+synced ignored callers, while the same trigger in another file fails. A third-party
 tag (`fixtures/bad/`) and a 3-day cooldown still fail. A configless control run
-flags the first-party refs, the vendor tags and all five callers; it fails once
+flags the first-party refs, the vendor tags and these four callers; it fails once
 zizmor's defaults change, which is the trigger to recheck this policy.
