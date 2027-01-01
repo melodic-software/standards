@@ -43,6 +43,29 @@ write_app 'def first(rows: list[str]) -> int:
     return len(rows)'
 expect_stated_fix_passes 'a container with the type of its content' "$job" app.py
 
+matches_on='def show(flag: bool) -> None:
+    match flag:
+        case True:
+            print("on")'
+write_app "$matches_on"
+expect_job_fails 'a match that misses a case' 'app.py:10: [non-exhaustive-match]' "$job" app.py
+write_app "$matches_on
+        case False:
+            print(\"off\")"
+expect_stated_fix_passes 'a match with every case' "$job" app.py
+
+shows_on='def show(flag: bool) -> None:
+    if flag is True:
+        print("on")'
+write_app "$shows_on
+    elif flag is False:
+        print(\"off\")"
+expect_job_fails 'a condition that is always true' 'app.py:12: [redundant-condition-strict]' "$job" app.py
+write_app "$shows_on
+    else:
+        print(\"off\")"
+expect_stated_fix_passes 'an else for the last case' "$job" app.py
+
 mkdir -p "$consumer/pinned"
 printf 'example-package==1.0.0\n' >"$consumer/pinned/requirements.txt"
 printf 'import example_package\n' >"$consumer/pinned/client.py"
