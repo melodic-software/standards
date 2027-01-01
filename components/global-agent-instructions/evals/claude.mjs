@@ -38,12 +38,35 @@ function start(command, args, { cwd, input }) {
   });
 }
 
+function readEvents(output) {
+  return output.split("\n").flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function readUsage(events) {
+  const info = events.findLast(({ type }) => type === "rate_limit_event")?.rate_limit_info ?? {};
+  const shareOf = (name) =>
+    info.unifiedWindows?.[name]?.utilization ??
+    (info.rateLimitType === name ? info.utilization : undefined);
+  const shares = { fiveHour: shareOf("five_hour"), weekly: shareOf("seven_day") };
+  return Object.fromEntries(Object.entries(shares).filter(([, share]) => Number.isFinite(share)));
+}
+
 export function readReply({ output, errors }) {
-  let reply;
-  try {
-    reply = JSON.parse(output);
-  } catch {
-    return { kind: "error", message: (errors || output || "no output").slice(0, 300) };
+  const events = readEvents(output);
+  return { ...readResult(events, { output, errors }), usage: readUsage(events) };
+}
+
+function readResult(events, { output, errors }) {
+  const reply = events.findLast(({ type }) => type === "result");
+  if (!reply) {
+    const message = errors || (events.length > 0 ? "no result" : output) || "no output";
+    return { kind: "error", message: message.slice(0, 300) };
   }
   if (!reply.is_error && typeof reply.result === "string") {
     return { kind: "answer", text: reply.result, model: servedModel(reply.modelUsage) };
@@ -100,7 +123,8 @@ export function createClaude({ model, command }) {
         "--model",
         model,
         "--output-format",
-        "json",
+        "stream-json",
+        "--verbose",
         "--setting-sources",
         "project",
       ];

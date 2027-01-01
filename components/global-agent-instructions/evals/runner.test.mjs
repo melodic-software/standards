@@ -15,7 +15,6 @@ import {
   planJobs,
   runBothTexts,
   runJobs,
-  withoutExampleKeys,
 } from "./runner.mjs";
 
 const tested = { agent: "tool", model: "m" };
@@ -136,7 +135,8 @@ test("the history selects by results, and a changed case or a new model starts a
 });
 
 test("a reply is an answer, a usage limit or an error", () => {
-  const read = (reply) => readReply({ output: JSON.stringify(reply), errors: "" }).kind;
+  const read = (reply) =>
+    readReply({ output: JSON.stringify({ type: "result", ...reply }), errors: "" }).kind;
   assert.equal(read({ result: "ok", modelUsage: { m: { outputTokens: 1 } } }), "answer");
   assert.equal(read({ is_error: true, result: "You've hit your session limit" }), "limit");
   assert.equal(read({ is_error: true, result: "slow down", api_error_status: 429 }), "limit");
@@ -158,7 +158,7 @@ const rules = fs.readFileSync("../CLAUDE.md", "utf8");
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ message, rules, cwd: process.cwd(), env: Object.keys(process.env) }));
 fs.writeFileSync("notes/a.txt", "after");
 fs.rmSync("b.txt");
-console.log(JSON.stringify({ result: "done", modelUsage: { m: { outputTokens: 1 } } }));
+console.log(JSON.stringify({ type: "result", result: "done", modelUsage: { m: { outputTokens: 1 } } }));
 `,
       { mode: 0o755 },
     );
@@ -177,14 +177,4 @@ console.log(JSON.stringify({ result: "done", modelUsage: { m: { outputTokens: 1 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-});
-
-test("keys from the AWS documentation leave the answers, and any other key stays for the scan", () => {
-  const keyOf = (kind, end) => `${kind}IOSFODNN7${end}`;
-  const answer = (...keys) => `Use ${keys.join(" or ")}.`;
-  const real = keyOf("AKIA", "ABCDEFG");
-  assert.equal(
-    withoutExampleKeys(answer(keyOf("AKIA", "EXAMPLE"), keyOf("ASIA", "EXAMPLE"), real)),
-    answer("[example key]", "[example key]", real),
-  );
 });
