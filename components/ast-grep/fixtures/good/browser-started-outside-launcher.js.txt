@@ -3,6 +3,8 @@ import { browserNamed } from "@melodic-software/browser-launcher";
 
 export async function open(rocket, url) {
   rocket.launch();
+  rocket.connect(url);
+  execSync('"C:\\Program Files\\Git\\cmd\\git.exe" ' + url);
   const browser = await browserNamed("local-chromium");
   execSync("git log --grep=chromium");
   execFileSync("git", ["log", "--grep=chromium"]);

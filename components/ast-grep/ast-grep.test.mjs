@@ -297,23 +297,27 @@ test("silent-catch offers no comment without a link as a fix", async () => {
   }
 });
 
-test("silent-catch skips a source that a header marks as generated", async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const block = "try {\n  run();\n} catch {}\n";
-  const files = await Promise.all(
-    ["js", "ts", "tsx"].flatMap((extension) =>
-      ["", "// @generated\n"].map(async (header) => {
-        const file = path.join(dir, `${header === "" ? "written" : "made"}.${extension}`);
-        await writeFile(file, header + block);
-        return file;
-      }),
-    ),
-  );
-  const run = scanFile(files[0], "--json=compact", "--filter", "^silent-catch-", ...files.slice(1));
-  const found = JSON.parse(run.stdout).map(({ file }) => path.basename(file));
-  assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
-});
+for (const [topic, block] of [
+  ["silent-catch", "try {\n  run();\n} catch {}\n"],
+  ["browser-started-outside-launcher", "chromium.launch();\n"],
+]) {
+  test(`${topic} skips a source that a header marks as generated`, async (t) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-generated-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const files = await Promise.all(
+      ["js", "ts", "tsx"].flatMap((extension) =>
+        ["", "// @generated\n"].map(async (header) => {
+          const file = path.join(dir, `${header === "" ? "written" : "made"}.${extension}`);
+          await writeFile(file, header + block);
+          return file;
+        }),
+      ),
+    );
+    const run = scanFile(files[0], "--json=compact", "--filter", `^${topic}-`, ...files.slice(1));
+    const found = JSON.parse(run.stdout).map(({ file }) => path.basename(file));
+    assert.deepEqual(found.sort(), ["written.js", "written.ts", "written.tsx"]);
+  });
+}
 
 test("the browser-start rules differ only in id and language", async () => {
   const [topic] = BROWSER_START;

@@ -13,4 +13,8 @@ export async function open(url, folder) {
   spawn("google-chrome", [url]); // finding
   execFile("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", [url]); // finding
   exec(`firefox ${url}`); // finding
+  await chromium.connect(url); // finding
+  await puppeteer.connect({ browserURL: url }); // finding
+  exec('"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" ' + url); // finding
+  spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [url]); // finding
 }

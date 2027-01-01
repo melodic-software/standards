@@ -15,13 +15,14 @@ ignores:
   - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
 rule:
   kind: call_expression
+  not: { matches: generated-source }
   any:
     - has:
         field: function
         kind: member_expression
         all:
           - has: { field: object, regex: '(^|\.)(chromium|firefox|webkit|puppeteer)$' }
-          - has: { field: property, regex: "^(launch|launchServer)$" }
+          - has: { field: property, regex: "^(launch|launchServer|connect)$" }
     - has:
         field: function
         kind: member_expression
@@ -36,5 +37,5 @@ rule:
             field: arguments
             has:
               nthChild: 1
-              any: [{ kind: string }, { kind: template_string }]
-              regex: '^["''`]([^"''`]*[\\/])?(google-chrome(-stable|-beta|-unstable)?|chromium(-browser)?|chrome|msedge|microsoft-edge(-stable|-beta|-dev)?|firefox)(\.exe)?(["''`]|\s)'
+              any: [{ kind: string }, { kind: template_string }, { kind: binary_expression }]
+              regex: '^["''`](\\?["''])?([^"''`]*[\\/])?(google-chrome(-stable|-beta|-unstable)?|Google Chrome|chromium(-browser)?|chrome|msedge|microsoft-edge(-stable|-beta|-dev)?|Microsoft Edge|firefox)(\.exe)?(\\?["''`]|\s)'

@@ -62,7 +62,7 @@ The rule reports a `catch` block in JavaScript and TypeScript that holds no stat
 
 ## Browser started outside the launcher
 
-`browser-started-outside-launcher-{javascript,typescript,tsx}` reports code that starts or joins a browser by itself: a Playwright or Puppeteer `launch` or `launchServer`, `launchPersistentContext`, `connectOverCDP`, and `spawn` or `exec` and their variants with the name or path of a browser program. The fix is `browserNamed` from [`libraries/browser-launcher`](https://github.com/melodic-software/tools/tree/main/libraries/browser-launcher), which the rule leaves out.
+`browser-started-outside-launcher-{javascript,typescript,tsx}` reports code that starts or joins a browser by itself: a Playwright or Puppeteer `launch`, `launchServer` or `connect`, `launchPersistentContext`, `connectOverCDP`, and `spawn` or `exec` and their variants with the name or path of a browser program. The fix is `browserNamed` from [`libraries/browser-launcher`](https://github.com/melodic-software/tools/tree/main/libraries/browser-launcher), which the rule leaves out.
 
 Review these, which the rule does not see:
 

@@ -1,8 +1,10 @@
 import { execFileSync, execSync, spawn } from "node:child_process";
 import { browserNamed } from "@melodic-software/browser-launcher";
 
-export async function open(rocket: { launch(): void }, url: string) {
+export async function open(rocket: { launch(): void; connect(url: string): void }, url: string) {
   rocket.launch();
+  rocket.connect(url);
+  execSync('"C:\\Program Files\\Git\\cmd\\git.exe" ' + url);
   const browser = await browserNamed("local-chromium");
   execSync("git log --grep=chromium");
   execFileSync("git", ["log", "--grep=chromium"]);
