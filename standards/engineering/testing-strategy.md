@@ -39,7 +39,7 @@ Pull requests use selective CI: a run contains only the jobs or tests that the c
 
 - **Unknown files select everything.** A changed file that no selection rule covers starts all tests. Give such files a rule, so that this stays rare.
 - **Declare links between languages.** When a test in one language checks a file in another, the selection rule names that file.
-- **A selective pass is not a full pass.** The merge queue does not reuse a pull request run while it runs full CI.
+- **A selective pass is not a full pass.** A pull request run never replaces a merge queue run.
 - **Every part is a setting.** The table is the default. On/off parts are [configuration switches](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md) with an organization value that a repository can override (`MERGE_QUEUE_SELECTIVE_CI_ENABLED` for the merge queue), the selection rules live in each repository, and the time of the scheduled run is the `cron` line of its `pr-require-checks.yml`.
 
 A full queue run keeps out every fault that the tests can find. A fault from outside, or a test that passes only sometimes, can still turn `main` red later; the scheduled run finds it.

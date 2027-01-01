@@ -11,10 +11,7 @@ import { isDeepStrictEqual, parseArgs } from "node:util";
 import { LineCounter, parseDocument, parse as parseYaml } from "yaml";
 
 import { extractWorkflowTriggers } from "../components/github-actions-conventions/naming-rules.mjs";
-import {
-  checkWorkflowGuardrails,
-  extractExpressions,
-} from "../components/github-actions-conventions/workflow-guardrails.mjs";
+import { checkWorkflowGuardrails } from "../components/github-actions-conventions/workflow-guardrails.mjs";
 import { DEFAULT_BRANCH, GATE_NAME } from "./render-workflow-callers.mjs";
 
 const GIT_REF_NOT_FOUND = 2;
@@ -26,14 +23,11 @@ const STANDARDS = "melodic-software/standards";
 const RULESETS =
   "melodic-software/github-iac/.github/governance-verify/manifest/repository-rulesets";
 const RECOVERY = "red-main-recovery-caller";
-const DETECTOR = ".github/actions/detect-earlier-pass";
-const REPORT = ".github/actions/pr-require-checks/report-ci-status";
 const AUTOMATION = "automation.json";
 const CAPABILITY = "recover-red-main";
 const QUEUE = "queue";
 const PUSH = "push";
 const UNKNOWN = "unknown";
-const UNRESOLVED_JSON_VALUE = "false";
 const MANIFEST = "distribution/sync-manifest.yml";
 const STALE_REASON = new RegExp(`\\binstead of ${GATE_NAME}\\b`, "iu");
 const CI_WORKFLOWS_URL = "https://github.com/melodic-software/ci-workflows.git";
@@ -207,46 +201,8 @@ function lintFolder({ root, folder, scratch, index }) {
   });
 }
 
-function usesAction(step, action) {
-  return (
-    step.uses === `$/${action}` ||
-    step.uses === `./${action}` ||
-    CI_WORKFLOWS_REFERENCE.exec(step.uses ?? "")?.[1] === action
-  );
-}
-
-function reportOptions(text = "{}") {
-  for (const expression of extractExpressions(text)) {
-    text = text.replace(`\${{${expression}}}`, UNRESOLVED_JSON_VALUE);
-  }
-  return JSON.parse(text);
-}
-
 function handles(trigger, type) {
   return Array.isArray(trigger?.types) && trigger.types.includes(type);
-}
-
-function checkDraftReuse({ jobs = {}, on }, report) {
-  const detectors = Object.entries(jobs).filter(([, job]) =>
-    actionSteps(job.steps).some((step) => usesAction(step, DETECTOR)),
-  );
-  if (!detectors.length) return;
-  const [[id]] = detectors;
-  const status = actionSteps(jobs["ci-status"]?.steps).find((step) => usesAction(step, REPORT));
-  const inputs = status?.with ?? {};
-  const options = reportOptions(inputs["options-json"]);
-  if (detectors.length !== 1 || options["earlier-pass-job"] !== id) {
-    report(`set report-ci-status earlier-pass-job to the detect-earlier-pass job ${id}`);
-  }
-  if ((options.draft ?? inputs.draft) !== "refuse") {
-    report("set draft: refuse on report-ci-status for detect-earlier-pass");
-  }
-  if (String(options["fail-on-draft"] ?? inputs["fail-on-draft"] ?? true) !== "true") {
-    report("keep fail-on-draft enabled on report-ci-status");
-  }
-  if (!handles(on?.pull_request, "ready_for_review")) {
-    report("add ready_for_review so a draft gets a fresh pass when marked ready");
-  }
 }
 
 function checkGate(text, mode, report) {
@@ -278,7 +234,6 @@ function checkGate(text, mode, report) {
   ) {
     report(`use push to ${DEFAULT_BRANCH} without merge_group or schedule for this non-queue gate`);
   }
-  checkDraftReuse(gate, report);
 }
 
 function checkListener(text, report) {

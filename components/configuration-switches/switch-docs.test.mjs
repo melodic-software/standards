@@ -69,12 +69,12 @@ test("checkSwitchDocs catches drifted unset default, kind, scope, missing switch
   assert.match(unsetFindings[0], /`AUTOMATION_LANES_REPO_ENABLED`.*differs from switches\.json/);
 
   const driftedScope = validDoc.replace(
-    "| `QUEUE_REUSE_ENABLED` | Organization |",
-    "| `QUEUE_REUSE_ENABLED` | Repository |",
+    "| `MERGE_QUEUE_SELECTIVE_CI_ENABLED` | Organization |",
+    "| `MERGE_QUEUE_SELECTIVE_CI_ENABLED` | Repository |",
   );
   const scopeFindings = checkSwitchDocs({ manifest, markdown: driftedScope });
   assert.equal(scopeFindings.length, 1);
-  assert.match(scopeFindings[0], /`QUEUE_REUSE_ENABLED`.*differs from switches\.json/);
+  assert.match(scopeFindings[0], /`MERGE_QUEUE_SELECTIVE_CI_ENABLED`.*differs from switches\.json/);
 
   const droppedRow = validDoc.replace(/^\| `OPENAI_PROVIDER_DISABLED` \|.*$\n/mu, "");
   const missingFindings = checkSwitchDocs({ manifest, markdown: droppedRow });

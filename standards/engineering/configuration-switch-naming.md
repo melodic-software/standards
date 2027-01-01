@@ -26,7 +26,7 @@ owns names in general; this file owns only on/off switches.
   metered API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0`
   default spend across all paid provider API keys; never use `_DISABLED` for
   pay-per-token API credits) follow this rule, and so do capability opt-ins
-  (`DEPENDABOT_REVIEW_ENABLED`, `QUEUE_REUSE_ENABLED`, `MERGE_QUEUE_SELECTIVE_CI_ENABLED`).
+  (`DEPENDABOT_REVIEW_ENABLED`, `MERGE_QUEUE_SELECTIVE_CI_ENABLED`).
 - **Set `AUTOMATION_LANES_REPO_ENABLED` explicitly to `"true"` or `"false"`.**
   Leaving it unset fails closed (`disabled`), just like every other `*_ENABLED`
   switch; setting `"true"` enrolls a repository and setting `"false"` records an
@@ -54,7 +54,7 @@ owns names in general; this file owns only on/off switches.
   organization doesn't reach a repository that has its own. Repositories may set
   `*_PROVIDER_DISABLED` kill switches locally for a provider they don't need,
   or opt a single repository into or out of an organization-scoped capability
-  opt-in such as `QUEUE_REUSE_ENABLED`.
+  opt-in such as `MERGE_QUEUE_SELECTIVE_CI_ENABLED`.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
@@ -89,7 +89,6 @@ person).
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (`disabled`) | Organization-wide kill switch; unset or any value other than "true" halts all automation lanes. |
 | `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (`disabled`) | Repository-level enrollment gate; set "true" to enable automation runs in that repo; to stop them, set it to "false". |
 | `DEPENDABOT_REVIEW_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review, so the update waits. |
-| `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group. |
 | `MERGE_QUEUE_SELECTIVE_CI_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Opt-in to selective CI in the merge queue: a queue run leaves out the jobs that the change does not affect. Unset runs full CI there, so every test and static analysis passes on the exact commit that becomes main. |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`disabled`) | Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution. |
 | `WORKFLOWS_DISABLED` | Organization | Kill switch | On (`enabled`) | Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on. |

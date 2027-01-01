@@ -478,12 +478,6 @@
     },
     {
       "path": ".github/workflows/pr-require-checks.yml",
-      "repository": "melodic-software/game-studio",
-      "rules": ["run-graph-columns"],
-      "reason": "Four columns: the tests wait for the list of changed studios, which waits for the search for an earlier pass. Joined, a reused pass would start the tests with an empty list."
-    },
-    {
-      "path": ".github/workflows/pr-require-checks.yml",
       "repository": "melodic-software/claude-code-account-rotation",
       "rules": ["run-graph-columns"],
       "reason": "Four columns: both Windows test jobs use one build, so that they test the same files."

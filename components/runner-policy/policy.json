@@ -533,10 +533,6 @@
       "allowedInputs": ["filters", "merge-queue-selective-ci"],
       "allowedOutputs": ["results", "skipped"]
     },
-    "melodic-software/ci-workflows/.github/actions/detect-earlier-pass": {
-      "allowedInputs": ["live-repositories", "skippable-jobs"],
-      "allowedOutputs": ["run-url"]
-    },
     "melodic-software/ci-workflows/.github/actions/dotnet-build": {
       "allowedInputs": ["cache", "dotnet-version", "project"]
     },
