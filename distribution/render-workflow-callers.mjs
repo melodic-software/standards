@@ -25,7 +25,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 export const DEFAULT_BRANCH = "main";
 export const GATE_NAME = "PR Require Checks";
-const PR_WORKFLOW_RUN_BRANCH_FILTER = 'branches-ignore: ["gh-readonly-queue/**"]';
 const REVIEW_NAME = "On Pull Request Review";
 
 const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
@@ -149,7 +148,6 @@ function renderPrUnblock() {
 on:
   workflow_run:
     workflows: [${REVIEW_NAME}, ${GATE_NAME}]
-    ${PR_WORKFLOW_RUN_BRANCH_FILTER}
     types: [completed]
   workflow_dispatch:
     inputs:
