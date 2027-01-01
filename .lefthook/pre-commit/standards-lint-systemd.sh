@@ -12,10 +12,12 @@ missing_here=': (Command .+ is not executable: No such file or directory|service
 never_started='^Failed to (initialize manager|set unit load path): '
 status=0
 for unit in "$@"; do
-  output=$(LC_ALL=C systemd-analyze verify --man=no --recursive-errors=no "$unit" 2>&1) && continue
+  output=$(LC_ALL=C systemd-analyze verify --man=no --recursive-errors=no "$unit" 2>&1)
+  exit_code=$?
+  [ "$exit_code" -ne 0 ] || continue
   if [ -z "$output" ]; then
-    output="$unit: systemd-analyze failed without a message"
-  elif ! printf '%s\n' "$output" | grep -Eq "$never_started"; then
+    output="$unit: systemd-analyze failed without a message (exit $exit_code)"
+  elif [ "$exit_code" -eq 1 ] && ! printf '%s\n' "$output" | grep -Eq "$never_started"; then
     name=$(printf '%s\n' "${unit##*/}" | sed 's/[][\.^$*+?(){}|]/\\&/g; s/@\\\./@[^\/[:space:]]*\\./g')
     output=$(printf '%s\n' "$output" | grep -E "(^|[/[:space:]'\"\`])$name([:[:space:]'\"\`]|\$)" | grep -Ev "$missing_here") || continue
   fi

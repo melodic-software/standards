@@ -208,10 +208,12 @@ check_lint_systemd() {
   write_unit worker@.service 'Type=oneshot'
   expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
 
-  local stand_in="$work/broken-systemd" message
+  local stand_in="$work/broken-systemd" failure message
   mkdir "$stand_in"
-  for message in 'Failed to initialize manager: No medium found' 'Failed to set unit load path: Permission denied'; do
-    printf '#!/bin/sh\necho "%s"\nexit 1\n' "$message" >"$stand_in/systemd-analyze"
+  for failure in '1|Failed to initialize manager: No medium found' '1|Failed to set unit load path: Permission denied' \
+    '127|systemd-analyze: error while loading shared libraries: libsystemd-shared.so'; do
+    message="${failure#*|}"
+    printf '#!/bin/sh\necho "%s"\nexit %s\n' "$message" "${failure%%|*}" >"$stand_in/systemd-analyze"
     chmod +x "$stand_in/systemd-analyze"
     PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that could not start' "$message" "$job" web.socket
   done
