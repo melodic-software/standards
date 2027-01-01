@@ -37,7 +37,7 @@ test("runLanguageCoverage leaves out a file that the change deletes", async (t) 
   const repoRoot = createRepository(t, ["src/native.rs"]);
   const diags = await runLanguageCoverage({
     repoRoot,
-    files: ["schemas/schema.graphql.gz", "src/native.rs"],
+    files: ["schemas/schema.graphql.gz", "src/native.rs", "src/native.rs/was-a-folder.ts"],
   });
   assert.deepEqual(
     diags.map(({ file }) => file),
