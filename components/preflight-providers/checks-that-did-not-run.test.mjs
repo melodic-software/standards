@@ -417,10 +417,11 @@ test(
 test("pre-commit-content keeps the file of a finding with and without a line number", async (t) => {
   const repo = makeRepository(t);
   const finding = "secret or credential pattern:";
+  const inPath = "secret or credential pattern in the path:";
   for (const [printed, file, line] of [
     [`notes.md:7: ${finding} GitHub PAT`, "notes.md", 7],
-    [`notes.md: ${finding} a secret pattern (line unknown)`, "notes.md", undefined],
-    [`notes:7: ${finding} a secret pattern (line unknown)`, "notes:7", undefined],
+    [`notes.md: ${inPath} GitHub PAT`, "notes.md", undefined],
+    [`notes:7: ${inPath} GitHub PAT`, "notes:7", undefined],
   ]) {
     const env = standIn(
       t,

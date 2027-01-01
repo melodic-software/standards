@@ -323,8 +323,13 @@ shown_path() {
 }
 
 scan_failed() {
+  local subject='this change'
+  case "$1" in
+    . | "$CHECKS_TMP"/*) ;;
+    *) subject="$(shown_path "$1")" ;;
+  esac
   printf 'guardrails: %s: could not be scanned (is %s full?); free space there, then %s again.\n' \
-    "$(shown_path "$1")" "$CHECKS_TMP" "$(checks_git_verb)" >&2
+    "$subject" "$CHECKS_TMP" "$(checks_git_verb)" >&2
   exit 1
 }
 

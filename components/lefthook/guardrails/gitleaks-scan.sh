@@ -44,19 +44,23 @@ gl_enter_text_repository() {
   git add -f .
 }
 
+GL_TEXT_NOT_PREPARED=90
+
 gl_scan_texts() {
-  local name=$1 rc=0
+  local name=$1 rc=0 failure
   local err="$CHECKS_TMP/$name.err"
   rm -rf "$CHECKS_TMP/$name.git"
   : >"$CHECKS_TMP/$name.rows" || return 1
   (
-    cd "$CHECKS_TMP/$name" && gl_enter_text_repository "$name" || exit 1
+    cd "$CHECKS_TMP/$name" && gl_enter_text_repository "$name" || exit "$GL_TEXT_NOT_PREPARED"
     command gitleaks git --staged "${gl_flags[@]}" --report-template "$gl_tmp_native/gl-text.tmpl" \
       -r "$gl_tmp_native/$name.rows" "$gl_tmp_native/gl-empty"
   ) >/dev/null 2>"$err" || rc=$?
   [[ ! -s "$err" ]] && ((rc == 0 || rc == 99)) && return 0
+  failure="gitleaks exited $rc during the content scan"
+  ((rc != GL_TEXT_NOT_PREPARED)) || failure='git could not prepare the text for the content scan'
   {
-    printf 'guardrails: gitleaks exited %s during the content scan\n' "$rc"
+    printf 'guardrails: %s\n' "$failure"
     cat "$err"
   } >>"$scan_error"
   return 1
