@@ -107,7 +107,7 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Leaves out the job that writes the commit status Pull Request Review. The reviews themselves still run. Where a repository requires this status, no pull request can merge while the switch is on. Meant for private repositories that do not require it, where each run costs minutes. Unset writes the status."
+      "description": "Leaves out the job that writes the commit status Pull Request Review. The reviews themselves still run. Where a repository requires this status, a commit without it waits and cannot merge. Meant for private repositories that do not require it, where each run costs minutes. Unset writes the status."
     },
     {
       "name": "SECURITY_REVIEW_DISABLED",
