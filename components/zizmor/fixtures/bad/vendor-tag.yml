@@ -5,6 +5,7 @@ jobs:
   vendor:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/upload-artifact@v7
       - uses: github/codeql-action/init@v4
       - uses: dependabot/fetch-metadata@v2
       - uses: microsoft/setup-msbuild@v2
@@ -12,3 +13,4 @@ jobs:
       - uses: Azure/setup-helm@v4
       - uses: anthropics/claude-code-action@v1
       - uses: openai/codex-action@v1
+      - uses: google-github-actions/auth@v3
