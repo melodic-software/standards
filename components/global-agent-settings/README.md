@@ -21,23 +21,11 @@
 
 **Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
 
-**Agents open web pages with `playwright-cli`, not with a Windows browser.** Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `powershell.exe` or `cmd.exe`. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
+**Agents open web pages with `playwright-cli`, not with a Windows browser.** Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `Start-Process`, `powershell.exe` or `cmd.exe`. A command that only mentions a path to one of these programs is refused too: pass such text in a file. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
 
 ## Commands that Codex does not refuse
 
-Codex compares only the first words of a command with a rule, and its documentation calls rules experimental. An `argument` can stand anywhere, and options can stand before the second word, as in `gh -R acme/demo release create`. A rule for such a command would miss calls, so the adapter writes none and lists the command in [`codex-not-enforced.json`](rendered/codex-not-enforced.json):
-
-- `gh pr merge --admin`
-- `gh api pulls/*/merge`
-- `gh api mergePullRequest`
-- `gh release create`
-- `gh release new`
-- `gh release upload`
-- `git credential fill`
-- `powershell.exe Start-Process*msedge`
-- `powershell.exe Start-Process*chrome`
-- `cmd.exe start*msedge`
-- `cmd.exe start*chrome`
+Codex compares only the first words of a command with a rule, and its documentation calls rules experimental. An `argument` can stand anywhere, and options can stand before the second word, as in `gh -R acme/demo release create`. A rule for such a command would miss calls, so the adapter writes none and lists the command in [`codex-not-enforced.json`](rendered/codex-not-enforced.json).
 
 No tool loads `codex.rules` from here: placing it in `~/.codex/rules/` belongs in `dotfiles`.
 

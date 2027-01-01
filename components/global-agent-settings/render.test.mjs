@@ -97,7 +97,7 @@ test("Antigravity CLI gets no rule that could never match", () => {
   ]);
 });
 
-test("starting a Windows browser is refused, with or without a path, and other programs are not", () => {
+test("a command that starts a Windows browser or names its path is refused, and others are not", () => {
   for (const command of [
     "msedge.exe https://example.com",
     '"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" https://example.com',
@@ -106,6 +106,7 @@ test("starting a Windows browser is refused, with or without a path, and other p
     "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -c 'Start-Process chrome'",
     "cmd.exe /c start msedge https://example.com",
     "/mnt/c/Windows/System32/cmd.exe /c start chrome",
+    "ls /mnt/c/Chrome/chrome.exe",
   ]) {
     assert.ok(refusedByClaudeCode(command), command);
   }
@@ -117,6 +118,20 @@ test("starting a Windows browser is refused, with or without a path, and other p
   ]) {
     assert.ok(!refusedByClaudeCode(command), command);
   }
+});
+
+test("starting a Windows browser from PowerShell is refused, and starting another program is not", () => {
+  const { deny } = JSON.parse(renderAll()["claude-code.json"]).permissions;
+  const refused = (command) =>
+    deny
+      .filter((rule) => rule.startsWith("PowerShell("))
+      .map((rule) =>
+        rule.slice("PowerShell(".length, -1).split("*").map(RegExp.escape).join("[^]*"),
+      )
+      .some((pattern) => new RegExp(`^${pattern}$`, "u").test(command));
+  assert.ok(refused("Start-Process msedge https://example.com"));
+  assert.ok(refused("Start-Process -FilePath chrome"));
+  assert.ok(!refused("Start-Process notepad"));
 });
 
 const renderPlanted = (...refusedCommands) => renderAll({ ...readPreferences(), refusedCommands });
@@ -161,11 +176,4 @@ test("a planted command that Codex cannot enforce is reported and gets no rule",
     "planted.exe open*page",
     "planted sub word",
   ]);
-});
-
-test("the README names every command that Codex does not refuse", () => {
-  const readme = readFileSync(path.join(import.meta.dirname, "README.md"), "utf8");
-  for (const command of JSON.parse(renderAll()["codex-not-enforced.json"])) {
-    assert.ok(readme.includes(`- \`${command}\`\n`), command);
-  }
 });

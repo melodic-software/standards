@@ -68,6 +68,14 @@
       "argument": "Start-Process*chrome"
     },
     {
+      "command": ["Start-Process"],
+      "argument": "msedge"
+    },
+    {
+      "command": ["Start-Process"],
+      "argument": "chrome"
+    },
+    {
       "command": ["cmd.exe"],
       "argument": "start*msedge"
     },
