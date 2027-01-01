@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { compare, FIRST_TRIES, isLoss, needsRetest, RETEST_TRIES, ships } from "./final-test.mjs";
 
-const TOTAL_CASES = 304;
 const RUNS = 8000;
 
 const LIVE_TEXT_PASS_RATES = [
@@ -53,7 +52,7 @@ function simulate(currentRates, proposedRates) {
         .filter((index) => needsRetest(first[index]))
         .map((index) => [index, both(index, RETEST_TRIES)]),
     );
-    if (ships(compare(first, TOTAL_CASES), [...retests.values()])) shipped += 1;
+    if (ships(compare(first), [...retests.values()])) shipped += 1;
     if (retests.has(0) && isLoss(retests.get(0))) firstCaseCaught += 1;
   }
   return { ships: shipped / RUNS, firstCaseCaught: firstCaseCaught / RUNS };
@@ -71,9 +70,9 @@ test("an identical text ships in about 92 % or 87 % of the runs", () => {
   );
 });
 
-test("a text that is 2 points worse ships in about 4 % of the runs", () => {
+test("a text that passes 6 cases fewer ships in about 4 % of the runs", () => {
   for (const rates of [LIVE_TEXT_PASS_RATES, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31]) {
-    const kept = 1 - (0.02 * TOTAL_CASES) / rates.reduce((sum, rate) => sum + rate, 0);
+    const kept = 1 - 6 / rates.reduce((sum, rate) => sum + rate, 0);
     const worse = rates.map((rate) => rate * kept);
     assertAbout(simulate(rates, worse).ships, 0.04);
   }
@@ -100,10 +99,11 @@ const count = (current, proposed, tries) => ({
   proposed: { passes: proposed, tries },
 });
 
-test("the difference is in points over all cases", () => {
-  const { points, lowerBound } = compare([count(5, 0, 5), count(0, 5, 5), count(0, 5, 5)], 100);
-  assert.equal(points, 1);
-  assert.equal(lowerBound, 1);
+test("the difference is in cases, so cases without a difference do not change it", () => {
+  const changed = [count(5, 0, 5), count(0, 5, 5), count(0, 5, 5)];
+  const same = Array.from({ length: 50 }, () => count(5, 5, 5));
+  assert.deepEqual(compare(changed), { difference: 1, lowerBound: 1 });
+  assert.deepEqual(compare([...changed, ...same]), { difference: 1, lowerBound: 1 });
 });
 
 test("a fall of 2 of 5 needs new tries, and a fall of 10 of 30 is a loss", () => {
@@ -114,8 +114,8 @@ test("a fall of 2 of 5 needs new tries, and a fall of 10 of 30 is a loss", () =>
 });
 
 test("a confirmed loss of one case stops a text that is better overall", () => {
-  const better = { points: 3, lowerBound: 2 };
+  const better = { difference: 3, lowerBound: 2 };
   assert.ok(ships(better, [count(19, 10, 30)]));
   assert.ok(!ships(better, [count(19, 9, 30)]));
-  assert.ok(!ships({ points: -1, lowerBound: -2 }, []));
+  assert.ok(!ships({ difference: -1, lowerBound: -6 }, []));
 });

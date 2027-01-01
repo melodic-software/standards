@@ -15,19 +15,19 @@ Write the hypothesis, the threshold and the stop rule down before the first run,
 ## Final test
 
 - Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
-- A text ships only when the lower one-sided 95 % bound of the difference is above -2 points, measured on all cases.
+- A text ships only when the lower one-sided 95 % bound of the difference is above -6 passed cases. The limit is a number of cases and not a share, because a share would let more through with every added case.
 - A single case that falls by 2 or more of 5 gets 30 new tries for each text. A fall of 10 or more counts as a loss, and the text does not ship.
 
 | Simulated text | Result |
 | --- | --- |
 | Identical | Ships in 92 % of the runs with the pass rates of the last three runs before 2026-12-31, and in 87 % with those of all runs before |
-| 2 points worse | Ships in 4 % |
+| 6 passed cases worse | Ships in 4 to 5 % |
 | One case that always passed now always fails | The case is caught in 100 % |
 | One case that always passed now passes half the time | The case is caught in 80 % |
 
 So `ships` does not rule out that a single case got somewhat worse.
 
-[`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation. A case that did not run counts as no difference.
+[`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation with the 82 cases that ran before 2027. A case that did not run counts as no difference.
 
 ## Run it
 
