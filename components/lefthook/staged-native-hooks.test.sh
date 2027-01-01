@@ -210,12 +210,12 @@ check_lint_systemd() {
 
   local stand_in="$work/broken-systemd" failure message
   mkdir "$stand_in"
-  for failure in '1|Failed to initialize manager: No medium found' '1|Failed to set unit load path: Permission denied' \
+  for failure in '1|Failed to initialize manager: No medium found' '1|Failed to setup working directory: No space left on device' '1|' \
     '127|systemd-analyze: error while loading shared libraries: libsystemd-shared.so'; do
     message="${failure#*|}"
     printf '#!/bin/sh\necho "%s"\nexit %s\n' "$message" "${failure%%|*}" >"$stand_in/systemd-analyze"
     chmod +x "$stand_in/systemd-analyze"
-    PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that could not start' "$message" "$job" web.socket
+    PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that judged no unit' "judged no unit (exit ${failure%%|*}): ${message:-no message}" "$job" web.socket
   done
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
