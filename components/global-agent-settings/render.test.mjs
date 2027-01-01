@@ -33,6 +33,13 @@ test("a refused command is refused with options between its words, for tools tha
   }
 });
 
+test("each own list of auto mode keeps the built-in rules", () => {
+  const { autoMode } = JSON.parse(renderAll()["claude-code.json"]);
+  for (const [name, rules] of Object.entries(autoMode)) {
+    assert.ok(rules.includes("$defaults"), name);
+  }
+});
+
 const refusedByClaudeCode = (command) =>
   JSON.parse(renderAll()["claude-code.json"])
     .permissions.deny.filter((rule) => rule.startsWith("Bash("))

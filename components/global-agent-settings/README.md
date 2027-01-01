@@ -17,7 +17,7 @@
 
 **Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them yet. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
-**Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
+**Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Pushing a new version tag starts such a workflow, so [auto mode](https://code.claude.com/docs/en/auto-mode-config) of Claude Code allows it without a question. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
 
 **Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
 
