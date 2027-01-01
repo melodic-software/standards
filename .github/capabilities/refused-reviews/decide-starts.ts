@@ -1,14 +1,19 @@
 import type { Settings, Timer } from "./settings.ts";
 
-export interface RefusedReview {
+export interface Review {
   repository: string;
   number: number;
-  refusedAt: number;
-  resetsAt: number | undefined;
   startedAt: number;
   runId: number;
   attempts: number;
 }
+
+interface Refusal {
+  refusedAt: number;
+  resetsAt: number | undefined;
+}
+
+export type RefusedReview = Review & Refusal;
 
 export interface Alarm {
   until: number;
@@ -20,8 +25,9 @@ export interface NextAlarm extends Alarm {
   tried: string[];
 }
 
-export interface Situation<Review extends RefusedReview> {
-  refused: readonly Review[];
+export interface Situation<Found extends Review> {
+  refused: readonly (Found & Refusal)[];
+  lost: readonly Found[];
   resultTimes: readonly number[];
   alarm: Alarm | undefined;
   ignoreBefore: number | undefined;
@@ -29,19 +35,20 @@ export interface Situation<Review extends RefusedReview> {
   now: number;
 }
 
-export interface Plan<Review extends RefusedReview> {
-  running: Review[];
-  start: Review[];
-  notStarted: Review[];
+export interface Plan<Found extends Review> {
+  running: Found[];
+  start: Found[];
+  notStarted: Found[];
   alarm: NextAlarm | undefined;
 }
 
 const at = (values: readonly number[], index: number) =>
   values[Math.min(index, values.length - 1)] as number;
 
-const attemptKey = ({ runId, attempts }: RefusedReview) => `${String(runId)}.${String(attempts)}`;
+const attemptKey = ({ runId, attempts }: Review) => `${String(runId)}.${String(attempts)}`;
 
-const lastTriedAt = (review: RefusedReview) => Math.max(review.refusedAt, review.startedAt);
+const lastTriedAt = ({ startedAt, refusedAt = startedAt }: Review & Partial<Refusal>) =>
+  Math.max(refusedAt, startedAt);
 
 export function limitEndsAt(
   { refusedAt, resetsAt, attempts }: RefusedReview,
@@ -61,24 +68,25 @@ export function nextLookAt(startedAt: number, now: number, settings: Settings): 
   return Math.min(now + at(settings.recheckMs, look), startedAt + settings.reviewMaxMs);
 }
 
-export function decideStarts<Review extends RefusedReview>(
-  { refused, resultTimes, alarm, ignoreBefore, tried, now }: Situation<Review>,
+export function decideStarts<Found extends Review>(
+  { refused, lost, resultTimes, alarm, ignoreBefore, tried, now }: Situation<Found>,
   settings: Settings,
-): Plan<Review> {
-  const newest = refused.toSorted((left, right) => right.refusedAt - left.refusedAt)[0];
-  if (newest === undefined) return { running: [], start: [], notStarted: [], alarm: undefined };
-
+): Plan<Found> {
   const refusalsCountFrom = ignoreBefore ?? alarm?.ignoreBefore;
-  const endsAt = limitEndsAt(newest, settings);
+  const newest = refused.toSorted((left, right) => right.refusedAt - left.refusedAt)[0];
+  const endsAt = newest === undefined ? now : limitEndsAt(newest, settings);
   const isOver =
+    newest === undefined ||
     endsAt <= now ||
     newest.refusedAt < (refusalsCountFrom ?? 0) ||
     resultTimes.some((time) => time > newest.refusedAt + settings.reviewMaxMs);
 
-  const isRunning = ({ startedAt, refusedAt }: Review) =>
-    startedAt > refusedAt && now - startedAt < settings.reviewMaxMs;
-  const running = refused.filter(isRunning);
-  const resting = refused.filter((review) => !isRunning(review));
+  const mayStillRun = ({ startedAt }: Review) => now - startedAt < settings.reviewMaxMs;
+  const running: Found[] = [
+    ...refused.filter((review) => review.startedAt > review.refusedAt && mayStillRun(review)),
+    ...lost.filter(mayStillRun),
+  ];
+  const resting = [...refused, ...lost].filter((review) => !running.includes(review));
   const notStarted = resting.filter((review) => tried.has(attemptKey(review)));
   const ready = resting
     .filter((review) => !tried.has(attemptKey(review)))

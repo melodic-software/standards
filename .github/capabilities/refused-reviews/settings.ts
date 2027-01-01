@@ -27,7 +27,6 @@ export const settings = {
   reviewsAtOnce: source.reviewsAtOnce,
   maxAttempts: source.maxAttempts,
   maxRunAgeMs: toMs(source.maxRunAgeDays * MINUTES_PER_DAY),
-  reviewOnPushRepositories: source.reviewOnPushRepositories,
 };
 
 export type Settings = typeof settings;

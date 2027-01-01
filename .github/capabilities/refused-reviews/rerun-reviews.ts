@@ -3,22 +3,29 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { callGhApi, failRun, type GhApi, OWNER, report } from "../shared/github.ts";
-import { type Alarm, decideStarts, type NextAlarm, type RefusedReview } from "./decide-starts.ts";
+import {
+  type Alarm,
+  decideStarts,
+  type NextAlarm,
+  type RefusedReview,
+  type Review,
+} from "./decide-starts.ts";
 import { type Settings, settings } from "./settings.ts";
+
+interface Author {
+  __typename: string;
+  login: string;
+}
 
 interface PullRequest {
   number: number;
   headRefOid: string;
   isDraft: boolean;
+  author: Author | null;
+  commits: { nodes: { commit: { status: { context: { state: string } | null } | null } }[] };
   labels: { nodes: { name: string }[] };
   repository: { name: string };
-  comments: {
-    nodes: {
-      author: { __typename: string; login: string } | null;
-      body: string;
-      updatedAt: string;
-    }[];
-  };
+  comments: { nodes: { author: Author | null; body: string; updatedAt: string }[] };
 }
 
 interface SearchPage {
@@ -37,7 +44,10 @@ interface Verdict {
   writtenAt: number;
 }
 
-interface FoundReview extends RefusedReview {
+type Kind = "refused" | "lost";
+
+interface FoundReview extends Review {
+  kind: Kind;
   target: string;
 }
 
@@ -61,6 +71,8 @@ interface Options {
 }
 
 const REVIEWER = "melodic-automation-lanes";
+const REVIEW_STATUS = "Pull Request Review";
+const BOTS_WITHOUT_REVIEW = new Set(["dependabot", "melodic-standards-sync"]);
 const OWN_WORKFLOW = "pr-review-rerun-refused.yml";
 const VERDICT = /<!-- automation-review-pull-request:v1 sha=(\S+) outcome=(\S+)([^>]*)-->/u;
 const RESET = / resets_at=(\S+)/u;
@@ -76,6 +88,8 @@ const SEARCH = `query($search: String!, $cursor: String) {
         number
         headRefOid
         isDraft
+        author { __typename login }
+        commits(last: 1) { nodes { commit { status { context(name: "${REVIEW_STATUS}") { state } } } } }
         labels(first: 100) { nodes { name } }
         repository { name }
         comments(last: 100) { nodes { author { __typename login } body updatedAt } }
@@ -136,46 +150,15 @@ function readVerdict({ headRefOid, comments }: PullRequest): Verdict | undefined
     .at(-1);
 }
 
-function listRuns(gh: GhApi, repository: string, workflow: string, filter: string): Run[] {
+function readNewestCheckRun(gh: GhApi, repository: string, headSha: string): Run | undefined {
   const { workflow_runs: runs } = gh([
-    `repos/${OWNER}/${repository}/actions/workflows/${workflow}/runs?${filter}&per_page=100`,
+    `repos/${OWNER}/${repository}/actions/workflows/pr-require-checks.yml/runs?event=pull_request&head_sha=${headSha}&per_page=100`,
   ]) as { workflow_runs: Run[] };
-  return runs;
+  return runs[0];
 }
 
-function readCheckRun(gh: GhApi, repository: string, headSha: string): Run {
-  const [newest] = listRuns(
-    gh,
-    repository,
-    "pr-require-checks.yml",
-    `event=pull_request&head_sha=${headSha}`,
-  );
-  if (newest === undefined || (newest.status === "completed" && newest.conclusion !== "success")) {
-    throw new CannotStart("the newest run of PR Require Checks has not passed");
-  }
-  return newest;
-}
-
-function readReviewRun(gh: GhApi, repository: string, headSha: string, refusedAt: number): Run {
-  const listRefused = (filter: string) =>
-    listRuns(gh, repository, "on-pull-request-review.yml", filter).filter(
-      (run) =>
-        run.conclusion !== "skipped" &&
-        Date.parse(run.created_at) <= refusedAt &&
-        Date.parse(run.updated_at) >= refusedAt,
-    );
-  const [pushed] = listRefused(`event=pull_request&head_sha=${headSha}`);
-  if (pushed) return pushed;
-  const followed = listRefused("event=workflow_run").find((run) =>
-    run.display_title.includes(headSha),
-  );
-  if (followed) return followed;
-  const [byHand, ...others] = listRefused("event=workflow_dispatch");
-  if (byHand === undefined) throw new CannotStart("the run that was refused was not found");
-  if (others.length > 0)
-    throw new CannotStart("several runs by hand could be the one that was refused");
-  return byHand;
-}
+const hasFailed = ({ status, conclusion }: Run) =>
+  status === "completed" && conclusion !== "success";
 
 function readTarget(gh: GhApi, repository: string, runId: number): string {
   const { jobs } = gh([
@@ -186,17 +169,13 @@ function readTarget(gh: GhApi, repository: string, runId: number): string {
   return `jobs/${String(job.id)}`;
 }
 
-function readRefusedReview(
+function toReview(
   gh: GhApi,
-  { repository: { name: repository }, number, headRefOid }: PullRequest,
-  { writtenAt: refusedAt, resetsAt }: Verdict,
+  { repository: { name: repository }, number }: PullRequest,
+  run: Run,
   now: number,
   settings: Settings,
-): FoundReview {
-  const isReviewedOnPush = settings.reviewOnPushRepositories.includes(repository);
-  const run = isReviewedOnPush
-    ? readReviewRun(gh, repository, headRefOid, refusedAt)
-    : readCheckRun(gh, repository, headRefOid);
+): Omit<FoundReview, "kind"> {
   const startedAt = Date.parse(run.run_started_at);
   if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) {
     throw new CannotStart("its run does not end");
@@ -210,23 +189,56 @@ function readRefusedReview(
   return {
     repository,
     number,
-    refusedAt,
-    resetsAt,
     startedAt,
     runId: run.id,
     attempts: run.run_attempt,
-    target: isReviewedOnPush ? `runs/${String(run.id)}` : readTarget(gh, repository, run.id),
+    target: readTarget(gh, repository, run.id),
   };
+}
+
+function readRefusedReview(
+  gh: GhApi,
+  pullRequest: PullRequest,
+  { writtenAt: refusedAt, resetsAt }: Verdict,
+  now: number,
+  settings: Settings,
+): FoundReview & RefusedReview {
+  const run = readNewestCheckRun(gh, pullRequest.repository.name, pullRequest.headRefOid);
+  if (run === undefined || hasFailed(run)) {
+    throw new CannotStart("the newest run of PR Require Checks has not passed");
+  }
+  return { ...toReview(gh, pullRequest, run, now, settings), kind: "refused", refusedAt, resetsAt };
+}
+
+function readLostReview(
+  gh: GhApi,
+  pullRequest: PullRequest,
+  now: number,
+  settings: Settings,
+): FoundReview | undefined {
+  const run = readNewestCheckRun(gh, pullRequest.repository.name, pullRequest.headRefOid);
+  if (run === undefined || hasFailed(run)) return undefined;
+  // Why: the review starts when the checks end, so its longest time counts from there.
+  const startedAt = run.status === "completed" ? Date.parse(run.updated_at) : now;
+  const isFirstReviewPossible = run.run_attempt === 1 && now - startedAt <= settings.reviewMaxMs;
+  if (isFirstReviewPossible) return undefined;
+  return { ...toReview(gh, pullRequest, run, now, settings), kind: "lost", startedAt };
 }
 
 const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
   !isDraft && !labels.nodes.some(({ name }) => HOLD_LABELS.has(name));
 
-const describe = (repository: string, number: number, problem: string) =>
-  `The refused review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
+const isWithoutReview = ({ author, commits }: PullRequest) =>
+  commits.nodes.some(({ commit }) => !commit.status?.context) &&
+  !(author?.__typename === "Bot" && BOTS_WITHOUT_REVIEW.has(author.login));
 
-function findRefusedReviews(gh: GhApi, now: number, settings: Settings) {
-  const refused: FoundReview[] = [];
+const describe = (kind: Kind, repository: string, number: number, problem: string) =>
+  `The ${kind} review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
+
+function findReviews(gh: GhApi, now: number, settings: Settings) {
+  const refused: (FoundReview & RefusedReview)[] = [];
+  const lost: FoundReview[] = [];
+  const unstartable: Record<Kind, number> = { refused: 0, lost: 0 };
   const problems: string[] = [];
   const failures: string[] = [];
   const query = `${PUBLIC_PULL_REQUESTS} is:open sort:created-asc`;
@@ -234,18 +246,24 @@ function findRefusedReviews(gh: GhApi, now: number, settings: Settings) {
   if (open.length === 0) throw new Error("The search found no open pull request at all.");
   for (const pullRequest of open.filter(mayBeReviewed)) {
     const verdict = readVerdict(pullRequest);
-    if (verdict?.outcome !== "waiting") continue;
     try {
-      refused.push(readRefusedReview(gh, pullRequest, verdict, now, settings));
+      if (verdict?.outcome === "waiting") {
+        refused.push(readRefusedReview(gh, pullRequest, verdict, now, settings));
+      } else if (verdict === undefined && isWithoutReview(pullRequest)) {
+        const review = readLostReview(gh, pullRequest, now, settings);
+        if (review) lost.push(review);
+      }
     } catch (error) {
+      const kind = verdict === undefined ? "lost" : "refused";
+      unstartable[kind] += 1;
       const problem = error instanceof Error ? error.message : String(error);
       const list = error instanceof CannotStart ? problems : failures;
-      list.push(describe(pullRequest.repository.name, pullRequest.number, problem));
+      list.push(describe(kind, pullRequest.repository.name, pullRequest.number, problem));
     }
   }
   const repositories = new Set(open.map(({ repository }) => repository.name));
   const read = `Read ${String(open.length)} open pull requests in ${String(repositories.size)} repositories.`;
-  return { refused, problems, failures, read };
+  return { refused, lost, unstartable, problems, failures, read };
 }
 
 function findResultTimes(gh: GhApi): number[] {
@@ -295,12 +313,13 @@ function setAlarm(
 
 export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
   const { now, ignoreBefore, tried } = options;
-  const { refused, problems, failures, read } = findRefusedReviews(gh, now, settings);
-  const plan = decideStarts(
+  const { refused, lost, unstartable, problems, failures, read } = findReviews(gh, now, settings);
+  const plan = decideStarts<FoundReview>(
     {
       refused,
+      lost,
       resultTimes: refused.length === 0 ? [] : findResultTimes(gh),
-      alarm: refused.length === 0 ? undefined : readAlarm(gh, options),
+      alarm: refused.length + lost.length === 0 ? undefined : readAlarm(gh, options),
       ignoreBefore,
       tried,
       now,
@@ -308,6 +327,11 @@ export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
     settings,
   );
   if (plan.alarm) setAlarm(gh, options.repository, plan.alarm);
+  const count = (kind: Kind, found: readonly FoundReview[]) => {
+    const countIn = (reviews: readonly FoundReview[]) =>
+      String(reviews.filter((review) => review.kind === kind).length);
+    return `${String(found.length + unstartable[kind])}, of them ${countIn(plan.running)} running and ${countIn(plan.start)} to start.`;
+  };
   const nextCheck = plan.alarm ? ` Next check: ${formatTime(plan.alarm.until)}.` : "";
   return {
     starts: plan.start.map(({ repository, number, runId, attempts, target }) => ({
@@ -319,8 +343,9 @@ export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
     })),
     problems: [
       ...problems,
-      ...plan.notStarted.map(({ repository, number }) =>
+      ...plan.notStarted.map(({ kind, repository, number }) =>
         describe(
+          kind,
           repository,
           number,
           "the last start had no effect. The next hourly run tries it again.",
@@ -328,7 +353,7 @@ export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
       ),
     ],
     failures,
-    summary: `${read} Refused reviews: ${String(refused.length + problems.length + failures.length)}, of them ${String(plan.running.length)} running and ${String(plan.start.length)} to start.${nextCheck}\n`,
+    summary: `${read} Refused reviews: ${count("refused", refused)} Lost reviews: ${count("lost", lost)}${nextCheck}\n`,
   };
 }
 
