@@ -94,7 +94,7 @@ jobs:
     needs: select-reviews
     if: >-
       ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]'))
-      && needs.select-reviews.result == 'success' && needs.select-reviews.outputs.starts != '[]' }}
+      && needs.select-reviews.outputs.starts != '' && needs.select-reviews.outputs.starts != '[]' }}
     strategy:
       fail-fast: false
       matrix:

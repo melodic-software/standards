@@ -38,11 +38,10 @@ const evaluateWorkflowValue = (value, contexts) =>
     toJSON: JSON.stringify,
     ...contexts,
   });
-const STATUS_CALLER = "components/pr-review/on-pull-request-review-status.yml";
-const SYNCED_REVIEW_CALLERS = ["components/pr-review/on-pull-request-review.yml", STATUS_CALLER];
+const REVIEW_CALLER = "components/pr-review/on-pull-request-review.yml";
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
 const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
-const REVIEW_CALLERS = [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"];
+const REVIEW_CALLERS = [REVIEW_CALLER, ".github/workflows/on-pull-request-review.yml"];
 
 test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
@@ -111,10 +110,9 @@ test("review callers pass the resolved pull request and head to the review job",
       ["workflow_run", "pull_request", "workflow_dispatch"],
       source,
     );
-    const types = ["unlabeled", "ready_for_review", "edited"];
     assert.deepEqual(
       on.pull_request,
-      { types: source === STATUS_CALLER ? ["labeled", ...types] : types },
+      { types: ["labeled", "unlabeled", "ready_for_review", "edited"] },
       source,
     );
     assert.equal(
@@ -351,11 +349,11 @@ test("every long call is drawn as one box and keeps its job names", () => {
   }
 });
 
-test("only the status variant reports the review, also for a hold label and a merge group", () => {
+test("every review caller reports the review, also for a hold label and a merge group", () => {
   const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
   assert.deepEqual(
     reporting.map(({ source }) => source),
-    [STATUS_CALLER],
+    REVIEW_CALLERS,
   );
   const starts = (workflowRun, outcome = "", label = undefined) =>
     evaluateWorkflowValue(reporting[0].job.if, {
@@ -381,7 +379,7 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
       ],
-      ...(source !== STATUS_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
+      ...(source === UNBLOCK_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
       types: ["completed"],
     });
   });

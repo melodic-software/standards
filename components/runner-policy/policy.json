@@ -241,7 +241,12 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
-      "allowedInputs": ["review-outcome", "approval-environment", "head-sha"],
+      "allowedInputs": [
+        "review-outcome",
+        "approval-environment",
+        "merge-after-approval",
+        "head-sha"
+      ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",
@@ -747,7 +752,7 @@
       "allowedOutputs": ["existing-count", "existing-targets", "missing-count", "missing-urns-json"]
     },
     "melodic-software/ci-workflows/.github/actions/zizmor": {
-      "allowedInputs": ["options-json", "paths", "token"],
+      "allowedInputs": ["install-only", "options-json", "paths", "token"],
       "allowedOutputs": ["zizmor-path"]
     }
   },
