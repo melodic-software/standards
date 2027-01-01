@@ -372,14 +372,13 @@ test("every review caller reports the review, also for a hold label and a merge 
 });
 
 for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
-  test(`${source} keeps workflow_run completions on main eligible`, () => {
+  test(`${source} hears every completed run, also on main and in the merge queue`, () => {
     const { on } = workflows[source];
     assert.deepEqual(on.workflow_run, {
       workflows: [
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
       ],
-      ...(source === UNBLOCK_CALLER && { "branches-ignore": ["gh-readonly-queue/**"] }),
       types: ["completed"],
     });
   });
