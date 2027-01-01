@@ -167,7 +167,7 @@ read. `sweep.test.sh` covers the script.
 When any check reports a finding for a public repository, the `File Issues` job runs
 [`file-issues.mjs`](file-issues.mjs) to open
 one issue in that repository, or reopen and update the one it opened before
-(found by its leading hidden body marker), linking the failing job. Its App
+(found by its App author and leading hidden body marker), linking the failing job. Its App
 token holds `issues: write` on the flagged repositories only. A clone, token,
 or tool error (`zizmor` or `sweep.sh` fails without reporting a finding, or the
 Dependabot analyzer also fails on `standards` itself) fails the run without an
