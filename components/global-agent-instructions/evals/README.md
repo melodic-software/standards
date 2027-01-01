@@ -61,7 +61,7 @@ An unfinished run counts no failures. Start it again with the same `--out`, or i
 
 ## Cases
 
-`cases/<set>/<topic>.json` holds 439 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+`cases/<set>/<topic>.json` holds 450 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
 - **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
