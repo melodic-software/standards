@@ -62,8 +62,9 @@ prints the text that holds it; a comment that only mentions the word writes to-d
 <path>:<line>: <message> on stderr, then what is not a fix; block exits 1,
 report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
 on stderr while the other files are still judged.
-A missing python3, or a python3 that cannot import pygments, follows
-checks.skipmissing (tool names python3 and pygments).
+A missing python3, or a first python3 that cannot import pygments while no other python3 on
+PATH has the version that requirements.txt pins, follows checks.skipmissing (tool names
+python3 and pygments).
 Set STANDARDS_COMMENT_LINT_MAX_LINES (default 5000; 0 = unlimited) to cap how many added
 lines across non-excluded candidate files are judged locally; larger changes emit a
 diagnostic and defer to CI.

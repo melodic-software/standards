@@ -135,15 +135,58 @@ expect "control: the stand-in python3 cannot import pygments" 1 \
     "$NOPYG/python3" -c 'import pygments' >/dev/null 2>&1
     echo $?
   )"
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
+out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$NOPY" bash "$CHECK" 2>&1)"
 expect "python3 without pygments: an agent fails naming pygments" "1|yes|yes" \
   "$?|$(grep -q '^FAIL: pygments missing. Install: ' <<<"$out" && echo yes)|$(grep -qF 'git -c checks.skipmissing=pygments commit' <<<"$out" && echo yes)"
 git -C "$REPO" config checks.skipmissing pygments
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
+out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$NOPY" bash "$CHECK" 2>&1)"
 expect "python3 without pygments, named in checks.skipmissing: skipped, exit 0" "0|SKIPPED: pygments (missing)" "$?|$out"
 git -C "$REPO" config --unset checks.skipmissing
-out="$(cd "$REPO" && PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
+out="$(cd "$REPO" && PATH="$NOPYG:$NOPY" bash "$CHECK" 2>&1)"
 expect "python3 without pygments: a person gets a notice and exit 0" "0|yes" "$?|$(grep -q '^NOTICE: pygments missing' <<<"$out" && echo yes)"
+
+OWN="$WORK/own"
+"$REAL_PY" -m venv --without-pip "$OWN"
+OWN_PACKAGES="$("$OWN/bin/python3" -c 'import site; print(site.getsitepackages()[0])')"
+printf 'x = 1\n' >"$OWN_PACKAGES/locked_package.py"
+PINNING="$WORK/pinning"
+cp -R "$PLUGIN" "$PINNING"
+printf 'pygments==%s\n' "$("$REAL_PY" -c 'import pygments; print(pygments.__version__)')" \
+  >"$PINNING/comment-lint/requirements.txt"
+new_repo 'comment_lint: block'
+stage_text planted.sh $'x=1\n# a planted note\n'
+lint_beside_own_python() {
+  PATH="$OWN/bin:${REAL_PY%/*}:$PATH" CLAUDECODE=1 CHECK="$PINNING/comment-lint/comment-lint.sh" check "$REPO"
+}
+in_own_python() {
+  PATH="$OWN/bin:${REAL_PY%/*}:$PATH" python3 -c "$1" >/dev/null 2>&1
+  printf '%s' "$?"
+}
+expect "control: the python3 of the repository imports its locked package and no pygments" "0|1" \
+  "$(in_own_python 'import locked_package')|$(in_own_python 'import pygments')"
+expect "a python3 without pygments before the pinned one: the planted comment fails" \
+  "1|$(finding planted.sh 2 necessary)" "$(lint_beside_own_python)"
+rm "$PINNING/comment-lint/comment-lint-warm.sh"
+expect "the same without the warm start file" "1|$(finding planted.sh 2 necessary)" "$(lint_beside_own_python)"
+cp "$PLUGIN/comment-lint/comment-lint-warm.sh" "$PINNING/comment-lint/"
+mkdir "$OWN_PACKAGES/pygments"
+printf '__version__ = "0.0.1"\n' >"$OWN_PACKAGES/pygments/__init__.py"
+expect "a python3 with another pygments before the pinned one: the pinned one judges" \
+  "1|$(finding planted.sh 2 necessary)" "$(lint_beside_own_python)"
+
+rm -r "${OWN_PACKAGES:?}/pygments"
+BY_FOLDER="$WORK/by-folder"
+mkdir "$BY_FOLDER"
+printf '#!/bin/sh\ncase "$PWD" in */comment-lint) exec "%s" "$@" ;; *) exec "%s" "$@" ;; esac\n' \
+  "$REAL_PY" "$OWN/bin/python3" >"$BY_FOLDER/python3"
+chmod +x "$BY_FOLDER/python3"
+lint_beside_python_by_folder() {
+  PATH="$BY_FOLDER:${REAL_PY%/*}:$PATH" CLAUDECODE=1 CHECK="$PINNING/comment-lint/comment-lint.sh" \
+    timeout 60 bash -c 'cd "$1" && bash "$CHECK" 2>&1' _ "$REPO"
+}
+out="$(lint_beside_python_by_folder)"
+expect "a python3 that depends on the folder before the pinned one: judged once, no endless handover" \
+  "1|yes" "$?|$(grep -qF "$(finding planted.sh 2 necessary)" <<<"$out" && echo yes)"
 
 UNPARSED="$WORK/unparsed"
 mkdir -p "$UNPARSED"

@@ -27,6 +27,7 @@ def load_lexer_names() -> None:
 
 def main(folder: str) -> int:
     judge = load_judge()
+    judge.hand_over_to_pinned_python()
     load_lexer_names()
     given = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
     os.chdir(folder)

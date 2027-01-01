@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+const PINNED_PYGMENTS_BIN = "/tmp/pygments-venv/bin";
 const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 
 export interface ParallelCommandTask {
@@ -145,8 +146,14 @@ async function runPolicySuites(): Promise<void> {
     "test:catalogs",
     "lint:catalogs",
   ];
+  const env = { PATH: `${PINNED_PYGMENTS_BIN}:${process.env.PATH ?? ""}` };
   await runParallelChecked(
-    scripts.map((script) => ({ label: script, cmd: "npm", args: ["run", "--silent", script] })),
+    scripts.map((script) => ({
+      label: script,
+      cmd: "npm",
+      args: ["run", "--silent", script],
+      ...(script === "test:preflight-providers" ? { env } : {}),
+    })),
   );
 }
 
@@ -392,26 +399,31 @@ function installPythonTools(tools: ReadonlyArray<keyof typeof PYTHON_TOOL_PINS>)
   return homeBin;
 }
 
-function installPolicySuiteTools(): void {
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
-  installPythonTools(["ruff", "ty"]);
-}
-
-function runPythonLane(): void {
-  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
-  run("uv", ["venv", "/tmp/pygments-venv"]);
+function installPinnedPygments(): void {
+  run("uv", ["venv", path.dirname(PINNED_PYGMENTS_BIN)]);
   run("uv", [
     "pip",
     "install",
     "--python",
-    "/tmp/pygments-venv/bin/python",
+    path.join(PINNED_PYGMENTS_BIN, "python"),
     "--only-binary=:all:",
     "--require-hashes",
     "--requirement",
     "components/lefthook/comment-lint/requirements.txt",
   ]);
-  const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
+}
+
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  installPythonTools(["ruff", "ty"]);
+  installPinnedPygments();
+}
+
+function runPythonLane(): void {
+  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
+  installPinnedPygments();
+  const env = { PATH: `${PINNED_PYGMENTS_BIN}:${homeBin}:${process.env.PATH || ""}` };
   run(
     "bash",
     [

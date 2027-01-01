@@ -298,7 +298,7 @@ test("ad-hoc-agent.yml admits optional non-Claude provider secrets alongside aut
     actions: "read",
     contents: "read",
     "id-token": "write",
-    issues: "read",
+    issues: "write",
     "pull-requests": "read",
   };
   const valid = await auditCapabilityCaller({

@@ -3,9 +3,11 @@ const SHELLS = ["Bash", "PowerShell"];
 
 // Rule syntax: https://code.claude.com/docs/en/permissions#permission-rule-syntax
 const commandPatterns = ({ command, argument }) => {
-  if (argument) return [`${[...command, argument].join(" *")}*`];
   const [program, ...words] = command;
-  return [`${command.join(" ")}*`, `${program} -* ${words.join(" ")}*`];
+  const starts = program.endsWith(".exe") ? [command, [`*/${program}`, ...words]] : [command];
+  if (argument) return starts.map((start) => `${[...start, argument].join(" *")}*`);
+  const withOptions = words.length > 0 ? [`${program} -* ${words.join(" ")}*`] : [];
+  return [...starts.map((start) => `${start.join(" ")}*`), ...withOptions];
 };
 
 export function render({ answerLength, memoryAcrossSessions, native, ...access }) {

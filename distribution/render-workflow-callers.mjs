@@ -176,9 +176,7 @@ const REPORT_STATUS_JOB = `
     if: >-
       \${{ !cancelled()
       && (needs.review-pull-request.outputs.pipeline-outcome != ''
-      || github.event.label.name == 'needs-human'
-      || github.event.workflow_run.event == 'merge_group'
-      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+      || needs.resolve-review-trigger.outputs.report-status == 'true') }}
     cache-mode: none
     permissions:
       actions: read
@@ -191,6 +189,7 @@ const REPORT_STATUS_JOB = `
     with:
       review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
       approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      needs-approval: \${{ needs.review-pull-request.outputs.needs-approval || '' }}
       merge-after-approval: \${{ needs.review-pull-request.outputs.merge-after-approval || 'false' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;

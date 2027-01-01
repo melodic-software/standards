@@ -5,7 +5,9 @@
       "command(gh release create)",
       "command(gh release new)",
       "command(gh release upload)",
-      "command(git credential fill)"
+      "command(git credential fill)",
+      "command(msedge.exe)",
+      "command(chrome.exe)"
     ]
   }
 }
