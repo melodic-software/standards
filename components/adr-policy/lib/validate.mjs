@@ -6,12 +6,29 @@ import {
 import { REPO_CONFIG_RELATIVE_PATH } from "./config.mjs";
 import { adrFileMatcher, adrNumber, parseAdr } from "./parse-adr.mjs";
 
-const CEILING = "allowOverCeilingFiles";
+const TEMPLATE_URL =
+  "https://raw.githubusercontent.com/melodic-software/standards/main/components/adr-policy/template.md";
+const TEMPLATE_HINT = `The template shows the format: ${TEMPLATE_URL}`;
 const SUBHEADINGS = "allowExtraSubheadingsFiles";
 const DUPLICATES = "allowDuplicateBaselines";
 
 function checkContent({ file, record, config, exempt, findings }) {
-  const report = (issue) => findings.push({ file, severity: "error", ...issue });
+  const report = ({ remediation, ...issue }) =>
+    findings.push({
+      file,
+      severity: "error",
+      ...issue,
+      remediation: `${remediation} ${TEMPLATE_HINT}`,
+    });
+  for (const line of record.admissionComments) {
+    report({
+      rule: "admission-comment",
+      line,
+      message: "The record still holds the admission test of the template.",
+      remediation:
+        "Answer its questions. If any answer is no, delete this file, otherwise delete the whole comment.",
+    });
+  }
   if (config.forbidNumberedH1 && record.numberedTitle) {
     report({
       rule: "numbered-h1",
@@ -48,20 +65,6 @@ function checkContent({ file, record, config, exempt, findings }) {
       });
     }
   }
-}
-
-function checkLength({ file, wordCount, config, exempt, findings }) {
-  if (wordCount <= config.softWordLimit) return;
-  const blocking = wordCount > config.hardWordLimit && !exempt(CEILING, file);
-  const limit = blocking ? config.hardWordLimit : config.softWordLimit;
-  findings.push({
-    rule: blocking ? "hard-word-limit" : "soft-word-limit",
-    severity: blocking ? "error" : "warning",
-    file,
-    line: 1,
-    message: `The record has ${wordCount} words, exceeding the ${limit}-word ${blocking ? "ceiling" : "target"}.`,
-    remediation: `Shorten the record to ${limit} words or fewer by linking to implementation details.`,
-  });
 }
 
 function checkNumbers({ records, config, retiredNumbers, exempt, findings }) {
@@ -131,9 +134,7 @@ export function validateAdrs({
   const matches = adrFileMatcher(config);
   const records = [];
   const findings = [];
-  const unused = new Map(
-    [CEILING, SUBHEADINGS, DUPLICATES].map((key) => [key, new Set(config[key])]),
-  );
+  const unused = new Map([SUBHEADINGS, DUPLICATES].map((key) => [key, new Set(config[key])]));
   const exempt = (key, file) => unused.get(key).delete(file);
 
   for (const file of allPaths) {
@@ -146,7 +147,7 @@ export function validateAdrs({
           file,
           line: 1,
           message: `Only ADR files matching ${config.fileNamePattern} belong in ${config.adrDirectory}.`,
-          remediation: `Move this file outside ${config.adrDirectory} or rename it to match the ADR pattern.`,
+          remediation: `Move this file outside ${config.adrDirectory} or rename it to match the ADR pattern. ${TEMPLATE_HINT}`,
         });
       }
       continue;
@@ -154,7 +155,6 @@ export function validateAdrs({
     records.push(file);
     const record = parseAdr({ content: fileMap.get(file), config });
     checkContent({ file, record, config, exempt, findings });
-    checkLength({ file, wordCount: record.wordCount, config, exempt, findings });
   }
   records.sort((a, b) => a.localeCompare(b));
   checkNumbers({ records, config, retiredNumbers, exempt, findings });

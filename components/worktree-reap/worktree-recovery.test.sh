@@ -239,4 +239,16 @@ else
   skip_case "cannot create a directory symlink on this host"
 fi
 
+unlisted="$(mkrepo)" || exit 1
+git -C "$unlisted" update-ref "$prefix/feat/listed" HEAD
+broken="$TEST_TMPDIR/broken"
+mkdir "$broken"
+printf '#!%s\n[[ "$*" != *" for-each-ref "* ]] || exit 128\nexec %q "$@"\n' "$BASH" "$(command -v git)" >"$broken/git"
+chmod +x "$broken/git"
+err="$(PATH="$broken:$PATH" recovery_expire "$unlisted" "$TEST_TMPDIR/no-archives" "$late" 2>&1)"
+assert_exit "a failed listing of the recovery refs fails the expiry" 1 "$?"
+assert_contains "the failed listing of the recovery refs is named" "$err" "git could not list the recovery refs of $unlisted"
+recovery_expire "$unlisted" "$TEST_TMPDIR/no-archives" "$late"
+assert_eq "a listing that works expires the ref" "" "$(git -C "$unlisted" for-each-ref refs/reaped/)"
+
 [[ $FAILED -eq 0 ]]

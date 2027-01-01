@@ -67,19 +67,19 @@ $HINT" "$(check "$REPO")"
 done
 
 mkdir "$WORK/trace"
-printf '#!/bin/sh\nprintf "grep\\n" >>"$GREP_LOG"\nexec %q "$@"\n' "$(command -v grep)" >"$WORK/trace/grep"
-chmod +x "$WORK/trace/grep"
-greps=()
+printf '#!/bin/sh\nprintf "run\\n" >>"$RUN_LOG"\nexec %q "$@"\n' "$(command -v gitleaks)" >"$WORK/trace/gitleaks"
+chmod +x "$WORK/trace/gitleaks"
+runs=()
 for w in 2 20; do
   new_repo
   for ((i = 1; i <= w; i++)); do printf 'clean\n' >"$REPO/$i-$FAKE_GHP.md"; done
   git -C "$REPO" add -A
-  : >"$WORK/greps"
-  got="$(GREP_LOG="$WORK/greps" PATH="$WORK/trace:$PATH" check "$REPO")"
+  : >"$WORK/runs"
+  got="$(RUN_LOG="$WORK/runs" PATH="$WORK/trace:$PATH" check "$REPO")"
   expect "each of $w files whose names hold a token is reported" "$w" "$(grep -cxF "$(name_finding "$HELD_FILE")" <<<"${got#1|}")"
-  greps+=("$(wc -l <"$WORK/greps" | tr -d ' ')")
+  runs+=("$(wc -l <"$WORK/runs" | tr -d ' ')")
 done
-expect "the scan of file names starts as many greps for 20 secret names as for 2" "${greps[0]}" "${greps[1]}"
+expect "the scan of file names starts Gitleaks as often for 20 secret names as for 2" "3 3" "${runs[*]}"
 
 new_repo
 ln -s notes.md "$REPO/link-$FAKE_GHP"

@@ -15,8 +15,10 @@ base fetched. It first clears the repository-local GIT_* variables (GIT_DIR,
 GIT_WORK_TREE, GIT_INDEX_FILE and the rest git rev-parse --local-env-vars
 lists, keeping the git -c settings), which a git hook exports and which would
 point its worktree commands back at the caller's branch, index and files, so
-it finds the clone from the working directory. It adds a detached worktree at the
-merge base of <head> and <base> without checking files out, and takes the files the
+it finds the clone from the working directory. It makes a detached worktree at the
+merge base of <head> and <base> in a temporary folder, without checking files out and
+without registering it in the clone, whose Git folder can be read-only unless Git has to
+fetch an object that a partial clone lacks. It takes the files the
 lint's settings come from as the merge base holds them, checked out under the merge
 base's .gitattributes (and, in a second worktree, as <head> holds them): AGENTS.md and CLAUDE.md (the convention-home pointer),
 automation.json (when present at the repository root), then each file
@@ -29,7 +31,7 @@ way an unknown comment_lint level in a file of that home gives way to the level 
 <head>'s own files set. A change that only removes the setting repairs nothing. A change
 whose own settings comment-settings.sh refuses fails with that message, so that a bad
 setting does not reach the base. It then stages <head>'s files over the merge base, so the change is the staged diff, runs
-comment-lint.sh from beside this script there, removes the worktree, and exits with
+comment-lint.sh from beside this script there, removes the temporary folder, and exits with
 the lint's status: 0 clean or report-only, 1 a finding under block, 2 a tool failure
 under either.
 
@@ -71,12 +73,14 @@ fail_usage() {
   echo "comment-lint-ci: $1" >&2
   exit 2
 }
+local_env_vars="$(git rev-parse --local-env-vars)" ||
+  fail_usage "git could not list its local environment variables; its error is above"
 while IFS= read -r name; do
   case "$name" in
     GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
     *) unset "$name" ;;
   esac
-done < <(git rev-parse --local-env-vars 2>/dev/null)
+done <<<"$local_env_vars"
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || fail_usage "run it from inside a git clone"
 head="$(git -C "$repo" rev-parse --verify --quiet --end-of-options "$1^{commit}")" ||
   fail_usage "<head> '$1' names no commit in this clone"
@@ -96,10 +100,7 @@ change="$scratch/change"
 cleanup() {
   status=$?
   cd "$repo"
-  git -C "$repo" worktree remove --force "$tree" 2>/dev/null || true
-  git -C "$repo" worktree remove --force "$change" 2>/dev/null || true
   rm -rf "${scratch:?}"
-  git -C "$repo" worktree prune || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -116,9 +117,17 @@ take_home_policy_files() {
     fi
   done <<<"$policy_files"
 }
+add_unregistered_worktree() {
+  local folder="$1" commit="$2"
+  mkdir -p "$folder" "$folder.git/reftable"
+  printf 'gitdir: ../%s.git\n' "${folder##*/}" >"$folder/.git"
+  git -C "$repo" rev-parse --path-format=absolute --git-common-dir >"$folder.git/commondir"
+  printf '%s\n' "$commit" >"$folder.git/HEAD"
+  git -C "$folder" update-ref --no-deref HEAD "$commit"
+}
 check_out_settings() {
   local folder="$1" commit="$2" home
-  git -C "$repo" worktree add --quiet --no-checkout --detach "$folder" "$commit"
+  add_unregistered_worktree "$folder" "$commit"
   git -C "$folder" read-tree "$commit"
   take() {
     if git -C "$repo" cat-file -e "$commit:$1" 2>/dev/null; then

@@ -184,6 +184,27 @@ for (const [from, run, finding, rule] of [
   });
 }
 
+const STEP_FILE = ".github/workflows/a.yml";
+const stepsOf = (...commands) =>
+  `jobs:\n  a:\n    steps:\n${commands.map((command) => `      - run: ${command}\n`).join("")}`;
+const scriptOf = (...commands) => commands.map((command) => `${command}\n`).join("");
+const FORCED = "git push --force origin main";
+for (const [file, textOf] of [
+  [STEP_FILE, stepsOf],
+  ["scripts/a.sh", scriptOf],
+]) {
+  test(`a rule that reads only some folders knows the old findings of ${file}`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [file]: textOf(FORCED) });
+    stage(rootDir, { [file]: textOf("echo unrelated", FORCED) });
+    assertPasses(runOrgHook(rootDir, file));
+    stage(rootDir, { [file]: textOf(FORCED, FORCED) });
+    const run = runOrgHook(rootDir, file);
+    assertFailsOnlyOn(run, "raw-git-push-force");
+    assert.match(run.stderr, /1 before, 2 now\.\n$/u);
+  });
+}
+
 test("one more banned comparison beside an old one fails until the old count is back", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, { [FILE]: comparisons("a") });
@@ -429,6 +450,13 @@ const NON_JS_RULES = [
     rule: "positive-condition-first-shell",
     bad: '#!/usr/bin/env bash\nif [ "$a" != "b" ]; then\n  echo no\nelse\n  echo yes\nfi\n',
     good: '#!/usr/bin/env bash\nif [ "$a" = "b" ]; then\n  echo yes\nelse\n  echo no\nfi\n',
+  },
+  {
+    name: "Lua (.lua)",
+    file: "src/check.lua",
+    rule: "positive-condition-first-lua",
+    bad: "local function pick(ok)\n  if not ok then\n    return 0\n  else\n    return 1\n  end\nend\n",
+    good: "local function pick(ok)\n  if ok then\n    return 1\n  else\n    return 0\n  end\nend\n",
   },
 ];
 

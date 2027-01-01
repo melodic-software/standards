@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="${BASH_SOURCE[0]}"
+if [[ "$HERE" == */* && "$HERE" != *\\* ]]; then
+  HERE="${HERE%/*}/"
+else
+  HERE="$(dirname "$HERE")"
+fi
+HERE="$(cd "$HERE" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
-KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint doc_scope doc_max_lines)
-TEAM_ONLY_KEYS=" comment_lint doc_scope doc_max_lines "
+KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint doc_scope)
+TEAM_ONLY_KEYS=" comment_lint doc_scope "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 REQUIRED_KEYS=" comment_lint comment_posture "
-TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
+TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope "
 LINT_KEYS="${TIGHTEN_KEYS}class_c_max_lines "
 ORG_FILE=comment-policy.org.yaml
 NAME_REPOSITORY="name the repository that holds the organization's comment policy as <owner>/<repo>"
@@ -32,22 +38,22 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, doc_scope, doc_max_lines, comment_lint_allow,
+comment_lint, doc_scope, comment_lint_allow,
 comment_lint_exclude and comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint, doc_scope, doc_max_lines and the three lists are read from the team layer only;
+comment_lint, doc_scope and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
 a sync and never edited in place; only policy keys are read from it. A list holds
 the org items, then the team items, each item once. Legacy team YAML files may tighten
-comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
-doc_scope (all < public < none) and doc_max_lines (a lower number) from the org value,
+comment_lint (off < report < block), comment_posture (explanatory < necessary < none)
+and doc_scope (all < public < none) from the org value,
 never loosen it: a looser team value is named on stderr and the org value stands.
 In automation.json (conventions.commentPolicy), a repository may additionally opt
-comment_lint down to report (never off) or raise doc_max_lines above the org default.
+comment_lint down to report (never off).
 For the other policy keys the team value wins.
 A repository whose <home>/source-control.yaml sets
 standards_repository: <owner>/<repo> takes that repository's
@@ -165,7 +171,7 @@ valid() {
     encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
     apply_local_renames:true | apply_local_renames:false) return 0 ;;
     doc_scope:all | doc_scope:public | doc_scope:none) return 0 ;;
-    class_c_max_lines:* | doc_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
+    class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
     comment_keep_list:default) return 0 ;;
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
     comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
@@ -243,7 +249,10 @@ resolve_repaired_home() {
 
 RESOLVER="$HERE/resolve-convention-home.sh"
 [[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
-resolver_output="$("$BASH" "$RESOLVER" --root "$root" 2>&1)"
+in_work_tree=()
+[[ ! "$dir" -ef "$root" ]] || in_work_tree=(--in-work-tree)
+# shellcheck source=resolve-convention-home.sh
+resolver_output="$(. "$RESOLVER" --root "$root" ${in_work_tree[@]+"${in_work_tree[@]}"} 2>&1 || exit 127)"
 resolver_rc=$?
 conventions="${resolver_output##*$'\n'}"
 case "$resolver_rc" in
@@ -430,7 +439,6 @@ auto_policy_path() {
     comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
     class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
     doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
-    doc_max_lines) auto_path="conventions.commentPolicy.docMaxLines" ;;
     comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
     comment_lint_exclude) auto_path="conventions.commentPolicy.exclude" ;;
     comment_lint_keep_opening) auto_path="conventions.commentPolicy.keepOpening" ;;
@@ -853,10 +861,6 @@ rank() {
 
 looser() {
   local a
-  if [[ "$1" =~ ^[0-9]+$ ]]; then
-    (($1 > $2))
-    return
-  fi
   rank "$1"
   a=$?
   rank "$2"
@@ -864,12 +868,7 @@ looser() {
 }
 
 may_loosen_from_automation() {
-  local layer="$1" key="$2" val="$3"
-  [[ "$layer" == "$AUTOMATION_FILE" ]] || return 1
-  case "$key:$val" in
-    comment_lint:report | doc_max_lines:*) return 0 ;;
-    *) return 1 ;;
-  esac
+  [[ "$1" == "$AUTOMATION_FILE" && "$2:$3" == comment_lint:report ]]
 }
 
 for key in "${KEYS[@]}"; do

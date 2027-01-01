@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-30.1'
+SCRIPT_VERSION='2026-12-30.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -25,11 +25,13 @@ CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlin
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
 HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
+NO_PINNED_BUILD=90
 LOG='/var/log/melodic-env-setup.log'
 SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
 fetch_printing_status() { curl -fsSL --write-out '%{http_code}' --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" 2>>"$LOG"; }
 fetch_to() { fetch_printing_status "$@" >/dev/null; }
+fetch_standards_file() { fetch_to "$STANDARDS_RAW/$1" "$2"; }
 download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
@@ -200,6 +202,9 @@ report_hook_tool() {
   local tool="$1" status="$2"
   if ((status == 0)); then
     log "$tool installed for the git hooks"
+  elif ((status == NO_PINNED_BUILD)); then
+    record_degraded_tool "$tool" "$tool has no pinned build for Linux $(linux_arch)"
+    report_hook_gap "$tool was not installed, because it has no pinned build for Linux $(linux_arch). Fix: commit files that need it on an amd64 machine. Not a fix: skipping the hook that needs it"
   elif [[ "$tool" == lefthook ]]; then
     record_degraded_tool "$tool" 'lefthook was not installed, so no git hook runs'
     report_hook_gap "lefthook was not installed, so no git hook runs. Fix: run '$(lefthook_install_command)', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
@@ -220,6 +225,9 @@ action_default() {
     in_inputs && wanted && /^    default: / { gsub(/[\047"]/, "", $2); print $2; exit }
   ' "$1"
 }
+action_env() {
+  sed -n -E "s/^[[:space:]]+$2:[[:space:]]*['\"]?([^'\"#[:space:]]+)['\"]?.*\$/\1/p" "$1" | head -n 1
+}
 linux_install_env() {
   local action="$1" name="$2" version="$3"
   sed -n -E "s/^        $name: //p" "$action" | head -n 1 |
@@ -227,6 +235,16 @@ linux_install_env() {
 }
 quoted_pin() {
   sed -n -E "s#^.*[ \"]$2\"?( =|:) \"([0-9][0-9.]*)\".*\$#\2#p" "$1" | head -n 1
+}
+json_pin() { jq -er ".$2" "$1"; }
+linux_arch() {
+  local machine
+  machine="$(uname -m)"
+  case "$machine" in
+    x86_64) echo amd64 ;;
+    aarch64 | arm64) echo arm64 ;;
+    *) printf '%s\n' "$machine" ;;
+  esac
 }
 lefthook_install_command() {
   local version
@@ -243,21 +261,52 @@ replaceable_bin_dir() {
 }
 
 install_release_binary() {
-  local tool="$1" installer="$2" work="$3"
-  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH=X64 BIN="$tool" \
+  local tool="$1" installer="$2" work="$3" runner_arch=X64
+  if [[ "$(linux_arch)" == arm64 ]]; then
+    runner_arch=ARM64
+    [[ -z "${URL:-}" || -n "${URL_ARM64:-}" ]] || return "$NO_PINNED_BUILD"
+  fi
+  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH="$runner_arch" BIN="$tool" \
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
   install -m 0755 "$work/ci-workflows/bin/$tool" "$HOOK_BIN_DIR/$tool" 2>>"$LOG"
 }
 install_ci_release_tool() {
-  local tool="$1" installer="$2" work="$3" version
+  local tool="$1" installer="$2" work="$3" folder="${4:-$1}" version
   local action="$work/$tool.yml"
-  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/$tool/action.yml" "$action" || return 1
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/$folder/action.yml" "$action" || return 1
   version="$(action_default "$action" version)"
   SHA256="$(action_default "$action" sha256)" \
   URL="$(linux_install_env "$action" URL "$version")" \
+  SHA256_ARM64="$(linux_install_env "$action" SHA256_ARM64 "$version")" \
+  URL_ARM64="$(linux_install_env "$action" URL_ARM64 "$version")" \
   ARCHIVE_MEMBER="$(linux_install_env "$action" ARCHIVE_MEMBER "$version")" \
+  ARCHIVE_MEMBER_ARM64="$(linux_install_env "$action" ARCHIVE_MEMBER_ARM64 "$version")" \
   VERSION_CMD="$(linux_install_env "$action" VERSION_CMD "$version")" \
     install_release_binary "$tool" "$installer" "$work"
+}
+install_osv_scanner() {
+  local installer="$1" work="$2" pin="$2/osv-scanner-pin.json" version release
+  fetch_to "$CI_WORKFLOWS_RAW/.github/osv-scanner-pin.json" "$pin" || return 1
+  version="$(json_pin "$pin" version)" || return 1
+  release="https://github.com/google/osv-scanner/releases/download/v$version"
+  SHA256="$(json_pin "$pin" binary.sha256)" \
+  URL="$release/$(json_pin "$pin" binary.asset)" \
+  SHA256_ARM64="$(json_pin "$pin" binaryArm64.sha256)" \
+  URL_ARM64="$release/$(json_pin "$pin" binaryArm64.asset)" \
+    install_release_binary osv-scanner "$installer" "$work"
+}
+GH_VERSION='2.108.0'
+GH_SHA256='09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
+GH_SHA256_ARM64='46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02'
+install_gh() {
+  local release="https://github.com/cli/cli/releases/download/v$GH_VERSION"
+  SHA256="$GH_SHA256" \
+    URL="$release/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+    ARCHIVE_MEMBER="gh_${GH_VERSION}_linux_amd64/bin/gh" \
+    SHA256_ARM64="$GH_SHA256_ARM64" \
+    URL_ARM64="$release/gh_${GH_VERSION}_linux_arm64.tar.gz" \
+    ARCHIVE_MEMBER_ARM64="gh_${GH_VERSION}_linux_arm64/bin/gh" \
+    install_release_binary gh "$1" "$2"
 }
 install_sqruff() {
   local installer="$1/actions/check-static-analysis/install-sqruff.sh"
@@ -272,6 +321,39 @@ install_hadolint() {
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
   install -m 0755 "$work/ci-workflows/hadolint/hadolint" "$HOOK_BIN_DIR/hadolint" 2>>"$LOG"
 }
+install_golangci_lint() {
+  local folder="$1/actions/install-golangci-lint" action="$1/actions/install-golangci-lint/action.yml"
+  mkdir -p "$folder" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/action.yml" "$action" &&
+    fetch_to "$CI_WORKFLOWS_RAW/.github/actions/install-golangci-lint/install-linux.sh" "$folder/install-linux.sh" || return 1
+  GOLANGCI_LINT_VERSION="$(action_default "$action" version)" \
+  GOLANGCI_LINT_SHA256="$(action_default "$action" sha256)" \
+  GOLANGCI_LINT_SHA256_ARM64="$(action_default "$action" sha256-arm64)" \
+  GITHUB_OUTPUT="$1/github-output" \
+    install_release_binary golangci-lint "$folder/install-linux.sh" "$1"
+}
+install_lua_tools() {
+  local installer="$1" work="$2" action="$2/check-lua.yml" version sha
+  if ! fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-lua/action.yml" "$action"; then
+    report_hook_tool stylua 1
+    report_hook_tool selene 1
+    return 1
+  fi
+  version="$(action_env "$action" STYLUA_VERSION)"
+  sha="$(action_env "$action" STYLUA_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/JohnnyMorganz/StyLua/releases/download/v$version/stylua-linux-x86_64.zip" \
+    ARCHIVE_MEMBER=stylua \
+    install_release_binary stylua "$installer" "$work"
+  report_hook_tool stylua "$?"
+  version="$(action_env "$action" SELENE_VERSION)"
+  sha="$(action_env "$action" SELENE_SHA256)"
+  SHA256="$sha" \
+    URL="https://github.com/Kampfkarren/selene/releases/download/$version/selene-light-$version-linux.zip" \
+    ARCHIVE_MEMBER=selene \
+    install_release_binary selene "$installer" "$work"
+  report_hook_tool selene "$?"
+}
 install_ci_release_tools() {
   local work tool shared script
   if ! work="$(mktemp -d)"; then
@@ -279,7 +361,6 @@ install_ci_release_tools() {
     record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
     return 1
   fi
-  # Why: the installers of CI call each other by their place below .github/actions.
   shared="$work/actions/_shared"
   mkdir -p "$shared"
   for script in install-release.sh download-verified.sh; do
@@ -292,12 +373,31 @@ install_ci_release_tools() {
     ) &
   done
   (
+    install_ci_release_tool lychee "$shared/install-release.sh" "$work" install-lychee
+    report_hook_tool lychee "$?"
+  ) &
+  (
+    install_osv_scanner "$shared/install-release.sh" "$work"
+    report_hook_tool osv-scanner "$?"
+  ) &
+  (
+    install_gh "$shared/install-release.sh" "$work"
+    report_hook_tool gh "$?"
+  ) &
+  (
     install_sqruff "$work"
     report_hook_tool sqruff "$?"
   ) &
   (
+    install_golangci_lint "$work"
+    report_hook_tool golangci-lint "$?"
+  ) &
+  (
     install_hadolint "$work"
     report_hook_tool hadolint "$?"
+  ) &
+  (
+    install_lua_tools "$shared/install-release.sh" "$work"
   ) &
   wait
   rm -rf "$work"
@@ -312,40 +412,31 @@ link_npm_hook_tool() {
 }
 install_locked_npm_hook_tools() {
   mkdir -p "$HOOK_NPM_DIR" 2>>"$LOG" &&
-    fetch_to "$STANDARDS_RAW/package.json" "$HOOK_NPM_DIR/package.json" &&
-    fetch_to "$STANDARDS_RAW/package-lock.json" "$HOOK_NPM_DIR/package-lock.json" &&
+    fetch_standards_file package.json "$HOOK_NPM_DIR/package.json" &&
+    fetch_standards_file package-lock.json "$HOOK_NPM_DIR/package-lock.json" &&
     run_npm_for_hooks ci
 }
-install_ci_npm_hook_tools() {
-  local work="$1" biome ast_grep
-  fetch_to "$CI_STATIC_ANALYSIS_TOOLS/biome.mjs" "$work/biome.mjs" || return 1
-  fetch_to "$CI_STATIC_ANALYSIS_TOOLS/ast-grep.mjs" "$work/ast-grep.mjs" || return 1
-  biome="$(quoted_pin "$work/biome.mjs" PINNED_BIOME_VERSION)"
-  ast_grep="$(quoted_pin "$work/ast-grep.mjs" PINNED_AST_GREP_VERSION)"
-  [[ -n "$biome" && -n "$ast_grep" ]] || return 1
-  run_npm_for_hooks install --no-save "@biomejs/biome@$biome" "@ast-grep/cli@$ast_grep"
-}
 install_npm_hook_tools() {
-  local work="$1" tool status
+  local tool status
   install_locked_npm_hook_tools
   status=$?
-  for tool in lefthook markdownlint-cli2; do
-    ((status == 0)) && link_npm_hook_tool "$tool"
-    report_hook_tool "$tool" "$?"
-  done
-  ((status == 0)) && install_ci_npm_hook_tools "$work"
-  status=$?
-  for tool in biome ast-grep; do
+  for tool in lefthook markdownlint-cli2 biome ast-grep knip; do
     ((status == 0)) && link_npm_hook_tool "$tool"
     report_hook_tool "$tool" "$?"
   done
 }
 install_hashed_python_tool() {
-  local tool="$1" requirements="$2" tool_env="$HOOK_PYTHON_DIR/$1"
+  local tool="$1" requirements="$2" tool_env="$HOOK_PYTHON_DIR/$1" command status=0
+  local -a commands=("${@:3}")
   UV_VENV_CLEAR=1 timeout "$(hook_tool_seconds_left)" uv venv --no-config --python python3 "$tool_env" >>"$LOG" 2>&1 &&
     timeout "$(hook_tool_seconds_left)" uv pip install --no-config --python "$tool_env" \
-      --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 &&
-    ln -sfn "$tool_env/bin/$tool" "$(replaceable_bin_dir "$tool")/$tool" 2>>"$LOG"
+      --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 || return 1
+  for command in "${commands[@]:-$tool}"; do
+    [[ -x "$tool_env/bin/$command" ]] &&
+      ln -sfn "$tool_env/bin/$command" "$(replaceable_bin_dir "$command")/$command" 2>>"$LOG" && continue
+    if [[ "$command" == "$tool" ]]; then status=1; else report_hook_tool "$command" 1; fi
+  done
+  return "$status"
 }
 install_uv_tool() {
   local package="$1" version="$2" command="$3"
@@ -353,19 +444,24 @@ install_uv_tool() {
     uv tool install --force "$package==$version" >>"$LOG" 2>&1
 }
 install_uv_hook_tool() {
-  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" command="${6:-$1}" http_status version
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
+  local -a commands=("${@:6}")
   if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
-    install_hashed_python_tool "$tool" "$pin_file"
+    install_hashed_python_tool "$tool" "$pin_file" "${commands[@]}"
     return
   fi
   [[ "$http_status" == 404 ]] || return 1
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
-  install_uv_tool "$tool" "$version" "$command"
+  install_uv_tool "$tool" "$version" "${commands[0]:-$tool}"
+}
+install_check_jsonschema() {
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-jsonschema/requirements.txt" "$1" &&
+    install_hashed_python_tool check-jsonschema "$1"
 }
 install_pygments() {
-  fetch_to "$STANDARDS_RAW/components/lefthook/comment-lint/requirements.txt" "$1" || return 1
+  fetch_standards_file components/lefthook/comment-lint/requirements.txt "$1" || return 1
   PIP_BREAK_SYSTEM_PACKAGES=1 timeout "$(hook_tool_seconds_left)" python3 -I -m pip install --ignore-installed --require-hashes \
     --requirement "$1" >>"$LOG" 2>&1
 }
@@ -376,7 +472,7 @@ install_registry_hook_tools() {
     record_degraded_tool 'registry-hook-tools' 'mktemp -d failed'
     return 1
   fi
-  install_npm_hook_tools "$work" &
+  install_npm_hook_tools &
   (
     install_uv_hook_tool ruff "$CI_WORKFLOWS_RAW/.github/actions/ruff/action.yml" action_default version "$work/ruff.yml"
     report_hook_tool ruff "$?"
@@ -390,8 +486,20 @@ install_registry_hook_tools() {
     report_hook_tool tombi "$?"
   ) &
   (
-    install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
+    install_uv_hook_tool ty "$CI_STATIC_ANALYSIS_TOOLS/ty.mjs" quoted_pin PINNED_TY_VERSION "$work/ty.mjs"
+    report_hook_tool ty "$?"
+  ) &
+  (
+    install_uv_hook_tool complexipy "$CI_STATIC_ANALYSIS_TOOLS/complexipy.mjs" quoted_pin PINNED_COMPLEXIPY_VERSION "$work/complexipy.mjs"
+    report_hook_tool complexipy "$?"
+  ) &
+  (
+    install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint gdformat
     report_hook_tool gdtoolkit "$?"
+  ) &
+  (
+    install_check_jsonschema "$work/check-jsonschema.txt"
+    report_hook_tool check-jsonschema "$?"
   ) &
   (
     install_pygments "$work/requirements.txt"
@@ -399,6 +507,36 @@ install_registry_hook_tools() {
   ) &
   wait
   rm -rf "$work"
+}
+
+run_apt() { timeout "$(hook_tool_seconds_left)" apt-get "$@"; }
+install_missing_packages() {
+  local entry
+  local -a packages=()
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1 || packages+=("${entry#*:}")
+  done
+  if ((${#packages[@]} > 0)); then
+    { run_apt update -y && run_apt install -y --no-install-recommends "${packages[@]}"; } >>"$LOG" 2>&1
+  fi
+  for entry in "$@"; do
+    command -v "${entry%%:*}" >/dev/null 2>&1
+    report_hook_tool "${entry%%:*}" "$?"
+  done
+}
+install_apt_hook_tools() { install_missing_packages gawk systemd-analyze:systemd; }
+install_psscriptanalyzer() {
+  local action version status=1
+  action="$(scratch_file psscriptanalyzer-action)"
+  if fetch_to "$CI_WORKFLOWS_RAW/.github/actions/psscriptanalyzer/action.yml" "$action"; then
+    version="$(action_default "$action" analyzer-version)"
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] &&
+      timeout "$(hook_tool_seconds_left)" pwsh -NoProfile -NonInteractive -Command \
+        "Install-PSResource PSScriptAnalyzer -Version $version -Scope AllUsers -TrustRepository" >>"$LOG" 2>&1
+    status=$?
+  fi
+  rm -f "$action"
+  report_hook_tool PSScriptAnalyzer "$status"
 }
 
 has_every_hook_remote() {
@@ -429,16 +567,24 @@ install_hooks_in_checkouts() {
 }
 
 GH_EXTENSION_PINS=(
-  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
-  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
-  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.15.0|linux-amd64|b4d1f2a2d4171abd18f8efd085c19b8a66add2a06aa64fdf78687fbf348ae74b'
+  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b|linux-arm64|803ec91eeba9b2ac38827e299a79830fe75ca7284f0c28d60e6a2704bb34ed13'
+  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a|linux-arm64|b51f0ba96784950bf945272c7e0d3f9fb4c53d378b37070f8eb6cdbe71b190a8'
+  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126|linux-arm64|f4baf31594981adeaeb0e0dabeb606382feb15697ee1dbe72c29ea3105227d21'
+  'melodic-software/gh-preflight|0.19.0|linux-amd64|858b514131b690832c107548f3f5eeb196fa636e31c4b709d4fb98a2b47e8aa0|linux-arm64|ff6573aec6f47df2cd256d8656c8f8f7111b966dd7cdeab1e2080804d22b097b'
 )
 install_pinned_gh_extensions() {
-  local only="${1:-}" spec ext_repo ext_ver ext_asset ext_sha ext_tmp
+  local only="${1:-}" spec ext_repo ext_ver ext_assets ext_asset ext_sha ext_tmp
+  ext_asset="linux-$(linux_arch)"
   for spec in "${GH_EXTENSION_PINS[@]}"; do
-    IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
+    IFS='|' read -r ext_repo ext_ver ext_assets <<<"$spec"
     [[ -z "$only" || "$only" == "$ext_repo" ]] || continue
+    if [[ "|$ext_assets" != *"|$ext_asset|"* ]]; then
+      log "WARN gh extension $ext_repo skipped: no pinned asset $ext_asset"
+      record_degraded_tool "$ext_repo" "no pinned asset $ext_asset"
+      continue
+    fi
+    ext_sha="${ext_assets#*"$ext_asset|"}"
+    ext_sha="${ext_sha%%|*}"
     ext_tmp="/tmp/${ext_repo#*/}.bin"
     if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
       log "WARN gh extension $ext_repo v$ext_ver download failed"
@@ -518,10 +664,6 @@ if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/.node-version" ]]; then
   fi
 fi
 
-GH_VERSION='2.108.0'
-GH_SHA256='09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
-GH_TARBALL='/tmp/gh.tar.gz'
-
 track_a_log="$(scratch_file env-track-a)"
 track_b_log="$(scratch_file env-track-b)"
 track_c_log="$(scratch_file env-track-c)"
@@ -532,34 +674,8 @@ track_e_log="$(scratch_file env-track-e)"
 # https://code.claude.com/docs/en/cloud-environments#default-allowed-domains
 (
   LOG="$track_a_log"
-  arch="$(uname -m)"
-  if [[ "$arch" != 'x86_64' ]]; then
-    log "WARN gh install skipped: no pinned asset for $arch (amd64 only)"
-    record_degraded_tool gh "no pinned asset for $arch (amd64 only)"
-  elif ! download_release "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" "$GH_TARBALL"; then
-    log "WARN gh $GH_VERSION download failed"
-    record_degraded_tool gh "gh $GH_VERSION download failed"
-  elif ! printf '%s  %s\n' "$GH_SHA256" "$GH_TARBALL" |
-    sha256sum --check --strict >>"$LOG" 2>&1; then
-    log "WARN gh $GH_VERSION checksum mismatch; refusing to install"
-    record_degraded_tool gh "gh $GH_VERSION checksum mismatch"
-  elif ! tar --extract --gzip --file="$GH_TARBALL" --directory=/usr/local/bin \
-    --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh" >>"$LOG" 2>&1; then
-    log "WARN gh $GH_VERSION extract failed"
-    record_degraded_tool gh "gh $GH_VERSION extract failed"
-  elif ! chmod 0755 /usr/local/bin/gh 2>>"$LOG"; then
-    log "WARN gh $GH_VERSION installed but chmod failed"
-    record_degraded_tool gh "gh $GH_VERSION chmod failed"
-  else
-    log "gh $GH_VERSION installed"
-  fi
-  rm -f "$GH_TARBALL" 2>/dev/null
-  if [[ "$arch" == 'x86_64' ]]; then
-    install_pinned_gh_extensions
-  else
-    log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
-    record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
-  fi
+  install_pinned_gh_extensions
+  install_apt_hook_tools
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
     -o /tmp/msprod.deb >>"$LOG" 2>&1 &&
@@ -567,9 +683,11 @@ track_e_log="$(scratch_file env-track-e)"
     apt-get update -y >>"$LOG" 2>&1 &&
     apt-get install -y powershell >>"$LOG" 2>&1; then
     log 'powershell installed'
+    install_psscriptanalyzer
   else
     log 'WARN powershell install failed'
     record_degraded_tool powershell 'powershell install failed'
+    report_hook_tool PSScriptAnalyzer 1
   fi
 ) &
 
@@ -700,7 +818,7 @@ else
   rm -f "$pages_publish_file" 2>/dev/null
 fi
 
-rm -f /tmp/msprod.deb /tmp/dotnet-install.sh "$GH_TARBALL" \
+rm -f /tmp/msprod.deb /tmp/dotnet-install.sh \
   /tmp/melodic-env-setup.sh 2>/dev/null
 
 completed_at="$(date -u +%FT%TZ)"

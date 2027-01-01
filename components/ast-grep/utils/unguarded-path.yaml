@@ -1,0 +1,19 @@
+id: unguarded-path
+language: Bash
+rule:
+  any: [{ kind: string }, { kind: concatenation }, { kind: simple_expansion }]
+  all:
+    - regex: |-
+        (?xs)
+        ^ ["']? /? ["']?
+        (?:
+          (?:
+            \$[A-Za-z_@*0-9]\w*
+            | \$\{[\#!]? \w+ (?: \[[^\]]*\] )? (?: [-+=?%\#/^,:] [^}]* )? \}
+            | \$\(.*\)
+            | `.*`
+          )
+          ["']*
+        )+ /
+        | ^ ["']? / ["']? \$
+    - not: { regex: '^["'']?/*\$\{\w+(:\?[^}]*|:[-=][^$}][^}]*)\}' }

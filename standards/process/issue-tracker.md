@@ -1,12 +1,12 @@
 # Issue-tracker playbook
 
-House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in `melodic-software/github-iac` (`Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`). Read before filing issues or changing issue fields/milestones.
+House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Read before filing issues or changing issue fields/milestones.
 
 ## Issue titles
 
 Issue titles are plain, verb-first free text ("Retry the token mint on a 502") with no `X:`, `[X]`, or Conventional Commits prefix. Categorization lives in structured metadata (native Issue Types `Bug`/`Feature`/`Task`, labels, parent issues); PR titles stay Conventional Commits because squash-merge makes them default-branch subjects.
 
-- **Issue forms:** Leave `title:` empty and set `type:` in the form (except the agent-ready work-item form, which leaves `type:` unset for triage per [issue-body contract](https://github.com/melodic-software/standards/blob/main/components/issue-body-contract/README.md#rules-the-contract-keeps)).
+- **Issue templates:** A template sets no title; the filer writes it. It sets the Issue Type through `type:`.
 - **Open vs closed:** Retitle non-conforming open issues unless automation matches by exact title; leave closed issues untouched.
 - **Per-repository overrides:** Personal repos (no native Issue Types) keep plain titles and express type via labels. Any deliberate divergence must be recorded in the repo's `AGENTS.md` (pattern, scope, rationale, link to this section).
 
@@ -15,9 +15,9 @@ Issue titles are plain, verb-first free text ("Retry the token mint on a 502") w
 Every issue (human, agent, or bot) carries:
 
 - a plain title;
-- native Issue Type (set at filing via `--type` or form, except the agent-ready work-item form);
+- native Issue Type (set at filing via `--type` or a template);
 - native Issue Status (on enrolled repos), `Work status`, Size, Complexity, Uncertainty, and priority (set known values at filing; triage fills the rest—never placeholders);
-- verifiable acceptance criteria (`Acceptance criteria` on `Feature Request`, `Task`, and `Agent-Ready Work Item`; for `Bug Report`, the combination of `Steps to reproduce`, `Expected behavior`, and `Actual behavior` serves as the acceptance criteria);
+- verifiable acceptance criteria before work starts, each result with its proof ([sections per type](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#issues));
 - a parent issue when decomposing larger work, and a blocked-by edge when waiting on another issue or decision.
 
 Bot status reports belong in workflow job summaries; file issues only for incidents needing action (one per incident).
@@ -38,6 +38,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Blocking wait on work or decision | blocked-by relationship |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
 | Versioned plan or rich specification attachment | native Issue Artifact (`gh issue artifact`) |
+| Evidence: images, videos, reports and long logs | [the place in the filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#evidence) |
 | Goal with a due date | milestone |
 | Won't-fix / duplicate closure | close state reason + native Issue Status |
 | Recurring queue or board view | saved view |
@@ -81,18 +82,19 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
   - `needs-human`: held for a manual step or owner intervention autonomous lanes cannot perform.
   - `deferred`: intentionally parked outside active intake and admission queues.
 - **Strict two-stage intake and admission funnel:**
-  1. **Stage 1 (`triage -> ready`):** Intake triage validates issue body completeness (including `Steps to reproduce` + `Expected behavior` + `Actual behavior` as acceptance criteria on `Bug Report`), assigns `Issue Type` (when unset) and triage metadata (`Size`, `Priority`, `Complexity`, `Uncertainty`), routes ambiguous, unsplit `Size: large`, or blocked issues to hold or refinement states (`needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `needs-human`, `confirmed`, or `deferred`), and promotes bounded, well-scoped items to `ready`.
+  1. **Stage 1 (`triage -> ready`):** Intake triage validates issue body completeness (the sections required when filing and before work starts), assigns `Issue Type` (when unset) and triage metadata (`Size`, `Priority`, `Complexity`, `Uncertainty`), routes ambiguous, unsplit `Size: large`, or blocked issues to hold or refinement states (`needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `needs-human`, `confirmed`, or `deferred`), and promotes bounded, well-scoped items to `ready`.
   2. **Stage 2 (`admission -> agent-ready`):** Work admission (`work-admission`) promotes `ready` issues to `agent-ready` strictly when all admission invariants pass: CONWIP occupancy is below ceiling, the issue is a leaf-only native sub-issue (no open child sub-issues; parent/spec containers are never admitted directly), and the issue has zero open `blocked-by` edges.
   3. **Direct owner fast-path:** The repository owner may promote an issue directly to `agent-ready` when intent and scope are already settled; unattended lanes verify setter identity via persisted `fieldEvents`.
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.
-- **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. The three routing and pull-request hold labels (`session-owned`, `needs-human`, `needs-session`, defined in `melodic-software/github-iac` `Labels.cs`) are specified canonically in [filing-prs-and-issues.md#routing-labels](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#routing-labels).
+- **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. The three routing and pull-request hold labels (`session-owned`, `needs-human`, `needs-session`) are specified canonically in [filing-prs-and-issues.md#routing-labels](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#routing-labels).
 - **Decision blockers:** File decisions as their own issue (`Work status: needs-owner-decision`, assigned to owner) and link a native blocked-by edge from the waiting issue.
 
 ### Dependencies, claims, and peer links
 
 - **Blocking:** Native blocked-by edge (auto-clears on blocker close), never a label.
 - **Peer links:** Native symmetric `"Relates to"` edge (`addRelatesTo` / `removeRelatesTo`, REST `/relates_to`), distinct from directional blocked-by and parent/sub-issue edges.
-- **Claims:** Native assignee + a lease that expires, set by the tracker tool in use, never a label.
+- **Assignee:** An assigned person has a question to answer or a step that only they can do. Nothing else assigns a person: no report, no claim.
+- **Claims:** Never an assignee and never a label. Before starting, look for a [linked branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-a-branch-for-an-issue) or an open pull request of the issue: either one means that somebody is building it.
 
 ### Issue Artifacts
 
@@ -104,7 +106,7 @@ Unset `Work status` (or `needs-triage`) is the triage floor with no label. Prior
 
 ### Recurring and rolling items
 
-Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, defined in `melodic-software/github-iac` `Labels.cs` and validated by `LabelsGrammarTests.cs`) **plus** a hidden HTML-comment body marker carrying stable identity.
+Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`) **plus** a hidden HTML-comment body marker carrying stable identity.
 
 ## Closing pull requests and PR lifecycle
 
@@ -121,15 +123,16 @@ Automation capabilities follow a four-state PR lifecycle:
 
 - **🤖 suffix:** Marks bot-authored comments at a glance.
 - **Cite evidence on close:** Link or quote logs, runs, or upstream releases when closing on external evidence.
-- **Ignore stale 🔒 markers:** Assignee + lease is the sole claim signal.
+- **Ignore stale 🔒 markers:** A linked branch or an open pull request is the only claim signal.
 
 ## Related
 
-- `melodic-software/github-iac` (`Labels.cs`, `tests/GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
+- `melodic-software/github-iac`: the set of labels. A new or changed label goes through it, and it tests the name.
 
 ## Named readers
 
 - `melodic-software/ci-workflows` `.github/actions/report-failure-issue/action.yml`: applies the plain-title and hidden-body-marker convention for automated failure issues.
-- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for `issue-form-agent-ready`, `issue-title-bracket-prefix`, `adhoc-gh-label-create`, and `single-value-eval-run-label`.
+- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for `issue-form-agent-ready` and `single-value-eval-run-label`.
+- `melodic-software/standards` `components/ast-grep/rules/gh-tracker.yaml`: enforces the plain issue title and the labels of `github-iac`.
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs`, [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/filing-prs-and-issues.md`, and `distribution/governance-process.md`.
 - `melodic-software/github-iac` `README.md`: label and organization issue-field governance reference.

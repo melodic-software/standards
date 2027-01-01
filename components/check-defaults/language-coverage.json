@@ -19,10 +19,12 @@
         "**/*.epub",
         "**/*.jpeg",
         "**/*.jpg",
+        "**/*.mp3",
         "**/*.mp4",
         "**/*.ogg",
         "**/*.pdf",
         "**/*.png",
+        "**/*.tga",
         "**/*.ttf",
         "**/*.wav",
         "**/*.webp",
@@ -32,42 +34,23 @@
     },
     {
       "globs": ["**/*.svg"],
-      "reason": "Drawings: Biome found no mistake in 53 files, and formatting only rewrites what a drawing program exported."
-    },
-    {
-      "globs": ["**/*.excalidraw"],
-      "reason": "One drawing, which its editor writes."
+      "reason": "Drawings: Biome found no mistake in them, and formatting only rewrites what a drawing program exported."
     },
     {
       "globs": ["**/*.txt", "**/*.vtt"],
       "reason": "Plain text has no syntax to check."
     },
     {
-      "globs": [
-        "**/*.baseline",
-        "**/*.exit",
-        "**/*.fixture",
-        "**/*.managed",
-        "**/*.out",
-        "**/*.sha256"
-      ],
+      "globs": ["**/*.managed", "**/*.sha256"],
       "reason": "Stored test data or expected output: a test reads or compares it."
     },
     {
       "globs": ["**/*.jsonl"],
-      "reason": "JSON Lines: jq reads 82 of 83 files, and the other one starts with comment lines on purpose."
+      "reason": "JSON Lines: a program writes the records, and jq found no mistake in them."
     },
     {
       "globs": ["**/*.tsv"],
       "reason": "Tables: no tool in use checks columns that are split by tabs."
-    },
-    {
-      "globs": ["**/*.c4", "**/*.dot", "**/*.mmd"],
-      "reason": "Diagrams: stored output that the tests of their plugins read or compare."
-    },
-    {
-      "globs": ["**/*.cfg", "**/*.tla"],
-      "reason": "TLA+ models and settings, nearly all test data of one plugin, whose own command checks a model. The other .cfg files are settings of one program."
     },
     {
       "globs": [
@@ -82,6 +65,7 @@
     },
     {
       "globs": [
+        "**/*.cfg",
         "**/*.code-workspace",
         "**/*.conf",
         "**/*.env",
@@ -91,7 +75,6 @@
         "**/*.import",
         "**/*.in",
         "**/*.inc",
-        "**/*.mml",
         "**/*.npmrc",
         "**/*.sources",
         "**/*.tscn",
@@ -118,11 +101,11 @@
     },
     {
       "globs": ["**/*.winget"],
-      "reason": "Three files in YAML: yamllint finds nothing in them."
+      "reason": "YAML under a name of its own: yamllint found nothing in these files."
     },
     {
       "globs": ["**/*.hujson"],
-      "reason": "One file, and Biome does not read this extension."
+      "reason": "Biome does not read this extension."
     },
     {
       "globs": [
@@ -163,67 +146,73 @@
       "reason": "The package tool writes the file and verifies it."
     },
     {
-      "globs": ["**/*.wgsl", "**/*.gdshader"],
-      "reason": "Shaders: only a graphics device or the Godot engine can compile them, so the game that uses them checks them."
+      "globs": ["**/*.gdshader"],
+      "reason": "Only the Godot engine compiles this type. No run in GitHub Actions has Godot, so a mistake shows when somebody opens the scene."
     },
     {
-      "globs": ["**/*.pl", "**/*.java"],
-      "reason": "One small helper for a test or a script in each language: a tool for one file costs more than it finds."
+      "globs": ["**/*.toc"],
+      "reason": "World of Warcraft addon manifest: no shared linter exists; repository tests parse and validate it."
+    },
+    {
+      "globs": ["**/*.pl"],
+      "reason": "A small helper: a tool for this language costs more than it finds."
     },
     {
       "globs": ["**/*.cmd"],
-      "reason": "Starters of two lines for Windows: they only call another program."
+      "reason": "Starters for Windows: they only call another program."
+    }
+  ],
+  "repositoryExclusions": [
+    {
+      "repo": "melodic-software/asset-library",
+      "globs": ["assets/*/versions/**"],
+      "reason": "Stored versions of media and their source files. They never change, and most have types that no check here can read."
     }
   ],
   "binaries": {
-    "mediaTypes": [
-      "application/gzip",
+    "programs": [
       "application/java-archive",
       "application/vnd.android.package-archive",
       "application/vnd.debian.binary-package",
       "application/vnd.microsoft.portable-executable",
       "application/vnd.ms-cab-compressed",
-      "application/vnd.rar",
       "application/wasm",
-      "application/x-7z-compressed",
       "application/x-apple-diskimage",
       "application/x-archive",
       "application/x-bytecode.python",
-      "application/x-bzip2",
       "application/x-chrome-extension",
-      "application/x-compress",
       "application/x-coredump",
-      "application/x-cpio",
       "application/x-dosexec",
       "application/x-executable",
       "application/x-iso9660-image",
       "application/x-java-applet",
       "application/x-java-jmod",
-      "application/x-lz4",
-      "application/x-lzip",
-      "application/x-lzma",
-      "application/x-lzop",
       "application/x-mach-binary",
       "application/x-msi",
       "application/x-object",
       "application/x-pie-executable",
       "application/x-rpm",
       "application/x-sharedlib",
+      "application/x-xar"
+    ],
+    "packedFiles": [
+      "application/gzip",
+      "application/vnd.rar",
+      "application/x-7z-compressed",
+      "application/x-bzip2",
+      "application/x-compress",
+      "application/x-cpio",
+      "application/x-lz4",
+      "application/x-lzip",
+      "application/x-lzma",
+      "application/x-lzop",
       "application/x-snappy-framed",
       "application/x-tar",
-      "application/x-xar",
       "application/x-xz",
       "application/zip",
       "application/zstd"
     ],
-    "exceptions": [
-      {
-        "file": "plugins/session-flow/skills/keep-going/scripts/vendor/tzdata-zoneinfo.zip",
-        "url": "https://files.pythonhosted.org/packages/e5/6d/b53b99a9f2766d095985947a5782f1702cabb129a34f7a802d7197af832f/tzdata-2026.3-py2.py3-none-any.whl",
-        "sha256": "40438214aeac6481180e63dc6224b1d803fd56055882bd93ded4083ce59285de",
-        "reason": "The time zone data that a skill in claude-code-plugins needs on Windows. No publisher offers this zip: it was packed by hand from the installed package tzdata 2026.3. The address is the package on PyPI, so its checksum differs, but every file inside is the same except the list of installed files (RECORD). Remove this entry when claude-code-plugins is archived."
-      }
-    ]
+    "exceptions": []
   },
   "hookJobs": {
     "standards-format-shell": {
@@ -254,7 +243,12 @@
     "standards-ast-grep": {
       "linter": ["ast-grep"]
     },
+    "standards-lua": {
+      "formatter": ["stylua"],
+      "linter": ["selene"]
+    },
     "standards-psscriptanalyzer": {
+      "formatter": ["psscriptanalyzer"],
       "linter": ["psscriptanalyzer"]
     },
     "standards-actionlint": {
@@ -271,6 +265,9 @@
     },
     "standards-lint-python": {
       "linter": ["ruff"]
+    },
+    "standards-go": {
+      "linter": ["golangci-lint"]
     },
     "standards-lint-toml": {
       "linter": ["tombi"]
@@ -290,6 +287,9 @@
     "standards-lint-jq": {
       "linter": ["jq"]
     },
+    "standards-lint-awk": {
+      "linter": ["gawk"]
+    },
     "standards-lint-systemd": {
       "linter": ["systemd-analyze"]
     }
@@ -300,7 +300,7 @@
       "interpreters": ["sh", "bash", "dash"],
       "capabilities": {
         "formatter": "shfmt",
-        "linter": "shellcheck",
+        "linter": "shellcheck+ast-grep",
         "typecheck": {
           "reason": "Shell has no types."
         },
@@ -376,11 +376,6 @@
     },
     "go": {
       "extensions": [".go"],
-      "noCommitHook": {
-        "linter": {
-          "golangci-lint": "Loads and type-checks whole packages, too slow for a commit hook."
-        }
-      },
       "capabilities": {
         "formatter": "gofmt",
         "linter": "golangci-lint+ast-grep",
@@ -427,11 +422,6 @@
     },
     "powershell": {
       "extensions": [".ps1", ".psm1", ".psd1"],
-      "noCommitHook": {
-        "formatter": {
-          "psscriptanalyzer": "The commit hook lints and formats nothing. CI checks the format."
-        }
-      },
       "capabilities": {
         "formatter": "psscriptanalyzer",
         "linter": "psscriptanalyzer",
@@ -442,17 +432,9 @@
     },
     "lua": {
       "extensions": [".lua"],
-      "noCommitHook": {
-        "formatter": {
-          "stylua": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
-        },
-        "linter": {
-          "selene": "Not in pipeline.yaml: the opt-in lefthook/lua.yaml hook runs it."
-        }
-      },
       "capabilities": {
         "formatter": "stylua",
-        "linter": "selene",
+        "linter": "selene+ast-grep",
         "typecheck": {
           "reason": "No type checker is chosen."
         },
@@ -465,7 +447,7 @@
       "filenames": ["Dockerfile"],
       "capabilities": {
         "formatter": {
-          "reason": "Three files: a further tool costs more than it finds."
+          "reason": "A further tool costs more than it finds."
         },
         "linter": "hadolint",
         "typecheck": {
@@ -520,7 +502,7 @@
       "extensions": [".sql"],
       "capabilities": {
         "formatter": {
-          "reason": "sqruff fix rewrote large parts of the files and still left findings."
+          "reason": "Default pre-commit formatting stays off because sqruff formatting is dialect-dependent; repositories that declare a dialect in .sqruff can run sqruff fix."
         },
         "linter": "sqruff",
         "typecheck": {
@@ -529,21 +511,14 @@
         "deadCode": {
           "reason": "Unused tables and columns show only in the code that queries them."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a sqruff rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "awk": {
       "extensions": [".awk"],
-      "noCommitHook": {
-        "linter": {
-          "gawk": "No commit hook runs it. CI does, in check-estate-extras."
-        }
-      },
       "capabilities": {
         "formatter": {
-          "reason": "gawk --pretty-print is not a formatter: it moves functions and changed 250 of 251 files."
+          "reason": "gawk --pretty-print is not a formatter: it moves functions and rewrites nearly every file."
         },
         "linter": "gawk",
         "typecheck": {
@@ -586,9 +561,25 @@
         "deadCode": {
           "reason": "No chosen tool finds unused functions."
         },
-        "suppressionRatchet": {
-          "reason": "No file switches off a gdlint rule, and the ratchet would not count it."
-        }
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "wgsl": {
+      "extensions": [".wgsl"],
+      "capabilities": {
+        "formatter": {
+          "reason": "A further tool costs more than it finds: only games have shaders, and few."
+        },
+        "linter": {
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which reports every mistake in syntax and types."
+        },
+        "typecheck": {
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which checks the types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused shader functions."
+        },
+        "suppressionRatchet": "policy-ratchets"
       }
     },
     "markdown": {
@@ -644,9 +635,7 @@
       "capabilities": {
         "formatter": "tombi",
         "linter": "tombi",
-        "typecheck": {
-          "reason": "No shared check validates TOML against a schema."
-        },
+        "typecheck": "tombi",
         "deadCode": {
           "reason": "Unused parts have no meaning in this format."
         },

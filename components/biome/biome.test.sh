@@ -70,6 +70,71 @@ assert_reported 'an unused private member' noUnusedPrivateClassMembers 'export c
   #left = 1;
   value = 2;
 }'
+assert_reported 'an undeclared variable' noUndeclaredVariables 'export const broken = (): number => missingValue + 1;'
+printf '%s\n' \
+  'export const stack = new AsyncDisposableStack();' \
+  'export const syncStack = new DisposableStack();' \
+  'export const err = new SuppressedError(new Error("a"), new Error("b"), "suppressed");' >"$consumer/disposable-globals.ts"
+lint biome.json disposable-globals.ts >/dev/null
+assert_exit 'AsyncDisposableStack, DisposableStack, and SuppressedError pass noUndeclaredVariables' 0 "$?"
+assert_reported 'a constant binary expression' noConstantBinaryExpressions 'export const check = (value: string): string => "a" ?? value;'
+assert_reported 'an untyped empty array with an evolving type' noEvolvingTypes 'export const collect = (): number[] => {
+  const items = [];
+  items.push(1);
+  return items;
+};'
+assert_reported 'a variable without a type and a value' noEvolvingTypes 'export const pick = (large: boolean): number => {
+  let size;
+  if (large) {
+    size = 2;
+  } else {
+    size = 1;
+  }
+  return size;
+};'
+printf 'export const collect = (): number[] => {\n  const items: number[] = [];\n  items.push(1);\n  return items;\n};\n' >"$consumer/typed-array.ts"
+lint biome.json typed-array.ts >/dev/null
+assert_exit 'an explicitly typed empty array passes noEvolvingTypes' 0 "$?"
+printf '/** @private */\nexport const secret = 1;\n' >"$consumer/private-export.ts"
+printf 'import { secret } from "./private-export.ts";\nexport const exposed = secret;\n' >"$consumer/private-consumer.ts"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/private-consumer.ts" 2>&1)"
+assert_exit 'importing a @private export fails' 1 "$?"
+assert_contains 'importing a @private export is reported by noPrivateImports' "$out" 'noPrivateImports'
+assert_reported 'legacy __dirname global in TypeScript' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
+printf 'export const here = () => __dirname;\n' >"$consumer/legacy.mjs"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/legacy.mjs" 2>&1)"
+assert_exit 'legacy __dirname global in .mjs fails' 1 "$?"
+assert_contains 'legacy __dirname global in .mjs is reported by noGlobalDirnameFilename' "$out" 'noGlobalDirnameFilename'
+printf 'module.exports = { here: () => __dirname };\n' >"$consumer/legacy.cjs"
+lint biome.json legacy.cjs >/dev/null
+assert_exit 'CommonJS __dirname global in .cjs passes' 0 "$?"
+printf 'module.exports = { here: () => __dirname };\n' >"$consumer/legacy.js"
+lint biome.json legacy.js >/dev/null
+assert_exit 'CommonJS __dirname global in .js passes' 0 "$?"
+
+printf 'export function fit(width: number): number {\n  return width;\n}\nexport const sized = fit(10);\n' >"$consumer/layout.ts"
+lint biome.json layout.ts >/dev/null
+assert_exit 'fit() helper in non-test code is not flagged by noFocusedTests' 0 "$?"
+printf 'declare function fit(name: string, fn: () => void): void;\nfit("only this", () => {});\n' >"$consumer/layout.test.ts"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/layout.test.ts" 2>&1)"
+assert_exit 'focused test in *.test.ts fails' 1 "$?"
+assert_contains 'focused test in *.test.ts is reported by noFocusedTests' "$out" 'noFocusedTests'
+
+printf '{\n  "dependencies": { "demo": "1.0.0" },\n  "devDependencies": { "demo": "1.0.0" }\n}\n' >"$consumer/package.json"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/package.json" 2>&1)"
+assert_exit 'duplicate dependency across dependencies and devDependencies fails' 1 "$?"
+assert_contains 'duplicate dependency is reported by noDuplicateDependencies' "$out" 'noDuplicateDependencies'
+rm -f "$consumer/package.json"
+
+assert_reported 'an export that every importer sees change' noMutableExports 'let count = 0;
+export const add = (): number => {
+  count += 1;
+  return count;
+};
+export { count };'
+printf 'let count = 0;\nexport const add = (): number => {\n  count += 1;\n  return count;\n};\n' >"$consumer/counter.ts"
+lint biome.json counter.ts >/dev/null
+assert_exit 'state that a module keeps to itself passes' 0 "$?"
 
 assert_reported 'a browser function that the file does not declare' noRestrictedGlobals 'print("done");'
 printf '%s\n' \
@@ -101,6 +166,24 @@ assert_exit 'the documented strict form blocks console.error in browser code' 1 
 assert_contains 'the documented strict form is reported by noConsole' "$out" 'noConsole'
 lint biome-strict-console.json diagnostics.ts >/dev/null
 assert_exit 'the documented strict form leaves other files alone' 0 "$?"
+
+mkdir -p "$consumer/src/core" "$consumer/src/adapters"
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"noRestrictedImports"/) print block; block = ""; next } { block = block $0 "\n" }' \
+  components/biome/README.md |
+  jq --arg shared "./$shared_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-boundaries.json"
+printf 'export { clock } from "../adapters/clock.ts";\n' >"$consumer/src/core/own-adapter.ts"
+printf 'export { readFile } from "node:fs/promises";\n' | tee "$consumer/src/core/file.ts" "$consumer/src/core/file.test.ts" >"$consumer/src/adapters/clock.ts"
+printf 'export { rule } from "./rule.ts";\n' >"$consumer/src/core/allowed.ts"
+printf 'export { readFileSync } from "node:fs";\n' >"$consumer/src/core/plain-module.ts"
+for planted in own-adapter file plain-module; do
+  out="$(lint biome-boundaries.json "src/core/$planted.ts")"
+  assert_exit "the documented import boundary refuses core/$planted.ts" 1 "$?"
+  assert_contains "the documented import boundary names its reason for core/$planted.ts" "$out" 'Core reads and writes nothing.'
+done
+for allowed in core/allowed core/file.test adapters/clock; do
+  lint biome-boundaries.json "src/$allowed.ts" >/dev/null
+  assert_exit "the documented import boundary lets $allowed.ts pass" 0 "$?"
+done
 
 cp components/biome/biome-complexity.json "$consumer/$(dirname "$shared_path")/biome-complexity.json"
 printf '%s\n' \
@@ -154,6 +237,11 @@ biome_sh format --write -- src/id.ts vendor/id.ts >/dev/null
 assert_exit 'biome.sh formats' 0 "$?"
 assert_eq 'biome.sh formats with the shared indent' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
 assert_eq 'biome.sh leaves a file that biome.json leaves out alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
+printf 'export const size = { width: 1, height: 2 };\n' >"$layered/src/joined.ts"
+printf 'export const size = {\n  width: 1,\n  height: 2,\n};\n' >"$layered/src/split.ts"
+biome_sh format --write -- src/joined.ts src/split.ts >/dev/null
+assert_eq 'biome.sh gives the same code one layout, however it was laid out before' \
+  "$(<"$layered/src/joined.ts")" "$(<"$layered/src/split.ts")"
 assert_eq 'biome.sh removes its configuration' '' "$(find "$layered/.git" -name 'biome-hook.*')"
 
 out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 2>&1)"

@@ -295,6 +295,7 @@ const RULESETS =
   "melodic-software/github-iac/.github/governance-verify/manifest/repository-rulesets";
 const QUEUE = { "merge-queue": { enforcement: "active" } };
 const MANAGED = "melodic-software/.github";
+const ENROLLED = "melodic-software/control-hub";
 const GO_REPO = "melodic-software/gh-preflight";
 const STALE = "Uses local Go CI workflow instead of PR Require Checks";
 const MANIFEST = "distribution/sync-manifest.yml";
@@ -308,29 +309,16 @@ on:
   schedule:
     - cron: '47 7 * * 1'
 jobs:
-  detect:
-    steps:
-      - uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
   ci-status:
     name: CI Status
     steps:
       - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
-        with:
-          draft: refuse
-          options-json: |
-            {
-              "earlier-pass-job":"detect",
-              "needs-status": \${{ toJSON(needs) }},
-              "scope-outputs": {"unit": "\${{ needs.detect.outputs.unit }}"}
-            }
 `;
 
 function fleetFixture(t) {
   const fleetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "recovery-fleet-"));
   t.after(() => fs.rmSync(fleetRoot, { recursive: true, force: true }));
   const manifest = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
-  const [source] = Object.keys(manifest.components[RECOVERY].files);
-  const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
   const push = new Set(["control-hub", "tools"]);
   const disabled = new Set(["azure-iac", "tools", "ci-workflows"]);
   writeFile(fleetRoot, `${RULESETS}/standards.json`, JSON.stringify(QUEUE));
@@ -340,7 +328,13 @@ function fleetFixture(t) {
     writeFile(fleetRoot, `${slug}/${GATE}`, push.has(repo) ? PUSH_GATE : GATE_FIXTURE);
     const capabilities = disabled.has(repo) ? { "recover-red-main": { enabled: false } } : {};
     writeFile(fleetRoot, `${slug}/automation.json`, JSON.stringify({ capabilities }));
-    if (target.managed.includes(RECOVERY)) writeFile(fleetRoot, `${slug}/${LISTENER}`, listener);
+    const { files } = manifest.components[RECOVERY];
+    for (const [source, destination] of target.managed.includes(RECOVERY)
+      ? Object.entries(files)
+      : []) {
+      const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
+      writeFile(fleetRoot, `${slug}/${destination}`, listener);
+    }
   }
   return { root: ROOT, manifest, fleetRoot };
 }
@@ -354,23 +348,20 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
     [GO_REPO]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
   };
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
-  fs.rmSync(path.join(fleetRoot, MANAGED, LISTENER));
   const brokenGate = parse(GATE_FIXTURE);
   delete brokenGate.on.schedule;
-  brokenGate.jobs["ci-status"].steps[0].with.draft = "allow";
   writeFile(fleetRoot, `${MANAGED}/${GATE}`, stringify(brokenGate));
   const { findings } = audit(t, {
     caller,
     fleetRoot,
     manifest: stringify(manifest),
-    extraFiles: { [GATE]: GATE_FIXTURE, [LISTENER]: caller, "automation.json": "{}" },
+    extraFiles: { [GATE]: GATE_FIXTURE, "automation.json": "{}" },
   });
   const errors = findings.join("\n");
   for (const [issue, pattern] of Object.entries({
     "stale reason": /gh-preflight.*stale.*PR Require Checks/u,
     "missing schedule": /melodic-software\/\.github:.*schedule/u,
     "missing managed listener": /melodic-software\/\.github:.*missing.*on-red-main-recovery/u,
-    "draft reuse": /melodic-software\/\.github:.*draft: refuse/u,
   })) {
     await t.test(issue, () => assert.match(errors, pattern));
   }
@@ -384,28 +375,24 @@ test("all manifest targets and the local source produce stable recovery rows", (
   assert.equal(rows.length, Object.keys(fixture.manifest.targets).length + 1);
   const byState = Object.groupBy(rows, (row) => row.state);
   assert.equal(rows.filter((row) => row.mode === "push").length, 2);
-  assert.equal(byState.disabled.length, 3);
   assert.deepEqual(
-    byState.absent.map((row) => row.repository),
-    ["melodic-software/ci-workflows"],
+    byState.disabled.map((row) => row.repository),
+    ["melodic-software/azure-iac"],
+  );
+  const withoutListener = Object.entries(fixture.manifest.targets)
+    .filter(([, target]) => !target.managed.includes(RECOVERY))
+    .map(([repository]) => repository);
+  assert.deepEqual(
+    new Set(byState.absent.map((row) => row.repository)),
+    new Set([...withoutListener, "melodic-software/standards"]),
   );
   assert.equal(
     byState.enabled.length,
     rows.length - byState.disabled.length - byState.absent.length,
   );
-  assert.deepEqual(
-    rows.filter((row) => row.sync === "local").map((row) => row.repository),
-    ["melodic-software/standards"],
-  );
+  assert.deepEqual(new Set(rows.map((row) => row.sync)), new Set(["synced", "opt-out"]));
   fixture.manifest.targets = Object.fromEntries(Object.entries(fixture.manifest.targets).reverse());
   assert.equal(JSON.stringify(auditRecoveryContracts(fixture)), JSON.stringify(result));
-});
-
-test("the Go gate receives review, unblock and recovery callers", () => {
-  const { targets } = parse(fs.readFileSync(path.join(ROOT, MANIFEST), "utf8"));
-  for (const caller of ["pr-review-caller", "pr-unblock-caller", RECOVERY]) {
-    assert.ok(targets[GO_REPO].managed.includes(caller), caller);
-  }
 });
 
 test("an override selects the delivered listener and exposes byte drift even when disabled", (t) => {
@@ -413,19 +400,19 @@ test("an override selects the delivered listener and exposes byte drift even whe
   const { manifest, fleetRoot } = fixture;
   const [source] = Object.keys(manifest.components[RECOVERY].files);
   const override = ".github/workflows/custom-recovery.yml";
-  manifest.targets[MANAGED]["dest-overrides"] = { [RECOVERY]: { [source]: override } };
+  manifest.targets[ENROLLED]["dest-overrides"] = { [RECOVERY]: { [source]: override } };
   writeFile(
     fleetRoot,
-    `${MANAGED}/${override}`,
+    `${ENROLLED}/${override}`,
     `${fs.readFileSync(path.join(ROOT, source), "utf8")}\n`,
   );
   writeFile(
     fleetRoot,
-    `${MANAGED}/automation.json`,
+    `${ENROLLED}/automation.json`,
     '{"capabilities":{"recover-red-main":{"enabled":false}}}',
   );
   const { rows, findings } = auditRecoveryContracts(fixture);
-  const row = rows.find(({ repository }) => repository === MANAGED);
+  const row = rows.find(({ repository }) => repository === ENROLLED);
   assert.equal(row.state, "disabled");
   assert.equal(row.sync, "drift");
   assert.match(findings.join("\n"), /custom-recovery\.yml.*drift/u);
@@ -446,35 +433,6 @@ test("a mismatched gate, wrong event family and blank opt-out are findings", (t)
   assert.match(errors, /melodic-software\/\.github:.*PR Require Checks/u);
   assert.match(errors, /melodic-software\/\.github:.*merge_group/u);
   assert.match(errors, /melodic-software\/tools.*push.*main/u);
-});
-
-test("only a refusing CI Status bound to the detector can attest a reusable pass", (t) => {
-  const fixture = fleetFixture(t);
-  const { fleetRoot } = fixture;
-  const gate = GATE_FIXTURE.replaceAll("melodic-software/ci-workflows/", "$/").replaceAll(
-    "@main",
-    "",
-  );
-  writeFile(
-    fleetRoot,
-    `${MANAGED}/${GATE}`,
-    gate
-      .replace("draft: refuse", "draft: allow")
-      .replace(
-        "      - uses: $/.github/actions/detect-earlier-pass",
-        "      - parallel:\n          - uses: $/.github/actions/detect-earlier-pass\n            with: {draft: refuse}",
-      ),
-  );
-  writeFile(
-    fleetRoot,
-    `${GO_REPO}/${GATE}`,
-    gate.replace(", ready_for_review", "").replace('"detect"', '"wrong","fail-on-draft":false'),
-  );
-  const errors = auditRecoveryContracts(fixture).findings.join("\n");
-  assert.match(errors, /melodic-software\/\.github:.*draft: refuse/u);
-  assert.match(errors, /gh-preflight.*earlier-pass-job/u);
-  assert.match(errors, /gh-preflight.*fail-on-draft/u);
-  assert.match(errors, /gh-preflight.*ready_for_review/u);
 });
 
 test("an incomplete snapshot cannot report an enabled listener or discard a repository", (t) => {

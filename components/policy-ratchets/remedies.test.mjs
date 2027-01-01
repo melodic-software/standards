@@ -110,6 +110,22 @@ const REMEDIES = [
     fixed: workflow("      - run: echo hi"),
   },
   {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments above a command",
+    violation: workflow(
+      "      - run: |",
+      "          # ast-grep-ignore: raw-git-push-force -- false-positive: a sample",
+      "          echo hi",
+    ),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
+    rule: "zero-workflow-comments",
+    name: "zero-workflow-comments behind a command",
+    violation: workflow("      - run: |", "          echo hi ## ast-grep-ignored"),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
     rule: "max-workflow-lines",
     violation: workflow(...Array.from({ length: 500 }, () => "      - run: echo hi")),
     fixed: workflow("      - uses: ./.github/actions/greet"),
@@ -367,6 +383,11 @@ const REMEDIES = [
     name: "pytest.reruns",
     violation: { path: "pytest.ini", content: "[pytest]\naddopts = --reruns 2\n" },
     fixed: { path: "pytest.ini", content: "[pytest]\naddopts = --strict-markers\n" },
+  },
+  {
+    rule: "ban-gdtoolkit-config",
+    violation: { path: ".gdlintrc", content: "max-line-length: 120\n" },
+    fixed: { path: "scripts/player.gd", content: "var speed: float = 1.0\n" },
   },
 ];
 

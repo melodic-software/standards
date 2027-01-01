@@ -9,7 +9,7 @@ import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
 import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 import skippedFolders from "./static-analysis-skipped-folders.json" with { type: "json" };
 
-const isInSkippedFolder = (file) =>
+export const isInSkippedFolder = (file) =>
   file
     .split("/")
     .slice(0, -1)
@@ -23,6 +23,7 @@ const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/automation.schema.json";
 const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
   "biome",
+  "complexipy",
   "gdscript",
   "hadolint",
   "jq",
@@ -32,6 +33,8 @@ const TOOLS_THAT_IGNORE_RULE_ENTRIES = new Set([
 ]);
 const RULE_LIMIT =
   ' This hook ignores an entry with "rule" and applies every rule to its files; only CI leaves the rule out.';
+
+const TOOLS_THAT_TAKE_NO_EXCLUSIONS = new Set(["golangci"]);
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isExclusion = (entry) =>
@@ -47,6 +50,12 @@ function requireExclusions(tool, { staged: checks, stagedFile }) {
   const exclude = readExclude(tool, checks);
   const setting = `checks.staticAnalysis.tools.${tool}.exclude`;
   const isList = Array.isArray(exclude);
+  if (TOOLS_THAT_TAKE_NO_EXCLUSIONS.has(tool)) {
+    if (isList && exclude.length === 0) return;
+    throw new Error(
+      `${stagedFile}: ${setting} is not allowed, here as in CI, because ${tool} judges whole packages. Fix: remove it and correct what ${tool} reports. Not a fix: turning ${tool} off.`,
+    );
+  }
   if (isList && exclude.every(isExclusion)) return;
   const place = isList
     ? `${setting}[${String(exclude.findIndex((entry) => !isExclusion(entry)))}]`

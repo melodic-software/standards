@@ -229,6 +229,20 @@ for object in 'HEAD^{tree}' HEAD:automation.json; do
   assert_exit "that fetch brings $object back" 1 "$?"
 done
 
+printf '{}\n' >"$repo/automation.json"
+mkdir -p "$repo/config"
+printf -- '- up: docker compose up\n' >"$repo/config/workspace-environment.md"
+publish . "notes without a down command"
+rm -rf "$work/lost"
+git clone -q --bare --no-hardlinks "$repo" "$work/lost"
+lost="$(git -C "$repo" rev-parse HEAD:config/workspace-environment.md)"
+lane_workspace_environment_down "$work/lost" HEAD
+assert_exit "notes without a down command allow the cleanup" 1 "$?"
+rm -f "$work/lost/objects/${lost:0:2}/${lost:2}"
+lane_workspace_environment_down "$work/lost" HEAD
+assert_exit "a clone that lacks the notes keeps the worktrees" 0 "$?"
+assert_contains "the reason for the unread notes names the fetch" "$LANE_DOWN_WHY" "Fix: git -C $work/lost fetch --refetch origin"
+
 assert_eq "resolve_option reads neutral WORKTREE_* env var" "21" \
   "$(WORKTREE_STALE_DAYS=21 resolve_option worktree_stale_days 14)"
 assert_eq "resolve_option falls back to default when unset" "14" \

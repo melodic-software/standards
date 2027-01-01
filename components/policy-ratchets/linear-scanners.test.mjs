@@ -98,6 +98,11 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     (n) => `uses: a/b@${"a".repeat(40)} # v1${".0".repeat(n)}!\n`,
     5_000,
   ],
+  [
+    "many comment signs",
+    inWorkflow(evaluateWorkflowComments, "error"),
+    (n) => `${"#".repeat(n)}\n`,
+  ],
   ["a run key", inWorkflow(evaluateInlineRunLines), (n) => `run:${tabsBeforeValue(n)}\n`],
   ["a script key", inWorkflow(evaluateInlineScriptLines), (n) => `script:${tabsBeforeValue(n)}\n`],
   ["a uses key", inWorkflow(evaluateActionShaPins), (n) => `uses:${tabsBeforeValue(n)}\n`],
@@ -136,6 +141,12 @@ for (const [name, reader, contentOfSize, size = LONG_LINE] of [
     "import followed by many spaces in a JS test",
     inFile("a.test.mjs", evaluateHermeticTestCommits, "error"),
     (n) => `import${" ".repeat(n)}!\ngit(dir, ${JSON.stringify("com" + "mit")}, "-m", "x");\n`,
+    20_000,
+  ],
+  [
+    "a WGSL diagnostic with long inner whitespace",
+    inLineOf("a.wgsl"),
+    (n) => `diagnostic(off, ${" ".repeat(n)}derivative_uniformity);\n`,
     20_000,
   ],
 ]) {

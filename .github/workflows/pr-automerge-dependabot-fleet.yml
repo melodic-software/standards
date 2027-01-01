@@ -23,6 +23,7 @@ permissions: {}
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   select-repositories:
@@ -46,9 +47,10 @@ jobs:
       - name: Select repositories
         id: select
         env:
+          GH_TOKEN: ${{ github.token }}
+          INCLUDE_PRIVATE_REPOSITORIES: "false"
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
-          LOCAL_MERGE_AUTHORITIES: >-
-            {"melodic-software/claude-code-plugins":"Its on-pull-request-merge.yml handles workflow_run completions and gates the next work item."}
+          LOCAL_MERGE_AUTHORITIES: "{}"
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
         run: bash distribution/select-dependabot-fleet.sh
 
@@ -117,3 +119,58 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: bash distribution/report-waiting-dependabot.sh
+
+  select-stuck-pull-requests:
+    name: Select Stuck Pull Requests
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !inputs.dry-run }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      issue-updates: ${{ steps.select.outputs.issue-updates }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: distribution/package-lock.json
+
+      - name: Install distribution dependencies
+        run: npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Select sync pull requests whose issue opens, changes or closes
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node distribution/compute-sync-targets.mjs report
+
+  report-stuck-pull-requests:
+    name: Report Stuck Pull Requests (${{ matrix.target }})
+    needs: select-stuck-pull-requests
+    if: ${{ needs.select-stuck-pull-requests.outputs.issue-updates != '' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.select-stuck-pull-requests.outputs.issue-updates) }}
+    steps:
+      - name: Open the issue of a stuck pull request, or close it
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        with:
+          key: ${{ matrix.title }}
+          marker: ${{ matrix.marker }}
+          failed: ${{ matrix.failed }}
+          body: ${{ matrix.body }}
+          labels: ${{ matrix.label }}

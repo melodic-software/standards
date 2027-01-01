@@ -24,16 +24,6 @@
     },
     {
       "name": "DEPENDABOT_REVIEW_ENABLED",
-      "scope": "repository",
-      "kind": "capability-opt-in",
-      "polarity": "enabled",
-      "failClosed": true,
-      "unsetState": "disabled",
-      "activationValue": "true",
-      "description": "Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review."
-    },
-    {
-      "name": "QUEUE_REUSE_ENABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
       "kind": "capability-opt-in",
@@ -41,7 +31,18 @@
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "description": "Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group."
+      "description": "Opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review, so the update waits."
+    },
+    {
+      "name": "MERGE_QUEUE_SELECTIVE_CI_ENABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Opt-in to selective CI in the merge queue: a queue run leaves out the jobs that the change does not affect. Unset runs full CI there, so every test and static analysis passes on the exact commit that becomes main."
     },
     {
       "name": "METERED_API_KEYS_ENABLED",
@@ -65,6 +66,17 @@
       "description": "Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on."
     },
     {
+      "name": "PR_TESTS_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Leaves out the tests, which are the checks that execute the code, in pull request runs. Static analysis still runs, the merge queue runs the tests before the merge, and a run that a person starts by hand runs them too. Meant for private repositories, where each run costs minutes. Unset runs the tests in pull requests."
+    },
+    {
       "name": "PR_REVIEW_DISABLED",
       "scope": "repository",
       "overrideScopes": ["organization"],
@@ -74,6 +86,17 @@
       "unsetState": "enabled",
       "activationValue": "true",
       "description": "Opt-out disabling automated pull request code review; unset leaves code review enabled."
+    },
+    {
+      "name": "PR_REVIEW_STATUS_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Leaves out the commit status Pull Request Review after a passing review and in the merge queue. The reviews still run. A review that does not pass and the label needs-human still write the status, so the switch can only block a merge: where a repository requires the status, a commit without it waits. Meant for private repositories that do not require it, where each run costs minutes. Unset always writes the status."
     },
     {
       "name": "SECURITY_REVIEW_DISABLED",

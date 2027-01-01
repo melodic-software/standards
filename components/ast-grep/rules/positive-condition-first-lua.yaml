@@ -1,0 +1,33 @@
+id: positive-condition-first-lua
+language: Lua
+severity: warning
+metadata: { gate: report }
+message: >-
+  The condition is negated and has an else branch. Remove the negation and swap the branches.
+  Not a fix: a double negation, or an `ast-grep-ignore` comment.
+utils:
+  negated:
+    any:
+      - kind: unary_expression
+        all:
+          - has: { regex: "^not$" }
+          - not:
+              has:
+                field: operand
+                kind: unary_expression
+                has: { regex: "^not$" }
+      - kind: binary_expression
+        has: { regex: "^~=$" }
+      - kind: parenthesized_expression
+        has: { matches: negated }
+rule:
+  any:
+    - kind: if_statement
+      all:
+        - has: { field: condition, matches: negated }
+        - has: { kind: else_statement }
+        - not: { has: { kind: elseif_statement } }
+    - kind: elseif_statement
+      all:
+        - has: { field: condition, matches: negated }
+        - precedes: { kind: else_statement }

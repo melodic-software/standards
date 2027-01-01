@@ -11,6 +11,7 @@ const SWITCH_CONDITION = `(${SWITCH_ALONE} || github.event_name == '${MANUAL_EVE
 
 const STARTED_ON_PURPOSE = new Set([MANUAL_EVENT, "workflow_call"]);
 const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows|[$.])\/\.github\/workflows\/(?!_)/u;
+const PRIVATE_WORKFLOW = /^[$.]\/(?<file>\.github\/workflows\/_.+)$/u;
 const SWITCH_TERM = new RegExp(String.raw`^vars\.${WORKFLOWS_SWITCH}\s*!=\s*'true'$`, "u");
 const EVENT_TERM = /^github\.event_name\s*(?<operator>[!=]=)\s*'(?<event>\w+)'$/u;
 const NEEDED_JOB_RAN_TERM =
@@ -18,7 +19,7 @@ const NEEDED_JOB_RAN_TERM =
 const SUCCESS_TERM = /^success\s*\(\s*\)$/iu;
 const STATUS_FUNCTION = /(?<![.\w])(?:always|cancelled|failure|success)\s*\(\s*\)/iu;
 
-// Invariant: a skipped job's output is null, and GitHub compares null and a string as numbers, so it equals '0'.
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
 const equalsNull = (text) => Number(text) === 0;
 
 const textOf = (node) => (isScalar(node) && node.value !== null ? String(node.value) : undefined);
@@ -134,11 +135,24 @@ function mustStop(file, triggers) {
   return isShared || triggers.some((trigger) => !STARTED_ON_PURPOSE.has(trigger));
 }
 
-function findJobsWithoutSwitch(pairs, isFalseBesidesSwitch) {
+const jobsOf = (jobsNode) =>
+  isMap(jobsNode) ? jobsNode.items.filter((pair) => isMap(pair.value)) : [];
+
+function findJobsWithoutSwitch(pairs, isFalseBesidesSwitch, privateWorkflows) {
   const stops = findStoppedJobs(pairs, whileSwitchIsOn(isFalseBesidesSwitch));
-  return pairs.filter(
-    (pair) => !SHARED_WORKFLOW.test(textOf(pair.value.get("uses", true)) ?? "") && !stops(pair),
-  );
+  const callsWorkflowThatStops = (uses) => {
+    const file = PRIVATE_WORKFLOW.exec(uses)?.groups.file;
+    const calledJobs = jobsOf(privateWorkflows.get(file));
+    const others = new Map([...privateWorkflows].filter(([name]) => name !== file));
+    return (
+      calledJobs.length > 0 &&
+      findJobsWithoutSwitch(calledJobs, isFalseBesidesSwitch, others).length === 0
+    );
+  };
+  return pairs.filter((pair) => {
+    const uses = textOf(pair.value.get("uses", true)) ?? "";
+    return !SHARED_WORKFLOW.test(uses) && !stops(pair) && !callsWorkflowThatStops(uses);
+  });
 }
 
 function findJobsBlockingManualRun(pairs) {
@@ -155,13 +169,11 @@ export function checkWorkflowsSwitch({
   jobsNode,
   triggerInfo,
   lineCounter,
+  privateWorkflows = new Map(),
   stopsManualRuns = false,
 }) {
-  if (!isMap(jobsNode)) {
-    return [];
-  }
   const triggers = triggerInfo?.triggers ?? [];
-  const pairs = jobsNode.items.filter((pair) => isMap(pair.value));
+  const pairs = jobsOf(jobsNode);
   const report = (rule, problem) => (pair) => ({
     level: "error",
     rule,
@@ -171,7 +183,11 @@ export function checkWorkflowsSwitch({
   });
   return [
     ...(mustStop(file, triggers)
-      ? findJobsWithoutSwitch(pairs, stopsManualRuns ? () => false : isFalseWhenAutomatic)
+      ? findJobsWithoutSwitch(
+          pairs,
+          stopsManualRuns ? () => false : isFalseWhenAutomatic,
+          privateWorkflows,
+        )
       : []
     ).map(
       report(

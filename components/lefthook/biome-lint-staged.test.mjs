@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import test from "node:test";
 
 import {
@@ -31,9 +33,7 @@ function useConsumer(t, files) {
   return rootDir;
 }
 
-function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } = {}) {
-  writeFiles(rootDir, files);
-  git(rootDir, "add", "-A");
+function runHook(rootDir, targets, env = {}) {
   const hook =
     ".git/info/lefthook-remotes/standards-main/.lefthook/pre-commit/standards-lint-js.sh";
   return spawnSync("sh", [path.join(rootDir, hook), ...targets], {
@@ -43,7 +43,12 @@ function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } =
   });
 }
 
-// Why: Biome prints its paths with backslashes on Windows.
+function commitHook(rootDir, files, { env, targets = Object.keys(files) } = {}) {
+  writeFiles(rootDir, files);
+  git(rootDir, "add", "-A");
+  return runHook(rootDir, targets, env);
+}
+
 const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
 
 const LEFT_OUT =
@@ -94,6 +99,21 @@ test("only the new one of two errors of the same rule is listed", (t) => {
   assert.equal(status, 1);
   assert.match(stderr, /^src\/app\.js:1: \[lint\/suspicious\/noConsole\] /mu);
   assert.doesNotMatch(stderr, /^src\/app\.js:2: /mu);
+  assert.match(stderr, / 1 before, 2 now\.$/mu);
+});
+
+test("unstaged lines above an old and a new error keep each error on its own line", (t) => {
+  const tail = "export const a = 1;\n";
+  const rootDir = useConsumer(t, { [FILE]: log(1) + tail });
+  const staged = log(1) + log(2) + tail;
+  writeFiles(rootDir, { [FILE]: staged });
+  git(rootDir, "add", FILE);
+  const unstaged = "export const b = 2;\nexport const c = 3;\n";
+  writeFiles(rootDir, { [FILE]: unstaged + staged });
+  const { status, stderr } = runHook(rootDir, [FILE]);
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /^src\/app\.js:4: \[lint\/suspicious\/noConsole\] /mu);
+  assert.doesNotMatch(stderr, /^src\/app\.js:3: /mu);
   assert.match(stderr, / 1 before, 2 now\.$/mu);
 });
 
@@ -204,45 +224,23 @@ test("an override of the repository applies to the old content too", (t) => {
   assertPasses(commitHook(rootDir, { [FILE]: "alert(1);\nexport const a = 1;\n" }), "1");
 });
 
-const FLOATING = "lint/nursery/noFloatingPromises";
-const ASYNC_GO =
-  "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
-const IMPORT_GO = 'import { go } from "./go.ts";\n\n';
-const callsTo = (first, second) =>
-  `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
-const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
-
-test("an edited old error that Biome sees only through another file is left to CI, without a count", (t) => {
-  const rootDir = useTyped(t, `${IMPORT_GO}go(1);\n`);
-  const run = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(2);\n` });
-  assertPasses(run, undefined);
-  assert.match(
-    run.stderr,
-    /^standards-lint-js: did not compare 1 finding\(s\) .* CI compares them /mu,
+test("a finding that Biome makes only with other files is left to the push check and CI", (t) => {
+  const file = "src/use.ts";
+  const rootDir = useConsumer(t, {
+    "src/go.ts":
+      "export async function go(): Promise<number> {\n  return await Promise.resolve(1);\n}\n",
+    [file]: "export const a = 1;\n",
+  });
+  const call = 'import { go } from "./go.ts";\n\ngo();\n';
+  const ignored = call.replace(
+    "\ngo();",
+    "\n// biome-ignore lint/nursery/noFloatingPromises: the process waits for it\ngo();",
   );
-  assert.match(run.stderr, /^src\/use\.ts:3: \[lint\/nursery\/noFloatingPromises\] /mu);
-  assert.doesNotMatch(run.stderr, /before, \d+ now/u);
-});
-
-test("an error that Biome sees only through another file is refused in a new file", (t) => {
-  const rootDir = useConsumer(t, { "src/go.ts": ASYNC_GO });
-  const { status, stderr } = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(1);\n` });
-  assert.equal(status, 1);
-  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-});
-
-test("an old error of another file does not hide a new error of the same rule", (t) => {
-  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
-  const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
-  assert.equal(status, 1);
-  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
-});
-
-test("an edited old error passes beside an old error of another file", (t) => {
-  const rootDir = useTyped(t, callsTo("go(1);", "save(1);"));
-  const run = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(2);") });
-  assertPasses(run, "1");
+  for (const mode of ["auto", "enforcing"]) {
+    assertPasses(commitHook(rootDir, { ...settings(mode), [file]: call }), undefined);
+    assertPasses(commitHook(rootDir, { "src/new.ts": ignored }), undefined);
+    commitFiles(rootDir, { [file]: "export const a = 1;\n" });
+  }
 });
 
 test("the settings of a folder apply to the old content too", (t) => {
@@ -480,11 +478,30 @@ test("Biome that fails does not count as a clean lint", (t) => {
   });
 });
 
+const listBiomeFolders = (rootDir) =>
+  fs.readdirSync(path.join(rootDir, ".git")).filter((name) => /biome/u.test(name));
+
 test("nothing is left behind in the git directory", (t) => {
   const rootDir = useConsumer(t, { [FILE]: log(1) });
   commitHook(rootDir, { [FILE]: log(1) + log(2) });
-  const leftovers = fs
-    .readdirSync(path.join(rootDir, ".git"))
-    .filter((name) => /biome/u.test(name));
-  assert.deepEqual(leftovers, []);
+  assert.deepEqual(listBiomeFolders(rootDir), []);
 });
+
+const skip = process.platform === "win32" && "Windows ends a process without a signal";
+for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
+  test(`${signal} leaves no configuration in the git directory`, { skip }, async (t) => {
+    const rootDir = useConsumer(t, { [FILE]: log(1) });
+    const biome = path.join(rootDir, "biome-shim");
+    fs.writeFileSync(biome, "#!/bin/sh\necho started\nsleep 1\n", { mode: 0o755 });
+    const run = path.join(STANDARDS, "components/lefthook/lib/biome-run.mjs");
+    const child = spawn(process.execPath, [run, "standards-format-js", "format", "format", FILE], {
+      cwd: rootDir,
+      env: { ...GIT_ENV, BIOME_BIN: biome },
+    });
+    await once(child.stdout, "data");
+    assert.equal(listBiomeFolders(rootDir).length, 1);
+    child.kill(signal);
+    await once(child, "close");
+    assert.deepEqual(listBiomeFolders(rootDir), []);
+  });
+}

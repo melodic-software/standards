@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -12,6 +12,7 @@ const temp = mkdtempSync(path.join(os.tmpdir(), "time-git-hooks-"));
 test.after(() => rmSync(temp, { recursive: true, force: true }));
 
 const bin = path.join(temp, "bin");
+const hyperfineCall = path.join(temp, "hyperfine-call");
 const env = {
   ...process.env,
   GIT_CONFIG_GLOBAL: os.devNull,
@@ -49,7 +50,7 @@ function makeShallowRepository() {
   commitFile(shallow, "unpushed.txt");
   git(shallow, "checkout", "-q", "--detach", base);
   const change = commitFile(shallow, "changed.txt");
-  git(shallow, "checkout", "-q", "main");
+  git(shallow, "checkout", "-q", "--detach", base);
   return { shallow, base, change };
 }
 
@@ -62,7 +63,7 @@ function stubTimes(times) {
   writeFileSync(path.join(bin, "lefthook"), "#!/bin/sh\n", { mode: 0o755 });
   writeFileSync(
     path.join(bin, "hyperfine"),
-    `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify({ results })}'\n`,
+    `#!/bin/sh\necho "$*" >'${hyperfineCall}'\nprintf '%s\\n' '${JSON.stringify({ results })}'\n`,
     { mode: 0o755 },
   );
 }
@@ -79,5 +80,14 @@ test("times origin/main of the repository and a commit that no branch of it hold
     assert.equal(status, expected, stdout + stderr);
     assert.equal(git(path.join(trees, "base"), "rev-parse", "main"), base);
     assert.equal(git(path.join(trees, "change"), "rev-parse", "main"), change);
+    for (const side of ["base", "change"]) {
+      const defaultBranch = git(path.join(trees, side), "symbolic-ref", "refs/remotes/origin/HEAD");
+      assert.equal(defaultBranch, "refs/remotes/origin/main", "the push hooks know what is new");
+    }
+    assert.match(
+      readFileSync(hyperfineCall, "utf8"),
+      /--parameter-list side base,change .*--parameter-list round 1,/u,
+      "hyperfine changes the first parameter fastest, so base and change run in turn",
+    );
   }
 });

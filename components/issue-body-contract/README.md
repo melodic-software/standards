@@ -1,43 +1,39 @@
 # Issue-body contract
 
-[`contract.json`](contract.json) is the one record of what an org issue body holds, per issue
-type (bug, feature, task, agent-ready work item): its fields and their headings, which are
-required, the labels a new issue gets (none today), and
-its native issue type. A
-type with `form: null` is a body shape with no public form. Everything that writes or checks an issue body reads it:
+[`contract.json`](contract.json) is the one record of what an org issue body holds. It defines each
+section once (heading, when it is required, description) and lists, per issue type (bug, feature,
+task), the sections, the template and the native issue type. Everything that writes or checks an
+issue body reads it:
 
 | Consumer | How it gets the contract |
 | --- | --- |
-| Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
-| The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
+| Org issue templates in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-templates.mjs`](issue-templates.mjs) generates [`templates/`](templates/) from the contract and from `evidence` in [`policy.json`](../pr-convention-policy/policy.json); the sync (`issue-templates` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
+| Automated issue renderers and body checks | [`issue-body.mts`](issue-body.mts) loads `contract.json`, renders issue bodies in contract order with contract headings, parses fenced-code-safe sections, and validates bodies against the contract |
+| `gh preflight issue` | Checks an issue body against the contract |
+| The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the types, the sections and the filing steps into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
 
 `config.yml` (blank issues off, the `SUPPORT.md` contact link) stays owned by
 `melodic-software/.github`; the sync never touches it.
 
-## Changing a form
+## Changing a template
 
-Edit `contract.json`, run `node components/issue-body-contract/issue-forms.mjs write` and
-`node components/pr-convention-policy/contract-docs.mjs write`, and commit the results. `npm run lint:issue-forms` fails CI when the committed forms differ from what the contract
-generates; `npm run test:issue-forms` holds the generator and the contract rules. When a form's
-file name changes, change the destination in `distribution/sync-manifest.yml` and run
-`node distribution/dest-paths.mjs write`; the sync then deletes the old form in each target.
+Edit `contract.json`, or `evidence` in [`policy.json`](../pr-convention-policy/policy.json) for the
+sentences on evidence. Then run `node components/issue-body-contract/issue-templates.mjs write` and
+`node components/pr-convention-policy/contract-docs.mjs write`, and commit the results.
+`npm run lint:issue-templates` fails CI when the committed templates differ from what the records
+generate; `npm run test:issue-templates` holds the generator and the contract rules. When a
+template's file name changes, change the destination in `distribution/sync-manifest.yml` and run
+`node distribution/dest-paths.mjs write`; the sync then deletes the old template in each target.
 
 ## Rules the contract keeps
 
-- **Headings.** A form renders each field as `### <heading>`; a skill writes `## <heading>`. A
-  body check accepts either level (`headingLevels`) and treats `emptyAnswer`, which a form writes
-  for a skipped field, as missing under a required heading.
-- **No status labels.** A type applies no status label, which the generator enforces: an unset
-  `Work status` is the triage floor, and `agent-ready` is set at triage, never by a public form.
-- **One form without a native type.** The agent-ready work item sets `nativeType: null`: triage
-  picks Bug, Feature or Task. It is also what keeps the community profile counting the org's
-  issue templates. The generator refuses a contract in which every type sets one.
-  - Measured 2026-11-11 on the "Issue templates" row of `https://github.com/<owner>/<repo>/community`:
-    it did not show as added in any public repository whose forms all set `type:`, and it did where
-    at least one form or Markdown template sets none. GitHub's own requirement is in
-    [About community profiles for public repositories](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/about-community-profiles-for-public-repositories#using-the-community-profile-checklist-as-a-repository-maintainer).
+- **Headings.** A template writes each section as `## <heading>`; a body check accepts either level
+  in `headingLevels`.
+- **No status at filing.** A template applies no label and no `Work status`: an unset value is the
+  triage floor, and `agent-ready` is set at triage.
+- **No `_No response_`.** GitHub writes it for a skipped form field; no committed template or prompt
+  carries it.
 
 ## Ownership
 
-Owner: the standards maintainers. Rollback: revert the admitting pull request; the forms it
-replaced remain in `melodic-software/.github` history.
+Owner: the standards maintainers. Rollback: revert the admitting pull request.

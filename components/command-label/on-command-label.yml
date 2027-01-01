@@ -36,6 +36,9 @@ jobs:
 
   explore:
     name: Explore
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
@@ -58,6 +61,9 @@ jobs:
 
   research:
     name: Research
+    strategy:
+      matrix:
+        group: [""]
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&

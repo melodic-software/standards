@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+
+export function check(result, count, t, expect) {
+  assert.equal(count, count); // finding
+  assert.strictEqual(result.code, result.code, "same code"); // finding
+  assert.deepEqual(result.items, result.items); // finding
+  assert.deepStrictEqual(1, 1); // finding
+  t.assert.equal(count, count); // finding
+  expect(count).toBe(count); // finding
+  expect(result).toEqual(result); // finding
+  expect(result).toStrictEqual(result); // finding
+  assert.ok(count === count); // finding
+  assert(count === count); // finding
+}

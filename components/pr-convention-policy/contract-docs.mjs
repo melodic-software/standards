@@ -4,6 +4,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evidenceGuidance, validateEvidence } from "./evidence.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 export const POLICY_PATH = path.join(HERE, "policy.json");
@@ -79,7 +81,7 @@ function validateLifecycle(lifecycle) {
   return errors;
 }
 
-export function validateInputs(policy) {
+export function validateInputs(policy, contract) {
   const { title, body } = policy;
   const optionalSections = body.optionalSections ?? [];
   const errors = [
@@ -129,7 +131,7 @@ export function validateInputs(policy) {
   if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
     errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
   }
-  errors.push(...validateLifecycle(policy.lifecycle));
+  errors.push(...validateLifecycle(policy.lifecycle), ...validateEvidence(policy, contract));
   return errors;
 }
 
@@ -161,9 +163,15 @@ function renderOptionalTemplateBlock(body) {
 }
 
 export function renderTemplate(policy) {
-  const { body } = policy;
+  const { body, evidence } = policy;
+  const guidance = (name) => {
+    const own = sectionGuidance(body, name, "template");
+    return name === evidence.places.pullRequest.section
+      ? `${own} ${evidenceGuidance(evidence, "pullRequest")}`
+      : own;
+  };
   const sections = body.requiredSections
-    .map((name) => `## ${name}\n\n${htmlComment(sectionGuidance(body, name, "template"))}\n`)
+    .map((name) => `## ${name}\n\n${htmlComment(guidance(name))}\n`)
     .join("\n");
   const briefing =
     body.briefingMaxLines === undefined ? "" : ` (target <=${body.briefingMaxLines} lines)`;
@@ -182,22 +190,51 @@ function codeList(items, separator = ", ") {
   return items.map((item) => `\`${item}\``).join(separator);
 }
 
-function renderIssueType(type) {
-  const fields = type.fields
-    .map(
-      (field) =>
-        `- \`${field.heading}\` (${field.required ? "required" : "optional"}): ${field.description}`,
-    )
-    .join("\n");
-  const form = type.form === null ? "" : ` Form: \`${type.form}\`.`;
-  return `### ${type.name}\n\n${type.description}${form}\n\n${fields}\n`;
+const REQUIRED_FROM = {
+  filing: "required when filing",
+  ready: "required before work starts",
+  never: "optional",
+};
+
+const EVIDENCE_LINK = "Where evidence goes: [Evidence](#evidence).";
+
+function renderEvidenceSection({ places, wrongPlaces, exampleGuidance }) {
+  const rows = Object.values(places).map(
+    ({ subject, place, command, imageCommand }) =>
+      `| ${subject} | ${place} | \`${command}\` | \`${imageCommand}\` |`,
+  );
+  const rules = wrongPlaces.map(
+    ({ rule, patterns }) => `- ${patterns ? "**Refused by `gh preflight`:** " : ""}${rule}`,
+  );
+  return `## Evidence
+
+Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
+It has one place:
+
+| For | Place | Command | A single image in the text itself |
+|---|---|---|---|
+${rows.join("\n")}
+
+Never use another place:
+
+${rules.join("\n")}
+
+${exampleGuidance}
+How large a file in Git may be: [Large files](${STANDARDS_BLOB}/components/max-file-lines/README.md#large-files).
+`;
+}
+
+function renderIssueSection([key, section], types, evidenceKey) {
+  const users = types.filter((type) => type.sections.includes(key));
+  const usedBy =
+    users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
+  const folded = section.folded ? "; folded in a `<details>` block" : "";
+  const evidence = key === evidenceKey ? ` ${EVIDENCE_LINK}` : "";
+  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}): ${section.description}${evidence}`;
 }
 
 function renderTypeRow(type) {
-  let flag = `\`--type ${type.nativeType}\``;
-  if (type.form === null) flag = "set by its publisher";
-  else if (type.nativeType === null) flag = "no `--type`: triage sets it";
-  return `| ${type.name} | ${flag} | ${type.form === null ? "none" : `\`${type.form}\``} |`;
+  return `| ${type.name} | ${type.about} | \`${type.template}\` | \`${type.nativeType}\` |`;
 }
 
 function renderLifecycleSection(policy) {
@@ -241,13 +278,20 @@ function renderWorkStatusSummary(issueFields) {
 }
 
 export function renderGuide(policy, contract, issueFields) {
-  const { title, body } = policy;
+  const { title, body, evidence } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
+  const issueSections = Object.entries(contract.sections)
+    .map((entry) => renderIssueSection(entry, types, evidence.places.issue.section))
+    .join("\n");
   const workStatusSummary = renderWorkStatusSummary(issueFields);
   const sections = body.requiredSections
-    .map((name) => `### ${name}\n\n${sectionGuidance(body, name, "guide").replaceAll("\n", " ")}\n`)
+    .map((name) => {
+      const guidance = sectionGuidance(body, name, "guide").replaceAll("\n", " ");
+      const link = name === evidence.places.pullRequest.section ? ` ${EVIDENCE_LINK}` : "";
+      return `### ${name}\n\n${guidance}${link}\n`;
+    })
     .join("\n");
   const optionalSectionsList = body.optionalSections ?? [];
   const optionalSectionsBlock =
@@ -265,14 +309,14 @@ export function renderGuide(policy, contract, issueFields) {
   const briefingLine =
     body.briefingMaxLines === undefined
       ? ""
-      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.\n\n`;
+      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification.\n\n`;
   return `# Filing pull requests and issues
 
 <!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json, components/issue-body-contract/contract.json, and components/issue-fields/fields.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
 writing one, whatever tool, harness or model writes it. The rules are generated from the three
-records that the gates, forms, and issue-field checks read:
+records that the gates, templates, and issue-field checks read:
 [\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests,
 [\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issue bodies,
 and [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json) for organization issue
@@ -280,9 +324,9 @@ types and fields.
 How labels, fields and triage work is the
 [issue-tracker playbook](${STANDARDS_BLOB}/standards/process/issue-tracker.md)'s.
 
-This guide is the organization default. Where a repository's own PR template, issue forms or
+This guide is the organization default. Where a repository's own PR template, issue templates or
 \`AGENTS.md\` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own template and forms over the organization's.
+own templates over the organization's.
 
 ## Pull request title
 
@@ -309,36 +353,47 @@ ${briefingLine}Then fill these sections, as \`## <name>\` headings in this order
 guidance is the org PR template's:
 
 ${sections}
-${optionalSectionsBlock}The body contract is advisory: a miss draws a comment instead of a failed check, but it is
-expected. Draft from the repository's PR template, else the
+${optionalSectionsBlock}A miss fails the check \`PR Check Contract\`. Draft from the repository's PR template, else the
 \`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
 ${renderLifecycleSection(policy)}
+${renderEvidenceSection(evidence)}
 ## Issues
 
 Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).
-Set the Issue Type at filing: \`gh issue create --type <Type>\`.
+Set the Issue Type at filing: the \`type\` of the template.
 
-| Kind | \`gh issue create\` | Issue form |
-|---|---|---|
+| Kind | Use it for | Template | Issue Type |
+|---|---|---|---|
 ${types.map(renderTypeRow).join("\n")}
+
+To file an issue:
+
+1. Get the native templates of the target repository. This also returns the organization's
+   templates for a repository without its own:
+
+   \`\`\`sh
+   gh api graphql -f query='{repository(owner:"OWNER",name:"REPO"){issueTemplates{name body}}}'
+   \`\`\`
+
+2. Fill the template of its kind. Keep each heading as written (${levels.join(" or ")}) and write
+   the answer below it. Delete an optional section that you do not use. Automated and bot-filed
+   issues follow the same template.
+3. Check the filled text and create the issue with \`gh preflight issue create --type <${Object.keys(contract.types).join("|")}>\`.
 
 A new issue opens with its \`Work status\` field unset, which is the triage floor: no label marks
 it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
 it.
 ${workStatusSummary}
-Write each field as a heading (${levels.join(" or ")}) followed by its answer, including automated
-and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
-or answered \`${contract.emptyAnswer}\`. For a \`Bug Report\`, \`Steps to reproduce\`,
-\`Expected behavior\`, and \`Actual behavior\` together serve as the verifiable acceptance criteria.
+The sections, each defined once:
 
-${types.map(renderIssueType).join("\n")}
+${issueSections}
+
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
 live exclusively in the organization \`Work status\` issue field (\`needs-owner-decision\`,
 \`needs-reporter-info\`, \`needs-human\`) with no mirror label. Three routing and pull-request hold
-labels remain, and each means one thing (defined in \`melodic-software/github-iac\` \`Labels.cs\`;
-see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner):
+labels remain, and each means one thing (see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner):
 
 - \`session-owned\`: a local session or swarm is actively driving the issue or pull request, so
   the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
@@ -352,7 +407,7 @@ see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner)
   when the lane cannot make the required change (such as a lockfile or interactive environment
   fix). It is not an owner stop.
 
-Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
+Otherwise leave the issue to the automation lanes: file it with the sections above and no routing
 label, and intake triage takes it from there.
 
 ## Named readers
@@ -398,7 +453,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const mode = process.argv[2] ?? "check";
   const say = (stream, line) => stream.write(`${line}\n`);
   const { policy, contract, issueFields } = await loadInputs();
-  const errors = validateInputs(policy);
+  const errors = validateInputs(policy, contract);
   if (errors.length > 0) {
     for (const error of errors) say(process.stderr, `contract-docs: ${error}`);
     process.exit(1);

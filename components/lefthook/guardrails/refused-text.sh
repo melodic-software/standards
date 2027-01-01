@@ -1,0 +1,78 @@
+#!/bin/sh
+set -eu
+
+event="$1"
+case "$0" in
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
+esac
+list_command="$(git config --get guardrails.refusedTextCommand)" || exit 0
+[ -n "$list_command" ] || exit 0
+
+if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
+  {
+    echo 'guardrails: the command in guardrails.refusedTextCommand failed, so the refused text check did not run.'
+    printf 'Fix: run it by hand and correct the cause: %s\n' "$list_command"
+    echo 'Not a fix: removing the setting or skipping the hook.'
+  } >&2
+  exit 1
+fi
+[ -n "$REFUSED_TEXT" ] || exit 0
+OWN_ADDRESS="$(git config --global --get user.email || git config --get user.email || true)"
+export REFUSED_TEXT OWN_ADDRESS
+
+find_refused() {
+  awk -v variables="${1:-}" -f "$here/refused-text.awk"
+}
+
+kept_message() {
+  message="$(sed '/^. -* >8 -*$/,$d' "$1")"
+  cleanup="$(git config --get commit.cleanup || true)"
+  case "${GIT_EDITOR:-} $cleanup" in
+    ": "* | *" verbatim" | *" whitespace" | *" scissors") printf '%s\n' "$message" ;;
+    *) printf '%s\n' "$message" | git stripspace --strip-comments ;;
+  esac
+}
+
+staged_findings() {
+  if ! git diff --cached --no-ext-diff --no-textconv --no-color --no-renames --text --unified=0 --inter-hunk-context=0 \
+    --src-prefix=a/ --dst-prefix=b/ --diff-filter=d "$@" >"$staged_diff"; then
+    echo 'guardrails: git diff failed, so the refused text check did not run. Fix: correct the cause that Git names above. Not a fix: skipping the hook.' >&2
+    return 1
+  fi
+  find_refused <"$staged_diff"
+}
+
+case "$event" in
+  commit-msg)
+    found="$(
+      {
+        git var -l || true
+        printf '\001\n'
+        kept_message "$2"
+      } | find_refused variables
+    )"
+    ;;
+  *)
+    staged_diff="$(mktemp)"
+    trap 'rm -f "$staged_diff"' EXIT
+    found="$(staged_findings)"
+    merge_heads="$(git rev-parse --git-path MERGE_HEAD)"
+    if [ -n "$found" ] && [ -f "$merge_heads" ]; then
+      while read -r head; do
+        in_merge="$(staged_findings "$head")"
+        found="$(printf '%s\n' "$found" | grep -Fx -- "$in_merge" || true)"
+        [ -n "$found" ] || break
+      done <"$merge_heads"
+    fi
+    ;;
+esac
+[ -n "$found" ] || exit 0
+
+{
+  echo 'guardrails: this commit holds text that must not leave this computer, such as the address of an account signed in to an agent tool:'
+  printf '%s\n' "$found" | sed 's/^/  /'
+  echo 'Fix: remove it. For the identity of the owner, use the name and email from the Git configuration.'
+  echo 'Not a fix: skipping the hook, or removing guardrails.refusedTextCommand from the Git configuration.'
+} >&2
+exit 1

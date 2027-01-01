@@ -54,7 +54,7 @@ assert_eq 'every staged script is judged when all are read together' \
   $'a.sh:2\nb.sh:2\nbashrc:3\nc.sh:2\nd d.sh:2' "$found"
 assert_eq 'nine staged files start as many git and grep processes as two' "$calls_for_two" "$calls"
 
-printf '{"conventions":{"commentPolicy":{"lint":"block","docMaxLines":5,"allow":["^# a note"],"exclude":["a.sh"]}}}\n' >automation.json
+printf '{"conventions":{"commentPolicy":{"lint":"block","docScope":"public","allow":["^# a note"],"exclude":["a.sh"]}}}\n' >automation.json
 lint
 assert_eq 'the allow list and the exclusion in automation.json apply' $'b.sh:3\nc.sh:3\nd d.sh:3' "$found"
 assert_eq 'one start of jq reads all of them' 1 "$(grep -c '^jq$' "$work/calls")"
@@ -92,5 +92,28 @@ assert_exit 'a python3 that ends at once fails the lint' 2 "$rc"
 assert_eq 'only the lint itself reports a python3 that ends at once' \
   'comment-lint.sh: comment-lint.py exited 9' "${out%% while *}"
 rm "$work/bin/python3"
+
+for tool in awk bash dirname git jq realpath tr; do
+  printf '#!/bin/sh\necho %s >>"%s"\nexec "%s" "$@"\n' "$tool" "$work/calls" "$(real_tool::path "$tool")" >"$work/bin/$tool"
+  chmod +x "$work/bin/$tool"
+done
+make_repo "$work/standards"
+mkdir -p "$work/standards/components"
+cp -R "$root/components/lefthook" "$root/components/comment-policy" "$work/standards/components"
+git -C "$work/standards" add -A
+printf '{"conventions":{"standardsRepository":"acme/standards"}}\n' >automation.json
+rm docs/conventions/comment-policy.yaml
+read_settings() {
+  git -C "$work/standards" config remote.origin.url "$1"
+  : >"$work/calls"
+  level="$(PATH="$work/bin:$PATH" "$BASH" "$work/standards/components/lefthook/comment-lint/comment-settings.sh" --lint . | grep '^comment_lint\b.*block')"
+  calls="$(sort "$work/calls" | tr '\n' ' ')"
+}
+from_standards=$'comment_lint\tblock\tacme/standards:components/comment-policy/comment-policy.org.yaml'
+read_settings https://github.com/acme/standards.git
+assert_eq 'the settings come from the checkout that holds the script' "$from_standards" "$level"
+assert_eq 'reading them starts five programs' 'awk git git git jq ' "$calls"
+read_settings $'https://github.com/Acme/Standards.git\r'
+assert_eq 'an origin in other letter case or with a carriage return names the same repository' "$from_standards" "$level"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -1,4 +1,8 @@
 std = "selene-std"
 
 [lints]
+high_cyclomatic_complexity = "deny"
 multiple_statements = "allow"
+
+[config.high_cyclomatic_complexity]
+maximum_complexity = 20

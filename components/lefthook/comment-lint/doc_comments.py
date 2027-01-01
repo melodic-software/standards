@@ -11,7 +11,6 @@ from typing import Any, NamedTuple
 
 import doc_javascript
 import doc_powershell
-import doc_reference
 from doc_blocks import (
     JAVASCRIPT,
     TEST_CODE,
@@ -28,10 +27,6 @@ from doc_blocks import (
 )
 
 DELETE = "delete it, or move the fact to the document that owns it"
-SHORTEN = (
-    "shorten it to what a caller needs, or move the detail to the document that owns it"
-)
-REFERENCE = " on parameters, results, errors or examples"
 JAVASCRIPT_WHY = "only an export has readers outside the repository"
 WHY = {
     "C#": "only a public or protected member of a public type has readers outside the repository",
@@ -61,11 +56,6 @@ CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
 CLI_DECORATORS = {"command", "group", "callback", "default"}
 
 
-class DocRule(NamedTuple):
-    scope: str = "all"
-    max_lines: int | None = None
-
-
 class DocFinding(NamedTuple):
     first: int
     text: str
@@ -77,14 +67,14 @@ class DocVerdicts(NamedTuple):
     findings: dict[int, DocFinding]
 
 
-def judge(file: DocFile, rule: DocRule) -> DocVerdicts:
-    readers = _UNLIMITED if rule == DocRule() else _BLOCKS
+def judge(file: DocFile, scope: str) -> DocVerdicts:
+    readers = _EVERY if scope == "all" else _BLOCKS
     blocks = readers.get(file.language, _marked)(file)
     passing: set[int] = set()
     printed: set[int] = set()
     findings: dict[int, DocFinding] = {}
     for block in blocks:
-        text = _finding(block, file, rule)
+        text = _finding(block, file, scope)
         failing = [n for n in block.lines if text and n not in block.read]
         if file.language not in JAVASCRIPT:
             printed.update(block.read)
@@ -93,28 +83,18 @@ def judge(file: DocFile, rule: DocRule) -> DocVerdicts:
     return DocVerdicts(passing, printed, findings)
 
 
-def _finding(block: Block, file: DocFile, rule: DocRule) -> str:
-    judged = [n for n in block.lines if n not in block.read]
-    if not judged:
+def _finding(block: Block, file: DocFile, scope: str) -> str:
+    if all(n in block.read for n in block.lines):
         return ""
+    if scope == "all" or (scope == "public" and block.public):
+        return ""
+    why = block.why or WHY.get(file.language, "")
+    reason = why if scope == "public" else "only text a program reads passes"
     keep = "; keep its type tags, which the type checker reads" if block.read else ""
-    if rule.scope == "none" or (rule.scope == "public" and not block.public):
-        why = block.why or WHY.get(file.language, "")
-        reason = why if rule.scope == "public" else "only text a program reads passes"
-        return (
-            f"doc comment{block.subject}, outside doc_scope {rule.scope} ({reason}): "
-            f"{DELETE}{keep}"
-        )
-    if rule.max_lines is None or block.any_length:
-        return ""
-    prose, reference = doc_reference.count_text(block.lines, judged, file)
-    if prose > rule.max_lines:
-        besides = f" besides {reference}{REFERENCE}" if reference else ""
-        return (
-            f"doc comment{block.subject}, {prose} lines of text{besides}, over "
-            f"doc_max_lines {rule.max_lines}: {SHORTEN}{keep}"
-        )
-    return ""
+    return (
+        f"doc comment{block.subject}, outside doc_scope {scope} ({reason}): "
+        f"{DELETE}{keep}"
+    )
 
 
 def _marked(file: DocFile) -> list[Block]:
@@ -202,7 +182,7 @@ def _go_internal_reason(path: str) -> str:
 
 
 class _EnclosingLines:
-    def __init__(self, source: list[str]):
+    def __init__(self, source: list[str]) -> None:
         self.source = source
         self.at = 0
         self.open: list[tuple[int, str]] = []
@@ -300,7 +280,7 @@ def _python(file: DocFile) -> list[Block]:
 
 
 class _PythonDocs:
-    def __init__(self, tree: ast.Module, path: str):
+    def __init__(self, tree: ast.Module, path: str) -> None:
         self.why = reason_in_test_code(path)
         self.blocks: list[Block] = []
         self.documented: set[ast.AST] = set()
@@ -441,4 +421,4 @@ _BLOCKS = {
     "Python": _python,
     **dict.fromkeys(JAVASCRIPT, doc_javascript.javascript),
 }
-_UNLIMITED = {name: _BLOCKS[name] for name in ("Go", "PowerShell", "Python")}
+_EVERY = {name: _BLOCKS[name] for name in ("Go", "PowerShell", "Python")}

@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 
 export interface ParallelCommandTask {
   readonly label: string;
@@ -121,24 +122,19 @@ async function runPolicySuites(): Promise<void> {
     "lint:concurrency-policy",
     "test:dependabot-policy",
     "lint:dependabot-policy",
-    "lint:dependabot-automerge-lockstep",
     "test:vendor-module-purity",
     "test:shared-files",
     "test:global-agent-instructions",
     "test:global-agent-settings",
     "test:preflight-providers",
-    "test:issue-forms",
-    "lint:issue-forms",
-    "test:issue-preflight",
-    "lint:issue-preflight",
+    "test:issue-templates",
+    "lint:issue-templates",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
     "lint:bidi-unicode",
     "test:repo-contracts",
     "lint:repo-contracts",
-    "test:no-magic-ids",
-    "lint:no-magic-ids",
     "test:biome-hooks",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
@@ -207,7 +203,7 @@ function runRepoHygieneTests(): void {
   ]);
 }
 
-function runCloudTests(): void {
+function runCloudLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/cloud-environment/setup.test.sh",
@@ -216,9 +212,7 @@ function runCloudTests(): void {
   ]);
 }
 
-function runPrConventionLane(): void {
-  run("npm", ["run", "test:pr-convention-lockstep"]);
-  run("npm", ["run", "lint:pr-convention-copies"]);
+function runCommitConventionTests(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/commit-convention/commit-convention.test.sh",
@@ -231,6 +225,7 @@ function runGitHubActionsLane(): number {
     "components/actionlint/actionlint.test.sh",
     "components/zizmor/zizmor.test.sh",
     "components/zizmor/sweep.test.sh",
+    "components/zizmor/file-issues.test.sh",
   ]);
   run("npm", ["run", "test:workflow-callers"]);
   run("npm", ["run", "lint:workflow-callers"]);
@@ -248,24 +243,15 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+  run("node", [
+    ...NODE_TEST,
     "distribution/compute-sync-targets.test.mjs",
     "distribution/relock-pull-request.test.mjs",
   ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
-    "components/trusted-actors/trusted-actors.test.mjs",
-  ]);
-  run("bash", [
-    TEST_GIT_SETTINGS,
-    "node",
-    "--test",
+  run("node", [...NODE_TEST, "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", [
+    ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
     "components/command-timing/compare-times.test.mjs",
@@ -284,7 +270,6 @@ function runShellLane(): void {
     "harness/shell/with-test-git-settings.test.sh",
     "harness/shell/lefthook-scripts.test.sh",
     "harness/shell/run-tests.test.sh",
-    "components/zizmor/file-issues.test.sh",
   ]);
   run("bash", [
     "harness/shell/run-tests.sh",
@@ -325,11 +310,9 @@ function runLefthookLane(): void {
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
   run(
-    "bash",
+    "node",
     [
-      TEST_GIT_SETTINGS,
-      "node",
-      "--test",
+      ...NODE_TEST,
       "components/lefthook/lib/ast-grep-staged.test.mjs",
       "components/lefthook/lib/policy-ratchets-staged.test.mjs",
     ],
@@ -347,12 +330,14 @@ function runLefthookLane(): void {
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/pre-push-input.test.sh",
       "components/lefthook/pre-push-preflight.test.sh",
+      "components/lefthook/repository-hook-file.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",
       "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/home-folder-rule.test.sh",
       "components/lefthook/guardrails/hook-stdin.test.sh",
+      "components/lefthook/guardrails/pre-commit-content-kinds.test.sh",
       "components/lefthook/guardrails/pre-commit-content-limits.test.sh",
       "components/lefthook/guardrails/pre-commit-content-merges.test.sh",
       "components/lefthook/guardrails/pre-commit-content-names.test.sh",
@@ -361,30 +346,60 @@ function runLefthookLane(): void {
       "components/lefthook/worktree/pre-commit-worktree-guard.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
       "components/lefthook/guardrails/pre-push-identity.test.sh",
-      "components/lefthook/guardrails/secret-patterns.test.sh",
+      "components/lefthook/guardrails/refused-text.test.sh",
     ],
     env,
   );
 }
 
-const VERSION_INPUT_DEFAULT = /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu;
+const PYTHON_TOOL_PINS = {
+  ruff: {
+    file: ".github/actions/ruff/action.yml",
+    version: /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu,
+  },
+  complexipy: {
+    file: ".github/actions/check-static-analysis/tools/complexipy.mjs",
+    version: /^const PINNED_COMPLEXIPY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
+  },
+  ty: {
+    file: ".github/actions/check-static-analysis/tools/ty.mjs",
+    version: /^const PINNED_TY_VERSION = "(\d+\.\d+\.\d+)";$/mu,
+  },
+};
 
-export function readRuffVersion(ciWorkflowsDirectory: string): string {
-  const action = path.join(ciWorkflowsDirectory, ".github/actions/ruff/action.yml");
-  if (ciWorkflowsDirectory && fs.existsSync(action)) {
-    const version = VERSION_INPUT_DEFAULT.exec(fs.readFileSync(action, "utf8"))?.[1];
+export function readPythonToolVersion(
+  tool: keyof typeof PYTHON_TOOL_PINS,
+  ciWorkflowsDirectory: string,
+): string {
+  const pin = PYTHON_TOOL_PINS[tool];
+  const file = path.join(ciWorkflowsDirectory, pin.file);
+  if (ciWorkflowsDirectory && fs.existsSync(file)) {
+    const version = pin.version.exec(fs.readFileSync(file, "utf8"))?.[1];
     if (version) return version;
   }
   throw new Error(
-    `The Ruff version comes from inputs.version.default in ${action}, which could not be read. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main. Not a fix: a version written in this repository.`,
+    `The ${tool} version comes from ${file}, where it could not be read. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main. Not a fix: a version written in this repository.`,
   );
 }
 
-function runPythonLane(): void {
-  const ruffVersion = readRuffVersion(process.env.CI_WORKFLOWS_DIR ?? "");
+function installPythonTools(tools: ReadonlyArray<keyof typeof PYTHON_TOOL_PINS>): string {
   const homeBin = path.join(os.homedir(), ".local", "bin");
-  run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
-  run(path.join(homeBin, "ruff"), ["--version"]);
+  for (const tool of tools) {
+    const version = readPythonToolVersion(tool, process.env.CI_WORKFLOWS_DIR ?? "");
+    run("uv", ["tool", "install", "--force", `${tool}==${version}`]);
+    run(path.join(homeBin, tool), ["--version"]);
+  }
+  return homeBin;
+}
+
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  installPythonTools(["ruff", "ty"]);
+}
+
+function runPythonLane(): void {
+  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
   run("uv", ["venv", "/tmp/pygments-venv"]);
   run("uv", [
     "pip",
@@ -403,8 +418,7 @@ function runPythonLane(): void {
       TEST_GIT_SETTINGS,
       "python3",
       "-B",
-      "-m",
-      "unittest",
+      "harness/run-unittest.py",
       "discover",
       "-s",
       "components/lefthook/comment-lint",
@@ -418,6 +432,8 @@ function runPythonLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/ruff/ruff.test.sh",
+      "components/complexipy/complexipy.test.sh",
+      "components/ty/ty-hook.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-reads.test.sh",
       "components/lefthook/comment-lint/comment-lint-ci.test.sh",
@@ -430,11 +446,7 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  run("bash", [
-    "harness/shell/run-tests.sh",
-    "components/dotnet-analysis/dotnet-analysis.test.sh",
-    "components/csharpier/csharpier.test.sh",
-  ]);
+  run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
 }
 
 async function runGoLane(): Promise<void> {
@@ -452,7 +464,11 @@ async function runGoLane(): Promise<void> {
   if (!lintVersion.includes(`version ${expectedLint}`)) {
     throw new Error(`Expected golangci-lint version ${expectedLint}, got '${lintVersion.trim()}'`);
   }
-  run("bash", ["harness/shell/run-tests.sh", "components/go-analysis/go-analysis.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/go-analysis/go-analysis.test.sh",
+    "components/go-analysis/go-hooks.test.sh",
+  ]);
 }
 
 async function runValidateAutomationSchema(): Promise<void> {
@@ -478,6 +494,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     await installPolicyDeps();
   } else if (subcommand === "validate-automation-schema") {
     await runValidateAutomationSchema();
+  } else if (subcommand === "install-suite-tools") {
+    installPolicySuiteTools();
   } else if (subcommand === "run-suites") {
     await runPolicySuites();
   } else if (subcommand === "max-file-lines") {
@@ -491,9 +509,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } else if (subcommand === "repo-hygiene") {
     runRepoHygieneTests();
   } else if (subcommand === "cloud") {
-    runCloudTests();
-  } else if (subcommand === "pr-convention") {
-    runPrConventionLane();
+    runCloudLane();
+  } else if (subcommand === "commit-convention") {
+    runCommitConventionTests();
   } else if (subcommand === "github-actions") {
     process.exitCode = runGitHubActionsLane();
   } else if (subcommand === "distribution") {

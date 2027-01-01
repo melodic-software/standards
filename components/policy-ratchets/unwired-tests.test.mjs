@@ -78,6 +78,17 @@ const cases = [
     unwired: ["hooks/pull.test.sh"],
   },
   {
+    name: "a job of the repository's own hook file runs from the root, but not one that its path filter names,",
+    contents: {
+      ...runs("echo ok"),
+      ".lefthook/repository.yml":
+        'pre-push:\n  jobs:\n    - glob: "hooks/pull.test.sh"\n      run: npm test\n',
+      "package.json": packageJson({ test: "bash hooks/push.test.sh" }),
+    },
+    run: ["hooks/push.test.sh"],
+    unwired: ["hooks/pull.test.sh"],
+  },
+  {
     name: "a Lefthook job names from its root",
     contents: {
       ...runs("echo ok"),
@@ -676,4 +687,13 @@ test("equal base and head settings report a repeated finding once", (t) => {
   const { blockingFindings } = runPolicyRatchets({ rootDir, baseRef: "main" });
   const messages = blockingFindings.map(({ rule, line, message }) => `${rule}:${line}:${message}`);
   assert.equal(new Set(messages).size, messages.length);
+});
+
+test("a test that runs after a very long step is wired", () => {
+  const longStep = `      - run: |${"\n          a".repeat(200_000)}`;
+  const contents = {
+    [WORKFLOW]: workflow(longStep, "      - run: bash a/one.test.sh"),
+    ...emptyFiles("a/one.test.sh", "a/two.test.sh"),
+  };
+  assert.deepEqual(unwired(contents), ["a/two.test.sh"]);
 });

@@ -3,10 +3,18 @@ import path from "node:path";
 
 export const DEFAULT_POLICY_PATH = path.resolve(import.meta.dirname, "../policy.json");
 export const MODEL_VERSION_POLICY_PATH = path.resolve(import.meta.dirname, "../model-version.json");
+export const KNOWN_ACCOUNT_ID_POLICY_PATH = path.resolve(
+  import.meta.dirname,
+  "../known-account-id.json",
+);
 const readRuleIds = (policyPath) =>
   JSON.parse(readFileSync(policyPath, "utf8")).rules.map(({ id }) => id);
 const RULE_IDS = new Set(readRuleIds(DEFAULT_POLICY_PATH));
-const MARKER_RULE_IDS = new Set([...RULE_IDS, ...readRuleIds(MODEL_VERSION_POLICY_PATH)]);
+const MARKER_RULE_IDS = new Set([
+  ...RULE_IDS,
+  ...readRuleIds(MODEL_VERSION_POLICY_PATH),
+  ...readRuleIds(KNOWN_ACCOUNT_ID_POLICY_PATH),
+]);
 export const canMarkerAllow = (ruleId) => MARKER_RULE_IDS.has(ruleId);
 export const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+(?<rules>[a-z0-9-]+)(?=[ \t]+\S)/iu;
 

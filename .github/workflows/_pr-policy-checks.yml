@@ -3,20 +3,20 @@ name: _PR Policy Checks
 on:
   workflow_call:
     inputs:
-      earlier-pass:
-        description: True when merge_group reuses an earlier PR pass (only Check Callers runs live).
-        type: boolean
-        default: false
       run-shell:
         description: Run the shell contract tests.
         type: boolean
         default: true
       run-powershell:
-        description: Run the PowerShell analysis and its contract test.
+        description: Run the contract and hook tests of PSScriptAnalyzer.
         type: boolean
         default: true
       run-typescript:
-        description: Run the JavaScript, TypeScript and JSON checks.
+        description: Run the contract tests of the TypeScript and Biome settings.
+        type: boolean
+        default: true
+      run-biome:
+        description: Run Biome with the shared settings of this checkout on the whole repository.
         type: boolean
         default: true
       run-markdown:
@@ -37,7 +37,6 @@ permissions: {}
 jobs:
   check-policy-suites:
     name: Check Policy Suites
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -83,6 +82,25 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: "true"
+      - name: Install gh-preflight
+        if: ${{ !cancelled() }}
+        run: bash components/cloud-environment/install-git-hook-tools.sh "$RUNNER_TEMP/git-hook-tools" gh-preflight
+      - name: Set up uv for tombi schema tests
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install pinned tombi for schema tests
+        if: ${{ !cancelled() }}
+        run: |
+          version=$(sed -nE 's/^const PINNED_TOMBI_VERSION = "([0-9][0-9.]*)";$/\1/p' .work/ci-workflows/.github/actions/check-static-analysis/tools/tombi.mjs)
+          uv tool install "tombi==${version:?missing PINNED_TOMBI_VERSION}"
+      - name: Install the other tools that the suites run
+        if: ${{ !cancelled() }}
+        env:
+          CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+        run: node .github/capabilities/ci-tools/run-policies.ts install-suite-tools
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -93,6 +111,7 @@ jobs:
             if: ${{ !cancelled() }}
             env:
               CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               GITHUB_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
           - name: Test and enforce max-file-lines policy
@@ -114,11 +133,10 @@ jobs:
             if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
-            run: bash harness/shell/with-test-git-settings.sh node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
+            run: node --test --config-file=harness/node-test.config.json docs/conventions/ecosystems/ecosystem-commands.test.mjs
 
   check-distribution-and-pr:
     name: Check Distribution And PR Convention
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -145,24 +163,20 @@ jobs:
           - name: Install policy and distribution dependencies
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts install-deps
-          - name: Install yq and gawk
+          - name: Install yq
             if: ${{ !cancelled() }}
-            run: |
-              node .github/capabilities/ci-tools/install-tool.ts yq
-              node .github/capabilities/ci-tools/install-tool.ts gawk
+            run: node .github/capabilities/ci-tools/install-tool.ts yq
       - parallel:
-          - name: Test PR convention lockstep and commit convention
+          - name: Test commit convention
             if: ${{ !cancelled() }}
-            env:
-              GITHUB_TOKEN: ${{ github.token }}
-            run: node .github/capabilities/ci-tools/run-policies.ts pr-convention
+            run: node .github/capabilities/ci-tools/run-policies.ts commit-convention
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
 
   check-cloud-and-actions:
     name: Check Cloud And Actions
-    if: ${{ !inputs.earlier-pass && inputs.run-policy }}
+    if: ${{ inputs.run-policy }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -222,13 +236,13 @@ jobs:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: |
               node .github/capabilities/ci-tools/run-policies.ts cloud
-              bash harness/shell/with-test-git-settings.sh node --test components/cloud-environment/ci-workflows-files.test.mjs
+              node --test --config-file=harness/node-test.config.json components/cloud-environment/ci-workflows-files.test.mjs
           - name: Test workflow conventions and callers
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: bash harness/shell/with-test-git-settings.sh node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/refused-reviews/rerun-reviews.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
@@ -288,6 +302,11 @@ jobs:
       - name: Install verified hadolint for caller checks
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-hadolint == 'true' }}
         run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
+      - name: Install verified zizmor for caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-zizmor == 'true' }}
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        with:
+          install-only: "true"
       - name: Install gitleaks
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
@@ -311,7 +330,6 @@ jobs:
 
   check-core-languages:
     name: Check Core Languages
-    if: ${{ !inputs.earlier-pass }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm
@@ -329,7 +347,21 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Check out the hadolint installer of ci-workflows
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: |
+            .github/actions/check-static-analysis/install-hadolint.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - parallel:
+          - name: Install hadolint
+            if: ${{ !cancelled() }}
+            run: bash .work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh
           - name: Install pinned dependencies
             if: ${{ !cancelled() }}
             run: npm ci --no-audit --no-fund
@@ -363,13 +395,8 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/typos@main
             with:
               options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
-          - name: Analyze PowerShell
-            if: ${{ !cancelled() && inputs.run-powershell }}
-            uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
-            with:
-              settings: PSScriptAnalyzerSettings.psd1
           - name: Lint and format-check JS/TS
-            if: ${{ !cancelled() && inputs.run-typescript }}
+            if: ${{ !cancelled() && inputs.run-biome }}
             uses: melodic-software/ci-workflows/.github/actions/biome@main
             with:
               config: biome.jsonc
@@ -382,14 +409,14 @@ jobs:
             run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
           - name: Run the PSScriptAnalyzer hook test
             if: ${{ !cancelled() && inputs.run-powershell }}
-            run: bash harness/shell/with-test-git-settings.sh node --test components/lefthook/lib/psscriptanalyzer-staged.test.mjs
+            run: node --test --config-file=harness/node-test.config.json components/lefthook/lib/psscriptanalyzer-staged.test.mjs
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
 
   check-platforms:
     name: Check Platforms
-    if: ${{ !inputs.earlier-pass && inputs.run-platforms }}
+    if: ${{ inputs.run-platforms }}
     permissions:
       contents: read
     strategy:
@@ -408,8 +435,10 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Test the shared files tool
-        run: bash harness/shell/with-test-git-settings.sh node --test components/shared-files/*.test.mjs
-      - name: Test the worktree reaper against Windows processes
-        if: ${{ runner.os == 'Windows' }}
-        run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh
+      - parallel:
+          - name: Test the shared files tool
+            if: ${{ !cancelled() }}
+            run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
+          - name: Test the worktree reaper against Windows processes
+            if: ${{ !cancelled() && runner.os == 'Windows' }}
+            run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh

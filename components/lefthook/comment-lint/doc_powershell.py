@@ -13,11 +13,6 @@ PS_HELP = re.compile(
     r"|ROLE|FUNCTIONALITY|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE|EXTERNALHELP)\b",
     re.IGNORECASE,
 )
-PS_NAMED_HELP = re.compile(
-    r"^\s*(?:#\s*)?\.(?:PARAMETER|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE"
-    r"|EXTERNALHELP)\s+\S+\s*$",
-    re.IGNORECASE,
-)
 PS_FUNCTION = r"(?:function|filter)\s+(?:\w+:)?([\w-]+)\s*(?:\([^)]*\))?\s*"
 PS_FUNCTION_HEAD = re.compile(PS_FUNCTION + r"\{", re.IGNORECASE)
 PS_FUNCTION_BODY = re.compile(r"\b" + PS_FUNCTION + r"$", re.IGNORECASE)
@@ -61,21 +56,22 @@ def powershell(file: DocFile) -> list[Block]:
         helped.append((run, at, _helped_function(code, at)))
     exported = _ps_exported_patterns(file) if any(name for *_, name in helped) else []
     blocks: list[Block] = []
-    for index, (run, at, name) in enumerate(helped):
+    following = [*(name for *_, name in helped[1:]), None]
+    for (run, at, name), next_name in zip(helped, following, strict=True):
         entry = name is None and _entry_help(file.path, code, at)
-        why = "" if entry or name is None else reason_in_test_code(file.path)
-        if name and name in [other for _, _, other in helped[index + 1 : index + 2]]:
-            why = f"it hides the help inside {name} from Get-Help"
+        why = _unread_reason(file.path, name, next_name)
         shown = bool(name) and not why and _ps_exported(name or "", exported)
         read = frozenset(run if entry else ())
-        blocks.append(
-            Block(run, _ps_subject(name), entry or shown, why, read, any_length=shown)
-        )
+        blocks.append(Block(run, _ps_subject(name), entry or shown, why, read))
     return blocks
 
 
-def without_help_keywords(text: str) -> str:
-    return "" if PS_NAMED_HELP.match(text) else PS_HELP.sub("", text)
+def _unread_reason(path: str, function: str | None, next_function: str | None) -> str:
+    if function is None:
+        return ""
+    if function and function == next_function:
+        return f"it hides the help inside {function} from Get-Help"
+    return reason_in_test_code(path)
 
 
 def _ps_subject(function: str | None) -> str:

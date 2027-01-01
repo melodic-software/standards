@@ -1,22 +1,10 @@
-extends: default
-
 rules:
-  document-start: disable
-  line-length: disable
+  anchors: enable
+  comments:
+    level: warning
+    min-spaces-from-content: 1
+  key-duplicates: enable
   truthy:
+    level: warning
     allowed-values: ["true", "false", "on", "off"]
     check-keys: false
-  comments:
-    min-spaces-from-content: 1
-  comments-indentation: disable
-  indentation:
-    spaces: 2
-    indent-sequences: consistent
-  braces:
-    min-spaces-inside: 0
-    max-spaces-inside: 1
-  brackets:
-    min-spaces-inside: 0
-    max-spaces-inside: 0
-  trailing-spaces: enable
-  new-line-at-end-of-file: enable

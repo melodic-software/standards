@@ -51,6 +51,11 @@
       "reason": "Captured transcripts, pages and course material are stored as fetched and never edited."
     },
     {
+      "repo": "melodic-software/asset-library",
+      "globs": ["assets/*/versions/**"],
+      "reason": "Stored versions of media are data that never changes, and the record beside each file holds its SHA-256."
+    },
+    {
       "repo": "kyle-sexton/tauracle",
       "globs": ["data/overrides/*.json"],
       "reason": "Machine-written every night; JSON cannot carry a generated-file header."

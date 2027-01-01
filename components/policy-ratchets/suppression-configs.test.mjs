@@ -600,3 +600,8 @@ test("a config file that is not valid does not stop the check", () => {
   assert.deepEqual(config("ruff.toml", "[lint", "ignore ="), []);
   assert.deepEqual(config("zizmor.yaml", "rules:", "  x:", "    ignore: ["), []);
 });
+
+test("a TOML key or table of any length is read", () => {
+  const longName = "a.".repeat(200_000);
+  assert.deepEqual(config("ruff.toml", `${longName}b = 1`, `[${longName}b]`), []);
+});

@@ -13,7 +13,8 @@ const FAKE_PROGRAMS = {
   curl: `#!/usr/bin/env bash
 url="\${*: -1}"
 while [[ "$1" != --output ]]; do shift; done
-printf '#!/bin/sh\\necho "%s"\\n' "$url" >"$2"
+version="\${url#*/download/v}"
+printf '#!/bin/sh\\n[ "$*" != "version --short" ] || exec echo "%s"\\necho "%s"\\n' "\${version%%/*}" "$url" >"$2"
 `,
   sha256sum: `#!/usr/bin/env bash
 cat >/dev/null
@@ -22,13 +23,19 @@ echo "\${SHA256:-} -"
   tar: `#!/usr/bin/env bash
 install -D -m 0755 "$2" "$4/\${*: -1}"
 `,
+  uname: `#!/usr/bin/env bash
+echo "$MACHINE"
+`,
+  unzip: `#!/usr/bin/env bash
+install -D -m 0755 "$4" "$7/$5"
+`,
 };
 const LIST_STARTED_SCRIPT = "printf 'run\\t%s\\n' \"$0\" >&3\n";
 const RUN_INSTALLERS_WITH_LISTED_DOWNLOADS = `
 MELODIC_SETUP_LIBONLY=1 source "$1"
 LOG="$2/setup.log" HOOK_NPM_DIR="$2/npm" HOOK_BIN_DIR="$2/bin" CI_WORKFLOWS="$3" PATH="$4:$PATH" LIST_STARTED_SCRIPT="$5"
 exec 3>&1
-for reader in action_default quoted_pin; do
+for reader in action_default action_env quoted_pin json_pin; do
   eval "original_$(declare -f "$reader")" || exit
   eval "$reader() { list_read original_$reader \\"\\$@\\"; }"
 done
@@ -56,7 +63,9 @@ fetch_printing_status() {
 }
 timeout() {
   printf 'run\\t%s\\n' "$@" >&3
-  [[ -z "\${URL+set}" ]] || printf 'release\\t%s\\t%s\\n' "$BIN" "$URL" >&3
+  local url="\${URL:-}"
+  [[ "\${RUNNER_ARCH:-}" != ARM64 ]] || url="\${URL_ARM64:-}"
+  [[ -z "\${URL+set}" ]] || printf 'release\\t%s\\t%s\\n' "$BIN" "$url" >&3
   [[ "$2" == bash ]] || return 0
   local output status=0
   output="$(BASH_ENV="$LIST_STARTED_SCRIPT" "\${@:2}" 2>&1)" || status=$?
@@ -64,8 +73,9 @@ timeout() {
   return "$status"
 }
 ln() { :; }
-report_hook_tool() { :; }
-install_ci_release_tools && install_registry_hook_tools
+install_gh() { :; }
+report_hook_tool() { [[ "$2" != "$NO_PINNED_BUILD" ]] || printf 'no-build\\t%s\\n' "$1" >&3; }
+install_ci_release_tools && install_registry_hook_tools && install_psscriptanalyzer
 `;
 const fakePrograms = path.join(scratch, "programs");
 mkdirSync(fakePrograms);
@@ -76,7 +86,7 @@ const listStartedScript = path.join(scratch, "list-started-script.sh");
 writeFileSync(listStartedScript, LIST_STARTED_SCRIPT);
 const FOLDER_VARIABLE = /^(?<name>\w+)="\$CI_WORKFLOWS_RAW\/(?<folder>.+)"$/gmu;
 
-function runInstallers(checkout) {
+function runInstallers(checkout, machine = "x86_64") {
   const script = [
     "-c",
     RUN_INSTALLERS_WITH_LISTED_DOWNLOADS,
@@ -87,7 +97,8 @@ function runInstallers(checkout) {
     fakePrograms,
     listStartedScript,
   ];
-  const { status, stdout, stderr } = spawnSync("bash", script, { encoding: "utf8" });
+  const env = { ...process.env, MACHINE: machine };
+  const { status, stdout, stderr } = spawnSync("bash", script, { encoding: "utf8", env });
   assert.equal(
     status,
     0,
@@ -108,7 +119,8 @@ function runInstallers(checkout) {
   const exits = events
     .filter(([kind]) => kind === "exit")
     .map(([, tool, code, lastLine]) => ({ tool, code, lastLine }));
-  return { downloads, releases, exits };
+  const withoutBuild = events.filter(([kind]) => kind === "no-build").map(([, tool]) => tool);
+  return { downloads, releases, exits, withoutBuild };
 }
 
 function hasContent(file) {
@@ -116,8 +128,12 @@ function hasContent(file) {
 }
 
 function holdsPinOf(tool, { file, pins }) {
-  const isActionOfTool = path.basename(path.dirname(file)) === tool;
-  return isActionOfTool || pins.some(({ name }) => name === `${tool}-version`);
+  const isActionOfTool = [tool, `install-${tool}`].includes(path.basename(path.dirname(file)));
+  return (
+    isActionOfTool ||
+    path.basename(file) === `${tool}-pin.json` ||
+    pins.some(({ name }) => name === `${tool}-version` || name.toLowerCase() === `${tool}_version`)
+  );
 }
 
 function hasPinnedUrl({ tool, url }, downloads) {
@@ -196,5 +212,28 @@ test("every ci-workflows installer that the cloud setup runs finds the scripts t
     failed,
     [],
     `${SETUP} downloads single files of ci-workflows, and with only these files the installers for ${failed.map(({ tool }) => tool).join(", ")} fail, so new cloud sessions lack the tools. lastLine above names the cause. Fix: if a script calls another file that is not there, first make ${SETUP} download that file too and merge that, then change the script in ci-workflows. If an installer now uses a program that FAKE_PROGRAMS of ${THIS_TEST} does not replace, add it there. Not a fix: removing the tool or this test.`,
+  );
+});
+
+test("an ARM machine gets the ARM build of every tool that has one", () => {
+  const { downloads, releases, exits, withoutBuild } = runInstallers(ciWorkflows, "aarch64");
+  const wrong = releases.filter(
+    (release) => !/arm64|aarch64/u.test(release.url) || !hasPinnedUrl(release, downloads),
+  );
+  assert.deepEqual(
+    wrong,
+    [],
+    `On an ARM machine ${SETUP} starts the installer for ${wrong.map(({ tool }) => tool).join(", ")} with a URL that is not the pinned ARM build, so cloud agents on ARM runners lack the tool. Fix: pass the ARM URL and SHA-256 that ci-workflows pins for the tool in URL_ARM64 and SHA256_ARM64. Not a fix: removing the tool.`,
+  );
+  const failed = exits.filter(({ code }) => code !== "0");
+  assert.deepEqual(
+    failed,
+    [],
+    `On an ARM machine the installers for ${failed.map(({ tool }) => tool).join(", ")} fail, so cloud agents on ARM runners lack the tools. lastLine above names the cause. Fix: pass the installer the ARM values that it asks for. Not a fix: removing the tool or this test.`,
+  );
+  assert.deepEqual(
+    withoutBuild.toSorted(),
+    ["selene", "stylua"],
+    `The tools without a pinned ARM build changed. Fix: if ${SETUP} or ci-workflows lost the ARM pin of a tool, restore it; if a tool of this list has one now, remove the tool from this list. Not a fix: adding a tool that publishes an ARM build for Linux.`,
   );
 });

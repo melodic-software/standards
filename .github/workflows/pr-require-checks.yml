@@ -1,7 +1,4 @@
 name: PR Require Checks
-run-name: >-
-  ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'pull_request'
-  && format('{0}: {1}', github.sha, github.event.pull_request.title) || '' }}
 
 on:
   pull_request:
@@ -22,9 +19,8 @@ concurrency:
 jobs:
   ci:
     name: CI
-    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !github.event.pull_request.draft }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && (!github.event.pull_request.draft || github.run_attempt != '1') }}
     permissions:
-      actions: read
       contents: read
       pull-requests: read
     uses: $/.github/workflows/_ci.yml
@@ -46,7 +42,6 @@ jobs:
           options-json: |
             {
               "needs-status": ${{ needs.ci.outputs.jobs || toJSON(needs) }},
-              "earlier-pass-job": "detect-changes",
               "scope-job": "detect-changes",
               "scope-map": {
                 "check-languages": "languages",

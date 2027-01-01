@@ -44,6 +44,23 @@ out="$(run_guard "$REPO")"
 expect "blocks committing on main in main checkout" "1|yes|yes|no" \
   "${out%%|*}|$(says "$out" "Fix: create a dedicated linked worktree")|$(says "$out" "Not a fix:")|$(grep -qi 'no-verify' <<<"$out" && echo yes || echo no)"
 
+mkdir "$WORK/old-git"
+cat >"$WORK/old-git/git" <<EOF
+#!/bin/sh
+for arg; do
+  shift
+  case "\$arg" in
+    --path-format=*) set -- "\$@" --echoed ;;
+    *) set -- "\$@" "\$arg" ;;
+  esac
+done
+"$(command -v git)" "\$@" | sed 's/^--echoed\$/--path-format=absolute/'
+EOF
+chmod +x "$WORK/old-git/git"
+out="$(run_guard "$REPO" PATH="$WORK/old-git:$PATH")"
+expect "blocks main in the main checkout with a Git that prints --path-format back" "1|yes" \
+  "${out%%|*}|$(says "$out" "default branch main in main checkout")"
+
 WT="$WORK/wt-$n"
 git -C "$REPO" worktree add -q -b feat/sample "$WT" origin/main
 expect "passes in a linked worktree created per Fix guidance" "0|" "$(run_guard "$WT")"
@@ -111,6 +128,8 @@ if command -v lefthook >/dev/null 2>&1; then
   out="$(cd "$WT_LH" && env -u CI -u GITHUB_ACTIONS lefthook run pre-commit --job standards-pre-commit-worktree-guard 2>&1)"
   rc=$?
   expect "end-to-end lefthook run passes in linked worktree" "0" "$rc"
+else
+  echo "SKIP: lefthook not installed" >&2
 fi
 
 echo "pre-commit-worktree-guard: $PASS passed, $FAIL failed"

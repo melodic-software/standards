@@ -42,20 +42,29 @@ on every text file, whatever its type.
 - **Names that pass:** accounts of no person, such as `runner` or `Public`, and placeholders, such
   as `user` or `alice`. They are the last line of the rule. Add a name there only when it can belong
   to no real person.
-- **Needs Gitleaks:** without it the scan stops, because nothing else reads the rule.
 - **Test:** `home-folder-rule.test.sh` holds a path to find and a path to pass for each form. Add both
   when you change the rule.
 
+## Refused text
+
+`refused-text.sh` refuses a commit whose added lines, file names, message, author or committer
+hold a text that must not leave the computer, such as the address of an account that is signed in to
+an agent tool. The repository stores none of these texts.
+
+- **Setting:** `guardrails.refusedTextCommand` in the Git configuration of the computer is a shell
+  command that prints one text per line. Without the setting the check does nothing. When the
+  command fails, the commit is refused.
+- **What passes:** the address in the global `user.email`, also when the command prints it, and lines
+  that a merged branch already holds.
+- **Not covered:** text that is sent straight to GitHub, such as the body of a pull request.
+
 ## Changing a secret pattern
 
-Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
+Edit the rule in [`gitleaks-content.toml`](gitleaks-content.toml), the only list of secret patterns:
+the regex, the description and the lowercase `keywords`. Gitleaks tries the regex only on text that
+holds a keyword. Add a planted value for each form to `pre-commit-content-kinds.test.sh`.
 
-- [`gitleaks-content.toml`](gitleaks-content.toml): the regex, the description
-  and the lowercase `keywords`. Gitleaks tries the regex only on text that holds
-  a keyword.
-- [`secret-patterns.sh`](secret-patterns.sh): the same entry position in
-  `SECRET_LABELS`, `SECRET_PATTERNS` and `SECRET_NEEDLES`. The scan without
-  Gitleaks tries the patterns only on text that holds a needle.
+The scan needs Gitleaks. Without it, the hook stops and names the fix.
 
 ## Finding the sibling files
 

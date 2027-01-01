@@ -27,12 +27,12 @@ A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read
 ## What is not here
 
 - **Ratchets:** the defaults of `checks.ratchets` are in [`policy.json`](../policy-ratchets/policy.json).
-- **`checks.tools`:** this list says which tools an agent run installs. It is not a CI toggle, so do not trim it from an `automation.json` as a repeat of these defaults.
 - **Detected checks:** `tsc`, `pyright`, `shfmt`, `psscriptanalyzer` and `dotnetFormat` have no fixed default. Each runs where the repository has the config or source files it needs.
+- **`goTest`:** `run-checks` runs no Go tests. The key switches off only the check `go-test` of [`gh preflight`](../preflight-providers/README.md), which is on where a repository sets nothing.
 
 ## Delivery
 
-The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. `gitHookBudgetMs` has no effect in that copy. Edit it here, never there.
+No repository gets a copy. The action `resolve-run-checks-options` of `melodic-software/ci-workflows` downloads this repository and reads the file there, and the Biome commit hooks read it in the checkout they run from. A change takes effect in every repository with its merge, and a key that the released action does not know fails the checks everywhere. So add support for a new check in `ci-workflows` first, and remove it there last.
 
 ## Language coverage registry
 
@@ -40,7 +40,8 @@ The sync copies the file into `melodic-software/ci-workflows`, next to the `reso
 
 - **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`.
 - **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded.
-- **`binaries`** names the media types of compiled programs and packed files, as the program `file` reports them from the content. The check refuses such a file in every folder, also in `vendor/` and `fixtures/` and under another name, because nobody can review it. The same holds for binary data that `file` does not know, unless the name has a known type. A file that must stay as its publisher released it is listed in `exceptions` with its download address, SHA-256 and reason; the check compares the checksum.
+- **`repositoryExclusions`** names the folders of one repository that hold data and no source, in the shape that [`max-file-lines`](../max-file-lines/README.md#policy-contract-policyjson) uses. A file in them may have any type, also a packed or unknown one, but `programs` stay refused. A repository cannot add such an entry itself.
+- **`binaries`** names the media types of compiled code with its installers (`programs`) and of archives (`packedFiles`), as the program `file` reports them from the content. The check refuses such a file in every folder, also in `vendor/` and `fixtures/` and under another name, because nobody can review it. The same holds for binary data that `file` does not know, unless the name has a known type. A file that must stay as its publisher released it is listed in `exceptions` with its download address, SHA-256 and reason; the check compares the checksum.
 
 A file that a repository leaves out of a tool under `checks.staticAnalysis.tools.<tool>.exclude` in its `automation.json` counts as excluded, with the reason given there, also when another tool still reads it. An entry with a `rule` leaves out one rule only, so the file counts as checked. Such an entry never lets an unknown type pass.
 
@@ -49,4 +50,4 @@ The same holds for a file that `files.includes` in the repository's Biome file l
 Two cases need more than a name:
 
 - A `.tmpl` file fails when the extension before `.tmpl` is unknown.
-- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file.
+- A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file. One formatter and one linter must read such a file in the commit hook; the other tools that the language names, such as ast-grep, may read only its extensions.

@@ -1,4 +1,6 @@
+import { evaluateKnownAccountIds, evaluateModelVersions } from "./added-names.mjs";
 import {
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
@@ -7,7 +9,7 @@ import {
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
-import { evaluateModelVersions } from "./model-versions.mjs";
+import { evaluateNamingFailingFile } from "./failing-file.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -280,6 +282,10 @@ function resolveHelperPool(explicitHelpers, repositoryFiles, fallbackFiles) {
 }
 
 export function evaluatePolicyRatchets(input) {
+  return evaluateNamingFailingFile(evaluateRules, input);
+}
+
+function evaluateRules(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
   const mutationReport = evaluateDiffMutationReport({
@@ -334,7 +340,12 @@ export function evaluatePolicyRatchets(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
+  const gdtoolkitTargets = input.trackedPaths
+    ? input.trackedPaths.map((filePath) => ({ path: filePath }))
+    : [...input.files, ...(input.fixtureFiles ?? [])];
+  classifyBySeverity(evaluateBannedGdtoolkitConfigs(gdtoolkitTargets), mode, buckets);
   classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
+  classifyBySeverity(evaluateKnownAccountIds(input.files, baseFiles, ratchets), mode, buckets);
 
   return {
     ok: buckets.blockingFindings.length === 0,

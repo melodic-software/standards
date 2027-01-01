@@ -12,6 +12,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { readRepositoryName } from "../max-file-lines/git-changes.mjs";
 import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
 import { createBinaryJudge } from "./committed-binaries.mjs";
 
@@ -57,17 +58,16 @@ function indexCoveredLanguages(coveredLanguages, registryPath) {
 }
 
 function indexExclude(exclude, registryPath) {
-  return exclude.map(({ globs, reason }) => {
+  return exclude.map(({ globs, reason, ...rest }) => {
     if (!reason?.trim()) {
       throw new Error(
         `The exclude entry for '${globs.join(", ")}' in ${registryPath} has no reason`,
       );
     }
-    return { reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
+    return { ...rest, reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
   });
 }
 
-// Why: matchesGlob lets no wildcard match a leading dot, but Biome does.
 const withoutDots = (text) => text.replaceAll(".", ":");
 
 function isLeftOutByBiome(file, pattern) {
@@ -134,7 +134,13 @@ export function loadLanguageCoverageRegistry(registryPath = DEFAULT_REGISTRY_PAT
   }
   const exclude = indexExclude(raw.exclude, registryPath);
   requireNoOverlap(raw.coveredLanguages, exclude, registryPath);
-  return { raw, exclude, ...indexCoveredLanguages(raw.coveredLanguages, registryPath) };
+  const repositoryExclusions = indexExclude(raw.repositoryExclusions, registryPath);
+  return {
+    raw,
+    exclude,
+    repositoryExclusions,
+    ...indexCoveredLanguages(raw.coveredLanguages, registryPath),
+  };
 }
 
 export function extractNormalizedExtension(relPath) {
@@ -228,7 +234,11 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function judgeFile({ file, root, registry }) {
+function judgeFile({ file, root, registry, data }) {
+  const dataReason = reasonToExclude(file, data);
+  if (dataReason !== undefined) {
+    return { reason: dataReason };
+  }
   const folder = path.posix.dirname(file);
   const folderReason = reasonToExclude(path.posix.join(folder, NAME_ONLY), registry.exclude);
   if (folderReason !== undefined) {
@@ -262,6 +272,11 @@ function hasKnownType(file, { coveredExtensions, exclude }) {
   return coveredExtensions.has(ext) || reasonToExclude(base, exclude) !== undefined;
 }
 
+function readRepositoryData(root, { repositoryExclusions }) {
+  const repository = readRepositoryName(root)?.toLowerCase();
+  return repositoryExclusions.filter(({ repo }) => repo.toLowerCase() === repository);
+}
+
 export function evaluateLanguageCoverage({
   files,
   root = process.cwd(),
@@ -275,6 +290,7 @@ export function evaluateLanguageCoverage({
         .replace(/^\.\//u, ""),
     )
     .filter(Boolean);
+  const data = readRepositoryData(root, registry);
   const unexplained = repositoryExclude.filter(
     ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
   );
@@ -283,12 +299,13 @@ export function evaluateLanguageCoverage({
     root,
     binaries: registry.raw.binaries,
     isKnownType: (file) => hasKnownType(file, registry),
+    isData: (file) => reasonToExclude(file, data) !== undefined,
   });
   const findings = new Set(unexplained.map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry });
+    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)
@@ -345,16 +362,20 @@ function evaluateLanguageHooks(language, entry, hooks) {
   const findings = [];
   const unhooked = new Set();
   const samples = languageSamples(entry);
-  for (const { role, tool } of claimedTools(entry.capabilities)) {
-    const jobs = hooks.filter((hook) => hook.tools[role]?.includes(tool)).map((hook) => hook.job);
-    const missed = samples.filter((sample) => !jobs.some((job) => jobCovers(job, sample)));
-    if (missed.length === samples.length) {
+  const claims = claimedTools(entry.capabilities);
+  const isHooked = ({ role, tool }, sample) =>
+    hooks.some(({ job, tools }) => tools[role]?.includes(tool) && jobCovers(job, sample));
+  const isLeftToOtherTool = ({ role }, sample) =>
+    sample === NAME_ONLY && claims.some((claim) => claim.role === role && isHooked(claim, sample));
+  for (const claim of claims) {
+    const { role, tool } = claim;
+    const unread = samples.filter((sample) => !isHooked(claim, sample));
+    const missed = unread.filter((sample) => !isLeftToOtherTool(claim, sample));
+    const hasNoHook = unread.length === samples.length;
+    if (hasNoHook) {
       unhooked.add(`${role} ${tool}`);
     }
-    if (
-      missed.length > 0 &&
-      !(missed.length === samples.length && entry.noCommitHook?.[role]?.[tool])
-    ) {
+    if (missed.length > 0 && !(hasNoHook && entry.noCommitHook?.[role]?.[tool])) {
       findings.push({
         rule: "language-hook-missing",
         message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,

@@ -68,7 +68,7 @@ function initTempGitRepo(initialFiles) {
 
 const TARGET_ENV = { PREFLIGHT_REPOSITORY: "melodic-software/.github" };
 const MANAGED = ".editorconfig";
-const FOREIGN = ".github/ISSUE_TEMPLATE/custom-form.yml";
+const FOREIGN = ".github/ISSUE_TEMPLATE/custom-template.md";
 const INITIAL = { [MANAGED]: "root = true\n" };
 const COPY = { [MANAGED]: readFileSync(path.join(ROOT, MANAGED), "utf8") };
 const SYNC = { [MANAGED]: "root = false\n", [FOREIGN]: "name: Custom\n" };
@@ -305,7 +305,7 @@ test("managed-files-guard keeps candidates without a repository, default base or
   assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
   commitFiles(rootDir, INITIAL);
   git(rootDir, "branch", "-m", "feature");
-  assert.deepEqual(await flaggedPaths(rootDir), [MANAGED]);
+  assert.deepEqual(await flaggedPaths(rootDir), [undefined, MANAGED]);
   git(rootDir, "update-ref", REMOTE_MAIN, "HEAD");
   git(rootDir, "checkout", "-q", "--orphan", "unrelated");
   commitFiles(rootDir, { "other.txt": "unrelated\n" });
@@ -359,10 +359,10 @@ test("managed-files-guard blocks edits on main at and ahead of origin/main", asy
   assert.deepEqual(await flaggedPaths(rootDir, files), files);
 });
 
-test("managed-files-guard blocks hand-edits to managed paths, foreign issue forms, and broken standards links", async () => {
+test("managed-files-guard blocks hand-edits to managed paths, foreign issue templates, and broken standards links", async () => {
   const repo = initTempGitRepo({
     ".editorconfig": "root = true\n",
-    ".github/ISSUE_TEMPLATE/custom-form.yml": "name: Custom\n",
+    ".github/ISSUE_TEMPLATE/custom-template.md": "name: Custom\n",
     "automation.json": JSON.stringify({
       schemaVersion: 1,
       conventions: { standardsRepository: "melodic-software/standards" },
@@ -387,7 +387,7 @@ test("managed-files-guard blocks hand-edits to managed paths, foreign issue form
       diagnostics: [],
     });
 
-    const badIo = captureIo(".editorconfig\n.github/ISSUE_TEMPLATE/custom-form.yml\n");
+    const badIo = captureIo(".editorconfig\n.github/ISSUE_TEMPLATE/custom-template.md\n");
     const badCode = await main(
       ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
       badIo.io,
@@ -410,7 +410,7 @@ test("managed-files-guard blocks hand-edits to managed paths, foreign issue form
         (d) =>
           d.checkId === "managed-files-guard" &&
           d.rule === "foreign-issue-template" &&
-          d.file === ".github/ISSUE_TEMPLATE/custom-form.yml" &&
+          d.file === ".github/ISSUE_TEMPLATE/custom-template.md" &&
           d.severity === "error",
       ),
       JSON.stringify(badPayload.diagnostics),

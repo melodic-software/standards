@@ -36,7 +36,7 @@ resolves relative to this directory.
 | azure-naming | creating, naming or tagging an Azure resource; declaring Azure resources in code | engineering/azure-naming.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | check-placement | adding or moving a formatter, linter, type check, test, scanner or guard; choosing between a session hook, a git hook and CI; making a check block | engineering/check-placement.md |
-| cloud-orchestration | orchestrating local and cloud runs through `gh preflight` and `cloud-delegate` (headroom probing, dispatch, event-driven waits, and artifact synthesis) | process/cloud-orchestration.md |
+| cloud-orchestration | deciding what may run in the cloud, and what may start without asking | process/cloud-orchestration.md |
 | code-comments | adding, keeping or removing a code comment, a doc comment or a suppression | engineering/code-comments.md |
 | code-organization | writing code that another product, tool or pipeline could use, moving a helper to a shared place, copying a file from another repository, or changing what a module exposes | engineering/code-organization.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
@@ -50,8 +50,9 @@ resolves relative to this directory.
 | domain-driven-design | modeling a domain with entities, value objects, aggregates, domain events or repositories; naming types and operations in the language of the domain | engineering/domain-driven-design.md |
 | enforceability-tiers | writing or reviewing a convention; deciding whether a tool, a tool plus a person, or judgment alone can enforce it | engineering/enforceability-tiers.md |
 | engineering-philosophy | any non-trivial design decision; choosing defaults for failures, timeouts, retries, idempotency or platform support | engineering/engineering-philosophy.md |
-| filing-prs-and-issues | running a full test suite, opening a pull request or filing an issue: where the suite runs, the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
+| filing-prs-and-issues | running a full test suite, opening a pull request, filing an issue, or storing images, videos, reports, long logs or another file to keep: where the suite runs, the title rule, body sections, linkage line, the place of evidence, issue templates and sections per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
+| github-api-rate-limits | calling the GitHub API or `gh` from a script, loop or agent session; waiting for a pull request or workflow run; many writes in a row; a rate-limit error | engineering/github-api-rate-limits.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
@@ -66,11 +67,12 @@ resolves relative to this directory.
 | shareable-artifact-design | building or changing a plugin, template, workflow, script or configuration component that others will adopt | engineering/shareable-artifact-design.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
+| testing-strategy | deciding where a constraint or test belongs or which tests run on a pull request, in the merge queue or on a schedule, selecting unit, integration, E2E, or property-based testing, setting deterministic PBT seeds, or enforcing anti-tautology rules | engineering/testing-strategy.md |
 | upstream-contributions | checking an external project's contribution policy and filing human-authored reports when AI-generated contributions are banned | process/upstream-contributions.md |
 
 Executable contracts graduated out of this prose index live in their owning tools:
 
-- **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`.
+- **Labels:** a new or changed label goes through `melodic-software/github-iac`, which tests its name.
 
 ## Changing a normative file
 

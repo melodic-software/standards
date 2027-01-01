@@ -7,8 +7,13 @@ preview = true
 explicit-preview-rules = true
 
 select = [
+  "ANN001",
+  "ANN002",
+  "ANN003",
+  "ANN2",
   "F",
-  "E", "W",
+  "E",
+  "W",
   "I",
   "N",
   "UP",
@@ -31,8 +36,6 @@ select = [
   "PLR1702",
   "PLW1514",
   "FIX",
-  "TD002",
-  "TD003",
   "ERA",
   "RUF",
 ]
@@ -41,13 +44,7 @@ ignore = [
   # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
-  # false-positive: FIX002 also flags TODO(#12), which names its issue; TD002 and TD003 flag a TODO that names none:
-  # https://docs.astral.sh/ruff/rules/line-contains-todo/
-  "FIX002",
 ]
-
-[lint.mccabe]
-max-complexity = 12
 
 [lint.pylint]
 max-args = 5
@@ -65,6 +62,9 @@ allow-magic-value-types = []
 "**/constants.py" = ["PLR2004"]
 "**/constants/**" = ["PLR2004"]
 
+[lint.isort]
+split-on-trailing-comma = false
+
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
@@ -75,5 +75,6 @@ ban-relative-imports = "all"
 [format]
 quote-style = "double"
 indent-style = "space"
+skip-magic-trailing-comma = true
 docstring-code-format = true
 docstring-code-line-length = "dynamic"

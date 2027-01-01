@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
+import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   CODEPOINT_RULES,
   DEFAULT_RATCHETS,
+  evaluateBannedGdtoolkitConfigs,
   evaluateBidiUnicode,
   evaluateCantFailTests,
   evaluateContextBudgets,
@@ -15,6 +19,7 @@ import {
   scanRepositoryEntriesForBidiUnicode,
 } from "./lib/code-scanners.mjs";
 import { evaluatePolicyRatchets, resolvePolicyRatchetSettings } from "./lib/evaluator.mjs";
+import { commitFiles, git, useRepository, writeFiles } from "./test-repository.mjs";
 
 test("bidi-unicode covers all 10 standards codepoint rules, UTF-16, invalid UTF-8, and binary exclusions", () => {
   assert.equal(CODEPOINT_RULES.length, 10);
@@ -568,4 +573,194 @@ test("resolvePolicyRatchetSettings defaults banIfFormatPacking to error and resp
     resolvePolicyRatchetSettings({ banIfFormatPacking: "off" }).banIfFormatPacking,
     "off",
   );
+});
+
+const MORE_THAN_THE_STACK_HOLDS = 200_000;
+const ZERO_WIDTH_SPACE = String.fromCodePoint(0x200b);
+
+for (const [name, evaluate, file] of [
+  [
+    "bidi, text",
+    evaluateBidiUnicode,
+    { path: "notes.md", content: ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS) },
+  ],
+  [
+    "bidi, bytes",
+    evaluateBidiUnicode,
+    { path: "data.npz", bytes: Buffer.from(ZERO_WIDTH_SPACE.repeat(MORE_THAN_THE_STACK_HOLDS)) },
+  ],
+  [
+    "cant-fail",
+    evaluateCantFailTests,
+    { path: "a.test.js", content: "it.only();\n".repeat(MORE_THAN_THE_STACK_HOLDS) },
+  ],
+  [
+    "cant-fail, one test",
+    evaluateCantFailTests,
+    {
+      path: "test_a.py",
+      content: `def test_a():\n${" assert 1\n".repeat(MORE_THAN_THE_STACK_HOLDS)}`,
+    },
+  ],
+]) {
+  test(`a large file reports each of its findings (${name})`, () => {
+    const { length } = evaluate([file]);
+    assert.equal(length, MORE_THAN_THE_STACK_HOLDS);
+  });
+}
+
+test("a file that is not text gets one finding, and the same file as UTF-8 gets one per character", () => {
+  const categoriesOf = (bytes) =>
+    evaluateBidiUnicode([{ path: "model.glb", bytes }]).map(({ category }) => category);
+  const hidden = Buffer.from(ZERO_WIDTH_SPACE.repeat(2));
+  assert.deepEqual(categoriesOf(Buffer.concat([hidden, Buffer.from([0xff])])), [
+    "unclassified-non-utf8",
+  ]);
+  assert.deepEqual(categoriesOf(hidden), ["zero-width-mark", "zero-width-mark"]);
+  assert.deepEqual(categoriesOf(Buffer.from("plain text")), []);
+});
+
+test("a Pester test after a line with very many comments is scanned", () => {
+  const comments = "<#a#>".repeat(MORE_THAN_THE_STACK_HOLDS);
+  const content = `It "a" {\n $a | ${comments}\n Should -Be 1\n}\nIt "b" {\n $a = 1\n}\n`;
+  const findings = evaluateCantFailTests([{ path: "Sample.Tests.ps1", content }]);
+  assert.deepEqual(
+    findings.map(({ line }) => line),
+    [5],
+  );
+});
+
+const GLTF_HEADER = Buffer.from("glTF\x02\0\0\0\x64\0\0\0");
+
+for (const [name, path, bytes, place] of [
+  ["zero bytes", "data.npz", Buffer.alloc(100), [1, 1]],
+  ["a glTF header", "model.glb", GLTF_HEADER, [1, 6]],
+  ["text and then zero bytes", "data.npz", Buffer.from(`${"a\n".repeat(9000)}b\0\0`), [9001, 2]],
+  ["a text file with zero bytes", "notes.md", Buffer.from(`a\n${ZERO_WIDTH_SPACE}é\0\0`), [2, 3]],
+  ["UTF-16", "notes.md", Buffer.from("\u{feff}hi", "utf16le"), [1, 2]],
+]) {
+  test(`a file with NUL bytes gets one finding: ${name}`, () => {
+    const findings = evaluateBidiUnicode([{ path, bytes }]);
+    assert.deepEqual(
+      findings.map(({ category, line, column }) => [category, line, column]),
+      [["nul-byte", ...place]],
+    );
+  });
+}
+
+test("the NUL message names the line, and .gitattributes only where it has an effect", () => {
+  const messageFor = (path) =>
+    evaluateBidiUnicode([{ path, bytes: Buffer.from("a\nb\0") }])[0].message;
+  for (const path of ["notes.md", "model.glb"]) {
+    assert.match(messageFor(path), /NUL bytes, the first at line 2\. Fix: delete them/u);
+  }
+  assert.match(messageFor("model.glb"), /mark it binary in \.gitattributes/u);
+  assert.doesNotMatch(messageFor("notes.md"), /gitattributes/u);
+});
+
+test("a file with NUL bytes that is marked binary gets no finding", () => {
+  const files = [{ path: "model.glb", bytes: GLTF_HEADER }];
+  assert.deepEqual(evaluateBidiUnicode(files, "error", new Set(["model.glb"])), []);
+});
+
+test("text with other control characters keeps a finding for each blocked one", () => {
+  const bytes = Buffer.from(`a\x01\x1b${String.fromCodePoint(0x202e)}\n${ZERO_WIDTH_SPACE}`);
+  assert.deepEqual(
+    evaluateBidiUnicode([{ path: "data.npz", bytes }]).map(({ category, line }) => [
+      category,
+      line,
+    ]),
+    [
+      ["bidi-override", 1],
+      ["zero-width-mark", 2],
+    ],
+  );
+});
+
+test("ban-gdtoolkit-config blocks root and nested gdlintrc/gdformatrc files even when empty", () => {
+  const banned = [
+    ".gdlintrc",
+    "gdlintrc",
+    ".gdformatrc",
+    "gdformatrc",
+    "addons/demo/.gdlintrc",
+    "sub/gdformatrc",
+  ];
+  const allowed = ["scripts/player.gd", "docs/gdlintrc.md", "tools/my-gdlintrc.yaml"];
+  const findings = evaluateBannedGdtoolkitConfigs(
+    [...banned, ...allowed].map((path) => ({ path, content: "" })),
+  );
+  assert.deepEqual(
+    findings.map(({ rule, file, line }) => [rule, file, line]),
+    banned.map((file) => ["ban-gdtoolkit-config", file, 1]),
+  );
+});
+
+test("ban-gdtoolkit-config catches symlinked and fixture gdlintrc/gdformatrc paths end-to-end", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, {
+    "automation.json": JSON.stringify({ checks: { ratchets: { mode: "enforcing" } } }),
+    "target.txt": "max-line-length: 120\n",
+  });
+  writeFiles(rootDir, { "fixtures/.gdformatrc": "line-length: 100\n" });
+  mkdirSync(path.join(rootDir, "addons/demo"), { recursive: true });
+  symlinkSync("../../target.txt", path.join(rootDir, "addons/demo/.gdlintrc"));
+  git(rootDir, "add", "addons/demo/.gdlintrc", "fixtures/.gdformatrc");
+
+  const staged = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(staged.ok, false);
+  assert.deepEqual(
+    staged.blockingFindings
+      .filter(({ rule }) => rule === "ban-gdtoolkit-config")
+      .map(({ file }) => file)
+      .sort(),
+    ["addons/demo/.gdlintrc", "fixtures/.gdformatrc"],
+  );
+
+  git(rootDir, "commit", "-q", "-m", "add banned configs");
+  const tracked = runPolicyRatchets({ rootDir });
+  assert.equal(tracked.ok, false);
+  assert.deepEqual(
+    tracked.blockingFindings
+      .filter(({ rule }) => rule === "ban-gdtoolkit-config")
+      .map(({ file }) => file)
+      .sort(),
+    ["addons/demo/.gdlintrc", "fixtures/.gdformatrc"],
+  );
+
+  git(rootDir, "rm", "-q", "addons/demo/.gdlintrc", "fixtures/.gdformatrc");
+  const stagedRemoval = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(
+    stagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const changedRemoval = runPolicyRatchets({ rootDir, changedOnly: true });
+  assert.equal(
+    changedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+  const fullAfterRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    fullAfterRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+
+  git(rootDir, "checkout", "HEAD", "--", "fixtures/.gdformatrc");
+  rmSync(path.join(rootDir, "fixtures/.gdformatrc"));
+  const unstagedRemoval = runPolicyRatchets({ rootDir });
+  assert.equal(
+    unstagedRemoval.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+    0,
+  );
+
+  git(rootDir, "checkout", "HEAD", "--", "addons/demo/.gdlintrc");
+  rmSync(path.join(rootDir, "addons"), { recursive: true, force: true });
+  writeFiles(rootDir, { addons: "replaced directory with regular file\n" });
+  for (const options of [{ rootDir }, { rootDir, changedOnly: true }]) {
+    const replacedDir = runPolicyRatchets(options);
+    assert.equal(
+      replacedDir.blockingFindings.filter(({ rule }) => rule === "ban-gdtoolkit-config").length,
+      0,
+    );
+  }
 });

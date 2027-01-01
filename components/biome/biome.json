@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "$schema": "https://biomejs.dev/schemas/latest/schema.json",
   "root": false,
   "linter": {
     "enabled": true,
@@ -7,6 +7,8 @@
       "preset": "recommended",
       "complexity": { "useArrayFind": "error" },
       "correctness": {
+        "noPrivateImports": "error",
+        "noUndeclaredVariables": { "level": "error", "options": { "checkTypes": false } },
         "noUnusedImports": "error",
         "noUnusedPrivateClassMembers": "error",
         "noUnusedVariables": "error"
@@ -14,6 +16,7 @@
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
+        "noMutableExports": "error",
         "useAwaitThenable": "error",
         "useExhaustiveSwitchCases": "error",
         "useRegexpExec": "error"
@@ -79,6 +82,9 @@
       },
       "suspicious": {
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
+        "noConstantBinaryExpressions": "error",
+        "noDuplicateDependencies": "error",
+        "noEvolvingTypes": "error",
         "noExplicitAny": "error",
         "noImportCycles": "error",
         "noSkippedTests": "error",
@@ -126,18 +132,40 @@
     }
   },
   "javascript": {
+    "globals": ["AsyncDisposableStack", "DisposableStack", "SuppressedError"],
     "formatter": {
       "quoteStyle": "double",
       "semicolons": "always",
       "trailingCommas": "all",
       "arrowParentheses": "always",
-      "bracketSpacing": true
+      "bracketSpacing": true,
+      "expand": "never"
     }
   },
   "overrides": [
     {
       "includes": ["**/packages.lock.json"],
       "formatter": { "enabled": false }
+    },
+    {
+      "includes": ["**/*.mjs", "**/*.mts", "**/*.ts", "**/*.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noGlobalDirnameFilename": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.test.*", "**/*.spec.*"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noFocusedTests": "error"
+          }
+        }
+      }
     }
   ],
   "assist": {

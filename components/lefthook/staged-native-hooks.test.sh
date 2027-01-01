@@ -164,6 +164,24 @@ check_hadolint() {
 }
 check_hadolint
 
+check_lint_awk() {
+  local job=standards-lint-awk
+  assert_contains "$job says to correct the syntax" "$(stated_text standards-lint-awk)" 'Correct the Awk syntax at each file:line'
+  mkdir -p "$consumer/lib"
+  printf 'function double(n) {\n  return n * 2\n}\n' >"$consumer/lib/double.awk"
+  printf '{ total += $1 }\nEND { print total\n' >"$consumer/sum.awk"
+  expect_job_fails 'a missing brace behind a valid file' 'sum.awk:2: ' "$job" lib/double.awk sum.awk
+  printf '{ total += $1 }\nEND { print total }\n' >"$consumer/sum.awk"
+  expect_stated_fix_passes 'the missing brace' "$job" lib/double.awk sum.awk
+  printf 'BEGIN { while ((getline line < "names.txt") > 0) print line; system("exit 1") }\n' >"$consumer/sum.awk"
+  expect_stated_fix_passes 'a program that reads files and starts others, without running it' "$job" sum.awk
+}
+if command -v gawk >/dev/null 2>&1; then
+  check_lint_awk
+else
+  skip_case 'gawk not installed'
+fi
+
 write_unit() {
   printf '%s\n' '[Unit]' 'Description=Test' '[Service]' "${@:2}" >"$consumer/$1"
 }
@@ -180,6 +198,25 @@ check_lint_systemd() {
   expect_stated_fix_passes 'the right name of the setting' "$job" app.service other/app.service
   write_unit app.service 'ExecStart=/opt/not-on-this-machine'
   expect_stated_fix_passes 'a program that this machine does not have' "$job" app.service
+
+  write_unit web.service 'Restrat=always' 'ExecStart=/bin/true'
+  printf '%s\n' '[Socket]' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_stated_fix_passes 'an unknown setting in a unit that is not staged' "$job" web.socket
+  printf '%s\n' '[Socket]' 'Listen=/run/web.sock' 'ListenStream=/run/web.sock' >"$consumer/web.socket"
+  expect_job_fails 'an unknown setting beside one in a unit that is not staged' 'web.socket:2: Unknown key' "$job" web.socket
+  assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
+  write_unit worker@.service 'Type=oneshot'
+  expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
+
+  local stand_in="$work/broken-systemd" failure message
+  mkdir "$stand_in"
+  for failure in '1|Failed to initialize manager: No medium found' '1|Failed to setup working directory: No space left on device' '1|' \
+    '127|systemd-analyze: error while loading shared libraries: libsystemd-shared.so'; do
+    message="${failure#*|}"
+    printf '#!/bin/sh\necho "%s"\nexit %s\n' "$message" "${failure%%|*}" >"$stand_in/systemd-analyze"
+    chmod +x "$stand_in/systemd-analyze"
+    PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that judged no unit' "judged no unit (exit ${failure%%|*}): ${message:-no message}" "$job" web.socket
+  done
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
   check_lint_systemd
@@ -274,107 +311,5 @@ check_lychee_offline() {
   printf '{ "checks": {} }\n' >"$consumer/automation.json"
 }
 check_lychee_offline
-
-check_pre_push_shellcheck() {
-  local job=standards-pre-push-shellcheck repo="$work/pre-push-sc" origin_bare="$work/pre-push-origin.git"
-  assert_contains "$job says to fix ShellCheck finding" "$(stated_text standards-pre-push-shellcheck)" 'Fix the ShellCheck finding'
-  if ! command -v shellcheck >/dev/null 2>&1; then
-    skip_case 'shellcheck not installed'
-    return 0
-  fi
-
-  if command -v lefthook >/dev/null 2>&1; then
-    local val_repo="$work/validate-pre-push-extras"
-    make_repo "$val_repo"
-    cp "$root"/components/lefthook/*.yaml "$val_repo/"
-    printf 'extends:\n  - pre-push-extras.yaml\n' >"$val_repo/lefthook.yml"
-    (cd "$val_repo" && lefthook validate >/dev/null 2>&1)
-    assert_exit 'lefthook validate accepts components/lefthook/pre-push-extras.yaml' 0 "$?"
-  fi
-
-  git init -q --bare "$origin_bare"
-  make_repo "$repo"
-  git -C "$repo" remote add origin "$origin_bare"
-  printf '#!/usr/bin/env bash\nset -euo pipefail\necho "base"\n' >"$repo/unchanged.sh"
-  chmod +x "$repo/unchanged.sh"
-  git -C "$repo" add -A
-  git -C "$repo" commit -q -m "seed"
-  base_sha="$(git -C "$repo" rev-parse HEAD)"
-  git -C "$repo" push -q origin HEAD:refs/heads/main
-
-  printf '#!/usr/bin/env bash\nf() {\n  return 0\n  echo "dead"\n}\nf\n' >"$repo/dataflow.sh"
-  chmod +x "$repo/dataflow.sh"
-  git -C "$repo" add dataflow.sh
-  git -C "$repo" commit -q -m "add unreachable command"
-  tip_sha="$(git -C "$repo" rev-parse HEAD)"
-
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
-  rc=$?
-  assert_nonzero "$job catches SC2317 dataflow finding on branch-changed shell file" "$rc"
-  assert_contains "$job reports SC2317 on dataflow.sh" "$out" 'SC2317'
-
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"(delete) 0000000000000000000000000000000000000000 refs/heads/old $base_sha" 2>&1)"
-  rc=$?
-  assert_exit "$job skips checked-out HEAD on deletion-only push" 0 "$rc"
-
-  rm -f "$repo/dataflow.sh"
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
-  rc=$?
-  assert_nonzero "$job checks pushed tip even after unstaged working-tree deletion" "$rc"
-  assert_contains "$job still reports SC2317 after unstaged deletion" "$out" 'SC2317'
-  git -C "$repo" checkout -q -- dataflow.sh
-
-  git -C "$repo" checkout -q -b other-branch "$base_sha"
-  mkdir -p "$repo/.lefthook"
-  printf 'printf executed >"%s/untrusted-ran"\n' "$work" >"$repo/.lefthook/shellcheck-sources.sh"
-  printf '#!/usr/bin/env bash\ng() {\n  exit 0\n  echo "unreachable"\n}\ng\n' >"$repo/other-only.sh"
-  chmod +x "$repo/other-only.sh"
-  git -C "$repo" add .lefthook/shellcheck-sources.sh other-only.sh
-  git -C "$repo" commit -q -m "other branch finding"
-  other_tip="$(git -C "$repo" rev-parse HEAD)"
-  git -C "$repo" checkout -q main
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/other-branch $other_tip refs/heads/other-branch $base_sha" 2>&1)"
-  rc=$?
-  assert_nonzero "$job checks pushed non-HEAD branch absent from working tree" "$rc"
-  assert_contains "$job reports SC2317 on non-HEAD branch script" "$out" 'SC2317'
-  assert_file_absent "$job does not execute shellcheck-sources.sh from un-checked-out ref" "$work/untrusted-ran"
-
-  printf '#!/usr/bin/env bash\nf() {\n  return 0\n}\nf\n' >"$repo/dataflow.sh"
-  mkdir -p "$repo/.lefthook" "$repo/gen"
-  printf 'export GEN_VAL=1\n' >"$repo/gen/untracked.sh"
-  printf '# shellcheck shell=sh\nmkdir -p "$1/gen" && cp gen/untracked.sh "$1/gen/untracked.sh"\n' >"$repo/.lefthook/shellcheck-sources.sh"
-  printf '#!/usr/bin/env bash\n# shellcheck source=gen/untracked.sh\n. gen/untracked.sh\necho "$GEN_VAL"\n' >"$repo/uses-gen.sh"
-  chmod +x "$repo/uses-gen.sh"
-  git -C "$repo" add dataflow.sh .lefthook/shellcheck-sources.sh uses-gen.sh
-  git -C "$repo" commit -q -m "remove unreachable command and source untracked helper"
-  tip_sha="$(git -C "$repo" rev-parse HEAD)"
-
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
-  rc=$?
-  assert_exit "$job passes after stated fix and resolves untracked sources from checked-out root" 0 "$rc"
-  rm -rf "$repo/gen" "$repo/.lefthook"
-
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $tip_sha" 2>&1)"
-  rc=$?
-  assert_exit "$job passes when no shell files changed in push range" 0 "$rc"
-
-  local no_sc="$work/no-sc-bin" tool
-  mkdir -p "$no_sc"
-  for tool in bash cat git grep head mktemp rm sed sh sort tr xargs; do
-    if command -v "$tool" >/dev/null 2>&1; then
-      printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$tool")" >"$no_sc/$tool"
-      chmod +x "$no_sc/$tool"
-    fi
-  done
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 PATH="$no_sc" /bin/sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
-  rc=$?
-  assert_exit "$job fails an agent when shellcheck is missing" 1 "$rc"
-  assert_contains "$job gives push skip command to agent" "$out" 'git -c checks.skipmissing=shellcheck push'
-  out="$(cd "$repo" && env -u GITHUB_ACTIONS -u CLAUDECODE -u AI_AGENT PATH="$no_sc" /bin/sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
-  rc=$?
-  assert_exit "$job fails for a person too when shellcheck is missing" 1 "$rc"
-  assert_contains "$job tells a person what to install" "$out" 'FAIL: shellcheck missing. Install: '
-}
-check_pre_push_shellcheck
 
 [[ $FAILED -eq 0 ]] || exit 1

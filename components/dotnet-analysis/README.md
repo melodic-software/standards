@@ -84,7 +84,8 @@ explicitly own their analyzer pipeline.
 
 ## Vertical-slice architecture tests and test naming
 
-For cross-slice dependency boundaries, prefer
+Where two parts can be separate projects, leave out the project reference: the compiler
+then refuses the dependency. For cross-slice dependency boundaries within a project, prefer
 [`ArchUnitNET`](https://github.com/TNG/ArchUnitNET) (`0.13.5`+) in architecture
 test projects over the unmaintained `NetArchTest.Rules` package:
 

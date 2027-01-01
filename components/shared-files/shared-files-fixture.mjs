@@ -50,7 +50,7 @@ export function commit(folder, files) {
 
 function createRepository(folder, files) {
   fs.mkdirSync(folder);
-  git(folder, "init", "--quiet", "--initial-branch=trunk");
+  git(folder, "init", "--quiet", "--template=", "--initial-branch=trunk");
   return commit(folder, files);
 }
 
@@ -65,17 +65,14 @@ export function redirect(addresses) {
   ]);
 }
 
-export function setUp(t) {
-  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "shared-files-test-")));
-  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
-  const [tools, parts, consumer] = ["tools", "parts", "consumer"].map((name) =>
-    path.join(top, name),
-  );
-  const toolCommit = createRepository(tools, {
+function createTemplate() {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "shared-files-template-"));
+  process.once("exit", () => fs.rmSync(folder, { recursive: true, force: true }));
+  const toolCommit = createRepository(path.join(folder, "tools"), {
     [TOOL_PATH]: read("fetch-shared-files.mjs"),
     [STARTER_PATH]: read("shared-files.mjs"),
   });
-  const firstCommit = createRepository(parts, {
+  const firstCommit = createRepository(path.join(folder, "parts"), {
     "ui/button.js": "first\r\n",
     "ui/icon.bin": Buffer.from([0, 255, 10, 13]),
     "secret/plan.txt": "not wanted",
@@ -84,11 +81,32 @@ export function setUp(t) {
     tool: { repository: TOOL_REPOSITORY, commit: toolCommit, path: TOOL_PATH },
     homes: [{ repository: PARTS_REPOSITORY, commit: firstCommit, to: PARTS_FOLDER, paths: ["ui"] }],
   };
-  createRepository(consumer, {
+  createRepository(path.join(folder, "consumer"), {
     "shared-files.mjs": read("shared-files.mjs"),
     "shared-files.json": JSON.stringify(manifest),
     ".gitignore": "/.shared-files/\n",
   });
+  write(folder, {
+    "record-pauses.mjs": `import fs from "node:fs";
+Atomics.wait = (_cells, _index, _value, milliseconds) => {
+  fs.appendFileSync(new URL("pauses", import.meta.url), \`\${milliseconds}\\n\`);
+  return "timed-out";
+};`,
+    pauses: "",
+  });
+  return { folder, manifest };
+}
+
+const template = createTemplate();
+
+export function setUp(t) {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "shared-files-test-")));
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  fs.cpSync(template.folder, top, { recursive: true });
+  const manifest = structuredClone(template.manifest);
+  const [tools, parts, consumer] = ["tools", "parts", "consumer"].map((name) =>
+    path.join(top, name),
+  );
 
   const online = redirect({
     [TOOL_REPOSITORY]: pathToFileURL(tools).href,
@@ -96,7 +114,12 @@ export function setUp(t) {
   });
   const nowhere = pathToFileURL(path.join(top, "unreachable")).href;
   const offline = redirect({ [TOOL_REPOSITORY]: nowhere, [PARTS_REPOSITORY]: nowhere });
-  const environmentWith = (extra) => ({ ...ENVIRONMENT, ...extra });
+  const recordPauses = `--import=${pathToFileURL(path.join(top, "record-pauses.mjs")).href}`;
+  const environmentWith = (extra) => ({
+    ...ENVIRONMENT,
+    NODE_OPTIONS: `${ENVIRONMENT.NODE_OPTIONS ?? ""} ${recordPauses}`,
+    ...extra,
+  });
   return {
     parts,
     tools,
@@ -130,6 +153,8 @@ export function setUp(t) {
       return ref;
     },
     read: (name) => fs.readFileSync(path.join(consumer, name), "utf8"),
+    pauses: () =>
+      fs.readFileSync(path.join(top, "pauses"), "utf8").split("\n").filter(Boolean).map(Number),
     has: (name) => fs.existsSync(path.join(consumer, name)),
   };
 }

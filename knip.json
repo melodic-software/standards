@@ -4,11 +4,13 @@
     ".": {
       "entry": [
         "components/command-timing/compare-times.mjs",
-        "components/lefthook/lib/{automation-conventions-query,biome-run,policy-ratchets-staged}.mjs",
+        "components/global-agent-instructions/evals/{check-grader,compare-graders,history,run}.mjs",
+        "components/lefthook/lib/{automation-conventions-query,biome-run,go-staged,policy-ratchets-staged,ty-staged}.mjs",
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",
         "components/shared-files/{fetch-shared-files,shared-files}.mjs",
-        "components/vendor-module-purity/vendor-module-purity.mjs"
+        "components/vendor-module-purity/vendor-module-purity.mjs",
+        "harness/use-test-git-settings.mjs"
       ],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]
     },
@@ -23,13 +25,13 @@
   "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
   "ignoreBinaries": [
     "file",
-    "gawk",
     "go",
     "golangci-lint",
     "hyperfine",
     "lychee",
     "ruff",
     "sha256sum",
+    "tombi",
     "ty"
   ]
 }

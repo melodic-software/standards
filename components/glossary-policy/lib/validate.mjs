@@ -53,38 +53,6 @@ export function normalizeFilesInput(files, trackedPaths) {
   return { fileMap, allPaths };
 }
 
-function validateStagedBytes({ discovery, mapContent, parsedByPath, config }) {
-  const findings = [];
-  const mapBytes = Buffer.byteLength(mapContent, "utf8");
-  if (mapBytes > config.mapMaxBytes) {
-    findings.push({
-      rule: "glossary-map-max-bytes",
-      file: discovery.mapPath,
-      line: 1,
-      message: `Glossary map size is ${mapBytes} bytes, exceeding mapMaxBytes (${config.mapMaxBytes} bytes).`,
-      remediation: "Shorten context descriptions and link to the glossary entries for details.",
-    });
-  }
-
-  const contributors = discovery.additionalGlossaries.filter((file) => parsedByPath.has(file));
-  const totalBytes = contributors.reduce(
-    (sum, file) => sum + parsedByPath.get(file).byteLength,
-    mapBytes,
-  );
-  if (totalBytes > config.maxTotalBytes) {
-    findings.push({
-      rule: "glossary-max-total-bytes",
-      file: discovery.hasMap ? discovery.mapPath : contributors[0],
-      line: 1,
-      message: `Staged glossary files total ${totalBytes} bytes, exceeding maxTotalBytes (${config.maxTotalBytes} bytes).`,
-      remediation:
-        "Prune unused terms and link to shared definitions instead of repeating them across files.",
-      relatedFiles: contributors,
-    });
-  }
-  return findings;
-}
-
 function validateReadmePointer({ discovery, fileMap, allPaths, config }) {
   if (!config.requireReadmePointer) {
     return [];
@@ -166,7 +134,6 @@ export function validateGlossaries({ files, trackedPaths = null, config, targets
   }
 
   const mapContent = fileMap.get(discovery.mapPath) ?? "";
-  findings.push(...validateStagedBytes({ discovery, mapContent, parsedByPath, config }));
 
   let sharedTermCount = 0;
   if (

@@ -4,7 +4,7 @@
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
 writing one, whatever tool, harness or model writes it. The rules are generated from the three
-records that the gates, forms, and issue-field checks read:
+records that the gates, templates, and issue-field checks read:
 [`policy.json`](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json) for pull requests,
 [`contract.json`](https://github.com/melodic-software/standards/blob/main/components/issue-body-contract/contract.json) for issue bodies,
 and [`fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json) for organization issue
@@ -12,9 +12,9 @@ types and fields.
 How labels, fields and triage work is the
 [issue-tracker playbook](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md)'s.
 
-This guide is the organization default. Where a repository's own PR template, issue forms or
+This guide is the organization default. Where a repository's own PR template, issue templates or
 `AGENTS.md` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own template and forms over the organization's.
+own templates over the organization's.
 
 ## Pull request title
 
@@ -48,7 +48,7 @@ code spans):
   as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
 - `No related issue: <reason>` when no issue applies. The reason is required.
 
-Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.
+Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification.
 
 Then fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
@@ -63,7 +63,7 @@ The concrete change and how it addresses the problem. Accepted heading alias: `#
 
 ### Verification
 
-Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them.
+Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Where evidence goes: [Evidence](#evidence).
 
 Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
 
@@ -72,31 +72,62 @@ Include these conditional sections only when they apply (omit unused headings ra
 - `## Follow-ups`: Include only when deferring non-blocking work: one bullet per follow-up with an explicit advisory marker and linked issue when filed.
 - `## Not verified`: Include only when a check, platform, or runtime surface could not be verified here. State what was skipped, why, and where it will be verified.
 
-The body contract is advisory: a miss draws a comment instead of a failed check, but it is
-expected. Draft from the repository's PR template, else the
+A miss fails the check `PR Check Contract`. Draft from the repository's PR template, else the
 `melodic-software/.github` default; `gh pr create --body` skips the template.
 
 ## Pull request lifecycle
 
 - **Hold at creation time:** Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `"refuse"`), or apply `needs-human` (the owner must act) or `do-not-merge` (hard merge block) at creation time when drafts are refused.
-- **Check merge queue before pushing:** Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not.
+- **Check merge queue before pushing:** Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not. If `gh pr merge` leaves a pull request that is ready to merge out of the queue, add it with the GraphQL mutation `enqueuePullRequest`, and pass the reviewed commit as `expectedHeadOid`: `mutation { enqueuePullRequest(input: { pullRequestId: "<id>", expectedHeadOid: "<reviewed head sha>" }) { mergeQueueEntry { state position } } }`.
 - **Where tests run:** Repository visibility and the [`WORKFLOWS_DISABLED`](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md) switch decide where the full test suite runs. While editing, run only the tests your change affects (`checks.affectedTestCommand` in `automation.json`, where it is set). Before you open a pull request or push to one, run [`gh preflight facts -R <owner>/<repo>`](https://github.com/melodic-software/gh-preflight#gh-preflight-facts), which reads both, and look at `usageAllowance`. If it is `available`, as for every public repository, and the repository has not switched its own workflows off, the full suite runs on GitHub, so do not run it locally: open the pull request ready unless it must be held, because most repositories start no checks on a draft, and [wait for its checks by events](https://github.com/melodic-software/standards/blob/main/standards/process/cloud-orchestration.md#step-3-park-event-driven), never by polling. On any other answer, or none, the full suite runs locally and must pass first: `checks.prePrCommand`, plus every test suite that CI would run for the change but the command leaves out or skips, for example because a tool is missing. Name in the pull request any suite that your machine cannot run. On a shared machine, a session runs at most one heavy job at a time, such as a full suite or a build.
 - **Synchronized reviewer barrier:** Wait for all configured review surfaces on the current head (both CI review lanes and Codex when enabled) to finish before pushing a fix round, then batch valid fixes into one push rather than chasing partial review feedback.
 - **Round-1 allowlist-first baseline:** When authoring or modifying a heuristic parser or guardrail, establish the allowlist-first invariant in Round 1 (enumerate safe forms explicitly before narrowing heuristics) so later rounds harden edge cases without destabilizing benign inputs.
 - **Review convergence circuit-breaker:** After `loop.review-rounds` review rounds on a PR, only regressions, crashes, security defects, or unmet acceptance criteria block merge; route speculative grammar edge cases on heuristic parsers to a single follow-up hardening issue rather than extending unbounded fix loops.
 - **Capability-based PR lifecycle:** Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); holds for the owner follow the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).
 
+## Evidence
+
+Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
+It has one place:
+
+| For | Place | Command | A single image in the text itself |
+|---|---|---|---|
+| Pull request | a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
+| Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
+
+Never use another place:
+
+- **Refused by `gh preflight`:** A release is a version for others to download and use. It is never storage, not even as a draft. A file to keep that an artifact cannot hold, such as audio, a 3D model or an archive, belongs in a repository, in Git LFS when it is large.
+- **Refused by `gh preflight`:** Nobody else can open a path on one computer.
+- A branch holds changes to merge. It is never storage.
+
+A link or path that is only an example goes into a fenced code block.
+How large a file in Git may be: [Large files](https://github.com/melodic-software/standards/blob/main/components/max-file-lines/README.md#large-files).
+
 ## Issues
 
 Title an issue per [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles).
-Set the Issue Type at filing: `gh issue create --type <Type>`.
+Set the Issue Type at filing: the `type` of the template.
 
-| Kind | `gh issue create` | Issue form |
-|---|---|---|
-| Bug Report | `--type Bug` | `bug-report.yml` |
-| Feature Request | `--type Feature` | `feature-request.yml` |
-| Task | `--type Task` | `task.yml` |
-| Agent-Ready Work Item | no `--type`: triage sets it | `agent-ready.yml` |
+| Kind | Use it for | Template | Issue Type |
+|---|---|---|---|
+| Bug | Something works differently than agreed. | `bug.md` | `Bug` |
+| Feature | Something new for a user. | `feature.md` | `Feature` |
+| Task | Everything else. | `task.md` | `Task` |
+
+To file an issue:
+
+1. Get the native templates of the target repository. This also returns the organization's
+   templates for a repository without its own:
+
+   ```sh
+   gh api graphql -f query='{repository(owner:"OWNER",name:"REPO"){issueTemplates{name body}}}'
+   ```
+
+2. Fill the template of its kind. Keep each heading as written (`## <heading>` or `### <heading>`) and write
+   the answer below it. Delete an optional section that you do not use. Automated and bot-filed
+   issues follow the same template.
+3. Check the filled text and create the issue with `gh preflight issue create --type <bug|feature|task>`.
 
 A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
@@ -104,60 +135,27 @@ it.
 
 The canonical `Work status` values (SSOT: [`fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json)) are `needs-triage`, `confirmed`, `needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `ready`, `agent-ready`, `needs-human`, `deferred`. For the two-stage intake and admission funnel and direct owner fast-path rules, see [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#axis-2-trusted-lane-admission-and-holds-work-status).
 
-Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer, including automated
-and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
-or answered `_No response_`. For a `Bug Report`, `Steps to reproduce`,
-`Expected behavior`, and `Actual behavior` together serve as the verifiable acceptance criteria.
+The sections, each defined once:
 
-### Bug Report
-
-Report an unexpected problem or behavior. Form: `bug-report.yml`.
-
-- `Steps to reproduce` (required): Minimal steps that reproduce the behavior.
-- `Expected behavior` (required): What should happen?
-- `Actual behavior` (required): What actually happens? Include error messages, stack traces, or screenshots.
-- `Severity` (required): How bad is it? Say why under Severity justification.
-- `Severity justification` (required): One sentence: the blast radius, what it blocks, or the data at risk.
-- `Suggested fix location` (optional): The file and function or class where the fix likely belongs, if known. No patch.
-- `Environment` (optional): OS, runtime and tool versions, and anything else relevant.
-
-### Feature Request
-
-Propose a new feature or enhancement. Form: `feature-request.yml`.
-
-- `User story` (required): Who benefits and why?
-- `Acceptance criteria` (required): How do we know this is done? One verifiable, command-proof or observable check per line.
-- `Affected area / component` (optional): Which part of the project would this affect?
-
-### Task
-
-A chore, maintenance task, audit, or other housekeeping item. Form: `task.yml`.
-
-- `Context` (required): What surfaced this, and what leaving it costs.
-- `Proposed work` (required): The concrete next actions.
-- `Acceptance criteria` (required): One verifiable, command-proof or observable check per line.
-- `References` (optional): Rules, files, pull requests, split-issue links (`Part of #<n>`, `Siblings: #<n>`), or docs this relates to.
-
-### Agent-Ready Work Item
-
-Work written as an agent brief. Triage decides its type and whether it is agent-ready. Form: `agent-ready.yml`.
-
-- `Summary` (required): The change, in one line.
-- `Root cause` (optional): Bugs only: unknown, or known: the cause in one line.
-- `Current behavior` (required): What the code does today.
-- `Desired behavior` (required): What is true once this lands, edge cases and failure handling included. The end state, not edit instructions.
-- `Key interfaces` (optional): The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line.
-- `Scope` (optional): For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`).
-- `Acceptance criteria` (required): Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
-- `Out of scope` (required): The neighboring code and features this change leaves as they are.
+- `Goal` (required when filing; every type): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
+- `Questions for @[person]` (optional; every type): Decisions and steps only this person can make or do, each with a recommendation.
+- `Open questions` (optional; every type): What an agent must still find out, as a plain list. An answer moves to "Decisions".
+- `Acceptance criteria` (required before work starts; every type): One result per item with its proof: "Result. Proof: how it is checked." Where evidence goes: [Evidence](#evidence).
+- `Constraints` (optional; every type): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
+- `Out of scope` (optional; every type): What a reader could reasonably expect here but this issue does not do.
+- `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. If there is none: "Not agreed yet."
+- `Actual behavior` (required when filing; Bug): What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code.
+- `Steps to reproduce` (optional; Bug): The shortest command or steps that show it.
+- `Root cause` (optional; Bug): The checked cause. A guess belongs in "Open questions".
+- `Context` (optional; every type): Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked.
+- `Decisions` (optional; every type; folded in a `<details>` block): What was decided, by whom, when and why, newest first. Includes the approval of the goal.
 
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
 live exclusively in the organization `Work status` issue field (`needs-owner-decision`,
 `needs-reporter-info`, `needs-human`) with no mirror label. Three routing and pull-request hold
-labels remain, and each means one thing (defined in `melodic-software/github-iac` `Labels.cs`;
-see the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract) for when work stops for the owner):
+labels remain, and each means one thing (see the [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract) for when work stops for the owner):
 
 - `session-owned`: a local session or swarm is actively driving the issue or pull request, so
   the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
@@ -171,7 +169,7 @@ see the [owner stop contract](https://github.com/melodic-software/standards/blob
   when the lane cannot make the required change (such as a lockfile or interactive environment
   fix). It is not an owner stop.
 
-Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
+Otherwise leave the issue to the automation lanes: file it with the sections above and no routing
 label, and intake triage takes it from there.
 
 ## Named readers

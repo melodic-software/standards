@@ -373,7 +373,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
     "the fleet must require review for yaml throughout standards",
   );
   assert.deepEqual(policy.cooldownDays, { own: 0, patch: 7, minor: 7, major: 7 });
-  assert.equal(policy.cooldownMinimumDays, 7, "the analyzer floor stays the patch class");
   assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
   assert.deepEqual(policy.fastTrack.own, ["melodic-software/*"]);
   assert.deepEqual(Object.keys(policy.trustTiers), ["own", "platform", "ecosystem", "community"]);

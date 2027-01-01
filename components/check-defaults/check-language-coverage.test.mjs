@@ -219,6 +219,10 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
       "scripts/deploy.ps1",
       "game/play.gd",
       "queries/metrics.sql",
+      "shaders/effect.wgsl",
+      "shaders/effect.gdshader",
+      "addon/Demo/Demo.toc",
+      "assets/texture.tga",
       "docs/guide.md",
       "config/settings.toml",
       "assets/icon.webp",
@@ -416,41 +420,69 @@ test("the real registry matches the real pipeline", async () => {
   assert.deepEqual(findings, []);
 });
 
-test("a language with interpreters needs a hook job that takes files without an extension", () => {
+test("a language with interpreters needs a hook job that takes files without an extension", async () => {
   const registry = loadLanguageCoverageRegistry();
   const { "standards-lint-shell-extensionless": _omitted, ...hookJobs } = registry.raw.hookJobs;
-  const pipeline = {
-    "pre-commit": {
-      jobs: Object.keys(hookJobs).map((name) => ({
-        name,
-        glob: name === "standards-lint-shell" ? ["*.{sh,bash}"] : ["*"],
-      })),
-    },
-  };
   const findings = evaluateHookCoverage({
     registry: { raw: { ...registry.raw, hookJobs } },
-    pipeline,
+    pipeline: await loadPipeline(DEFAULT_PIPELINE_PATH),
   });
   assert.ok(
     findings.some(({ message }) => /shell: no .* runs linter 'shellcheck' on x\./u.test(message)),
   );
 });
 
+test("one linter is enough for files without an extension, but not for an extension", () => {
+  const findingsWith = (jobs, noCommitHook) =>
+    evaluateHookCoverage({
+      registry: {
+        raw: {
+          hookJobs: { all: { linter: ["whole"] }, some: { linter: ["partial"] } },
+          coveredLanguages: {
+            x: {
+              extensions: [".x"],
+              interpreters: ["x"],
+              noCommitHook,
+              capabilities: { linter: "whole+partial" },
+            },
+          },
+        },
+      },
+      pipeline: { "pre-commit": { jobs } },
+    }).map(({ rule }) => rule);
+  const all = { name: "all" };
+  const some = { name: "some", glob: ["*.x"] };
+  const unused = { name: "some", glob: ["*.y"] };
+  assert.deepEqual(findingsWith([all, some]), []);
+  assert.deepEqual(findingsWith([{ ...some, name: "all" }, some]), [
+    "language-hook-missing",
+    "language-hook-missing",
+  ]);
+  assert.deepEqual(findingsWith([all, unused]), ["language-hook-missing"]);
+  assert.deepEqual(findingsWith([all, unused], { linter: { partial: "Too slow." } }), []);
+});
+
 const PROGRAM = "vendor/tool/bin";
 const PACKED = "tests/fixtures/pack.txt";
 const PACKED_AT_TOP = "schema.graphql.gz";
 const packed = gzipSync("type Query");
+const program = Buffer.concat([
+  Buffer.from("7f454c4602010100", "hex"),
+  Buffer.alloc(8),
+  Buffer.from("02003e0001000000", "hex"),
+  Buffer.alloc(40),
+]);
+const javaArchive = Buffer.concat([
+  Buffer.from("504b03040a00000000000000000000000000000000000000000009000400", "hex"),
+  Buffer.from("META-INF/"),
+  Buffer.from("feca0000", "hex"),
+]);
 
 function repositoryWithBinaries(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-binaries-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const contents = {
-    [PROGRAM]: Buffer.concat([
-      Buffer.from("7f454c4602010100", "hex"),
-      Buffer.alloc(8),
-      Buffer.from("02003e0001000000", "hex"),
-      Buffer.alloc(40),
-    ]),
+    [PROGRAM]: program,
     [PACKED]: packed,
     [PACKED_AT_TOP]: packed,
     "vendor/tool/cache.pyc": Buffer.from("2b0e0d0a00000000", "hex"),
@@ -477,6 +509,34 @@ test("a program and a packed file fail in every folder, also under another name"
   ]);
   for (const { message } of result.findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
+  }
+});
+
+test("the registry lets a repository store packed and unknown files, but no program", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-data-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args]);
+  const [{ repo, globs, reason }] = readJson(DEFAULT_REGISTRY_PATH).repositoryExclusions;
+  const inStore = (name) => globs[0].replace("**", name).replace("*", "a");
+  const beside = "assets/scene.zip";
+  const data = { [inStore("scene.zip")]: packed, [inStore("scene.blend")]: Buffer.from([0, 1, 2]) };
+  const programs = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
+  const contents = { ...data, ...programs, [beside]: packed };
+  mkdirSync(path.join(root, path.dirname(inStore("a"))), { recursive: true });
+  for (const [file, content] of Object.entries(contents)) {
+    writeFileSync(path.join(root, file), content);
+  }
+  const files = Object.keys(contents);
+  const run = () => evaluateLanguageCoverage({ files, root });
+  const refuse = (names) => names.map((file) => ["committed-binary", file]);
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/melodic-software/other");
+  assert.deepEqual(rulesByFile(run()), refuse(files));
+  for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
+    git("remote", "set-url", "origin", url);
+    const result = run();
+    assert.deepEqual(rulesByFile(result), refuse([...Object.keys(programs), beside]));
+    assert.deepEqual(result.stats, { checked: 0, excluded: { [reason]: 2 } });
   }
 });
 

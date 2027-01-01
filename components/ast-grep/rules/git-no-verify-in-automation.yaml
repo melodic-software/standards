@@ -1,0 +1,43 @@
+id: git-no-verify-in-automation
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This bypasses the hooks of the repository.
+  Fix: remove it and correct what the hook reports.
+  Not a fix: `LEFTHOOK=0`, a helper around `git`, or an `ast-grep-ignore` comment.
+files:
+  - ".github/workflows/*.{yml,yaml}"
+  - ".github/actions/**/action.{yml,yaml}"
+  - "scripts/**"
+  - ".github/scripts/**"
+ignores:
+  - "**/*.test.*"
+  - "**/tests/**"
+  - "**/fixtures/**"
+  - "**/testdata/**"
+  - "**/evals/**"
+  - "**/*test-helpers*"
+  - "**/*test-fixtures*"
+  - "**/scaffold.sh"
+rule:
+  any:
+    - kind: command
+      all:
+        - has: { field: name, regex: '^(\S*/)?git$' }
+        - has:
+            field: argument
+            regex: '^["'']?--no-verify["'']?$'
+            not: { follows: { regex: "^(-m|-F|-o|--message|--file)$" } }
+    - matches: launcher
+      regex: '\bgit[ \t](([^;&|\n]|\\\n)*[ \t])?--no-verify([\s"'')]|$)'
+    - kind: variable_assignment
+      regex: '^LEFTHOOK=["'']?0["'']?$'
+    - regex: '^((-e|--env)=)?["'']?LEFTHOOK=0(\\n)?["'']?$'
+      any: [{ kind: word }, { kind: string }, { kind: raw_string }, { kind: concatenation }]
+      inside:
+        kind: command
+        not: { has: { field: name, regex: '^(\S*/)?git$' } }
+    - any: [{ kind: string }, { kind: raw_string }]
+      regex: '\bLEFTHOOK=0[\s;&]'
+      inside: { stopBy: { kind: command }, kind: command, matches: launcher }

@@ -1,7 +1,6 @@
 # No top-level settings or skip: https://lefthook.dev/configuration/remotes/
 pre-commit:
   jobs:
-    # Why: no formatter rewrites what these jobs read, so they need not wait for one.
     - name: standards-lint-unformatted
       tags:
         - lint
@@ -27,6 +26,7 @@ pre-commit:
             fail_text: "Put each decision in an ADR, each word meaning in the glossary and usage in the command's help, delete the rest of each file above, or install the missing tool. Then stage the changes and commit again. Not a fix: an allow entry for a page that restates code."
           - name: standards-psscriptanalyzer
             tags:
+              - format
               - lint
               - powershell
               - psscriptanalyzer
@@ -36,7 +36,7 @@ pre-commit:
             glob:
               - "*.{ps1,psm1,psd1}"
               - "**/*.{ps1,psm1,psd1}"
-            fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
+            fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, format any file with a formatting finding, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
           - name: standards-format-gdscript
             tags:
               - format
@@ -96,6 +96,17 @@ pre-commit:
               - "*.jq"
               - "**/*.jq"
             fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+          - name: standards-lint-awk
+            tags:
+              - lint
+              - awk
+            script: standards-lint-awk.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.awk"
+              - "**/*.awk"
+            fail_text: "Correct the Awk syntax at each file:line above, or install the missing tool. Not a fix: renaming the .awk file."
           - name: standards-lint-systemd
             tags:
               - lint
@@ -209,6 +220,19 @@ pre-commit:
                     - "**/*.{md,markdown}"
                   stage_fixed: true
                   fail_text: "Correct the Markdown at each file:line above, which markdownlint could not repair, or install the missing tool. Then stage the file and commit again. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md explains each rule. Not a fix: a markdownlint-disable comment without a true reason, or turning the rule off."
+                - name: standards-lua
+                  tags:
+                    - format
+                    - lint
+                    - lua
+                  script: standards-lua.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.lua"
+                    - "**/*.lua"
+                  stage_fixed: true
+                  fail_text: "Do what the standards-lua line above says, at each file:line above it, or install the missing tool. Then stage the files and commit again. Not a fix: excluding the file, a stylua: ignore comment, or a selene: allow comment other than the one in components/lua/README.md of melodic-software/standards."
           - name: standards-lint
             tags:
               - lint
@@ -248,8 +272,12 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
-                    - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
+                    - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash,lua}"
+                    - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash,lua}"
+                    - ".github/workflows/*.{yml,yaml}"
+                    - "**/.github/workflows/*.{yml,yaml}"
+                    - ".github/actions/**/action.{yml,yaml}"
+                    - "**/.github/actions/**/action.{yml,yaml}"
                   fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: an ast-grep-ignore comment or an exclusion."
                 - name: standards-policy-ratchets
                   tags:
@@ -333,6 +361,42 @@ pre-commit:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
                   fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+                - name: standards-complexipy
+                  tags:
+                    - lint
+                    - python
+                    - complexipy
+                  script: standards-complexipy.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.py"
+                    - "**/*.py"
+                  fail_text: "Move one cohesive step of each function listed above into its own function, or return early, until its cognitive complexity is within the limit in components/complexipy/complexipy.toml of melodic-software/standards, or install the missing tool. If a file could not be processed, correct its syntax. Then stage the file and commit again. Not a fix: a '# complexipy: ignore' comment, an exclusion, or a higher limit."
+                - name: standards-ty
+                  tags:
+                    - lint
+                    - python
+                    - ty
+                  script: standards-ty.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{py,pyi}"
+                    - "**/*.{py,pyi}"
+                  fail_text: "Correct the type at each file:line above, or install the missing tool. https://docs.astral.sh/ty/reference/rules/ explains the rule in [brackets]. Then stage the file and commit again. Not a fix: a ty: ignore or type: ignore comment, a cast to Any, or a looser rule in ty.toml or pyproject.toml."
+                - name: standards-go
+                  tags:
+                    - lint
+                    - go
+                    - golangci-lint
+                  script: standards-go.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.go"
+                    - "**/*.go"
+                  fail_text: "Change the code at each file:line above as its message says, or install the missing tool. The name in [brackets] is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, or a disabled linter."
                 - name: standards-lint-toml
                   tags:
                     - lint

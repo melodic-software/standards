@@ -1,0 +1,62 @@
+id: tautological-assert-typescript
+language: TypeScript
+severity: error
+metadata: { gate: new-only }
+message: >-
+  This assertion compares an expression against itself, so it cannot fail on wrong behavior.
+  Fix: compare the computed result against an independent expected value.
+  Not a fix: aliasing the same value into another variable, or an `ast-grep-ignore` comment.
+ignores:
+  - "**/{fixture,fixtures,__fixtures__,testdata}/**"
+  - "**/{vendor,vendored,third_party,third-party,node_modules,generated,Generated,__generated__,dist}/**"
+  - "**/{*.generated,*.gen,*.g,*.pb,*.min,*.designer,*.Designer}.*"
+rule:
+  kind: call_expression
+  any:
+    - all:
+        - has:
+            {
+              field: function,
+              regex: '^(?:t\.)?assert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)$',
+            }
+        - any:
+            - pattern: $FN($X, $X)
+            - pattern: $FN($X, $X, $$$)
+    - all:
+        - has:
+            { field: function, has: { field: property, regex: "^(?:toBe|toEqual|toStrictEqual)$" } }
+        - pattern: expect($X).$MATCHER($X)
+    - all:
+        - has: { field: function, regex: '^assert(?:\.ok)?$' }
+        - has:
+            field: arguments
+            has:
+              kind: binary_expression
+              nthChild: 1
+              any:
+                - pattern: $X === $X
+                - pattern: $X == $X
+    - pattern: expect($X === $X).toBe(true)
+    - pattern: expect($X == $X).toBe(true)
+  not: { matches: generated-source }
+constraints:
+  X:
+    not:
+      any:
+        - kind: call_expression
+        - kind: new_expression
+        - kind: await_expression
+        - kind: yield_expression
+        - kind: update_expression
+        - kind: assignment_expression
+        - kind: augmented_assignment_expression
+        - has:
+            stopBy: end
+            any:
+              - kind: call_expression
+              - kind: new_expression
+              - kind: await_expression
+              - kind: yield_expression
+              - kind: update_expression
+              - kind: assignment_expression
+              - kind: augmented_assignment_expression

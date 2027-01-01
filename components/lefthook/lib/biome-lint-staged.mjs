@@ -4,6 +4,7 @@ import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
 import { lintFiles, lintSnapshot } from "./biome-findings.mjs";
+import { BIOME_FILE_NAMES } from "./biome-layers.mjs";
 
 const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
@@ -15,13 +16,10 @@ const NOT_A_FIX =
   "Not a fix: a biome-ignore comment without a true reason, turning the rule off, or excluding the file.";
 const FIX = `Fix the code at the lines above until each count is back to its number before. ${NOT_A_FIX}`;
 
-const FOLDER_CONFIGS = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
-
 const REFUSED_STATUS = 1;
 export const NOT_CHECKED_STATUS = 2;
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
-const findingKey = ({ file, rule, line, column }) => [rule, file, line, column].join("\0");
 const longest = (lists) =>
   lists.reduce((best, list) => (list.length > best.length ? list : best), []);
 
@@ -56,14 +54,13 @@ function listFolders(file) {
 function readSettings(copies) {
   const folders = new Set(copies.flatMap(({ snapshotPath }) => listFolders(snapshotPath)));
   const candidates = [...folders].flatMap((folder) =>
-    ["package.json", ...FOLDER_CONFIGS].map((name) => `${folder}/${name}`),
+    ["package.json", ...BIOME_FILE_NAMES].map((name) => `${folder}/${name}`),
   );
   return ["package.json", ...candidates]
     .filter((file) => fs.existsSync(file))
     .map((file) => ({ snapshotPath: file, content: fs.readFileSync(file) }));
 }
 
-// Invariant: the static analysis of CI counts errors and warnings alike.
 const COUNTED_SEVERITIES = new Set(["fatal", "error", "warning"]);
 const isCounted = ({ severity }) => COUNTED_SEVERITIES.has(severity);
 
@@ -96,48 +93,32 @@ function listChangesByParent() {
 function compareGroups(findings, changedFiles, { changesByParent, lintCopies }) {
   const parents = changesByParent.map((changes) => {
     const copies = readOldCopies(changedFiles.flatMap((file) => changes.get(file) ?? []));
-    return { copies, groups: groupFindings(lintCopies(copies), copies) };
+    return groupFindings(lintCopies(copies), copies);
   });
-  const stagedCopies = readStagedCopies(changedFiles);
-  const risen = [...groupFindings(findings, stagedCopies)]
+  return [...groupFindings(findings, readStagedCopies(changedFiles))]
     .map(([key, group]) => ({
       group,
-      old: longest(parents.map(({ groups }) => groups.get(key) ?? [])),
+      old: longest(parents.map((groups) => groups.get(key) ?? [])),
     }))
-    .filter(({ group, old }) => group.length > old.length);
-  if (risen.length === 0) return [];
-
-  const risenFiles = new Set(risen.map(({ group: [{ file }] }) => file));
-  const copies = stagedCopies.filter(({ file }) => risenFiles.has(file));
-  const seenAlone = new Set(lintCopies(copies).map(findingKey));
-  const filesWithOldCopy = new Set(
-    parents.flatMap((parent) => parent.copies.map(({ file }) => file)),
-  );
-  return risen.map(({ group, old }) => {
-    const isComparable = (finding) =>
-      !filesWithOldCopy.has(finding.file) || seenAlone.has(findingKey(finding));
-    const comparable = group.filter(isComparable);
-    const kept = selectMatching(
-      comparable,
-      old.map(({ code }) => code),
-    );
-    return {
-      before: old.length,
-      now: comparable.length,
-      added:
-        comparable.length > old.length
-          ? comparable.filter((finding) => !kept.includes(finding))
-          : [],
-      notCompared: group.filter((finding) => !isComparable(finding)),
-    };
-  });
+    .filter(({ group, old }) => group.length > old.length)
+    .map(({ group, old }) => {
+      const kept = selectMatching(
+        group,
+        old.map(({ code }) => code),
+      );
+      return {
+        before: old.length,
+        now: group.length,
+        added: group.filter((finding) => !kept.includes(finding)),
+      };
+    });
 }
 
 function collectNewFindings({ files, layeredConfig, biomeCmd }) {
   const findings = lintFiles({ rootDir: ".", configPath: layeredConfig, files, biomeCmd }).filter(
     isCounted,
   );
-  if (findings.length === 0) return { risen: [], notCompared: [], total: 0 };
+  if (findings.length === 0) return { risen: [], total: 0 };
   const config = { ...JSON.parse(fs.readFileSync(layeredConfig, "utf8")), vcs: { enabled: false } };
   const changesByParent = listChangesByParent();
   const changedFiles = files.filter((file) =>
@@ -145,7 +126,7 @@ function collectNewFindings({ files, layeredConfig, biomeCmd }) {
   );
   const unchangedFiles = new Set(files).difference(new Set(changedFiles));
   const filesWithFindings = new Set(findings.map(({ file }) => file));
-  const groups = compareGroups(
+  const risen = compareGroups(
     findings.filter(({ file }) => !unchangedFiles.has(file)),
     changedFiles.filter((file) => filesWithFindings.has(file)),
     {
@@ -160,11 +141,7 @@ function collectNewFindings({ files, layeredConfig, biomeCmd }) {
         }).filter(isCounted),
     },
   );
-  return {
-    risen: groups.filter(({ added }) => added.length > 0),
-    notCompared: groups.flatMap(({ notCompared }) => notCompared),
-    total: findings.length,
-  };
+  return { risen, total: findings.length };
 }
 
 const locate = ({ file, line, rule, message }) => `${file}:${String(line)}: [${rule}] ${message}\n`;
@@ -175,21 +152,15 @@ function explain({ before, now, added }) {
   return [...added.map(locate), counts].join("");
 }
 
-function report({ risen, notCompared, total }) {
+function report({ risen, total }) {
   const isComplexity = ({ added: [{ rule }] }) => COMPLEXITY_RULES.has(rule);
-  const leftOut = total - notCompared.length - risen.flatMap(({ added }) => added).length;
+  const leftOut = total - risen.flatMap(({ added }) => added).length;
   const lines = risen.map(explain);
   if (!risen.every(isComplexity)) lines.push(`standards-lint-js: ${FIX}\n`);
   if (risen.some(isComplexity)) lines.push(`standards-lint-js: ${COMPLEXITY_FIX}\n`);
   if (leftOut > 0) {
     lines.push(
       `standards-lint-js: left out ${String(leftOut)} finding(s) that these files already had before this commit. Biome runs in auto mode, so only new findings stop a commit.\n`,
-    );
-  }
-  if (notCompared.length > 0) {
-    lines.push(
-      `standards-lint-js: did not compare ${String(notCompared.length)} finding(s) with the last commit, because Biome finds them only together with other files. They do not stop this commit. CI compares them and refuses the new ones, so fix each one below that your change adds. ${NOT_A_FIX}\n`,
-      ...notCompared.map(locate),
     );
   }
   process.stderr.write(lines.join(""));

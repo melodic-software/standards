@@ -19,6 +19,18 @@
       "reason": "The Markdown that this component exists to deliver."
     },
     {
+      "glob": "components/global-agent-instructions/evals/README.md",
+      "reason": "The approved process and final test that every session follows before it changes a rule."
+    },
+    {
+      "glob": "components/adr-policy/template.md",
+      "reason": "Agents copy it from every repository to start a decision record."
+    },
+    {
+      "glob": "components/issue-body-contract/templates/*.md",
+      "reason": "GitHub loads them by path as issue templates in every target."
+    },
+    {
       "glob": "components/*/THREAT-MODEL.md",
       "reason": "docs/component-lifecycle.md requires it by name."
     }

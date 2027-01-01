@@ -4,7 +4,7 @@ root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
 
-script="$root/components/zizmor/file-issues.sh"
+script="$root/components/zizmor/file-issues.mjs"
 marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
 scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
@@ -20,24 +20,46 @@ shift || true
 case "$sub" in
   api)
     printf 'api\n' >>"$MOCK_GH_LOG"
+    jq_filter=''
+    if [[ " $* " != *' author:app/standards-app '* ]]; then
+      printf 'the search does not ask for the author: %s\n' "$*" >&2
+      exit 2
+    fi
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == --jq ]]; then
+        jq_filter="$2"
+        shift
+      fi
+      shift
+    done
     case "${MOCK_GH_MODE:-create}" in
       create)
-        printf '[]\n'
+        items='[]'
         ;;
       reopen)
-        printf '[{"number":42,"state":"closed","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":42,"state":"closed","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       open)
-        printf '[{"number":19,"state":"open","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":19,"state":"open","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       old-title)
-        printf '[{"number":7,"state":"open","title":"Daily fleet audit fails on the default branch","body":"no marker"},{"number":23,"state":"open","title":"Daily zizmor sweep fails on the default branch","body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\\nold"}]\n'
+        items='[{"number":7,"state":"open","title":"Daily fleet audit fails on the default branch","user":{"login":"standards-app[bot]"},"body":"no marker"},{"number":23,"state":"open","title":"Daily zizmor sweep fails on the default branch","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      foreign)
+        items='[{"number":5,"state":"open","user":{"login":"outsider"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      foreign-first)
+        items='[{"number":5,"state":"open","user":{"login":"outsider"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"},{"number":19,"state":"open","user":{"login":"standards-app[bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
+        ;;
+      author-case)
+        items='[{"number":19,"state":"open","user":{"login":"Standards-App[Bot]"},"body":"<!-- melodic-software/standards maintenance-audit-action-pins -->\nold"}]'
         ;;
       *)
         printf 'unexpected MOCK_GH_MODE: %s\n' "${MOCK_GH_MODE:-}" >&2
         exit 2
         ;;
     esac
+    printf '{"items":%s}\n' "$items" | jq -c "$jq_filter"
     exit 0
     ;;
   issue)
@@ -122,12 +144,12 @@ assert_bug_body() {
 
   local heading section_content
   for heading in \
-    "## Steps to reproduce" \
+    "## Goal" \
+    "## Acceptance criteria" \
+    "## Constraints" \
     "## Expected behavior" \
     "## Actual behavior" \
-    "## Fix" \
-    "## Severity" \
-    "## Severity justification"; do
+    "## Steps to reproduce"; do
     assert_contains "$label includes $heading" "$body" "$heading"
     section_content="$(section_lines "$heading" "$body_file")"
     if [[ -n "$section_content" ]]; then
@@ -135,6 +157,13 @@ assert_bug_body() {
     else
       fail "$label $heading has non-empty content" "section is empty"
     fi
+  done
+
+  for heading in \
+    "## Fix" \
+    "## Severity" \
+    "## Severity justification"; do
+    assert_not_contains "$label omits legacy $heading" "$body" "$heading"
   done
 
   local check
@@ -146,18 +175,11 @@ assert_bug_body() {
   assert_contains "$label says what is not a fix" "$body" "Not a fix:"
   assert_not_contains "$label does not call the audit a zizmor sweep" "$body" "zizmor sweep"
 
-  local actual_section severity_section
+  local actual_section
   actual_section="$(section_lines "## Actual behavior" "$body_file")"
   assert_contains "$label Actual behavior names failed checks" "$actual_section" \
     "Audit with zizmor and Check Dependabot policy"
   assert_contains "$label Actual behavior includes job URL" "$actual_section" "$sample_url"
-
-  severity_section="$(section_lines "## Severity" "$body_file")"
-  severity_section="${severity_section%%$'\n'*}"
-  case "$severity_section" in
-    low | medium | high | critical) pass "$label Severity is valid contract option ($severity_section)" ;;
-    *) fail "$label Severity is valid contract option" "got '$severity_section'" ;;
-  esac
 }
 
 title='Daily fleet audit fails on the default branch'
@@ -169,7 +191,7 @@ run_flow() {
   log="$scratch/$name.log"
   body_path="$scratch/$name.body"
   out="$(PATH="$bin_dir:$PATH" MOCK_GH_MODE="$mode" MOCK_GH_LOG="$log" MOCK_GH_BODY="$body_path" \
-    FLAGGED="$flagged" bash "$script" 2>&1)"
+    ISSUE_AUTHOR="${issue_author-standards-app[bot]}" FLAGGED="$flagged" node "$script" 2>&1)"
   rc=$?
 }
 
@@ -195,18 +217,15 @@ assert_bug_body "open-issue edit flow" "$body_path"
 MOCK_GH_FAIL_CREATE=1 run_flow fail create
 assert_nonzero "gh issue create failure propagates non-zero exit" "$rc"
 assert_contains "gh failure emits error annotation" "$out" "::error::could not file the issue in melodic-software/sample-repo"
+assert_not_contains "gh failure does not leak issue body into log" "$out" "## Goal"
 
 run_flow empty create '[{"repository":"sample-repo","failed":[],"url":""}]'
 assert_nonzero "empty failed/url entry fails closed" "$rc"
 assert_contains "empty failed/url entry prints validation error" "$out" "incomplete flagged entry"
 assert_file_absent "empty failed/url entry does not invoke gh issue create" "$body_path"
 
-failing_cat="$scratch/failing-cat"
-mkdir -p "$failing_cat"
-printf '#!/bin/sh\nexit 1\n' >"$failing_cat/cat"
-chmod +x "$failing_cat/cat"
 for mode in create open; do
-  PATH="$failing_cat:$PATH" run_flow "unrendered-$mode" "$mode"
+  ISSUE_BODY_CONTRACT_PATH="$scratch/missing-contract.json" run_flow "unrendered-$mode" "$mode"
   assert_nonzero "$mode flow fails when the issue body cannot be rendered" "$rc"
   assert_contains "$mode flow with an unrendered body emits an error annotation" "$out" \
     "::error::could not file the issue in melodic-software/sample-repo"
@@ -218,5 +237,32 @@ assert_exit "old-title issue flow exits 0" 0 "$rc"
 assert_contains "old-title issue is found through the marker" "$out" "Updated melodic-software/sample-repo#23"
 assert_eq "old-title issue is updated and retitled, not duplicated" $'api\nissue edit 23 melodic-software/sample-repo '"$title" "$(<"$log")"
 assert_bug_body "old-title issue flow" "$body_path"
+
+run_flow foreign foreign
+assert_exit "marker issue by another author exits 0" 0 "$rc"
+assert_eq "marker issue by another author is ignored and a new issue is created" \
+  $'api\nissue create melodic-software/sample-repo Bug '"$title" "$(<"$log")"
+
+run_flow foreign-first foreign-first
+assert_exit "marker issue by another author before the App's exits 0" 0 "$rc"
+assert_eq "only the App author's issue is updated" \
+  $'api\nissue edit 19 melodic-software/sample-repo '"$title" "$(<"$log")"
+
+run_flow author-case author-case
+assert_exit "author in another letter case exits 0" 0 "$rc"
+assert_eq "author match ignores letter case" \
+  $'api\nissue edit 19 melodic-software/sample-repo '"$title" "$(<"$log")"
+
+issue_author='' run_flow empty-author open
+assert_nonzero "empty ISSUE_AUTHOR fails closed" "$rc"
+assert_contains "empty ISSUE_AUTHOR is named in the error" "$out" "ISSUE_AUTHOR is required"
+assert_file_absent "empty ISSUE_AUTHOR calls no gh command" "$log"
+
+unset_out="$(env -u ISSUE_AUTHOR PATH="$bin_dir:$PATH" MOCK_GH_MODE=open MOCK_GH_LOG="$scratch/unset.log" \
+  MOCK_GH_BODY="$scratch/unset.body" FLAGGED="$flagged_json" node "$script" 2>&1)"
+unset_rc=$?
+assert_nonzero "unset ISSUE_AUTHOR fails closed" "$unset_rc"
+assert_contains "unset ISSUE_AUTHOR is named in the error" "$unset_out" "ISSUE_AUTHOR is required"
+assert_file_absent "unset ISSUE_AUTHOR calls no gh command" "$scratch/unset.log"
 
 [[ $FAILED -eq 0 ]] || exit 1

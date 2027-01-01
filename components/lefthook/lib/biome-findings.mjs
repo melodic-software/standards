@@ -6,7 +6,6 @@ import { runLinter } from "./spawn-tool.mjs";
 
 const SNAPSHOT_CONFIG = ".biome-hook.json";
 
-// Why: a formatter that the configuration switches on for one language stays on without the option of that language.
 const LANGUAGES = ["css", "graphql", "html", "javascript", "json"];
 export const CHECK_WITHOUT_FORMATTER = [
   "check",
@@ -14,7 +13,8 @@ export const CHECK_WITHOUT_FORMATTER = [
   ...LANGUAGES.map((language) => `--${language}-formatter-enabled=false`),
 ];
 
-// Why: on Windows the npm launcher first starts a shell, its helpers and Node, which takes longer than Biome itself.
+export const CROSS_FILE_SKIPS = ["--skip=project", "--skip=types"];
+
 function findNativeBiome(launcher) {
   if (process.env.BIOME_BINARY) return launcher;
   const packages = path.resolve(path.dirname(launcher), "../@biomejs");
@@ -34,7 +34,6 @@ function toFinding({ category, severity, location, message }) {
     rule: category,
     severity,
     line: location?.start?.line ?? 1,
-    column: location?.start?.column ?? 1,
     message,
   };
 }
@@ -59,6 +58,7 @@ export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
     command: biomeCmd,
     args: [
       ...CHECK_WITHOUT_FORMATTER,
+      ...CROSS_FILE_SKIPS,
       "--reporter=json",
       "--max-diagnostics=none",
       "--no-errors-on-unmatched",

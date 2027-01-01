@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+
+test("verifies result", () => {
+  assert.strictEqual(2 + 2, 4);
+});
+test("works", () => { /* arrange */ assert.strictEqual(actual, expected); /* done */ });
+it("verifies async", async () => {
+  assert.strictEqual(await Promise.resolve("ok"), "ok");
+});
+test.skip("skipped", () => {});
+test.todo("planned");
+const skip = true;
+const todo = true;
+test("skipped via options", { skip: "windows only" }, () => {});
+test("todo via options", { todo: true }, () => {});
+test("shorthand skip", { skip }, () => {});
+test("shorthand todo", { todo }, () => {});
+test("shorthand subtest skip", async (t) => {
+  await t.test("skipped subtest", { skip }, () => {});
+});
+export const matches = /^ok$/u.test("ok");

@@ -31,6 +31,7 @@ import {
 } from "./naming-rules.mjs";
 import { originRepository } from "./origin-repository.mjs";
 import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./platform-boundary.mjs";
+import { checkRunGraph } from "./run-graph.mjs";
 import {
   ConfigurationError,
   DEFAULT_VOCABULARY_PATH,
@@ -75,9 +76,8 @@ async function readDirectory(directory) {
 async function readWorkflow(directory, name, { repository, vocabulary }) {
   const file = `.github/workflows/${name}`;
   const lineCounter = new LineCounter();
-  const document = parseDocument(await readFile(path.join(directory, name), "utf8"), {
-    lineCounter,
-  });
+  const source = await readFile(path.join(directory, name), "utf8");
+  const document = parseDocument(source, { lineCounter });
   const isParsed = document.errors.length === 0 && isMap(document.contents);
   const onPair = isParsed
     ? document.contents.items.find((pair) => scalarText(pair.key) === "on")
@@ -90,6 +90,7 @@ async function readWorkflow(directory, name, { repository, vocabulary }) {
     onPair,
     parseProblem: document.errors[0]?.message ?? "top level is not a mapping",
     repository,
+    source,
     stem: name.replace(/\.ya?ml$/u, ""),
     triggerInfo: isParsed ? extractWorkflowTriggers(onPair?.value) : undefined,
     vocabulary,
@@ -245,7 +246,7 @@ function gateFindings(jobsNode, { file, lineCounter, vocabulary }, { advisoryJob
   ];
 }
 
-function lintWorkflow(workflow, repositoryConfig) {
+function lintWorkflow(workflow, repositoryConfig, privateWorkflows) {
   const { contents, exemptions, file, lineCounter, onPair, stem, triggerInfo } = workflow;
   if (contents === undefined) {
     const message = `workflow could not be parsed: ${workflow.parseProblem}`;
@@ -274,6 +275,7 @@ function lintWorkflow(workflow, repositoryConfig) {
       jobsNode,
       triggerInfo,
       lineCounter,
+      privateWorkflows,
       stopsManualRuns: isWaived(exemptions, "workflows-switch-blocks-manual-run"),
     }).filter(({ rule }) => !isWaived(exemptions, rule)),
     ...(stem === GATE_STEM ? gateFindings(jobsNode, workflow, repositoryConfig) : []),
@@ -286,12 +288,22 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
     .filter((candidate) => candidate.isFile() && /\.ya?ml$/u.test(candidate.name))
     .map(({ name }) => name)
     .sort((left, right) => left.localeCompare(right));
-  const findings = [];
-  for (const name of names) {
-    const workflow = await readWorkflow(directory, name, { repository, vocabulary });
-    findings.push(...lintWorkflow(workflow, repositoryConfig));
-  }
-  return findings;
+  const workflows = await Promise.all(
+    names.map((name) => readWorkflow(directory, name, { repository, vocabulary })),
+  );
+  const privateWorkflows = new Map(
+    workflows
+      .filter(({ contents, stem }) => contents && isPrivateWorkflowStem(stem, vocabulary))
+      .map(({ contents, file }) => [file, contents.get("jobs", true)]),
+  );
+  return [
+    ...workflows.flatMap((workflow) => lintWorkflow(workflow, repositoryConfig, privateWorkflows)),
+    ...checkRunGraph(workflows, {
+      recordedColumns: vocabulary.calledWorkflowColumns,
+      repository,
+      hasReason: ({ exemptions }) => isWaived(exemptions, "run-graph-columns"),
+    }),
+  ];
 }
 
 async function actionDirectories(root) {

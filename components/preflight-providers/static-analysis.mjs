@@ -8,7 +8,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase, resolveBase } from "./git-base.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
@@ -96,6 +96,19 @@ function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
   return [...diagnostics, unexplained];
 }
 
+function listNewFiles(repoRoot, files) {
+  if (!existsSync(path.join(repoRoot, ".git"))) return [];
+  const { error, status, stdout, stderr } = spawnSync(
+    "git",
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+  );
+  if (error) throw error;
+  if (status !== 0) throw new Error(`git ls-files failed: ${stderr.trim()}`);
+  const wanted = new Set(files);
+  return stdout.split("\0").filter((file) => wanted.has(file));
+}
+
 function speedUpLaterRuns(repoRoot, env) {
   const { status, stdout } = spawnSync(
     "git",
@@ -114,21 +127,24 @@ function speedUpLaterRuns(repoRoot, env) {
   };
 }
 
-function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir }) {
-  const output = (name) => {
+function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir }) {
+  const output = (name, content = "") => {
     const file = path.join(workDir, name);
-    writeFileSync(file, "");
+    writeFileSync(file, content);
     return file;
   };
-  const defaultBranch = resolveDefaultBaseRef(repoRoot);
+  const newFiles = listNewFiles(repoRoot, files).map((file) => `${file}\0`);
+  const defaultBranch = resolveBase({ repoRoot });
   const shared = {
     ...env,
     ...speedUpLaterRuns(repoRoot, env),
-    BASE_REF: branchName(baseRef || defaultBranch),
+    AUTOMATION_SA_NEW_FILES_LIST: output("new-files", newFiles.join("")),
+    BASE_REF: branchName(base),
     CONFIG_PATH: "automation.json",
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
     RUNNER_TEMP: workDir,
+    STANDARDS_DIR: getStandardsRoot(),
   };
 
   const options = output("options");
@@ -149,7 +165,6 @@ function runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, w
       ...shared,
       GITHUB_OUTPUT: outcomes,
       OPTIONS_JSON: optionsJson,
-      STANDARDS_DIR: getStandardsRoot(),
       STATIC_ANALYSIS_DEFAULT_BRANCH: branchName(defaultBranch),
     },
     repoRoot,
@@ -177,8 +192,8 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const resolver = findInCiWorkflows(RESOLVER, env);
-  const engine = findInCiWorkflows(ENGINE, env);
+  const resolver = findInCiWorkflows(RESOLVER, env, repoRoot);
+  const engine = findInCiWorkflows(ENGINE, env, repoRoot);
   if (!resolver || !engine) {
     return [
       makeNotCheckedDiagnostic({
@@ -188,9 +203,13 @@ async function runCheck({ checkId, tools }, { repoRoot, files, baseRef, env = pr
       }),
     ];
   }
+  const { base, problems } = findBase({ checkId, repoRoot, baseRef });
+  if (problems.length > 0) {
+    return problems;
+  }
   const workDir = mkdtempSync(path.join(os.tmpdir(), "preflight-static-analysis-"));
   try {
-    return runEngine({ checkId, tools, repoRoot, baseRef, env, resolver, engine, workDir });
+    return runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engine, workDir });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

@@ -5,9 +5,21 @@ Python type checker.
 
 ## Type checker choice
 
-`ty` is the default type checker for Python. Strict Pyright is an exception that
-stays only in the repositories that already run it. Do not add Pyright to
-another repository.
+`ty` is the type checker for Python. Do not add Pyright to another repository.
+
+Ruff requires the annotations that `ty` needs (`ANN001`, `ANN002`, `ANN003` and `ANN2`), and
+`missing-type-argument` asks for the content of a container, as in `list[str]`.
+
+Two rules that ty leaves off by default also block here, because each finds a branch that can
+never run or a case that nobody handled:
+
+| Rule | Reports | Write instead |
+| --- | --- | --- |
+| `non-exhaustive-match` | a `match` that misses a possible value | the missing cases, or `case _:` |
+| `redundant-condition-strict` | a condition that the types already decide, such as an `elif` for the last possible value | `else:`, or `else: assert_never(value)` when a new value must be handled |
+
+When the second rule meets a constant that someone edits by hand, such as `DEBUGGING = 0`, read the
+value at run time. An assignment inside a condition (`:=`) goes in its own statement.
 
 ## Consumption
 
@@ -16,6 +28,10 @@ the user-level base configuration (`$XDG_CONFIG_HOME/ty/ty.toml` on Unix,
 `%APPDATA%\ty\ty.toml` on Windows) so repository-local `[tool.ty]` in
 `pyproject.toml` or root `ty.toml` natively overrides individual rules without
 duplicating the baseline.
+
+The commit hook `standards-ty` checks the staged files. At a push, `gh preflight` checks all
+changed Python files together, but only in a repository with ty settings of its own (`ty.toml`
+or `[tool.ty]`), or with an `automation.json` whose `checks.languages`, if set, lists `python`.
 
 ## Python version
 

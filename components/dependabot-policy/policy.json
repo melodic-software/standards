@@ -8,7 +8,6 @@
       "basis": "Owner decision 2026-11-23 returns github-actions to weekly, since Dependabot moves no first-party ref (owner decision) and the entry now carries only vendor major tags and third-party SHA pins; daily is no longer accepted."
     }
   },
-  "cooldownMinimumDays": 7,
   "cooldownDays": {
     "own": 0,
     "patch": 7,
@@ -354,9 +353,7 @@
         "basis": "This SDK builds and runs the program that previews and applies the infrastructure with cloud credentials.",
         "control": "components/dependabot-policy/THREAT-MODEL.md#threats-controls-and-evidence"
       }
-    ],
-    "excludeSemverMajor": true,
-    "requiredCheck": "CI Status"
+    ]
   },
   "githubActionsContract": {
     "requiredLabels": ["dependencies"],

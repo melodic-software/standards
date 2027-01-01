@@ -44,7 +44,8 @@ function runAudit(
     '  printf "%s" "$DEPENDABOT_TEXT" >"$4/.github/dependabot.yml"; exit',
     "fi",
     'case "$*" in',
-    '  *"--method POST"*) cat >"$SCRATCH/issue"; echo \'{"assignees":[{"login":"on-call"}]}\' ;;',
+    `  *graphql*) echo '{"data":{"repository":{"object":{"oid":"1"}}}}' ;;`,
+    '  *"--method POST"*) cat >"$SCRATCH/issue"; echo "{}" ;;',
     "  *) echo '[[]]' ;;",
     "esac",
   ]);
@@ -66,7 +67,6 @@ function runAudit(
       GH_TOKEN: "token",
       GITHUB_OUTPUT: inScratch("output"),
       GITHUB_STEP_SUMMARY: inScratch("summary"),
-      ISSUE_ASSIGNEE: "on-call",
       ISSUE_AUTHOR: "app[bot]",
       PRIVATE_REPOSITORIES: "secret-app",
       RUNNER_TEMP: temp,

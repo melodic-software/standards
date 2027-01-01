@@ -2,11 +2,12 @@
 
 ## Design
 
-- Sessions run on the harness's own default model and effort rather than pinned choices that fall behind, letting callers override; subagent and workflow role routing follows ai.agent-design, and a harness config takes the model of each level from [`levels.json`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/levels.json) rather than hardcoding a model family or version. A silent fallback to a weaker model when usage runs out degrades work, so make it visible or stop instead.
+- Sessions run on the harness's own default model and effort rather than pinned choices that fall behind, letting callers override; subagent and workflow role routing follows ai.agent-design, and a harness config names a model [without its version](https://github.com/melodic-software/standards/blob/main/standards/engineering/reference-dont-duplicate.md#what-stays-inline-versus-what-must-be-cited). A silent fallback to a weaker model when usage runs out degrades work, so make it visible or stop instead.
 
 ## Design and review
 
-- Judge the stock harness first and keep a record of what a fresh install contains, so every customization is measured against it. Adopt a native feature the way the vendor recommends, only where it helps agents. Enable a new feature by default only after an experiment on real sessions measures its value and cost, with an easy on/off switch. Retire workaround add-ons as models improve.
+- Judge the stock harness first and keep a record of what a fresh install contains, so every customization is measured against it. Adopt a native feature the way the vendor recommends, only where it helps agents. Enable a new feature by default only after an experiment on real sessions measures its value and cost, with an easy on/off switch.
+- Isolate agent scaffolding that compensates for a model limitation behind a replaceable interface. Record its failure mode and exit criterion: an ablation on a newer model shows no loss. The domain model, deterministic checks and observability are not scaffolding. A component [can go stale as models improve](https://www.anthropic.com/engineering/harness-design-long-running-apps), yet [one small synthetic benchmark](https://arxiv.org/abs/2605.26731) found that the need for structure does not fall steadily with capability, so the ablation decides.
 
 ## Design and build
 

@@ -13,42 +13,48 @@ import {
   renderTemplate,
   validateInputs,
 } from "./contract-docs.mjs";
+import { evidenceGuidance } from "./evidence.mjs";
 
 const { policy, contract, issueFields } = await loadInputs();
+
+const validate = (changed) => validateInputs(changed, contract);
 
 function withBody(overrides) {
   return { ...policy, body: { ...policy.body, ...overrides } };
 }
 
 test("the committed records validate", () => {
-  assert.deepEqual(validateInputs(policy), []);
+  assert.deepEqual(validate(policy), []);
 });
 
 test("sectionAliases targeting missing or declared sections are rejected", () => {
-  const missingKeyErrors = validateInputs(withBody({ sectionAliases: { Missing: ["X"] } }));
+  const missingKeyErrors = validate(withBody({ sectionAliases: { Missing: ["X"] } }));
   assert.equal(missingKeyErrors.length, 1);
   assert.match(missingKeyErrors[0], /is not in body\.requiredSections/u);
 
-  const overlapErrors = validateInputs(withBody({ sectionAliases: { Fix: ["Related"] } }));
+  const overlapErrors = validate(withBody({ sectionAliases: { Fix: ["Related"] } }));
   assert.equal(overlapErrors.length, 1);
   assert.match(overlapErrors[0], /overlaps declared sections/u);
 });
 
 test("guidance keys that differ from requiredSections are rejected", () => {
-  const errors = validateInputs(
+  const errors = validate(
     withBody({
-      requiredSections: ["Summary", "Risk"],
+      requiredSections: ["Summary", "Verification"],
       sectionAliases: undefined,
       sectionGuidance: { Summary: "s" },
     }),
   );
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /sectionGuidance keys \[Summary\] must equal .*\[Summary, Risk\]/);
+  assert.match(
+    errors[0],
+    /sectionGuidance keys \[Summary\] must equal .*\[Summary, Verification\]/,
+  );
 });
 
 test("a title type without a description is rejected", () => {
   const { test: _test, ...typeDescriptions } = policy.title.typeDescriptions;
-  const errors = validateInputs({ ...policy, title: { ...policy.title, typeDescriptions } });
+  const errors = validate({ ...policy, title: { ...policy.title, typeDescriptions } });
   assert.equal(errors.length, 1);
   assert.match(errors[0], /title\.typeDescriptions keys .* must equal title\.allowedTypes/);
 });
@@ -69,25 +75,25 @@ test("the guide describes each allowed title type on its own line", () => {
 });
 
 test("guidance in a different order than requiredSections is rejected", () => {
-  const errors = validateInputs(
+  const errors = validate(
     withBody({
-      requiredSections: ["A", "B"],
+      requiredSections: ["Summary", "Verification"],
       sectionAliases: undefined,
-      sectionGuidance: { B: "b", A: "a" },
+      sectionGuidance: { Verification: "v", Summary: "s" },
     }),
   );
   assert.equal(errors.length, 1);
 });
 
 test("a policy that drops the steered no-issue marker is rejected", () => {
-  const errors = validateInputs(withBody({ noIssueMarkers: ["No linked issue"] }));
+  const errors = validate(withBody({ noIssueMarkers: ["No linked issue"] }));
   assert.deepEqual(errors, [
     'policy.json body.noIssueMarkers no longer accepts "No related issue"',
   ]);
 });
 
 test("a policy that drops the steered non-closing marker is rejected", () => {
-  const errors = validateInputs(withBody({ nonClosingMarkers: ["Relates to"] }));
+  const errors = validate(withBody({ nonClosingMarkers: ["Relates to"] }));
   assert.deepEqual(errors, ['policy.json body.nonClosingMarkers no longer accepts "Refs"']);
 });
 
@@ -141,7 +147,7 @@ test("omitting sectionAliases leaves the template and guide free of alias guidan
 });
 
 test("optionalSectionGuidance keys must equal optionalSections and stay disjoint from requiredSections", () => {
-  const mismatch = validateInputs(
+  const mismatch = validate(
     withBody({
       optionalSections: ["Loosened checks", "Follow-ups"],
       optionalSectionGuidance: { "Loosened checks": "why" },
@@ -150,7 +156,7 @@ test("optionalSectionGuidance keys must equal optionalSections and stay disjoint
   assert.equal(mismatch.length, 1);
   assert.match(mismatch[0], /optionalSectionGuidance keys/);
 
-  const overlap = validateInputs(
+  const overlap = validate(
     withBody({ optionalSections: ["Summary"], optionalSectionGuidance: { Summary: "dup" } }),
   );
   assert.equal(overlap.length, 1);
@@ -160,6 +166,7 @@ test("optionalSectionGuidance keys must equal optionalSections and stay disjoint
 test("rendered template keeps conditional sections inside HTML comments so required headings stay exact", () => {
   const text = renderTemplate(policy);
   assert.match(text, /target <=40 lines/);
+  assert.ok(text.includes(evidenceGuidance(policy.evidence, "pullRequest")));
   assert.match(text, /## Loosened checks/);
   assert.match(text, /## Follow-ups/);
   assert.match(text, /## Not verified/);
@@ -174,30 +181,105 @@ test("rendered template keeps conditional sections inside HTML comments so requi
   assert.deepEqual(headings, policy.body.requiredSections);
 });
 
-test("the guide gives each typed form its gh --type flag and each untyped one none", () => {
-  const text = renderGuide(policy, contract);
-  assert.match(text, /\| Bug Report \| `--type Bug` \| `bug-report.yml` \|/);
-  assert.match(
-    text,
-    /\| Agent-Ready Work Item \| no `--type`: triage sets it \| `agent-ready.yml` \|/,
-  );
-  const withFormless = structuredClone(contract);
-  withFormless.types["internal-item"] = {
-    ...structuredClone(contract.types.task),
-    form: null,
-    name: "Internal work item",
-    nativeType: null,
-  };
-  assert.match(
-    renderGuide(policy, withFormless),
-    /\| Internal work item \| set by its publisher \| none \|/,
+test("the guide defines a section once and names the types that use it", () => {
+  const text = renderGuide(policy, {
+    headingLevels: [2],
+    sections: {
+      shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
+      one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
+    },
+    types: {
+      a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
+      b: {
+        name: "B",
+        about: "Second.",
+        template: "b.md",
+        nativeType: "Task",
+        sections: ["shared", "one"],
+      },
+    },
+  });
+  assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
+  assert.ok(text.includes("- `One` (optional; B; folded in a `<details>` block): Single."));
+  assert.ok(text.includes("| A | First. | `a.md` | `Bug` |"));
+});
+
+function withEvidence(overrides) {
+  return { ...policy, evidence: { ...policy.evidence, ...overrides } };
+}
+
+test("the guide names the place, the commands and every wrong place of evidence once", () => {
+  const text = renderGuide(policy, contract, issueFields);
+  const { places, wrongPlaces } = policy.evidence;
+  for (const { place, command, imageCommand } of Object.values(places)) {
+    for (const part of [place, command, imageCommand]) {
+      assert.equal(text.split(part).length, 2, part);
+    }
+  }
+  for (const { rule } of wrongPlaces) assert.equal(text.split(rule).length, 2, rule);
+  assert.equal(text.split("[Evidence](#evidence)").length, 3);
+});
+
+test("an evidence section, placeholder or pattern that does not exist is rejected", () => {
+  const { places } = policy.evidence;
+  assert.deepEqual(
+    validate(
+      withEvidence({
+        guidance: "{place}: {nothing}",
+        places: {
+          pullRequest: { ...places.pullRequest, section: "Proof" },
+          issue: { ...places.issue, section: "proof" },
+        },
+        wrongPlaces: [{ rule: "Broken.", patterns: ["("] }],
+      }),
+    ),
+    [
+      'policy.json evidence.places.pullRequest.section "Proof" is not in body.requiredSections',
+      'policy.json evidence.places.issue.section "proof" is not a section of contract.json',
+      "policy.json evidence.guidance names {nothing}, which places.pullRequest lacks",
+      "policy.json evidence.guidance names {nothing}, which places.issue lacks",
+      "policy.json evidence.wrongPlaces: Invalid regular expression: /(/u: Unterminated group",
+    ],
   );
 });
 
-test("the guide marks required and optional issue fields", () => {
-  const text = renderGuide(policy, contract);
-  assert.match(text, /- `Steps to reproduce` \(required\): /);
-  assert.match(text, /- `Environment` \(optional\): /);
+const isMisplaced = (line) =>
+  policy.evidence.wrongPlaces
+    .flatMap(({ patterns }) => patterns ?? [])
+    .some((pattern) =>
+      new RegExp(pattern.replaceAll("{repository}", "acme/widget"), "u").test(line),
+    );
+
+test("the patterns find evidence in a release or on one computer", () => {
+  for (const line of [
+    "[film](https://github.com/acme/widget/releases/tag/untagged-0a1b2c3d)",
+    "https://github.com/other/place/releases/download/untagged-0a1b2c3d/film.webm",
+    "![before](https://github.com/acme/widget/releases/download/evidence-7/before.png)",
+    "Images: `/home/alice/shots/before.png`",
+    "![before](/Users/alice/shots/before.png)",
+    "file:///home/alice/report.html",
+    "C:\\Users\\alice\\shots\\before.png",
+    "/mnt/c/Users/alice/shots/before.png",
+    "The images are in /tmp/shots.",
+    "see (/var/tmp/shots/before.png)",
+  ]) {
+    assert.ok(isMisplaced(line), line);
+  }
+});
+
+test("the patterns leave releases of other repositories and plain mentions alone", () => {
+  for (const line of [
+    "[v4.2.0](https://github.com/other/place/releases/tag/v4.2.0)",
+    "https://github.com/other/place/releases/download/v4.2.0/tool.tar.gz",
+    "https://github.com/acme/widget/releases/tag/v1.0.0",
+    "links such as `/releases/tag/untagged-…`",
+    "paths such as `/home/…`, `/Users/…` and `/tmp/…`",
+    "components/lint/home/alice/config.json",
+    "https://example.com/tmp/page and `$RUNNER/tmp/log`",
+    "`GET /users/alice/repos`",
+  ]) {
+    assert.ok(!isMisplaced(line), line);
+  }
 });
 
 test("check passes on the committed copies", async () => {

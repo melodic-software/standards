@@ -30,7 +30,6 @@
   "unwiredTestExceptions": {},
   "bannedLiterals": "error",
   "bannedLiteralExceptions": {},
-  "magicIds": "warn",
   "contextBudgetsKb": {
     "AGENTS.md": 4,
     "prompts": 3,

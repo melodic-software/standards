@@ -3,22 +3,25 @@
 Strict cross-platform PowerShell 7.6+ policy for
 [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer). Microsoft
 [no longer supports](https://learn.microsoft.com/powershell/scripting/install/powershell-support-lifecycle)
-any older PowerShell 7 release. The exported
-payload is the root-canonical
-[`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1), where
-the analyzer and editor integration discover it.
+any older PowerShell 7 release. The settings are in the root
+[`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1).
 
-Each repository needs its own copy, because editors read the file from the
-project folder: the VS Code extension looks there by default
-([`powershell.scriptAnalysis.settingsPath`](https://github.com/PowerShell/vscode-powershell/blob/main/package.json)),
-and so does the analyzer
-([Using PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/using-scriptanalyzer)).
+A repository needs no copy. CI, `gh preflight` and the commands in
+[`powershell.org.yaml`](../../docs/conventions/ecosystems/powershell.org.yaml)
+read this file when the repository has none. The VS Code extension looks in the
+project folder by default, so `dotfiles` sets its
+[`powershell.scriptAnalysis.settingsPath`](https://github.com/PowerShell/vscode-powershell/blob/main/package.json)
+to this file in the clone of standards.
 
-This component syncs only the settings. The runner is `Invoke-Pssa.ps1` in the
+The runner is `Invoke-Pssa.ps1` in the
 [`psscriptanalyzer` action of `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/psscriptanalyzer),
 whose `analyzer-version` input holds the one analyzer version. The Git hook
-`standards-psscriptanalyzer` runs only the [custom rules](#custom-rule).
-To run every rule locally, use the `check-cmd` or `fix-cmd` in
+`standards-psscriptanalyzer` checks up to 8 staged files against the four
+formatting rules (`PSUseConsistentIndentation`, `PSUseConsistentWhitespace`,
+`PSPlaceOpenBrace`, `PSPlaceCloseBrace`) via `Invoke-Formatter` and runs the
+[custom rules](#custom-rule) in one `pwsh` process; commits touching more than
+8 files defer formatting to pre-push and CI. To run every rule or auto-format
+locally, use the `check-cmd` or `fix-cmd` in
 [`powershell.org.yaml`](../../docs/conventions/ecosystems/powershell.org.yaml).
 
 `psscriptanalyzer.test.sh` proves with `fixtures/` that the settings load and flag

@@ -187,17 +187,11 @@ export function minimalPolicy() {
   return {
     schemaVersion: 3,
     scheduleInterval: "weekly",
-    cooldownMinimumDays: 3,
     ...updateClasses(),
     maxOpenPullRequests: 5,
     requireGroups: true,
     trustTiers: minimalTrustTiers(),
-    autoMerge: {
-      ecosystems: ["github-actions"],
-      reviewOnly: [],
-      excludeSemverMajor: true,
-      requiredCheck: "CI Status",
-    },
+    autoMerge: { ecosystems: ["github-actions"], reviewOnly: [] },
   };
 }
 

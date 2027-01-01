@@ -26,14 +26,11 @@ The comment lint's resolver,
 `automation.json` (`conventions.commentPolicy.*`, canonical) and legacy
 `docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. List keys are the union of both files, org entries first; legacy YAML files may
-tighten `comment_lint`, `comment_posture`, `doc_scope` or `doc_max_lines`, never
+tighten `comment_lint`, `comment_posture` or `doc_scope`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
-may opt `comment_lint` down from `block` to `report` (never `off`) or raise
-`doc_max_lines` (up to the schema ceiling of `40`). Under `necessary`, concise
-local invariant/"why" comments starting with `Why:`, `Invariant:`, `Safety:`, or
-`Constraint:` (at most `class_c_max_lines` lines) pass without requiring an
-external URL. `class_c_max_lines` sets how many lines one linked or local-invariant
-comment may hold; its default is our own judgment, since no source gives a number. Keys and value types: `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json) (for legacy YAML keys, [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh) checks the accepted values).
+may opt `comment_lint` down from `block` to `report` (never `off`).
+`class_c_max_lines` sets how many lines one linked comment may hold; its default is
+our own judgment, since no source gives a number. Keys and value types: `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json) (for legacy YAML keys, [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh) checks the accepted values).
 
 ## How a repository takes it
 
@@ -74,20 +71,9 @@ base, so a pull request cannot opt itself out.
 ## Doc comments
 
 A doc comment stays only if code outside the repository relies on it, or a tool turns
-it into docs or help. Two keys set this:
-
-- `doc_scope`: which doc comments may stay. `all`: every one. `public`: only those in the
-  table below. `none`: none but the text a program reads.
-- `doc_max_lines`: how many lines of text one doc comment may hold. The shared value is
-  our own judgment. A line with only markers, XML tags or a help keyword such as
-  `.SYNOPSIS` is not a line of text. Lines about a parameter, a result, an
-  error or an example do not count either:
-  [.NET](https://learn.microsoft.com/dotnet/csharp/language-reference/xmldoc/recommended-tags)
-  and [PEP 257](https://peps.python.org/pep-0257/) want every parameter described. The lint knows the
-  C# elements, tags such as `@param`, the Google, NumPy and Sphinx sections of a Python
-  docstring, and the PowerShell help keywords; Go has no such parts.
-
-A file that sets neither key keeps every doc comment.
+it into docs or help. The key `doc_scope` says which doc comments may stay: `all`, every one;
+`public`, only those in the table below; `none`, none but the text a program reads. A file that
+does not set it keeps every doc comment. A doc comment that stays may have any length.
 
 | Language | Stays under `public` |
 | --- | --- |
@@ -98,13 +84,10 @@ A file that sets neither key keeps every doc comment.
 | Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name. Nothing in a package under [`internal/`](https://pkg.go.dev/cmd/go#hdr-Internal_packages), and only the package doc in [`package main`](https://go.dev/ref/spec#Program_execution) |
 
 Code in a test file, or in a folder named `test`, `tests`, `__tests__` or `<name>Tests`, has no readers outside the repository, so its doc
-comments do not stay. In another language, the lint cannot tell what is public, so only
-`doc_max_lines` applies.
+comments do not stay. In another language, the lint cannot tell what is public, so every doc
+comment stays.
 
-[`Get-Help`](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_comment_based_help)
-shows the help of an exported PowerShell function, so that help may have any length.
-
-Text a program reads always stays, at any length:
+Text a program reads always stays:
 
 - a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
   shows as help
@@ -115,9 +98,9 @@ Text a program reads always stays, at any length:
 - JSDoc type tags in a JavaScript file that a type checker reads: the file starts with
   `// @ts-check`, or a `tsconfig` or `jsconfig` above it sets `checkJs` and does not exclude it
 
-A doc comment that fails prints one finding. To clear it, delete the comment, move the fact
-to the document that owns it, or shorten it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
-holds the rule, and [`doc_reference.py`](../lefthook/comment-lint/doc_reference.py) says which lines count.
+A doc comment that fails prints one finding. To clear it, delete the comment, or move the fact
+to the document that owns it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
+holds the rule.
 
 ## Lua doc comments
 
@@ -129,9 +112,8 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 - Here: a value every repository takes, and an allow pattern for a marker
   used in two or more repositories.
-- A repository's own [settings](#what-reads-it): its stricter values, optional
-  `automation.json` opt-downs (`conventions.commentPolicy.lint: "report"` or a higher
-  `docMaxLines`), and its own allow, exclude and keep-opening entries, each with a
+- A repository's own [settings](#what-reads-it): its stricter values, an optional
+  `automation.json` opt-down (`conventions.commentPolicy.lint: "report"`), and its own allow, exclude and keep-opening entries, each with a
   linked reason. A repository with none omits those keys.
 
 ## Changing it

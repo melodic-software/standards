@@ -4,20 +4,25 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { callGhApi, failRun, OWNER, report } from "../shared/github.ts";
-import { trackPrivateRepositories } from "../shared/private-repositories.ts";
-import { readIssueAssignee } from "../shared/tracking-issue.ts";
+import { loadIssueBodyContract } from "#components/issue-body-contract/issue-body.mts";
+
+import { callGhApi, failRun, report } from "../shared/github.ts";
+import {
+  readRetiredWorkflowRunCallers,
+  readSyncTargets,
+  trackPrivateRepositories,
+} from "../shared/private-repositories.ts";
 import type { BatchAuditReport } from "./fleet-plan.ts";
+import {
+  FLEET_AUDIT_ISSUE_MARKER,
+  FLEET_AUDIT_ISSUE_TITLE,
+  localCommand,
+  renderFleetAuditIssueBody,
+} from "./report-format.ts";
+import { findGoneCallers } from "./retired-callers.ts";
 
 const BATCH_ID = "private";
-const ISSUE_TITLE = "Daily fleet audit fails on the default branch";
-const ISSUE_MARKER = "<!-- melodic-software/standards maintenance-audit-action-pins -->";
-const DOCS = `https://github.com/${OWNER}/standards/blob/main/components`;
 const MAX_FINDINGS_LENGTH = 50_000;
-
-function localCommand(name: string): string {
-  return `BATCH_REPOSITORIES='[{"repository":"${name}"}]' ZIZMOR=zizmor node .github/capabilities/fleet-audit/audit-fleet.ts run-batch`;
-}
 
 function formatFindings(output: string, cloneDir: string): string {
   const text = output
@@ -26,53 +31,12 @@ function formatFindings(output: string, cloneDir: string): string {
     .replaceAll(/^::error::/gmu, "")
     .replaceAll(/^(\s*)`{3,}/gmu, "$1'''")
     .trim();
-  return text.length > MAX_FINDINGS_LENGTH
-    ? `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command above prints the rest]`
-    : text;
-}
-
-function renderIssueBody(
-  name: string,
-  failedChecks: readonly string[],
-  findings: string,
-  runUrl: string,
-): string {
-  return `${ISSUE_MARKER}
-
-## Steps to reproduce
-
-Run this in a clone of \`${OWNER}/standards\` after \`npm run install:deps\`:
-
-\`\`\`sh
-${localCommand(name)}
-\`\`\`
-
-## Expected behavior
-
-The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).
-
-## Actual behavior
-
-[This run](${runUrl}) found findings in: ${failedChecks.join(", ")}. The public log of the run shows only counts, so the findings are here:
-
-\`\`\`text
-${findings}
-\`\`\`
-
-## Fix
-
-Correct every finding on the default branch. Where a Dependabot finding names its own fix, make the change in the file it names, which can be the policy in \`${OWNER}/standards\`. The daily audit rewrites this list, and closes this issue once the default branch passes.
-
-Not a fix: a \`# zizmor: ignore\` comment, deleting \`.github/dependabot.yml\` or one of its \`updates\` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails.
-
-## Severity
-
-medium
-
-## Severity justification
-
-Until they are fixed, findings on the default branch leave a gap in workflow security, action pinning or dependency updates.
-`;
+  if (text.length <= MAX_FINDINGS_LENGTH) {
+    return text;
+  }
+  const stepsHeading =
+    loadIssueBodyContract().sections["steps-to-reproduce"]?.heading ?? "Steps to reproduce";
+  return `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under ${stepsHeading} prints the rest]`;
 }
 
 function inspectRepository(name: string, script: string, token: string, runUrl: string) {
@@ -99,7 +63,15 @@ function inspectRepository(name: string, script: string, token: string, runUrl: 
     const findings = formatFindings(stdout, path.join(scratch, "repos", name));
     return {
       issueBody:
-        failedChecks.length > 0 ? renderIssueBody(name, failedChecks, findings, runUrl) : undefined,
+        failedChecks.length > 0
+          ? renderFleetAuditIssueBody({
+              visibility: "private",
+              repository: name,
+              failedChecks,
+              findings,
+              runUrl,
+            })
+          : undefined,
     };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -113,6 +85,7 @@ export function runPrivateAudit(script: string): void {
     GITHUB_RUN_ID = "",
     ISSUE_AUTHOR = "",
     PRIVATE_REPOSITORIES = "",
+    PUBLIC_TOKEN = "",
   } = process.env;
   const repositories = PRIVATE_REPOSITORIES.split(",");
   const runUrl = `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
@@ -122,9 +95,8 @@ export function runPrivateAudit(script: string): void {
       repositories,
       tracker: {
         author: ISSUE_AUTHOR,
-        assignee: readIssueAssignee("maintenance-audit-fleet.yml"),
-        marker: ISSUE_MARKER,
-        title: ISSUE_TITLE,
+        marker: FLEET_AUDIT_ISSUE_MARKER,
+        title: FLEET_AUDIT_ISSUE_TITLE,
         recovered: "The default branch passes the fleet audit",
       },
       runUrl,
@@ -133,20 +105,27 @@ export function runPrivateAudit(script: string): void {
     (name) => inspectRepository(name, script, GH_TOKEN, runUrl),
   );
   const failing = inspections.filter(({ issueBody }) => issueBody !== undefined).length;
+  const callers = findGoneCallers(
+    readRetiredWorkflowRunCallers(),
+    readSyncTargets(),
+    (isPrivate) => (args) => callGhApi(args, undefined, isPrivate ? GH_TOKEN : PUBLIC_TOKEN),
+    repositories,
+  );
   const lines = [
     "## Fleet audit of private repositories",
     "",
     `- repositories audited: ${String(inspections.length)} of ${String(repositories.length)}`,
     `- with findings: ${String(failing)}`,
-    ...problems.map((problem) => `- ${problem}`),
+    ...[...problems, ...callers.problems, ...callers.gone].map((line) => `- ${line}`),
   ];
   report(`${lines.join("\n")}\n`);
   if (failing > 0) {
     failRun(
-      `${String(failing)} private repositories have findings. Fix: correct the findings that the open issue "${ISSUE_TITLE}" lists in each of them. Leaving the repository out is not a fix.`,
+      `${String(failing)} private repositories have findings. Fix: correct the findings that the open issue "${FLEET_AUDIT_ISSUE_TITLE}" lists in each of them. Leaving the repository out is not a fix.`,
     );
   }
   if (problems.length > 0) {
     failRun(`The audit of the private repositories is incomplete. ${problems.join(" ")}`);
   }
+  for (const line of [...callers.problems, ...callers.gone]) failRun(line);
 }

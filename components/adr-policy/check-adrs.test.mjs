@@ -25,6 +25,9 @@ import { validateAdrs } from "./lib/validate.mjs";
 
 const GOOD = path.join(import.meta.dirname, "fixtures/good");
 const BAD = path.join(import.meta.dirname, "fixtures/bad");
+const TEMPLATE = readFileSync(path.join(import.meta.dirname, "template.md"), "utf8");
+const TEMPLATE_URL_RE =
+  /https:\/\/raw\.githubusercontent\.com\/melodic-software\/standards\/main\/(\S+\.md)$/u;
 const POLICY = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
 const A = "docs/adr/0001-a.md";
 const B = "docs/adr/0001-b.md";
@@ -80,6 +83,48 @@ test("bad fixtures give actionable findings on the original lines", async () => 
     assert.match(item.remediation, /^Fix: \S/u);
     assert.equal(Object.hasOwn(item, "relatedFiles"), false);
   }
+});
+
+test("each finding about the format or name of a record leads to the template", async () => {
+  const { findings: items } = await checkRepository({ repoRoot: BAD });
+  const repoRoot = path.join(import.meta.dirname, "../..");
+  for (const { rule, remediation } of items.filter((item) => item.rule !== "duplicate-number")) {
+    const [, file] = TEMPLATE_URL_RE.exec(remediation) ?? assert.fail(`${rule}: ${remediation}`);
+    assert.equal(readFileSync(path.join(repoRoot, file), "utf8"), TEMPLATE);
+  }
+});
+
+test("a record made from the template passes only without the admission test", () => {
+  const [title, text] = TEMPLATE.match(/\{.+\}/gu);
+  const filled = TEMPLATE.replace(title, "Use one queue").replace(
+    text,
+    "Two queues lost messages.",
+  );
+  for (const start of ["", "\u{feff}"]) {
+    const [item, ...others] = findings({ [A]: start + filled });
+    assert.deepEqual(others, []);
+    assert.deepEqual([item.rule, item.line, item.severity], ["admission-comment", 1, "error"]);
+  }
+  const record = filled.slice(filled.indexOf("-->") + "-->".length).trimStart();
+  assert.equal(record, "# Use one queue\n\nTwo queues lost messages.\n");
+  assert.deepEqual(findings({ [A]: record }), []);
+});
+
+test("a record may quote the admission test or hold another comment", () => {
+  const text = [
+    "# Keep the ADR admission test in the template",
+    "",
+    "<!-- markdownlint-disable MD013 -->",
+    "",
+    "The comment `<!-- ADR admission test` stays in one file.",
+    "",
+    "    <!-- ADR admission test -->",
+    "",
+    "```md",
+    TEMPLATE,
+    "```",
+  ].join("\n");
+  assert.deepEqual(findings({ [A]: text }), []);
 });
 
 test("only matching direct children of the configured directory count as records", () => {
@@ -182,20 +227,8 @@ test("Confirmation subheading is allowed by default policy without warnings", ()
   assert.deepEqual(findings(files), []);
 });
 
-test("word budgets use strict boundaries and the hard exemption retains the soft warning", () => {
-  const words = (count) => ({ [A]: "word ".repeat(count) });
-  assert.deepEqual(findings(words(220)), []);
-  for (const count of [221, 350]) {
-    assert.deepEqual(
-      findings(words(count)).map(({ rule, severity }) => [rule, severity]),
-      [["soft-word-limit", "warning"]],
-    );
-  }
-  assert.deepEqual(
-    findings(words(351)).map(({ rule, severity }) => [rule, severity]),
-    [["hard-word-limit", "error"]],
-  );
-  assert.equal(findings(words(351), { allowOverCeilingFiles: [A] })[0].severity, "warning");
+test("a record may have any length", () => {
+  assert.deepEqual(findings({ [A]: `# Decide\n\n${"word ".repeat(10_000)}` }), []);
 });
 
 test("a duplicate baseline covers exactly the listed files sharing a number", () => {
@@ -210,12 +243,8 @@ test("a duplicate baseline covers exactly the listed files sharing a number", ()
   );
 });
 
-test("all three baselines shrink on deletion and correction, even with no ADRs", () => {
-  for (const key of [
-    "allowDuplicateBaselines",
-    "allowOverCeilingFiles",
-    "allowExtraSubheadingsFiles",
-  ]) {
+test("both baselines shrink on deletion and correction, even with no ADRs", () => {
+  for (const key of ["allowDuplicateBaselines", "allowExtraSubheadingsFiles"]) {
     const baseline = { [key]: [A] };
     for (const files of [{}, { [A]: "# Short decision" }]) {
       const items = findings(files, baseline);
@@ -231,11 +260,7 @@ test("all three baselines shrink on deletion and correction, even with no ADRs",
 
 test("changed paths retain related duplicates and deletions", async (t) => {
   const repoRoot = useDirectory(t);
-  writeFiles(repoRoot, {
-    [A]: "# One",
-    [B]: "# Two",
-    [C]: "# Other",
-  });
+  writeFiles(repoRoot, { [A]: "# One", [B]: "# Two", [C]: "# Other" });
   const scoped = async (...changedFiles) => {
     const result = await checkRepository({ repoRoot, changedFiles });
     return result.findings.map((item) => item.rule);
@@ -247,9 +272,7 @@ test("changed paths retain related duplicates and deletions", async (t) => {
   assert.deepEqual(await scoped(C), []);
   assert.deepEqual(await scoped(REPO_CONFIG_RELATIVE_PATH), ["duplicate-number"]);
   writeFiles(repoRoot, {
-    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({
-      allowDuplicateBaselines: [A, B],
-    }),
+    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowDuplicateBaselines: [A, B] }),
   });
   assert.deepEqual(await scoped(REPO_CONFIG_RELATIVE_PATH), []);
   git(repoRoot, "init", "-q");
@@ -371,8 +394,6 @@ test("the published schema and runtime reject bad overrides and unsafe paths", (
     null,
     { unknown: false },
     { schemaVersion: 2 },
-    { hardWordLimit: 0 },
-    { softWordLimit: 2.5 },
     { forbidRawDates: "true" },
     { extraSubheadingsSeverity: "ignore" },
     { allowedSubheadings: [" "] },
@@ -380,7 +401,7 @@ test("the published schema and runtime reject bad overrides and unsafe paths", (
     { adrDirectory: "docs/../adr" },
     { adrDirectory: "C:/adr" },
     { adrDirectory: "docs//adr" },
-    { allowOverCeilingFiles: ["/tmp/other.md"] },
+    { allowExtraSubheadingsFiles: ["/tmp/other.md"] },
     { allowExtraSubheadingsFiles: ["./other.md"] },
     { allowDuplicateBaselines: ["docs\\other.md"] },
   ];
@@ -405,7 +426,7 @@ test("repo config precedes explicit CLI overrides and invalid configuration fail
   });
   assert.equal((await cli(repoRoot)).code, 1);
   assert.equal((await cli(repoRoot, ["--config", configPath])).code, 0);
-  writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: '{"softWordLimit":400}' });
+  writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: '{"unknown":true}' });
   assert.equal((await cli(repoRoot)).code, 2);
   writeFiles(repoRoot, { [REPO_CONFIG_RELATIVE_PATH]: "{" });
   assert.equal((await cli(repoRoot)).code, 2);
@@ -415,7 +436,7 @@ test("stale findings identify which override supplied each exemption", async (t)
   const repoRoot = useDirectory(t);
   const configPath = path.join(repoRoot, "override.json");
   writeFiles(repoRoot, {
-    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowOverCeilingFiles: [A] }),
+    [REPO_CONFIG_RELATIVE_PATH]: JSON.stringify({ allowDuplicateBaselines: [A] }),
     "override.json": JSON.stringify({ allowExtraSubheadingsFiles: [B] }),
   });
   const result = await checkRepository({ repoRoot, configPath, changedFiles: ["override.json"] });

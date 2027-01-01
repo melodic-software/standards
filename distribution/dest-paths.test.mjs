@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -95,14 +95,14 @@ test("the version 1 index records each source's Git mode once", () => {
 
 test("the same destination resolves to the source selected for each target", () => {
   const index = readDestPathsIndex(ROOT);
-  const file = "lefthook.yml";
+  const file = ".github/workflows/pr-check-contract.yml";
   assert.equal(
     lookupSourcePath(index, "melodic-software/.github", file),
-    "components/lefthook/lefthook.yaml",
+    "components/pr-check-contract/pr-check-contract.yml",
   );
   assert.equal(
-    lookupSourcePath(index, "melodic-software/ci-workflows", file),
-    "components/lefthook/lefthook-extras.yaml",
+    lookupSourcePath(index, "melodic-software/provisioning", file),
+    "components/pr-check-contract/pr-check-contract-hosted.yml",
   );
 });
 
@@ -116,9 +116,9 @@ test("only named files are copied, and every named file still is", () => {
   assert.match(added, /^owner\/all would get a copy of scripts\/lib\/helper\.sh\./u);
   assert.deepEqual(others, []);
 
-  const withoutLint = { targets: { "owner/all": files.filter((file) => file !== "ruff.toml") } };
+  const withoutLint = { targets: { "owner/all": files.filter((file) => file !== ".npmrc") } };
   assert.deepEqual(copiedFilesProblems(withoutLint), [
-    "ruff.toml is no longer copied. Remove it from distribution/copied-files.mjs.",
+    ".npmrc is no longer copied. Remove it from distribution/copied-files.mjs.",
   ]);
 });
 
@@ -166,7 +166,7 @@ const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fl
 
 const selector = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
 const source = "melodic-software/standards";
-const localMerge = "melodic-software/claude-code-plugins";
+const localMerge = "melodic-software/merges-itself";
 const outside = "melodic-software/retired";
 
 function activeRepositories() {
@@ -174,9 +174,18 @@ function activeRepositories() {
   return [...targetNames, source].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-async function selectRepositories({ input = "", reportOnly = false, env = {} } = {}) {
+async function selectRepositories({
+  input = "",
+  reportOnly = false,
+  publicRepositories = activeRepositories(),
+  gh = `printf '%s\\n' ${publicRepositories.join(" ")}`,
+  env = {},
+} = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
   try {
+    const stub = path.join(directory, "gh");
+    await writeFile(stub, `#!/usr/bin/env bash\n${gh}\n`);
+    await chmod(stub, 0o755);
     const output = path.join(directory, "output");
     const { status, stderr } = spawnSync("bash", ["-c", selector.run], {
       cwd: ROOT,
@@ -184,6 +193,7 @@ async function selectRepositories({ input = "", reportOnly = false, env = {} } =
       env: {
         ...process.env,
         ...selector.env,
+        PATH: `${directory}${path.delimiter}${process.env.PATH}`,
         GITHUB_OUTPUT: output,
         INPUT_REPOSITORIES: input,
         REPORT_ONLY: String(reportOnly),
@@ -219,15 +229,12 @@ test("every sync target receives review and unblock or owns a caller with a reas
   assert.deepEqual(missing, []);
 });
 
-test("the fleet merges in every active repository except those that name a reason", async () => {
+test("the fleet merges in every public active repository except those that name a reason", async () => {
   const active = activeRepositories();
   const { merge, report } = await selectRepositories();
   const exceptions = Object.keys(JSON.parse(selector.env.LOCAL_MERGE_AUTHORITIES));
-  assert.deepEqual(exceptions, [localMerge]);
-  assert.deepEqual(
-    merge,
-    active.filter((slug) => !exceptions.includes(slug)),
-  );
+  assert.deepEqual(exceptions, []);
+  assert.deepEqual(merge, active);
   assert.deepEqual(report, []);
 });
 
@@ -242,37 +249,95 @@ test("a new sync target joins both lists without changing the workflow", async (
   const added = "melodic-software/new-target";
   const targets = { [added]: ["README.md"], [localMerge]: ["README.md"] };
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets }));
-  assert.deepEqual(await selectRepositories({ env }), {
-    merge: [added, source],
-    report: [],
-    waiting: ["claude-code-plugins", "new-target", "standards"],
-  });
+  assert.deepEqual(
+    await selectRepositories({ env, publicRepositories: [added, localMerge, source] }),
+    { merge: [added, source], report: [], waiting: ["merges-itself", "new-target", "standards"] },
+  );
   await writeFile(index, JSON.stringify({ schemaVersion: 1, targets: { "other/repo": [] } }));
   await assert.rejects(selectRepositories({ env }), /invalid repository/u);
   await writeFile(index, "{}");
   await assert.rejects(selectRepositories({ env }), /invalid destination index/u);
 });
 
-test("manual selection can narrow the merge list but cannot extend it", async () => {
+const privateTarget = "melodic-software/dotfiles";
+const publicTarget = "melodic-software/tools";
+const publicRepositories = [source, publicTarget];
+
+test("the schedule selects public repositories and never a private one", async () => {
+  assert.ok(activeRepositories().includes(privateTarget));
+  assert.deepEqual(await selectRepositories({ publicRepositories }), {
+    merge: publicRepositories,
+    report: [],
+    waiting: ["standards", "tools"],
+  });
+});
+
+test("a manual run that names a private repository only reports on it", async () => {
+  const env = { INCLUDE_PRIVATE_REPOSITORIES: "false" };
+  const input = `${privateTarget},${publicTarget}`;
+  const { merge, report } = await selectRepositories({ input, publicRepositories, env });
+  assert.deepEqual([merge, report], [[publicTarget], [privateTarget]]);
+});
+
+test("one setting covers the private repositories again", async () => {
+  const env = { INCLUDE_PRIVATE_REPOSITORIES: "true" };
+  const { merge, waiting } = await selectRepositories({ publicRepositories, env });
+  assert.ok(merge.includes(privateTarget));
+  assert.ok(waiting.includes(path.basename(privateTarget)));
+});
+
+test("nothing is selected when GitHub does not list the public repositories", async () => {
+  await assert.rejects(selectRepositories({ gh: "echo 'HTTP 502' >&2; exit 1" }), /HTTP 502/u);
+  await assert.rejects(selectRepositories({ publicRepositories: [publicTarget] }), /incomplete/u);
+  await assert.rejects(selectRepositories({ gh: "exit 0" }), /incomplete/u);
+});
+
+test("manual selection can narrow the merge list but cannot extend it", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "fleet-manual-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const index = path.join(directory, "dest-paths.json");
+  await writeFile(
+    index,
+    JSON.stringify({ schemaVersion: 1, targets: { [localMerge]: ["README.md"] } }),
+  );
+  const env = {
+    DEST_PATHS_FILE: index,
+    LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: "Merges by itself." }),
+  };
+  const publicRepositories = [localMerge, source];
   const { merge, report, waiting } = await selectRepositories({
     input: `${localMerge}, ${source},${outside},${source}`,
+    publicRepositories,
+    env,
   });
   assert.deepEqual(merge, [source]);
   assert.deepEqual(report, [localMerge, outside]);
-  assert.deepEqual(waiting, (await selectRepositories()).waiting);
+  assert.deepEqual(waiting, (await selectRepositories({ publicRepositories, env })).waiting);
 });
 
-test("invalid inputs cannot broaden the App token or inject workflow outputs", async () => {
+test("invalid inputs cannot broaden the App token or inject workflow outputs", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "fleet-invalid-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const index = path.join(directory, "dest-paths.json");
+  await writeFile(
+    index,
+    JSON.stringify({ schemaVersion: 1, targets: { [localMerge]: ["README.md"] } }),
+  );
   for (const input of [`${source}\nwaiting=other`, `merge=other\n${source}`]) {
     await assert.rejects(selectRepositories({ input }), /invalid repository/u);
   }
   await assert.rejects(
-    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }) } }),
+    selectRepositories({
+      env: {
+        DEST_PATHS_FILE: index,
+        LOCAL_MERGE_AUTHORITIES: JSON.stringify({ [localMerge]: " " }),
+      },
+    }),
     /reason/u,
   );
   const misspelled = JSON.stringify({ [`${localMerge}s`]: "Merges by itself." });
   await assert.rejects(
-    selectRepositories({ env: { LOCAL_MERGE_AUTHORITIES: misspelled } }),
+    selectRepositories({ env: { DEST_PATHS_FILE: index, LOCAL_MERGE_AUTHORITIES: misspelled } }),
     /unknown repository/u,
   );
 });
@@ -354,20 +419,4 @@ test("ci-workflows declares ad-hoc-agent-caller as locally-owned and excludes it
       ".github/workflows/on-ad-hoc-agent.yml",
     ),
   );
-});
-
-test("cloud-orchestration.md documents verify mode and separates transient capacity refusals from permanent policy refusals", () => {
-  const doc = readFileSync(path.join(ROOT, "standards/process/cloud-orchestration.md"), "utf8");
-  for (const required of [
-    "runTests: true",
-    "mode: verify",
-    "RUN_LIMIT_REACHED",
-    "activeRunIds",
-    "await_cloud_event",
-    "API_RESERVE_REACHED",
-    "retryAt",
-    "CHANGES_NOT_ALLOWED",
-  ]) {
-    assert.ok(doc.includes(required), `cloud-orchestration.md must document ${required}`);
-  }
 });

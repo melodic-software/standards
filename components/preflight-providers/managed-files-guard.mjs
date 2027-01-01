@@ -11,8 +11,9 @@ import {
 } from "../../distribution/dest-paths-index.mjs";
 import { isRegularMode, lstatOrNull } from "../../distribution/sync-manifest-git.mjs";
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
-import { resolveDefaultBaseRef, resolveMergeBase } from "./git-base.mjs";
+import { findBase, resolveBase, resolveMergeBase } from "./git-base.mjs";
 
+const CHECK_ID = "managed-files-guard";
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const EXPECTED_STANDARDS_REPO = "melodic-software/standards";
 const AUTOMATION_FILE = "automation.json";
@@ -25,6 +26,8 @@ const CONVENTION_HOME_MAX_LINE = 4096;
 const ALLOWED_INSTRUCTION_SYMLINK_RE = /^(?:\.\/)?(?:AGENTS|CLAUDE)\.md$/u;
 const SAFE_HOME_SEGMENT_RE = /^[A-Za-z0-9._-]+$/u;
 const BACKTICK_TOKEN_RE = /`([^`]*)`/u;
+const HOOK_FILE = "lefthook.yml";
+const OWN_HOOK_FILE = ".lefthook/repository.yml";
 const ISSUE_TEMPLATE_PREFIX = ".github/ISSUE_TEMPLATE/";
 const ISSUE_TEMPLATE_CONFIG = ".github/ISSUE_TEMPLATE/config.yml";
 const STANDARDS_LINK_KEY_RE = /^["']?standards_repository["']?\s*:/gmu;
@@ -52,7 +55,7 @@ const PORCELAIN_PREFIX_LENGTH = "XY ".length;
 let cachedDefaultIndex = null;
 
 function makeGuardDiagnostic({ rule, file, message, remediation }) {
-  const diagnostic = { checkId: "managed-files-guard", severity: "error", message };
+  const diagnostic = { checkId: CHECK_ID, severity: "error", message };
   if (typeof rule === "string" && rule.length > 0) {
     diagnostic.rule = rule;
   }
@@ -122,8 +125,7 @@ function untrackedMode(repoRoot, file, stat) {
   return tracksMode === "true" && (stat.mode & 0o100) !== 0 ? "100755" : "100644";
 }
 
-function matchesGitCopy({ repoRoot, baseRef, file, mode }, bytes, stat) {
-  const base = baseRef.trim() || resolveDefaultBaseRef(repoRoot);
+function matchesGitCopy({ repoRoot, base, file, mode }, bytes, stat) {
   const mergeBase = resolveMergeBase(repoRoot, "HEAD", base);
   if (!mergeBase) return false;
 
@@ -134,7 +136,6 @@ function matchesGitCopy({ repoRoot, baseRef, file, mode }, bytes, stat) {
   }).trim();
   const diff = (...refs) =>
     gitPaths(repoRoot, ["diff", "--raw", "--no-abbrev", "--no-renames", "-z", ...refs], [file]);
-  // Why: a local copy can hide a different blob or mode in HEAD or the index.
   for (const change of [diff(mergeBase, "HEAD"), diff("--cached", mergeBase)]) {
     if (change.length && !matchesChange(change, file, mode, blob)) return false;
   }
@@ -176,14 +177,12 @@ function checkManagedFile({ target, ...copy }) {
   ];
 }
 
-function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
+function resolveGitChangedFiles(repoRoot, effectiveBase, destPaths) {
   if (!existsSync(path.join(repoRoot, ".git"))) {
     throw new Error(
       "managed-files-guard requires a git repository when no file list is provided (pass --files-stdin or --file).",
     );
   }
-  const explicitBase = String(baseRef ?? "").trim();
-  const effectiveBase = explicitBase || resolveDefaultBaseRef(repoRoot);
   if (!effectiveBase) {
     throw new Error(
       "managed-files-guard could not resolve a git base ref (pass --base <ref> or --files-stdin).",
@@ -212,12 +211,23 @@ function resolveGitChangedFiles(repoRoot, baseRef, destPaths) {
   }
 }
 
+function findChanges({ repoRoot, files, baseRef, destPaths, env }) {
+  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
+  if (Array.isArray(files)) {
+    const needsBase = files.some((file) => destPaths.includes(file));
+    return { base, problems: needsBase ? problems : [], changedFiles: files };
+  }
+  const isComparable = problems.length === 0;
+  const changedFiles = isComparable ? resolveGitChangedFiles(repoRoot, base, destPaths) : [];
+  return { base, problems, changedFiles };
+}
+
 function excludeInheritedFiles(repoRoot, candidates) {
   if (candidates.length === 0 || !existsSync(path.join(repoRoot, ".git"))) {
     return candidates;
   }
   try {
-    const defaultBase = resolveDefaultBaseRef(repoRoot);
+    const defaultBase = resolveBase({ repoRoot });
     if (!defaultBase.startsWith("origin/")) {
       return candidates;
     }
@@ -615,6 +625,20 @@ function checkStandardsLink(repoRoot, changedFiles) {
   return diagnostics;
 }
 
+async function checkOwnHookFile({ repoRoot, changedFiles, managedSet, standardsRoot }) {
+  if (!changedFiles.includes(OWN_HOOK_FILE) || !managedSet.has(HOOK_FILE)) return [];
+  if (!existsSync(path.join(repoRoot, OWN_HOOK_FILE))) return [];
+  const { findProtectedJobSettings } = await import("./own-hook-file.mjs");
+  return findProtectedJobSettings(repoRoot, OWN_HOOK_FILE, standardsRoot).map((setting) =>
+    makeGuardDiagnostic({
+      rule: "protected-hook-job",
+      file: OWN_HOOK_FILE,
+      message: `'${setting}' reaches a shared hook job that keeps secrets and other people's work safe, or the job that runs this check.`,
+      remediation: `Remove that setting, or name only the other jobs that need it. If this repository needs it, record the reason in ${EXPECTED_STANDARDS_REPO} as distribution/ESCAPE-HATCHES.md describes. Not a fix: another setting with the same effect.`,
+    }),
+  );
+}
+
 export async function runManagedFilesGuard({
   repoRoot,
   files,
@@ -637,15 +661,19 @@ export async function runManagedFilesGuard({
   if (destPaths.length === 0) {
     return [];
   }
-  const changedFiles = Array.isArray(files)
-    ? files
-    : resolveGitChangedFiles(repoRoot, baseRef, destPaths);
+  const { base, problems, changedFiles } = findChanges({
+    repoRoot,
+    files,
+    baseRef,
+    destPaths,
+    env,
+  });
   if (changedFiles.length === 0) {
-    return [];
+    return problems;
   }
 
   const managedSet = new Set(destPaths);
-  const managesIssueForms = destPaths.some((entry) => entry.startsWith(ISSUE_TEMPLATE_PREFIX));
+  const managesIssueTemplates = destPaths.some((entry) => entry.startsWith(ISSUE_TEMPLATE_PREFIX));
   const diagnostics = [];
 
   for (const file of changedFiles) {
@@ -653,12 +681,12 @@ export async function runManagedFilesGuard({
       const source = lookupSourcePath(index, target, file);
       const mode = index.sourceModes?.[source];
       diagnostics.push(
-        ...checkManagedFile({ repoRoot, file, standardsRoot, source, mode, baseRef, target }),
+        ...checkManagedFile({ repoRoot, file, standardsRoot, source, mode, base, target }),
       );
       continue;
     }
     if (
-      managesIssueForms &&
+      managesIssueTemplates &&
       file.startsWith(ISSUE_TEMPLATE_PREFIX) &&
       file !== ISSUE_TEMPLATE_CONFIG &&
       lstatOrNull(path.join(repoRoot, file)) !== null
@@ -667,15 +695,17 @@ export async function runManagedFilesGuard({
         makeGuardDiagnostic({
           rule: "foreign-issue-template",
           file,
-          message: `File '${file}' is an unmanaged issue form in ${ISSUE_TEMPLATE_PREFIX} where ${EXPECTED_STANDARDS_REPO} manages issue forms for ${target}.`,
-          remediation: `Delete '${file}' locally (only ${ISSUE_TEMPLATE_CONFIG} belongs to this repository), or add the form to components/issue-body-contract/forms in ${EXPECTED_STANDARDS_REPO}.`,
+          message: `File '${file}' is an unmanaged issue template in ${ISSUE_TEMPLATE_PREFIX} where ${EXPECTED_STANDARDS_REPO} manages issue templates for ${target}.`,
+          remediation: `Delete '${file}' locally (only ${ISSUE_TEMPLATE_CONFIG} belongs to this repository), or add the template to components/issue-body-contract/contract.json in ${EXPECTED_STANDARDS_REPO}.`,
         }),
       );
     }
   }
 
   return [
+    ...problems,
     ...excludeInheritedFiles(repoRoot, diagnostics),
+    ...(await checkOwnHookFile({ repoRoot, changedFiles, managedSet, standardsRoot })),
     ...checkStandardsLink(repoRoot, changedFiles),
   ];
 }

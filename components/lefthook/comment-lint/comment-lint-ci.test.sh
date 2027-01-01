@@ -106,6 +106,73 @@ for pair in "GIT_DIR=$gitdir" "GIT_INDEX_FILE=$gitdir/index" "GIT_WORK_TREE=$wt"
     "$want" "$(caller_state "$wt")"
 done
 
+finding='src/app.py:2: comment outside the necessary posture'
+check_finding() {
+  local out status
+  out="$(run_gate "$2")"
+  status=$?
+  check "$1 gives the finding, not an error" "1 $finding" "$status $(grep -o "^$finding" <<<"$out")"
+}
+
+clone="$(new_clone read-only block)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+mkdir -p "$clone/.git/worktrees"
+for folder in .git/worktrees .git; do
+  chmod -R a-w "$clone/$folder"
+  check_finding "a read-only $folder" "$clone"
+  check "--level reads the base level under a read-only $folder" 'block' \
+    "$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+done
+chmod -R u+w "$clone/.git"
+
+left="$TMP/left"
+steps="$TMP/steps"
+mkdir "$left" "$TMP/signals"
+printf '#!/bin/sh\nuntil [ -s %q ]; do sleep 0.1; done\nkill -"$SIGNAL" 0\nsleep 1\n' "$steps" >"$TMP/signals/python3"
+printf '#!/bin/sh\ncase " $* " in *" -U0 "*) trap "" INT; echo started >>%q; sleep 1; echo ended >>%q ;; esac\nexec %q "$@"\n' \
+  "$steps" "$steps" "$(command -v git)" >"$TMP/signals/git"
+chmod +x "$TMP/signals/python3" "$TMP/signals/git"
+(cd "$clone" && TMPDIR="$left" bash "$SUT" HEAD origin/main >/dev/null 2>&1)
+check 'a finished run leaves no temporary file' '1 ' "$? $(ls -A "$left")"
+for signal in TERM HUP INT; do
+  : >"$steps"
+  out="$(
+    set -m
+    cd "$clone" || exit
+    SIGNAL="$signal" TMPDIR="$left" PATH="$TMP/signals:$PATH" bash "$SUT" HEAD origin/main >&2 &
+    wait "$!"
+    cat "$steps"
+  )" 2>/dev/null
+  for ((tries = 0; tries < 50; tries++)); do
+    [[ -n "$(ls -A "$left")" ]] || break
+    sleep 0.1
+  done
+  check "a run that SIG$signal stops leaves no temporary file" '' "$(ls -A "$left")"
+  check "a run that SIG$signal stops leaves no worktree" '' "$(ls -A "$clone/.git/worktrees")"
+done
+check 'an interrupted run ends after its background step, which could write into the removed folder' \
+  "$(grep -c started <<<"$out")" "$(grep -c ended <<<"$out")"
+
+clone="$(GIT_DEFAULT_REF_FORMAT=reftable new_clone reftable block)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+check_finding 'a clone that keeps its refs in a reftable' "$clone"
+
+new_clone source block >/dev/null
+origin="$TMP/origin.source"
+linked >"$origin/src/other.py"
+commit_all "$origin" 'a second commit'
+git -C "$origin" checkout -q -b feature
+planted >>"$origin/src/app.py"
+commit_all "$origin" planted
+git -C "$origin" config uploadpack.allowFilter true
+for option in --depth=2 --filter=blob:none; do
+  clone="$TMP/clone.source$option"
+  git clone -q --no-checkout --no-single-branch -b feature "$option" "file://$origin" "$clone"
+  check_finding "a clone made with $option" "$clone"
+done
+
 flat="$TMP/flat"
 mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/check-lib.sh" \

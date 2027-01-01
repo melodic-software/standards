@@ -27,8 +27,10 @@ How other repositories use what an owner holds, and which files may be copied:
 
 Root tool configs exist once here; CI and lefthook remotes read them from this
 repository at run time rather than syncing copies (each component README names
-its readers). `biome.jsonc` and `lefthook.yml` are repository-local adapters
-for `standards` itself, not duplicated policy sources.
+its readers). `lefthook.yml` is the exception: Lefthook reads it only from the
+repository itself, so the sync copies it. `biome.jsonc` and
+`.lefthook/repository.yml` are repository-local adapters for `standards`
+itself, not duplicated policy sources.
 
 Component admission, update, and retirement follow
 [`docs/component-lifecycle.md`](docs/component-lifecycle.md). Managed files are
