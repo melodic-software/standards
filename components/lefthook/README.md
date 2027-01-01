@@ -44,7 +44,7 @@ The content scan and `standards-gitleaks` both look for secrets. Keep both: only
 
 `standards-lint-awk` checks `.awk` files with the same command as the `awk` check of `check-estate-extras` in ci-workflows.
 
-`standards-lint-systemd` checks `.service`, `.socket` and `.timer` files with the same command as the `systemd` check of `check-estate-extras` in ci-workflows. Like that check, it ignores a program or service that this machine does not have, and every line that does not name the staged unit, such as a mistake in the service of a staged socket. Elsewhere than on Linux it prints that it is skipped.
+`standards-lint-systemd` checks `.service`, `.socket` and `.timer` files with the same command as the `systemd` check of `check-estate-extras` in ci-workflows. Like that check, it ignores a program or service that this machine does not have, and every line that does not name the staged unit, such as a mistake in the service of a staged socket. It fails when `systemd-analyze` itself cannot start. Elsewhere than on Linux it prints that it is skipped.
 
 `standards-literal-ban` reports only findings that the last commit does not hold in the same file, nor the merged branch during a merge. A renamed file has no earlier version, so all its findings block. Where `standards-policy-ratchets` runs, that hook applies the same rules, except in the folders of `LITERAL_SKIPPED_PATH_RE` in [`repository-paths.mjs`](../literal-ban-policy/lib/repository-paths.mjs), such as `vendor/`. So `standards-literal-ban` checks only those folders there. It checks all staged files in a repository without an `automation.json`, or with `checks.runChecks.policyRatchets: false`.
 

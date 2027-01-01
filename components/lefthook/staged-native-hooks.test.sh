@@ -207,6 +207,14 @@ check_lint_systemd() {
   assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
   write_unit worker@.service 'Type=oneshot'
   expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
+
+  local stand_in="$work/broken-systemd" message
+  mkdir "$stand_in"
+  for message in 'Failed to initialize manager: No medium found' 'Failed to set unit load path: Permission denied'; do
+    printf '#!/bin/sh\necho "%s"\nexit 1\n' "$message" >"$stand_in/systemd-analyze"
+    chmod +x "$stand_in/systemd-analyze"
+    PATH="$stand_in:$PATH" expect_job_fails 'a systemd-analyze that could not start' "$message" "$job" web.socket
+  done
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
   check_lint_systemd
