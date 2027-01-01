@@ -21,7 +21,6 @@ interface PullRequest {
   number: number;
   headRefOid: string;
   isDraft: boolean;
-  author: Author | null;
   commits: { nodes: { commit: { status: { context: { state: string } | null } | null } }[] };
   labels: { nodes: { name: string }[] };
   repository: { name: string };
@@ -72,7 +71,6 @@ interface Options {
 
 const REVIEWER = "melodic-automation-lanes";
 const REVIEW_STATUS = "Pull Request Review";
-const BOTS_WITHOUT_REVIEW = new Set(["dependabot", "melodic-standards-sync"]);
 const OWN_WORKFLOW = "pr-review-rerun-refused.yml";
 const VERDICT = /<!-- automation-review-pull-request:v1 sha=(\S+) outcome=(\S+)([^>]*)-->/u;
 const RESET = / resets_at=(\S+)/u;
@@ -88,7 +86,6 @@ const SEARCH = `query($search: String!, $cursor: String) {
         number
         headRefOid
         isDraft
-        author { __typename login }
         commits(last: 1) { nodes { commit { status { context(name: "${REVIEW_STATUS}") { state } } } } }
         labels(first: 100) { nodes { name } }
         repository { name }
@@ -160,6 +157,22 @@ function readNewestCheckRun(gh: GhApi, repository: string, headSha: string): Run
 const hasFailed = ({ status, conclusion }: Run) =>
   status === "completed" && conclusion !== "success";
 
+function hasLostReview(
+  gh: GhApi,
+  { repository, headRefOid }: PullRequest,
+  checksStartedAt: string,
+  lastStartAt: number,
+): boolean {
+  const created = `${checksStartedAt}..${new Date(lastStartAt).toISOString()}`;
+  const { workflow_runs: runs } = gh([
+    `repos/${OWNER}/${repository.name}/actions/workflows/on-pull-request-review.yml/runs?event=workflow_run&created=${created}&per_page=100`,
+  ]) as { workflow_runs: Run[] };
+  const newest = runs.find(
+    (run) => run.display_title.includes(headRefOid) && run.conclusion !== "skipped",
+  );
+  return newest !== undefined && hasFailed(newest);
+}
+
 function readTarget(gh: GhApi, repository: string, runId: number): string {
   const { jobs } = gh([
     `repos/${OWNER}/${repository}/actions/runs/${String(runId)}/jobs?per_page=100`,
@@ -219,9 +232,12 @@ function readLostReview(
   const run = readNewestCheckRun(gh, pullRequest.repository.name, pullRequest.headRefOid);
   if (run === undefined || hasFailed(run)) return undefined;
   const checksEndedAt = run.status === "completed" ? Date.parse(run.updated_at) : now;
-  const isFirstReviewPossible =
-    run.run_attempt === 1 && now - checksEndedAt <= settings.reviewMaxMs;
-  if (isFirstReviewPossible) return undefined;
+  const lastReviewStartAt = checksEndedAt + settings.reviewMaxMs;
+  const isLost =
+    now <= lastReviewStartAt
+      ? run.run_attempt > 1
+      : hasLostReview(gh, pullRequest, run.run_started_at, lastReviewStartAt);
+  if (!isLost) return undefined;
   return {
     ...toReview(gh, pullRequest, run, now, settings),
     kind: "lost",
@@ -232,9 +248,8 @@ function readLostReview(
 const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
   !isDraft && !labels.nodes.some(({ name }) => HOLD_LABELS.has(name));
 
-const isWithoutReview = ({ author, commits }: PullRequest) =>
-  commits.nodes.some(({ commit }) => !commit.status?.context) &&
-  !(author?.__typename === "Bot" && BOTS_WITHOUT_REVIEW.has(author.login));
+const isWithoutStatus = ({ commits }: PullRequest) =>
+  commits.nodes.some(({ commit }) => !commit.status?.context);
 
 const describe = (kind: Kind, repository: string, number: number, problem: string) =>
   `The ${kind} review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
@@ -249,7 +264,7 @@ function readReview(
   if (verdict?.outcome === "waiting") {
     return readRefusedReview(gh, pullRequest, verdict, now, settings);
   }
-  if (verdict === undefined && isWithoutReview(pullRequest)) {
+  if (verdict === undefined && isWithoutStatus(pullRequest)) {
     return readLostReview(gh, pullRequest, now, settings);
   }
   return undefined;

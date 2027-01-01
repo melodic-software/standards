@@ -367,7 +367,7 @@ interface FakePullRequest {
   reset?: string;
   type?: string;
   runs?: object[];
-  author?: string;
+  reviews?: object[];
   status?: string | null;
   isDraft?: boolean;
   label?: string;
@@ -387,12 +387,11 @@ const run = (rest: object = {}) => ({
 
 const toNode = (pullRequest: FakePullRequest) => {
   const { repository, number, type, sha, outcome, reset, isDraft = false, label } = pullRequest;
-  const { author, status = "PENDING" } = pullRequest;
+  const { status = "PENDING" } = pullRequest;
   return {
     number,
     headRefOid: HEAD,
     isDraft,
-    author: { __typename: author === undefined ? "User" : "Bot", login: author ?? "someone" },
     commits: {
       nodes: [{ commit: { status: status === null ? null : { context: { state: status } } } }],
     },
@@ -432,6 +431,13 @@ function createGitHub(pullRequests: FakePullRequest[], alarms: object[] = [], mi
       }),
     ],
     [/\/pr-review-rerun-refused\.yml\/runs\?/u, () => ({ workflow_runs: alarms })],
+    [
+      /\/on-pull-request-review\.yml\/runs\?/u,
+      (path) => ({
+        workflow_runs:
+          pullRequests.find(({ repository }) => path.includes(`/${repository}/`))?.reviews ?? [],
+      }),
+    ],
     [
       /\/jobs\?/u,
       () => ({
@@ -489,12 +495,15 @@ test("only a refused review of the newest commit, written by the reviewer, count
 
 const ENDED_LONG_AGO = run({ updated_at: "2026-12-06T13:59:59Z" });
 
+const FAILED_REVIEW = run({ id: 8, conclusion: "failure", display_title: `PR review ${HEAD}` });
+
 const lostReview = (repository: string, rest: Partial<FakePullRequest> = {}): FakePullRequest => ({
   repository,
   number: 1,
   sha: "b".repeat(40),
   status: null,
   runs: [ENDED_LONG_AGO],
+  reviews: [FAILED_REVIEW],
   ...rest,
 });
 
@@ -546,8 +555,17 @@ test("a pull request whose review is not lost is left alone", () => {
     draft: { isDraft: true },
     "needs-human": { label: "needs-human" },
     "do-not-merge": { label: "do-not-merge" },
-    dependabot: { author: "dependabot" },
-    "sync App": { author: "melodic-standards-sync" },
+    "review never ran": { reviews: [] },
+    "review skipped": { reviews: [{ ...FAILED_REVIEW, conclusion: "skipped" }] },
+    "review succeeded without a verdict": {
+      reviews: [{ ...FAILED_REVIEW, conclusion: "success" }, FAILED_REVIEW],
+    },
+    "review runs again": {
+      reviews: [{ ...FAILED_REVIEW, status: "in_progress", conclusion: null }, FAILED_REVIEW],
+    },
+    "review of another commit failed": {
+      reviews: [{ ...FAILED_REVIEW, display_title: `PR review ${"b".repeat(40)}` }],
+    },
     verdict: { sha: HEAD, outcome: "pass" },
     ...Object.fromEntries(
       ["EXPECTED", "ERROR", "FAILURE", "PENDING", "SUCCESS"].map((status) => [status, { status }]),
@@ -560,8 +578,11 @@ test("a pull request whose review is not lost is left alone", () => {
     assert.deepEqual([starts, problems, failures], [[], [], []], name);
     assert.match(summary, /Lost reviews: 0,/u, name);
   }
-  const { gh } = createGitHub([lostReview("one", { author: "melodic-automation-lanes" })]);
-  assert.equal(rerun(gh).starts.length, 1);
+  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+    const skipped = { ...FAILED_REVIEW, conclusion: "skipped" };
+    const reviews = [skipped, { ...FAILED_REVIEW, conclusion }];
+    assert.equal(rerun(createGitHub([lostReview("one", { reviews })]).gh).starts.length, 1);
+  }
 });
 
 test("a lost review waits for an active usage limit and keeps the limits for attempts and age", () => {
