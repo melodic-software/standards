@@ -29,7 +29,7 @@ else
   skip_checks="$DEFAULT_PRE_COMMIT_SKIP"
 fi
 export STANDARDS_DIR="${STANDARDS_DIR:-${here%/components/lefthook/lib}}"
-read_git_hook_budget_ms GH_PREFLIGHT_BUDGET_MS || exit 1
+read_git_hook_budget_ms pre-push GH_PREFLIGHT_BUDGET_MS || exit 1
 export GH_PREFLIGHT_BUDGET_MS
 
 preflight_cmd=()

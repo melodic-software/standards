@@ -283,13 +283,10 @@ assert_exit 'push from a linked worktree passes when a check creates a repositor
 assert_eq 'a check that creates a repository leaves the main clone usable' \
   false "$(git config --file "$repo/.git/config" core.bare)"
 assert_exit 'the repository of the check is created where the check asked for it' 0 \
-  "$(
-    [[ -d "$work/elsewhere/.git" ]]
-    echo $?
-  )"
+  "$([[ -d "$work/elsewhere/.git" ]] && echo 0 || echo 1)"
 
 other_standards="$work/other-standards"
-write_check_defaults "$other_standards" 1234
+write_check_defaults "$other_standards" 5678 1234
 mkdir -p "$other_standards/components/lefthook"
 cp -R "$root/components/lefthook/lib" "$other_standards/components/lefthook/"
 push_with_other_standards() {
@@ -298,13 +295,30 @@ push_with_other_standards() {
 }
 push_with_other_standards
 assert_exit 'push with another shared budget passes' 0 "$rc"
-assert_contains 'gh preflight gets the budget from check-defaults.json' "$out" 'budget=1234'
+assert_contains 'gh preflight gets the pre-push budget from check-defaults.json' "$out" 'budget=1234'
 
-for unusable in '{}' '{ "gitHookBudgetMs": "1234" }' '{ "gitHookBudgetMs": 0 }' '{ "gitHookBudgetMs": 1.5 }' ''; do
+budget_of() {
+  local budget=""
+  (
+    source "$other_standards/components/check-defaults/git-hook-budget.sh"
+    read_git_hook_budget_ms "$1" budget && printf '%s' "$budget"
+  )
+}
+assert_eq 'another pre-push budget leaves the pre-commit budget alone' 5678 "$(budget_of pre-commit)"
+write_check_defaults "$other_standards" 4321 1234
+assert_eq 'another pre-commit budget reaches pre-commit' 4321 "$(budget_of pre-commit)"
+assert_eq 'another pre-commit budget leaves the pre-push budget alone' 1234 "$(budget_of pre-push)"
+
+for unusable in '{}' '{ "gitHookBudgetMs": 1234 }' '{ "gitHookBudgetMs": { "pre-commit": 1234 } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234 }, "pre-push": 1234 }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": "1234" } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": 0 } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": 1.5 } }' ''; do
   printf '%s' "$unusable" >"$other_standards/components/check-defaults/check-defaults.json"
   push_with_other_standards
   assert_exit "check-defaults.json with the content '$unusable' stops the push" 1 "$rc"
-  assert_contains "check-defaults.json with the content '$unusable' is named with its fix" "$out" 'has no whole number above 0 as gitHookBudgetMs'
+  assert_contains "check-defaults.json with the content '$unusable' is named with its fix" "$out" 'has no whole number above 0 for pre-push in gitHookBudgetMs'
+  assert_contains "check-defaults.json with the content '$unusable' is refused with the command that repairs it" "$out" 'checkout HEAD -- check-defaults.json'
 done
 
 [[ $FAILED -eq 0 ]] || exit 1

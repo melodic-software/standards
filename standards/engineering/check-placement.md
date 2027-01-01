@@ -17,12 +17,12 @@ test suite of a change runs is [one separate rule](https://github.com/melodic-so
    in-between states the author is about to change, and pulls an agent into fixes nobody asked for.
    Rule 4 picks which.
 4. **Start at `pre-commit`, and move a check only when it cannot fit.** `pre-commit` checks only the
-   staged files and `pre-push` only the pushed changes. Each hook as a whole has the same
-   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget) in every repository.
+   staged files and `pre-push` only the pushed changes. Each hook as a whole has its own
+   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget), which is the same in every repository.
    Measure; never guess. When a hook is over its budget, work in this order:
    1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
       change unless its verdict needs it. Repeat until no further gain is left.
-   2. Only then move that check to `pre-push`, which has its own budget of the same size. This is rare.
+   2. Only then move that check to `pre-push`, which has its own budget. This is rare.
    3. If it does not fit there either, leave it to CI, and record the measurement. In a private
       repository, where CI can be switched off, `checks.prePrCommand` runs it too.
 5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
