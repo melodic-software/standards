@@ -101,7 +101,11 @@ while read -r base tip; do
     if ! resolve_preflight_cmd; then
       checks_missing_tool gh-preflight 'gh extension install melodic-software/gh-preflight' 'the checks of the pushed files'
     fi
-    while IFS= read -r hook_variable; do unset "$hook_variable"; done < <(git rev-parse --local-env-vars)
+    hook_variables="$(git rev-parse --local-env-vars)" || {
+      checks_tool_failed git "$?" 'listing its local environment variables'
+      exit 1
+    }
+    while IFS= read -r hook_variable; do unset "$hook_variable"; done <<<"$hook_variables"
     checked_preflight=1
   fi
 

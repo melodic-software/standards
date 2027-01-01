@@ -22,26 +22,25 @@ _worktree_root_git_norepo() {
 }
 
 worktree_root_last_raw() {
-  local repo="$1" key="$2" last="" line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    last="${line%$'\r'}"
-  done < <(worktree_root_git -C "$repo" config --get-all --type=path "$key" 2>/dev/null)
-  printf '%s' "$last"
+  local value
+  value="$(worktree_root_git -C "$1" config --get --type=path "$2")" || return
+  printf '%s' "${value%$'\r'}"
 }
 
 worktree_root_resolve() {
-  local repo="$1" raw=""
+  local repo="$1" raw="" rc=0
   export WORKTREE_ROOT_VALUE=""
   export WORKTREE_ROOT_KEY_USED=""
   [[ -n "$repo" ]] || return 1
   worktree_root_git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || return 1
 
-  if raw=$(worktree_root_last_raw "$repo" "$WORKTREE_ROOT_CURRENT_KEY") &&
-    [[ -n "$raw" ]]; then
+  raw=$(worktree_root_last_raw "$repo" "$WORKTREE_ROOT_CURRENT_KEY") || rc=$?
+  ((rc <= 1)) || return "$rc"
+  if [[ -n "$raw" ]]; then
     worktree_root_legacy_retire "$repo"
-  elif [[ -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]] &&
-    raw=$(worktree_root_last_raw "$repo" "$WORKTREE_ROOT_LEGACY_KEY") &&
-    [[ -n "$raw" ]]; then
+  elif [[ -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]]; then
+    raw=$(worktree_root_last_raw "$repo" "$WORKTREE_ROOT_LEGACY_KEY") || return
+    [[ -n "$raw" ]] || return 1
     worktree_root_legacy_promote "$repo" || true
   else
     return 1
@@ -137,20 +136,9 @@ _worktree_root_include_path_to() {
   __wr_res="$__wr_rp"
 }
 
-declare -gA _WORKTREE_ROOT_KEYVALS=()
-declare -gA _WORKTREE_ROOT_LISTED=()
-
-_worktree_root_stash_key() {
-  local legacy="${WORKTREE_ROOT_LEGACY_KEY:-}"
-  [[ "$2" == "${WORKTREE_ROOT_CURRENT_KEY,,}" || (-n "$legacy" && "$2" == "${legacy,,}") ]] || return 0
-  _WORKTREE_ROOT_KEYVALS["$1"$'\x1f'"$2"]="$3"
-}
-
 _worktree_root_parse_config_stream() {
-  local stream="${1:-}"
   local origin kv key val ofile cond kind i
   local origin_start=${#WORKTREE_ROOT_ORIGINS[@]} inc_start=${#WORKTREE_ROOT_INC_RESOLVED[@]}
-  [[ -n "$stream" ]] && _WORKTREE_ROOT_LISTED["$stream"]=1
   while IFS= read -r -d '' origin && IFS= read -r -d '' kv; do
     origin="${origin//$'\r'/}"
     kv="${kv//$'\r'/}"
@@ -164,7 +152,6 @@ _worktree_root_parse_config_stream() {
     ofile=""
     [[ "$origin" == file:* ]] && ofile="${origin#file:}"
     [[ -n "$ofile" ]] && WORKTREE_ROOT_ORIGINS+=("$ofile")
-    [[ -n "$stream" ]] && _worktree_root_stash_key "$stream" "$key" "$val"
     kind=""
     cond=""
     if [[ "$key" == "include.path" ]]; then
@@ -208,9 +195,7 @@ worktree_root_collect_includes() {
     return 0
   fi
 
-  _WORKTREE_ROOT_KEYVALS=()
-  _WORKTREE_ROOT_LISTED=()
-  _worktree_root_parse_config_stream global < <(
+  _worktree_root_parse_config_stream < <(
     _worktree_root_git_norepo config --global --includes --list --show-origin -z 2>/dev/null
   )
 
@@ -225,39 +210,11 @@ worktree_root_collect_includes() {
     [[ -n "$f" && -f "$f" && -r "$f" ]] || continue
     [[ -z "${visited[$f]+x}" ]] || continue
     visited["$f"]=1
-    _worktree_root_parse_config_stream "$f" < <(
+    _worktree_root_parse_config_stream < <(
       _worktree_root_git_norepo config --file "$f" --includes --list --show-origin -z 2>/dev/null
     )
   done
   return 0
-}
-
-_worktree_root_key_last_to() {
-  local -n __wr_out="$1"
-  local __wr_stream="$2" __wr_key="${3,,}" __wr_line __wr_last="" __wr_had=0
-  local -a __wr_scope=(--global)
-  [[ "$__wr_stream" == global ]] || __wr_scope=(--file "$__wr_stream")
-  if [[ -z "${_WORKTREE_ROOT_LISTED[$__wr_stream]+x}" ]]; then
-    _WORKTREE_ROOT_LISTED["$__wr_stream"]=1
-    local __wr_origin __wr_kv __wr_v
-    while IFS= read -r -d '' __wr_origin && IFS= read -r -d '' __wr_kv; do
-      __wr_kv="${__wr_kv//$'\r'/}"
-      __wr_v=""
-      [[ "$__wr_kv" == *$'\n'* ]] && __wr_v="${__wr_kv#*$'\n'}"
-      _worktree_root_stash_key "$__wr_stream" "${__wr_kv%%$'\n'*}" "$__wr_v"
-    done < <(_worktree_root_git_norepo config "${__wr_scope[@]}" --includes --list --show-origin -z 2>/dev/null)
-  fi
-  [[ -n "${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]+x}" ]] || return 1
-  __wr_last="${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]}"
-  if [[ ! "$__wr_last" =~ ^(/|[A-Za-z]:[/\\]) || "$__wr_last" == *$'\n'* ]]; then
-    __wr_last=""
-    while IFS= read -r __wr_line || [[ -n "$__wr_line" ]]; do
-      __wr_last="${__wr_line%$'\r'}"
-      __wr_had=1
-    done < <(_worktree_root_git_norepo config "${__wr_scope[@]}" --includes --get-all --type=path "$__wr_key" 2>/dev/null)
-    ((__wr_had)) || return 1
-  fi
-  __wr_out="$__wr_last"
 }
 
 worktree_root_collect_all() {
@@ -276,16 +233,19 @@ worktree_root_collect_all() {
   }
 
   _wt_root_value() {
+    local key rc
     val=""
-    if ! _worktree_root_key_last_to val "$1" "$WORKTREE_ROOT_CURRENT_KEY" || [[ -z "$val" ]]; then
-      if [[ -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]]; then
-        _worktree_root_key_last_to val "$1" "$WORKTREE_ROOT_LEGACY_KEY" || val=""
-      fi
-    fi
+    for key in "$WORKTREE_ROOT_CURRENT_KEY" "${WORKTREE_ROOT_LEGACY_KEY:-}"; do
+      [[ -z "$val" && -n "$key" ]] || continue
+      rc=0
+      val="$(_worktree_root_git_norepo config "$@" --includes --get --type=path "$key")" || rc=$?
+      ((rc <= 1)) || return "$rc"
+      val="${val%$'\r'}"
+    done
   }
 
   worktree_root_collect_includes
-  _wt_root_value global
+  _wt_root_value --global || return
   [[ -n "$val" ]] && _wt_add_root "$val"
 
   local -A inspected=()
@@ -293,7 +253,7 @@ worktree_root_collect_all() {
     [[ -n "$f" && -f "$f" && -r "$f" ]] || continue
     [[ -z "${inspected[$f]+x}" ]] || continue
     inspected["$f"]=1
-    _wt_root_value "$f"
+    _wt_root_value --file "$f" || return
     [[ -n "$val" ]] || continue
     _worktree_root_include_path_to norm "$val" "$f"
     _wt_add_root "$norm"
@@ -303,7 +263,7 @@ worktree_root_collect_all() {
 
 worktree_root_list_all() {
   local root
-  worktree_root_collect_all
+  worktree_root_collect_all || return
   for root in ${WORKTREE_ROOT_ALL[@]+"${WORKTREE_ROOT_ALL[@]}"}; do
     printf '%s\n' "$root"
   done
@@ -311,7 +271,7 @@ worktree_root_list_all() {
 }
 
 worktree_root_resolve_main() {
-  local repo_dir="." repo_dir_set=0 all_mode=0
+  local repo_dir="." repo_dir_set=0 all_mode=0 rc=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --repo-dir)
@@ -343,12 +303,11 @@ worktree_root_resolve_main() {
   fi
   if ((all_mode)); then
     worktree_root_list_all
-    return 0
+    return
   fi
-  if worktree_root_resolve "$repo_dir"; then
-    printf '%s\n' "$WORKTREE_ROOT_VALUE"
-  fi
-  return 0
+  worktree_root_resolve "$repo_dir" || rc=$?
+  ((rc != 0)) || printf '%s\n' "$WORKTREE_ROOT_VALUE"
+  ((rc <= 1)) || return "$rc"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

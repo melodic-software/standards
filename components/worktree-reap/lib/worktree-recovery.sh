@@ -364,13 +364,17 @@ recovery_expire_refs() {
 
 recovery_expire() {
   local ref_cut arch_cut ref stamp branch oid kind sym file common="" dir="$2" is_gone LC_ALL=C
-  local days="${WORKTREE_RECOVERY_REF_DAYS:-$RECOVERY_REF_RETENTION_DAYS_DEFAULT}" arch_epoch ref_epoch
+  local days="${WORKTREE_RECOVERY_REF_DAYS:-$RECOVERY_REF_RETENTION_DAYS_DEFAULT}" arch_epoch ref_epoch rows
   recovery_validate_settings "$3" || return 2
   [[ -z "$dir" || "$dir" == /* || "$dir" == [a-zA-Z]:/* ]] || dir="$PWD/$dir"
   ref_epoch=$(($3 - days * RECOVERY_SECONDS_PER_DAY))
   arch_epoch=$(($3 - RECOVERY_ARCHIVE_RETENTION_DAYS * RECOVERY_SECONDS_PER_DAY))
   ref_cut="$(recovery_stamp "$((ref_epoch > 0 ? ref_epoch : 0))")" || return 1
   arch_cut="$(recovery_stamp "$((arch_epoch > 0 ? arch_epoch : 0))")" || return 1
+  rows="$(git -C "$1" for-each-ref --format='%(refname) %(objectname) %(objecttype) %(symref)' refs/reaped/)" || {
+    printf 'worktree-recovery: git could not list the recovery refs of %s, so none expired; its error is above\n' "$1" >&2
+    return 1
+  }
   while read -r ref oid kind sym; do
     [[ "$kind" == commit && -z "$sym" ]] || continue
     if [[ "$ref" =~ $RECOVERY_GONE_REF_PATTERN ]]; then
@@ -405,7 +409,7 @@ recovery_expire() {
     recovery_plain_path "$dir" && [[ ! -e "$dir/$file" && ! -L "$dir/$file" ]] || continue
     [[ "$stamp" < "$ref_cut" && "$stamp" < "$arch_cut" ]] || continue
     recovery_delete_ref "$1" "$ref" "$oid" "$common" && RECOVERY_EXPIRED_REFS=$((RECOVERY_EXPIRED_REFS + 1))
-  done < <(git -C "$1" for-each-ref --format='%(refname) %(objectname) %(objecttype) %(symref)' refs/reaped/ 2>/dev/null)
+  done <<<"$rows"
   return 0
 }
 

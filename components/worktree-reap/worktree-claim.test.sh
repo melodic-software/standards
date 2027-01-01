@@ -105,4 +105,14 @@ out="$(env -u AGENT_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u CODEX_THREAD_ID
 assert_exit "take with AGENT_SESSION_ID exits 0" 0 "$?"
 assert_contains "take with AGENT_SESSION_ID records session" "$out" "session take-agent since "
 
+git -C "$REPO" worktree unlock "$WT"
+mkdir "$TEST_TMPDIR/broken"
+printf '#!%s\n[[ "$*" != *" for-each-ref "* ]] || exit 128\nexec %q "$@"\n' "$BASH" "$(command -v git)" >"$TEST_TMPDIR/broken/git"
+chmod +x "$TEST_TMPDIR/broken/git"
+out="$(PATH="$TEST_TMPDIR/broken:$PATH" run_claim claim --all-unclaimed --repo-dir "$REPO" 2>&1)"
+assert_exit "claim --all-unclaimed stops when git cannot list the branches" 5 "$?"
+assert_eq "a failed branch listing claims nothing" "" "$(git -C "$REPO" worktree list --porcelain | grep '^locked')"
+run_claim claim --all-unclaimed --repo-dir "$REPO" >/dev/null 2>&1
+assert_exit "claim --all-unclaimed claims when git lists the branches" 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1

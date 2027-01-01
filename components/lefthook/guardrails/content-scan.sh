@@ -106,15 +106,17 @@ secret_exempt() {
 }
 
 read_default_branch_exemptions() {
-  local ref=refs/remotes/origin/HEAD start=$'\x01' line file=-1
+  local ref=refs/remotes/origin/HEAD start=$'\x01' line file=-1 listed="$CHECKS_TMP/exemptions"
   default_branch_files=("" "")
+  printf '%s\n' "$ref:$AUTOMATION_JSON" "$ref:$EXEMPT_LIST" | git cat-file --batch="$start%(objectsize)" >"$listed" ||
+    checks_tool_failed git "$?" 'reading the exemptions of the default branch'
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
       "$start"*) file=$((file + 1)) ;;
       "$ref:$AUTOMATION_JSON missing" | "$ref:$EXEMPT_LIST missing") file=$((file + 1)) ;;
       *) default_branch_files[file]+="$line"$'\n' ;;
     esac
-  done < <(printf '%s\n' "$ref:$AUTOMATION_JSON" "$ref:$EXEMPT_LIST" | git cat-file --batch="$start%(objectsize)" 2>/dev/null)
+  done <"$listed"
 }
 
 content_scan_init() {
@@ -372,7 +374,8 @@ starts_with_nul() {
 
 oversize_readable() {
   local old=$1 new=$2
-  if starts_with_nul < <(git cat-file blob "$new" 2>/dev/null); then
+  git cat-file blob "$new" >"$CHECKS_TMP/large-blob" || checks_tool_failed git "$?" 'reading a large file'
+  if starts_with_nul <"$CHECKS_TMP/large-blob"; then
     OVERSIZE_REASON="$NOT_TEXT"
     return 1
   fi
@@ -447,9 +450,11 @@ list_changes() {
   local f changes="$CHECKS_TMP/changes"
   scan_raw >"$changes" || checks_tool_failed git "$?" 'listing the changed files'
   [[ "$CHECKS_MODE" == worktree ]] || return 0
+  git ls-files --others --exclude-standard -z >"$changes.untracked" ||
+    checks_tool_failed git "$?" 'listing the untracked files'
   while IFS= read -r -d '' f; do
     printf ': A\0%s\0' "$f"
-  done < <(git ls-files --others --exclude-standard -z) >>"$changes"
+  done <"$changes.untracked" >>"$changes"
 }
 
 next_change() {
@@ -492,10 +497,12 @@ read_blob_sizes() {
   local size
   sizes=()
   ((${#blobs[@]})) || return 0
+  printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' >"$CHECKS_TMP/blob-sizes" ||
+    checks_tool_failed git "$?" 'reading the sizes of the changed files'
   while read -r size; do
     [[ "$size" =~ ^[0-9]+$ ]] || size=0
     sizes+=("$size")
-  done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+  done <"$CHECKS_TMP/blob-sizes"
 }
 
 file_name_findings() {

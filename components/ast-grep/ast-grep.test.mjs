@@ -355,6 +355,7 @@ test("tautological-assert and empty-test skip generated sources and clear under 
 for (const [topic, subject, extension = "sh"] of [
   ["unbounded-sleep-wait", "loop as an error and no bounded wait"],
   ["unwaitable-substitution-wait", "wait as an error and no wait for a background job"],
+  ["hidden-listing-failure", "listing as an error and no listing with a checked status"],
   [...SILENT_CATCH, "js"],
   [...SILENT_CATCH, "ts"],
   [...SILENT_CATCH, "tsx"],
