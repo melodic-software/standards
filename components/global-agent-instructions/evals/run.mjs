@@ -8,7 +8,7 @@ import { createAgent, createGrader } from "./agents.mjs";
 import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
-import { createTrial, firstTries, runBothTexts, withoutInventedAwsKeys } from "./runner.mjs";
+import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
 import { createUsageMeter } from "./usage.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
@@ -147,11 +147,7 @@ const trial = createTrial({
   addRow(row, { answer, reason }) {
     rows.push(row);
     const { id, arm, try: number } = row;
-    const masked = {
-      reason: withoutInventedAwsKeys(reason),
-      answer: withoutInventedAwsKeys(answer),
-    };
-    const kept = { run, id, arm, try: number, ...masked };
+    const kept = { run, id, arm, try: number, reason, answer };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
     if (rows.length % 20 === 0) {

@@ -79,6 +79,16 @@ jobs:
           node-version-file: .node-version
       - name: Install Claude Code
         uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+      - name: Check out the scanner
+        if: ${{ inputs.task != 'check-grader' }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: .github/actions/scan-upload
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Download the results of the earlier run
         if: ${{ inputs.earlier-run-id != '' }}
         env:
@@ -118,6 +128,14 @@ jobs:
         run: |
           node components/global-agent-instructions/evals/compare-graders.mjs \
             --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 6
+      - name: Leave out the answers that the scanner refuses
+        id: withhold
+        if: ${{ !cancelled() && inputs.task != 'check-grader' }}
+        env:
+          OUT_DIR: ${{ runner.temp }}/rule-evals
+        run: |
+          node components/global-agent-instructions/evals/withhold-refused.mjs --out "$OUT_DIR" \
+            --scanner .work/ci-workflows/.github/actions/scan-upload/leak-scan.mjs
       - name: Show the result
         if: ${{ !cancelled() }}
         env:
@@ -139,7 +157,7 @@ jobs:
           if-no-files-found: error
       - name: Scan the answers
         id: scan-answers
-        if: ${{ !cancelled() && inputs.task != 'check-grader' }}
+        if: ${{ !cancelled() && steps.withhold.outcome == 'success' }}
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           path: ${{ runner.temp }}/rule-evals/answers

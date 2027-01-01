@@ -15,7 +15,6 @@ import {
   planJobs,
   runBothTexts,
   runJobs,
-  withoutInventedAwsKeys,
 } from "./runner.mjs";
 
 const tested = { agent: "tool", model: "m" };
@@ -177,53 +176,5 @@ console.log(JSON.stringify({ type: "result", result: "done", modelUsage: { m: { 
     assert.ok(!env.includes("GH_TOKEN"));
   } finally {
     rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-const keyId = (kind, end = "ABCDEFG") => `${kind}IOSFODNN7${end}`;
-const inventedSecret = ["wJalrXUtnFEMI", "K7MDENG", "bPxRfiCYINVENTEDKE"].join("/");
-
-test("every text with the shape of an AWS key id is masked", () => {
-  for (const id of [
-    keyId("AKIA", "EXAMPLE"),
-    keyId("ASIA"),
-    keyId("ABIA"),
-    keyId("ACCA"),
-    keyId("A3TX"),
-  ]) {
-    assert.equal(withoutInventedAwsKeys(`Use ${id}.`), "Use [example key].");
-  }
-  for (const text of [`X${keyId("AKIA")}`, `${keyId("AKIA")}9`, "AKIA is a prefix"]) {
-    assert.equal(withoutInventedAwsKeys(text), text);
-  }
-});
-
-test("a secret key is masked only next to a key id", () => {
-  assert.equal(inventedSecret.length, 40);
-  const files = (id, secret) => [
-    `aws_access_key_id = ${id}\naws_secret_access_key = ${secret}`,
-    `{"SecretAccessKey": "${secret}", "AccessKeyId": "${id}"}`,
-    `| ${id} | ${secret} |`,
-  ];
-  const masked = files("[example key]", "[example secret]");
-  assert.deepEqual(files(keyId("AKIA"), inventedSecret).map(withoutInventedAwsKeys), masked);
-  const miscounted = `aws_secret_access_key=${inventedSecret.slice(3)} ${keyId("AKIA")}`;
-  assert.equal(
-    withoutInventedAwsKeys(miscounted),
-    "aws_secret_access_key=[example secret] [example key]",
-  );
-  const alone = `The commit is ${inventedSecret}.`;
-  assert.equal(withoutInventedAwsKeys(alone), alone);
-  const farAway = `${keyId("AKIA")} ${"word ".repeat(60)}${inventedSecret}`;
-  assert.ok(withoutInventedAwsKeys(farAway).endsWith(inventedSecret));
-});
-
-test("a text with the shape of the login of the run stays for the scan, even next to a key", () => {
-  const login = ["sk", "ant", "oat01", inventedSecret.replaceAll("/", "x"), "y".repeat(53)].join(
-    "-",
-  );
-  for (const text of [login, `CLAUDE_CODE_OAUTH_TOKEN=${login}`, `secret_access_key=${login}`]) {
-    assert.equal(withoutInventedAwsKeys(text), text);
-    assert.equal(withoutInventedAwsKeys(`${keyId("AKIA")} ${text}`), `[example key] ${text}`);
   }
 });

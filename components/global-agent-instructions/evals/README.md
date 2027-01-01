@@ -61,6 +61,8 @@ A full comparison is more than 1,000 agent runs on a subscription that other aut
 
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 
+Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs`](withhold-refused.mjs) therefore asks the scanner of the action `scan-upload` about each answer, together with the grader's reason, before the upload. An answer that the scanner refuses is left out and not masked, and its verdict stays in `results.jsonl`. The summary and `results/left-out.jsonl` name the case, text, try and rule. The action then scans what is left, and nothing is uploaded when it refuses anything or when the scanner fails.
+
 ## Cases
 
 `cases/<set>/<topic>.json` holds 362 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.

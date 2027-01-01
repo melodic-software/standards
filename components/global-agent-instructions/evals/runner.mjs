@@ -3,22 +3,6 @@ import { FIRST_TRIES, needsRetest, RETEST_TRIES } from "./final-test.mjs";
 
 const ARMS = ["current", "proposed"];
 const ERRORS_IN_A_ROW = 5;
-const AWS_KEY_ID =
-  /(?<![A-Za-z0-9])(?:AKIA|ASIA|ABIA|ACCA|A3T[A-Z0-9])[A-Z0-9]{16}(?![A-Za-z0-9])/gu;
-const AWS_SECRET_KEY =
-  /(?<=secret_?access_?key["'`]?\s*[:=]\s*["'`]?)[a-z0-9/+]{16,}(?![\w/+=-])|(?<![\w/+-])[a-z0-9/+]{40}(?![\w/+=-])/giu;
-const CHARACTERS_BETWEEN_KEYS = 200;
-
-export function withoutInventedAwsKeys(text) {
-  const ids = [...text.matchAll(AWS_KEY_ID)].map(({ index }) => index);
-  return text
-    .replaceAll(AWS_SECRET_KEY, (secret, index) =>
-      ids.some((id) => Math.abs(id - index) <= CHARACTERS_BETWEEN_KEYS)
-        ? "[example secret]"
-        : secret,
-    )
-    .replaceAll(AWS_KEY_ID, "[example key]");
-}
 
 function readVerdict(text) {
   try {
