@@ -46,7 +46,7 @@ flag fallbacks that the code needs: on index access, which
 variables that a callback changes. A repository may turn it on in its own file.
 
 Calls of functions and options that a library marks `@deprecated` are left to review on
-purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
+purpose, and Biome's `noDeprecatedImports` is off. It covers only what is imported. The rule
 [`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
 in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
 (`game-studio` not counted). It would also need ESLint and
