@@ -263,6 +263,11 @@ gl_content_scan() {
     if ((gl_rc != 0 && gl_rc != 99)); then
       printf 'guardrails: gitleaks exited %s during the content scan\n' "$gl_rc" >>"$scan_error"
       [[ ! -s "$gl_err" ]] || cat "$gl_err" >>"$scan_error"
+    elif [[ -s "$gl_err" ]]; then
+      {
+        printf 'guardrails: gitleaks stops reading when Git writes a message, so a secret could pass. Fix: turn off what causes the message (often GIT_TRACE). Git wrote:\n'
+        cat "$gl_err"
+      } >>"$scan_error"
     elif ((gl_rc == 99)); then
       local -a rc_keys=() rc_vals=()
       local gl_buckets="$CHECKS_TMP/gl-buckets"

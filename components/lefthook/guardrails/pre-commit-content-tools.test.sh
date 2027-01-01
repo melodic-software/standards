@@ -45,6 +45,13 @@ expect "a secret that cannot be labeled still blocks and names its file" \
   "1|notes.md: secret or credential pattern: a secret pattern (line unknown)" "$rc|$(head -1 <<<"$err")"
 
 if ((HAS_GL)); then
+  new_repo
+  printf 'token=%s\n' "$FAKE_GHP" >>"$REPO/notes.md"
+  git -C "$REPO" add notes.md
+  got="$(GIT_TRACE=1 check "$REPO")"
+  expect "a message from Git during the gitleaks scan blocks, because gitleaks then misses a token" "1|yes" \
+    "${got%%|*}|$(says "$got" 'gitleaks stops reading when Git writes a message, so a secret could pass.')"
+
   REINDENT_AWK="$WORK/reindent-awk"
   mkdir "$REINDENT_AWK"
   printf '#!%s\ncase "$*" in *non-reindent-ranges.awk*) exit 2 ;; esac\nexec %q "$@"\n' \
