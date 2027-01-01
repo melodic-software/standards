@@ -362,20 +362,16 @@ function evaluateLanguageHooks(language, entry, hooks) {
   const findings = [];
   const unhooked = new Set();
   const samples = languageSamples(entry);
-  const claims = claimedTools(entry.capabilities);
-  const isHooked = ({ role, tool }, sample) =>
-    hooks.some(({ job, tools }) => tools[role]?.includes(tool) && jobCovers(job, sample));
-  const isLeftToOtherTool = ({ role }, sample) =>
-    sample === NAME_ONLY && claims.some((claim) => claim.role === role && isHooked(claim, sample));
-  for (const claim of claims) {
-    const { role, tool } = claim;
-    const unread = samples.filter((sample) => !isHooked(claim, sample));
-    const missed = unread.filter((sample) => !isLeftToOtherTool(claim, sample));
-    const hasNoHook = unread.length === samples.length;
-    if (hasNoHook) {
+  for (const { role, tool } of claimedTools(entry.capabilities)) {
+    const jobs = hooks.filter((hook) => hook.tools[role]?.includes(tool)).map((hook) => hook.job);
+    const missed = samples.filter((sample) => !jobs.some((job) => jobCovers(job, sample)));
+    if (missed.length === samples.length) {
       unhooked.add(`${role} ${tool}`);
     }
-    if (missed.length > 0 && !(hasNoHook && entry.noCommitHook?.[role]?.[tool])) {
+    if (
+      missed.length > 0 &&
+      !(missed.length === samples.length && entry.noCommitHook?.[role]?.[tool])
+    ) {
       findings.push({
         rule: "language-hook-missing",
         message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,

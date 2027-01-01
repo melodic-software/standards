@@ -16,7 +16,7 @@ nothing for the other.
 | --- | --- | --- |
 | Rules | [`.gitleaks.toml`](../../.gitleaks.toml) | [`gitleaks-content.toml`](../lefthook/guardrails/gitleaks-content.toml), with the same secret patterns in [`secret-patterns.sh`](../lefthook/guardrails/secret-patterns.sh) for the content it scans without Gitleaks |
 | Git hook | `standards-gitleaks` at pre-commit ([`security.yaml`](../lefthook/security.yaml)) | `standards-pre-commit-content` and `standards-pre-push-content` ([`guardrails.yaml`](../lefthook/guardrails.yaml)) |
-| CI | the ci-workflows `gitleaks` action | the ci-workflows actions `publish-verified-commit`, on an agent's patch before it is committed, and `check-machine-paths`, which applies only the home folder rule to every tracked text file |
+| CI | the ci-workflows `gitleaks` action | the ci-workflows `publish-verified-commit` action, on an agent's patch before it is committed |
 | `gitleaks:allow` and `.gitleaksignore` | clear a finding | ignored |
 | Verified false positive | `gitleaks:allow false-positive: <why>` in a comment on that line, or a `.gitleaksignore` fingerprint with `# false-positive: <why>: <link to the evidence>` directly above it | [change the text](../lefthook/guardrails/README.md#clearing-a-content-scan-finding) |
 

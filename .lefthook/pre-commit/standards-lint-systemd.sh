@@ -12,13 +12,7 @@ missing_here=': (Command .+ is not executable: No such file or directory|service
 status=0
 for unit in "$@"; do
   output=$(LC_ALL=C systemd-analyze verify --man=no --recursive-errors=no "$unit" 2>&1) && continue
-  if [ -z "$output" ]; then
-    output="$unit: systemd-analyze failed without a message"
-  else
-    name=$(printf '%s\n' "${unit##*/}" | sed 's/[][\.^$*+?(){}|]/\\&/g; s/@\\\./@[^\/[:space:]]*\\./g')
-    output=$(printf '%s\n' "$output" | grep -E "(^|[/[:space:]'\"\`])$name([:[:space:]'\"\`]|\$)" | grep -Ev "$missing_here") || continue
-  fi
-  printf '%s\n' "$output" >&2
-  status=1
+  [ -n "$output" ] || output="$unit: systemd-analyze failed without a message"
+  printf '%s\n' "$output" | grep -Ev "$missing_here" >&2 && status=1
 done
 exit "$status"

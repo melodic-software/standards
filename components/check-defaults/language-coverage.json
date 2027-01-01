@@ -319,7 +319,7 @@
       "interpreters": ["sh", "bash", "dash"],
       "capabilities": {
         "formatter": "shfmt",
-        "linter": "shellcheck+ast-grep",
+        "linter": "shellcheck",
         "typecheck": {
           "reason": "Shell has no types."
         },
