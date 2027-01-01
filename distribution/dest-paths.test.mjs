@@ -86,6 +86,45 @@ test("a copy that leaves the manifest is retired with every version it had, unle
   assert.deepEqual((await buildDestPathsIndex(root, allLeft)).retired, {});
 });
 
+test("a component for every target reaches a target without entries, and only a reason keeps it out", (t) => {
+  const { rootDir: root } = useRepository(t);
+  const load = (target) => {
+    commitFiles(root, {
+      "base.txt": "base\n",
+      "lane.txt": "lane\n",
+      "review.txt": "review\n",
+      "distribution/sync-manifest.yml": `version: 2
+components:
+  base: { files: { base.txt: base.txt } }
+  lane: { every-target: true, files: { lane.txt: lane.txt } }
+  review: { every-target: true, files: { review.txt: review.txt } }
+targets:
+  owner/listed: { managed: [base] }
+  owner/new: ${target}
+`,
+    });
+    return loadValidatedManifest({ sourceRoot: root });
+  };
+  const fullSet = load("{}");
+  assert.deepEqual(managedDestPaths(fullSet, "owner/new"), ["lane.txt", "review.txt"]);
+  assert.deepEqual(managedDestPaths(fullSet, "owner/listed"), [
+    "base.txt",
+    "lane.txt",
+    "review.txt",
+  ]);
+
+  const withReason = load("{ locally-owned: { lane: { reason: Hosts it itself. } } }");
+  assert.deepEqual(managedDestPaths(withReason, "owner/new"), ["review.txt"]);
+
+  for (const [target, problem] of Object.entries({
+    "{ locally-owned: { lane: {} } }": /'owner\/new' .*'lane' is missing required key 'reason'/u,
+    "{ locally-owned: { lane: { reason: '' } } }": /'owner\/new' .*'lane' needs a reason in words/u,
+    "{ managed: [lane] }": /'owner\/new' lists 'lane' in managed, but every target gets it/u,
+  })) {
+    assert.throws(() => load(target), problem);
+  }
+});
+
 test("the version 1 index records each source's Git mode once", () => {
   const index = readDestPathsIndex(ROOT);
   const { sourceModes } = loadValidatedManifest({ sourceRoot: ROOT });

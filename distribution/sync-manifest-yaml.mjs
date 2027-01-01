@@ -20,15 +20,12 @@ export function assertSortedUnique(label, values) {
 }
 
 export function validateRecordKeys(label, required, optional, keys) {
-  let found = false;
   for (const key of keys) {
-    if (key === required) {
-      found = true;
-      continue;
-    }
-    if (!optional.includes(key)) die(`${label} contains unknown key '${key}'`);
+    if (![...required, ...optional].includes(key)) die(`${label} contains unknown key '${key}'`);
   }
-  if (!found) die(`${label} is missing required key '${required}'`);
+  for (const key of required) {
+    if (!keys.includes(key)) die(`${label} is missing required key '${key}'`);
+  }
 }
 
 function scalarTagOf(node, rawText) {
@@ -184,11 +181,11 @@ export function createYamlReader(manifestSource, manifestDoc) {
         findMapValue(node, component),
       );
       const entryLabel = `${label} component '${component}'`;
-      validateRecordKeys(entryLabel, "reason", [], entry.keys);
+      validateRecordKeys(entryLabel, ["reason"], [], entry.keys);
       const reason = deref(findMapValue(entry.node, "reason"));
       if (tagOf(reason) !== "!!str" || !/\S/u.test(reason.value) || CONTROL_RE.test(reason.value)) {
         die(
-          `${entryLabel} needs a reason in words, on one line or as a folded (>-) block. Fix: say why the repository keeps its own copy, or move the component to managed. Not a fix: a placeholder.`,
+          `${entryLabel} needs a reason in words, on one line or as a folded (>-) block. Fix: say why the repository does without the component or keeps its own copy, or delete this entry and let the component be managed. Not a fix: a placeholder.`,
         );
       }
     }

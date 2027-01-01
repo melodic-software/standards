@@ -46,7 +46,6 @@ function resolveZizmorConfig(temp: string, targetDir: string, env: NodeJS.Proces
 }
 
 interface SyncTarget {
-  managed: string[];
   "dest-overrides"?: Record<string, Record<string, string>>;
 }
 
@@ -157,13 +156,17 @@ function load<T>(rel: string): Promise<T> {
   return import(path.join(REPO_ROOT, rel)) as Promise<T>;
 }
 
+const { readManagedComponents } = await load<{
+  readManagedComponents: (manifest: object, target: SyncTarget) => string[];
+}>("distribution/sync-manifest-overrides.mjs");
+
 function deliveredCallers(root: string): string[] {
   const manifest = parseYaml(
     fs.readFileSync(path.join(root, "distribution", "sync-manifest.yml"), "utf8"),
   );
   const delivered = new Set<string>();
   for (const target of Object.values<SyncTarget>(manifest.targets)) {
-    for (const component of target.managed) {
+    for (const component of readManagedComponents(manifest, target)) {
       const files = {
         ...manifest.components[component].files,
         ...target["dest-overrides"]?.[component],

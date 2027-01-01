@@ -13,6 +13,7 @@ import {
   auditDistributedWorkflows,
   auditRecoveryContracts,
 } from "./audit-distributed-workflows.mjs";
+import { readManagedComponents } from "./sync-manifest-overrides.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REUSABLE = "melodic-software/ci-workflows/.github/workflows/recover.yml";
@@ -225,6 +226,22 @@ targets:
         reason: hosts the reusable workflow itself
 `;
 
+test("a caller for every target is audited under its overridden path", OPTIONS, (t) => {
+  const source = "components/recovery/caller-fleet.yml";
+  const manifest = {
+    components: {
+      recovery: { "every-target": true, files: { [source]: ".github/workflows/caller-fleet.yml" } },
+    },
+    targets: {
+      "example/one": {
+        "dest-overrides": { recovery: { [source]: ".github/workflows/on-red-main-recovery.yml" } },
+      },
+    },
+  };
+  const { findings } = audit(t, { caller: renderCaller(), manifest: stringify(manifest) });
+  assert.deepEqual(findings, []);
+});
+
 test("zero-managed opt-in workflow components pass when valid", OPTIONS, (t) => {
   assert.deepEqual(
     audit(t, {
@@ -297,7 +314,6 @@ const QUEUE = { "merge-queue": { enforcement: "active" } };
 const MANAGED = "melodic-software/.github";
 const ENROLLED = "melodic-software/control-hub";
 const GO_REPO = "melodic-software/gh-preflight";
-const STALE = "Uses local Go CI workflow instead of PR Require Checks";
 const MANIFEST = "distribution/sync-manifest.yml";
 const PUSH_GATE = "name: PR Require Checks\non: {pull_request: {}, push: {branches: [main]}}\n";
 const GATE_FIXTURE = `name: PR Require Checks
@@ -340,7 +356,7 @@ function fleetFixture(t) {
     const capabilities = disabled.has(repo) ? { "recover-red-main": { enabled: false } } : {};
     writeFile(fleetRoot, `${slug}/automation.json`, JSON.stringify({ capabilities }));
     const { files } = manifest.components[RECOVERY];
-    for (const [source, destination] of target.managed.includes(RECOVERY)
+    for (const [source, destination] of readManagedComponents(manifest, target).includes(RECOVERY)
       ? Object.entries(files)
       : []) {
       const listener = fs.readFileSync(path.join(ROOT, source), "utf8");
@@ -354,10 +370,7 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
   const { manifest, fleetRoot } = fleetFixture(t);
   const source = "components/recovery/caller-fleet.yml";
   manifest.components = { [RECOVERY]: { files: { [source]: LISTENER } } };
-  manifest.targets = {
-    [MANAGED]: { managed: [RECOVERY] },
-    [GO_REPO]: { "locally-owned": { [RECOVERY]: { reason: STALE } } },
-  };
+  manifest.targets = { [MANAGED]: { managed: [RECOVERY] } };
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
   const brokenGate = parse(GATE_FIXTURE);
   delete brokenGate.on.schedule;
@@ -371,7 +384,6 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
   });
   const errors = findings.join("\n");
   for (const [issue, pattern] of Object.entries({
-    "stale reason": /gh-preflight.*stale.*PR Require Checks/u,
     "missing schedule": /melodic-software\/\.github:.*schedule/u,
     "missing managed listener": /melodic-software\/\.github:.*missing.*on-red-main-recovery/u,
     "draft reuse": /melodic-software\/\.github:.*draft: refuse/u,
@@ -393,7 +405,7 @@ test("all manifest targets and the local source produce stable recovery rows", (
     ["melodic-software/azure-iac"],
   );
   const withoutListener = Object.entries(fixture.manifest.targets)
-    .filter(([, target]) => !target.managed.includes(RECOVERY))
+    .filter(([, target]) => !readManagedComponents(fixture.manifest, target).includes(RECOVERY))
     .map(([repository]) => repository);
   assert.deepEqual(
     new Set(byState.absent.map((row) => row.repository)),
@@ -431,10 +443,9 @@ test("an override selects the delivered listener and exposes byte drift even whe
   assert.match(findings.join("\n"), /custom-recovery\.yml.*drift/u);
 });
 
-test("a mismatched gate, wrong event family and blank opt-out are findings", (t) => {
+test("a mismatched gate and a wrong event family are findings", (t) => {
   const fixture = fleetFixture(t);
-  const { manifest, fleetRoot } = fixture;
-  manifest.targets[GO_REPO] = { "locally-owned": { [RECOVERY]: { reason: " " } } };
+  const { fleetRoot } = fixture;
   writeFile(
     fleetRoot,
     `${MANAGED}/${GATE}`,
@@ -442,7 +453,6 @@ test("a mismatched gate, wrong event family and blank opt-out are findings", (t)
   );
   writeFile(fleetRoot, `melodic-software/tools/${GATE}`, GATE_FIXTURE);
   const errors = auditRecoveryContracts(fixture).findings.join("\n");
-  assert.match(errors, /gh-preflight.*reason/u);
   assert.match(errors, /melodic-software\/\.github:.*PR Require Checks/u);
   assert.match(errors, /melodic-software\/\.github:.*merge_group/u);
   assert.match(errors, /melodic-software\/tools.*push.*main/u);

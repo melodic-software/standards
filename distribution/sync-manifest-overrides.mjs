@@ -4,6 +4,20 @@ export function pathsOverlap(a, b) {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
+export function resolveManagedComponents({ listed = [], locallyOwned = [], everyTarget }) {
+  return [...listed, ...everyTarget]
+    .filter((component) => !locallyOwned.includes(component))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+export function readManagedComponents({ components }, target) {
+  return resolveManagedComponents({
+    listed: target.managed,
+    locallyOwned: Object.keys(target["locally-owned"] ?? {}),
+    everyTarget: Object.keys(components).filter((name) => components[name]["every-target"]),
+  });
+}
+
 function assertPlainMapping(label, node, { isMapShaped, tagOf }) {
   if (!isMapShaped(node) || node.items.length === 0) {
     die(`${label} must be a non-empty mapping`);

@@ -2,6 +2,7 @@ version: 2
 
 components:
   ad-hoc-agent-caller:
+    every-target: true
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
   check-defaults:
@@ -11,6 +12,7 @@ components:
     files:
       components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
   command-label-caller:
+    every-target: true
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
   dependabot-github-actions:
@@ -63,15 +65,18 @@ components:
     files:
       components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract-hosted.yml
   pr-review-caller:
+    every-target: true
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
   pr-unblock-caller:
+    every-target: true
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
   red-main-recovery-caller:
+    every-target: true
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
   repository-text:
@@ -95,48 +100,41 @@ components:
     files:
       components/work-admission/on-work-admission.yml: .github/workflows/on-work-admission.yml
   work-implement-caller:
+    every-target: true
     files:
       components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
 
 targets:
   melodic-software/.github:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
       - issue-templates
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
       - pr-template
-      - pr-unblock-caller
       - telemetry-schedule-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/agent-prompts:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
       - telemetry-schedule-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/asset-library:
     managed:
       - dependabot-github-actions
@@ -145,6 +143,14 @@ targets:
       - pr-check-contract-caller
       - security-scan-caller
     locally-owned:
+      ad-hoc-agent-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
+      command-label-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
       pr-review-caller:
         reason: >-
           It holds media and their records, no code. Its checks cover only facts about files, so no
@@ -163,33 +169,30 @@ targets:
       telemetry-schedule-caller:
         reason: >-
           No agent runs there, so there is no telemetry to analyze.
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/automation-console:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
       - telemetry-schedule-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/azure-iac:
     managed:
-      - ad-hoc-agent-caller
       - dotnet-analysis
       - editorconfig
       - lefthook-config
       - pr-check-contract-hosted-caller
-      - pr-review-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
@@ -197,20 +200,26 @@ targets:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
     locally-owned:
+      command-label-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and this repository deploys that broker.
           A session fixes a failed check here.
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/ci-workflows:
     managed:
       - check-defaults
-      - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
       - lefthook-config
       - npm-config
       - policy-ratchets-schema
-      - pr-review-caller
       - vendor-module-purity
     locally-owned:
       ad-hoc-agent-caller:
@@ -226,64 +235,60 @@ targets:
           Hosts the check-pr-contract action itself and calls it with `$/`.
       pr-unblock-caller:
         reason: >-
-          The repair agent is not switched on here (melodic-software/control-hub#283).
+          Hosts the unblock-pull-request.yml reusable itself and has no caller for it yet
+          (melodic-software/control-hub#283).
       red-main-recovery-caller:
         reason: >-
           This automation is not switched on here. A session fixes a failed check on main.
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
+      work-implement-caller:
+        reason: >-
+          Its test workflow-security-boundaries names every workflow that may read agent secrets,
+          and this caller is not among them, so its sync pull request would fail. Builds are off in
+          its automation.json too.
   melodic-software/claude-code-account-rotation:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - dotnet-analysis
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
       - telemetry-schedule-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/control-hub:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+    locally-owned:
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/dotfiles:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
       - winget-exit-codes
       - work-admission-caller
-      - work-implement-caller
     dest-overrides:
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: tools/user-packages/WinGetExitCodes.json
@@ -293,48 +298,41 @@ targets:
           Its own file adds the CRLF rule for its .cmd launchers, which no other repository has.
   melodic-software/game-studio:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - editorconfig
       - lefthook-config
       - lychee-online-game-studio
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
     dest-overrides:
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
+    locally-owned:
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/gh-preflight:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/github-iac:
     managed:
-      - ad-hoc-agent-caller
       - dotnet-analysis
       - editorconfig
       - lefthook-config
       - npm-config
       - pr-check-contract-hosted-caller
-      - pr-review-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
@@ -342,26 +340,28 @@ targets:
       pr-check-contract-hosted-caller:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
     locally-owned:
+      command-label-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
       pr-unblock-caller:
         reason: >-
           Auto-fix pushes with a token of the token broker, and runs on main here hold the key of
           the organization's admin App. A session fixes a failed check.
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/knowledge-corpus:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
       - work-admission-caller
-      - work-implement-caller
     locally-owned:
       repository-text:
         reason: >-
@@ -369,34 +369,25 @@ targets:
           canonical copy would drop those rules.
   melodic-software/pr-pipeline-sandbox:
     managed:
-      - ad-hoc-agent-caller
       - codeql-scan
-      - command-label-caller
       - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
       - telemetry-schedule-caller
-      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
-          This automation is not switched on here. A session fixes a failed check on main.
+          After a failed check on main this caller would push and open a revert by itself, because
+          automation.json does not switch that off. A session fixes the check here instead.
   melodic-software/provisioning:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - npm-config
       - pr-check-contract-hosted-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
@@ -406,34 +397,28 @@ targets:
         components/pr-check-contract/pr-check-contract-hosted.yml: .github/workflows/pr-check-contract.yml
       winget-exit-codes:
         components/winget-exit-codes/WinGetExitCodes.json: data/WinGetExitCodes.json
+    locally-owned:
+      work-implement-caller:
+        reason: >-
+          The Actions minutes of private repositories are limited, so this one gets no more
+          automations than it has.
   melodic-software/songwriting:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - editorconfig
       - issue-triage-caller
       - lefthook-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
       - work-admission-caller
-      - work-implement-caller
   melodic-software/tools:
     managed:
-      - ad-hoc-agent-caller
-      - command-label-caller
       - editorconfig
       - lefthook-config
       - lychee-online-tools
       - npm-config
       - pr-check-contract-caller
-      - pr-review-caller
-      - pr-unblock-caller
-      - work-implement-caller
     dest-overrides:
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml

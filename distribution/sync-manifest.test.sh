@@ -728,8 +728,21 @@ bad="${manifest/"$target_block"/'  beta/two:'$'\n''    - one'}"
 invalid_case 'target is a sequence' "$bad" "target 'beta/two' must be a mapping"
 
 bad="${manifest/"$target_block"/'  beta/two: {}'}"
-invalid_case 'target is an empty mapping' "$bad" \
-  "target 'beta/two' is missing required key 'managed'"
+invalid_case 'target without any component' "$bad" \
+  "target 'beta/two' manages no component" engine-only
+
+marked_base='  base:'$'\n''    every-target: true'
+good="${bad/'  base:'/"$marked_base"}"
+good="${good/'      - base'$'\n''      - consumer'/'      - consumer'}"
+valid_case 'target without entries gets the every-target component' "$good"
+
+bad="${manifest/'  base:'/"$marked_base"}"
+invalid_case 'every-target component listed in managed' "$bad" \
+  "target 'alpha/one' lists 'base' in managed, but every target gets it" engine-only
+
+bad="${manifest/'  base:'/"${marked_base/true/false}"}"
+invalid_case 'every-target mark is not true' "$bad" \
+  "component 'base' every-target must be the literal true when present"
 
 bad="${manifest/'    managed:'$'\n''      - consumer'/'    managed: "oops"'}"
 invalid_case 'target managed is a scalar string' "$bad" \
