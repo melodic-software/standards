@@ -288,6 +288,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           FLAGGED: ${{ steps.flagged.outputs.flagged }}
+          ISSUE_AUTHOR: ${{ steps.app-token.outputs.app-slug }}[bot]
         run: node components/zizmor/file-issues.mjs
 
       - name: Fail when a private repository is not audited
