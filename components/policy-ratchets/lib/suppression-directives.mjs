@@ -119,6 +119,10 @@ export const DIRECTIVES = [
     reasonHome: "anywhere",
   }),
   directive("noqa", ["python"], NOQA, { rules: NOQA_LIST, reasonHome: "anywhere" }),
+  directive("complexipy", ["python"], String.raw`complexipy\s*:\s*ignore`, {
+    flags: "iu",
+    reasonHome: "anywhere",
+  }),
   directive("type: ignore", ["python"], String.raw`type\s*:\s*ignore`, {
     rules: BRACKET_LIST,
     isWholeFileAtTop: true,
@@ -182,7 +186,7 @@ export const DIRECTIVES = [
     isWholeFileAtTop: true,
     reasonHome: "nextComment",
   }),
-  directive("gocyclo", ["go"], "gocyclo:ignore", { allowsLead: false }),
+  directive("gocognit", ["go"], "gocognit:ignore", { allowsLead: false }),
   directive(GENERATED_HEADER, ["go"], String.raw`(?://)? Code generated .* DO NOT EDIT\.$`, {
     allowsLead: false,
     isReadOnlyAtTop: true,

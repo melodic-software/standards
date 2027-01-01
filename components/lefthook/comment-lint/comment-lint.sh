@@ -36,9 +36,7 @@ code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
 join the team's; legacy YAML files may tighten comment_lint, comment_posture
 and doc_scope, never loosen them, while automation.json
-(conventions.commentPolicy) may opt comment_lint down to report (never off). Under
-necessary, concise local invariant/"why" comments (`Why:`, `Invariant:`, `Safety:`,
-`Constraint:` within class_c_max_lines) pass without an external URL.
+(conventions.commentPolicy) may opt comment_lint down to report (never off).
 Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
 read instead of that file, from where comment-settings.sh --help says. The one shipped beside
 this lint must be readable; with no checkout of another and no such file, stderr says so and only
@@ -59,8 +57,8 @@ Bash token rules for a shell script. When that rule admits the file a .tmpl file
 the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
 its first non-blank line, and the first line of each block branch that can open the render,
 read as a first line. A template comment over more than one line is judged whatever the
-template renders to. A TODO passes only when it names its issue, as in TODO(#12),
-or a program prints the text that holds it; a comment that only mentions the word writes to-do. Findings print as
+template renders to. A TODO fails, with or without an issue number, unless a program
+prints the text that holds it; a comment that only mentions the word writes to-do. Findings print as
 <path>:<line>: <message> on stderr, then what is not a fix; block exits 1,
 report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
 on stderr while the other files are still judged.
@@ -105,6 +103,7 @@ shebang="$found"
 asset generated-marker.ere scripts
 marker="$found"
 
+CHECKS_FAILURE_STATUS=2
 checks_init pre-commit "$@" || exit 0
 
 start_step() {
@@ -649,7 +648,7 @@ if ((change_rc != 0)); then
 fi
 [[ -n "$ranges_follow_diff" && -z "$judges_bytes" ]] || checks_changed_lines --skip-reindent || exit 2
 DOC_FINDING_ERE=':[0-9]+: doc comment'
-TODO_FINDING_ERE=':[0-9]+: TODO without an issue'
+TODO_FINDING_ERE=':[0-9]+: TODO in a comment'
 orphans=()
 [[ -n "${CHECKS_MERGE_HEADS:-}" ]] || orphans=(--orphans)
 run_judge ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root text ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges ranges --diff diff --allow comment_lint_allow --keep-opening keep-opening
@@ -676,7 +675,7 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
     printf 'Not a fix: a link%s, a restating comment, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
   fi
   if [[ -n "$todos" ]]; then
-    printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
+    printf 'Not a fix for a TODO: an issue number, a name, a date, a link or a directive in the comment, other words for work that is still open, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
   fi
   if [[ -n "$doc_comments" ]]; then
     printf 'Not a fix for a doc comment: making the code public or exported, or an ordinary comment in its place.\n' >&2

@@ -65,6 +65,23 @@ printf '[includeIf "gitdir:%s/"]\n\tpath = rel.inc\n' "$REPO2" >"$TEST_TMPDIR/re
 assert_eq "a relative root resolves beside the included file" "$(physical_dir "$TEST_TMPDIR")/rel-root" \
   "$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/rel.gitconfig" GIT_CONFIG_NOSYSTEM=1 bash "$SCRIPT_DIR/worktree-root-resolve.sh" --all)"
 
+printf '[broken\n' >"$TEST_TMPDIR/rel.inc"
+OUT_ROOTS="$(HOME="$TEST_TMPDIR/home" GIT_CONFIG_GLOBAL="$TEST_TMPDIR/rel.gitconfig" GIT_CONFIG_NOSYSTEM=1 reap_out --dry-run)"
+assert_exit "an unreadable root setting stops the run" 2 "$?"
+assert_contains "the unreadable root setting is named" "$OUT_ROOTS" "git could not read the configured worktree roots"
+
+ROOT_KEYS="$TEST_TMPDIR/root-keys.gitconfig"
+resolve_root() { GIT_CONFIG_GLOBAL="$ROOT_KEYS" GIT_CONFIG_NOSYSTEM=1 bash "$SCRIPT_DIR/worktree-root-resolve.sh" --repo-dir "$REPO2" 2>&1; }
+printf '[melodic]\n\tworktreeroot = /old\n[worktreeroot]\n\tpath = ~no-such-user/wt\n' >"$ROOT_KEYS"
+resolve_root >/dev/null
+assert_nonzero "a root that git cannot expand fails the lookup" "$?"
+assert_contains "the failed lookup leaves the retired key" "$(<"$ROOT_KEYS")" "worktreeroot = /old"
+printf '[melodic]\n\tworktreeroot = /old\n' >"$ROOT_KEYS"
+assert_eq "the retired key gives the root" /old "$(resolve_root)"
+assert_eq "the retired key becomes the current key" "worktreeroot.path=/old" "$(git config --file "$ROOT_KEYS" --list)"
+: >"$ROOT_KEYS"
+assert_eq "no root setting gives no root" "" "$(resolve_root)"
+
 WT1_PHYS="$(physical_dir "$ROOT1/wt-notrack-1")"
 
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
@@ -373,6 +390,20 @@ git -C "$REPO_FF" worktree add -q --no-track -b feat/ff "$ROOT_FF/wt-ff" origin/
 git -C "$REPO_FF" remote set-url origin "$TEST_TMPDIR/no-such-origin"
 RUN_FF="$(run_reap --root "$ROOT_FF")"
 assert_eq "record: a failed fetch records the repo's worktree" "keep fetch-failed kept" "$(row "$RUN_FF" /wt-ff)"
+
+REAL_GIT="$(command -v git)"
+for refs in refs/heads refs/remotes/origin; do
+  name="unlisted-${refs##*/}"
+  IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
+  mkdir -p "$TEST_TMPDIR/root-$name" "$TEST_TMPDIR/bin-$name"
+  aged_wt "$repo" "$TEST_TMPDIR/root-$name/wt" "feat/$name"
+  printf '#!/usr/bin/env bash\n[[ "$*" != *" for-each-ref --format=%%(refname:short)"*" %s" ]] || exit 128\nexec %q "$@"\n' \
+    "$refs" "$REAL_GIT" >"$TEST_TMPDIR/bin-$name/git"
+  chmod +x "$TEST_TMPDIR/bin-$name/git"
+  run="$(PATH="$TEST_TMPDIR/bin-$name:$PATH" run_reap --root "$TEST_TMPDIR/root-$name")"
+  assert_eq "record: a failed listing of $refs keeps the repo's worktree" "keep fetch-failed kept" "$(row "$run" /wt)"
+  assert_dir_exists "a failed listing of $refs removes nothing" "$TEST_TMPDIR/root-$name/wt"
+done
 
 IFS=$'\t' read -r REPO_RELPTR _ORIGIN_RELPTR < <(mkrepo_with_origin) || exit 2
 ROOT_RELPTR="$TEST_TMPDIR/root-relptr"

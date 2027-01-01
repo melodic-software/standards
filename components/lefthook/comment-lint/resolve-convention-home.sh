@@ -17,9 +17,10 @@ inside the `<!-- BEGIN GENERATED: convention-home -->` region of AGENTS.md
 (canonical) or CLAUDE.md (unless it is a pure `@AGENTS.md` shim).
 
 Usage:
-  resolve-convention-home.sh [--root <repo>] [--ref <ref>] [--explain] [--help] [-]
+  resolve-convention-home.sh [--root <repo> [--in-work-tree]] [--ref <ref>] [--explain] [--help] [-]
 
   --root <repo>  repository root (default: git toplevel of AGENT_WORKSPACE_DIR or CLAUDE_PROJECT_DIR, else cwd)
+  --in-work-tree the caller has asked git that <repo> is in a work tree; it is not asked again
   --ref <ref>    read the files as committed at <ref> (40-hex id or origin/<name>)
   -              read the AGENTS.md text from stdin (not with --root or --ref)
   --explain      write the file, region, and token used to stderr
@@ -36,6 +37,7 @@ EOF
 
 ROOT_ARG=""
 HAS_ROOT=0
+IN_WORK_TREE=0
 REF=""
 HAS_REF=0
 STDIN_MODE=0
@@ -54,6 +56,10 @@ while [[ $# -gt 0 ]]; do
       ROOT_ARG="$2"
       HAS_ROOT=1
       shift 2
+      ;;
+    --in-work-tree)
+      IN_WORK_TREE=1
+      shift
       ;;
     --ref)
       if [[ $# -lt 2 ]]; then
@@ -82,6 +88,10 @@ done
 
 if [[ $STDIN_MODE -eq 1 && ($HAS_ROOT -eq 1 || $HAS_REF -eq 1) ]]; then
   echo "ERROR: - (stdin) names no tree; it cannot be combined with --root or --ref" >&2
+  exit 2
+fi
+if [[ $IN_WORK_TREE -eq 1 && $HAS_ROOT -eq 0 ]]; then
+  echo "ERROR: --in-work-tree needs --root" >&2
   exit 2
 fi
 if [[ $HAS_REF -eq 1 ]]; then
@@ -147,7 +157,7 @@ classify_root() {
       why="the root is an ancestor of \$HOME"
     fi
   fi
-  if [[ -z "$why" ]] && ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [[ -z "$why" && $IN_WORK_TREE -eq 0 ]] && ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     why="the root is not inside a git work tree"
   fi
   if [[ -n "$why" ]]; then

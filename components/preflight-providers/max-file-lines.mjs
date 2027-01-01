@@ -12,7 +12,7 @@ import {
 import { TOO_LARGE } from "../max-file-lines/judge-size.mjs";
 import { isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
-import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { findBase } from "./git-base.mjs";
 
 const CHECK_ID = "max-file-lines";
 const DEFAULT_MODE = "enforcing";
@@ -63,7 +63,10 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
   const policy = loadDefaultPolicy();
   const { config, configText } = loadRepoConfig(repoRoot, policy);
   const repository = String(env?.PREFLIGHT_REPOSITORY ?? "").trim() || originRepository(repoRoot);
-  const effectiveBaseRef = baseRef || resolveDefaultBaseRef(repoRoot) || null;
+  const { base, problems } = findBase({ checkId: CHECK_ID, repoRoot, baseRef, env });
+  if (problems.length > 0) {
+    return problems;
+  }
   const mode = resolveMode(automation);
   const severity = mode === ADVISORY_MODE ? "warning" : "error";
 
@@ -73,7 +76,7 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
     config,
     configText,
     repo: repository || null,
-    baseRef: effectiveBaseRef,
+    baseRef: base || null,
     configRel: DEFAULT_CONFIG_REL,
   });
 
@@ -92,7 +95,6 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
         severity,
         file: item.file,
         message: item.message,
-        // Why: the message for a file with too many bytes names its own fixes, and splitting is none.
         remediation: item.rule === TOO_LARGE ? undefined : REMEDIATION,
       }),
     );

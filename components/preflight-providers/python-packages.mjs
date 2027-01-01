@@ -33,7 +33,7 @@ export const installCommand = (pinFile) =>
     : `uv venv --allow-existing && uv pip install --require-hashes -r ${pinFile}`;
 
 async function installPins({ repoRoot, pinFile, env, installRoot }) {
-  const installer = findInCiWorkflows(CI_PACKAGE_INSTALLER, env);
+  const installer = findInCiWorkflows(CI_PACKAGE_INSTALLER, env, repoRoot);
   if (!installer) {
     return {
       problem: `the installer that CI uses was not found. ${CI_WORKFLOWS_REMEDIATION}`,

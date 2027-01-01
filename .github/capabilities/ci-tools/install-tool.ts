@@ -40,12 +40,16 @@ const GOLANGCI_LINT_SHA256 = "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a
 const HYPERFINE_VERSION = "2.0.0";
 const HYPERFINE_SHA256 = "38e59087bd65520930a13cf513d8a493b7043741e8ad62349a8a9929eb61bc5c";
 
+const SCC_VERSION = "3.7.0";
+const SCC_SHA256 = "3d9d65b00ca874c2b29151abe7e1480736f5229edc3ce8e4b2791460cdfabf5a";
+
 const ARM64_SHA256 = Object.freeze({
   shellcheck: "67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed",
   lychee: "91a7bd65685da41b90ccb9bc867a3d649a7818042dae04ff405e55a25bddee4c",
   yq: "69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9",
   "golangci-lint": "528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066",
   hyperfine: "f0591c2cb8f66f2d2624d23979cf96dc99a67cb935f9925c82b9a4e3ffe5b2e1",
+  scc: "dcb05c6e993bb2d8d2da4765ff018f2e752325dd205a41698929c55e4123575d",
 });
 
 export const TOOL_SPECS: Readonly<Record<string, MultiArchToolSpec>> = Object.freeze({
@@ -132,6 +136,23 @@ export const TOOL_SPECS: Readonly<Record<string, MultiArchToolSpec>> = Object.fr
       }),
     }),
   }),
+  scc: Object.freeze({
+    name: "scc",
+    version: SCC_VERSION,
+    archiveType: "tar.gz" as const,
+    assets: Object.freeze({
+      x64: Object.freeze({
+        sha256: SCC_SHA256,
+        url: `https://github.com/boyter/scc/releases/download/v${SCC_VERSION}/scc_Linux_x86_64.tar.gz`,
+        binarySubpath: "scc",
+      }),
+      arm64: Object.freeze({
+        sha256: ARM64_SHA256.scc,
+        url: `https://github.com/boyter/scc/releases/download/v${SCC_VERSION}/scc_Linux_arm64.tar.gz`,
+        binarySubpath: "scc",
+      }),
+    }),
+  }),
 });
 
 export function normalizeArch(arch: string = process.arch): SupportedArch {
@@ -185,7 +206,8 @@ function installReleaseTool(spec: ReleaseToolSpec): void {
       "--max-time",
       "120",
       "--retry",
-      "2",
+      "8",
+      "--retry-all-errors",
       "--retry-max-time",
       "300",
       "--output",

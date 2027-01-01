@@ -17,7 +17,6 @@ const validateSchema = ajv.compile(SCHEMA);
 const { consumer } = createTestHarness(test);
 
 const CAPABILITY_WORKFLOWS = [
-  "admit-work-items.yml",
   "analyze-telemetry.yml",
   "explore.yml",
   "implement-work-item.yml",
@@ -26,8 +25,6 @@ const CAPABILITY_WORKFLOWS = [
   "research.yml",
   "review-pull-request.yml",
   "run-checks.yml",
-  "run-mutation-tests.yml",
-  "scan-architecture.yml",
   "simplify-code.yml",
   "tidy-code.yml",
   "triage-work-item.yml",
@@ -80,7 +77,7 @@ test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows
   }
 });
 
-test("all 16 capability contracts, policy metadata, sorted keys, and run-checks inputs are valid", () => {
+test("all capability contracts, policy metadata, sorted keys, and run-checks inputs are valid", () => {
   assert.equal(BASE_POLICY.$schema, "./policy.schema.json");
   assert.equal(BASE_POLICY.schemaVersion, 7);
   assert.equal(validateSchema(BASE_POLICY), true, ajv.errorsText(validateSchema.errors));

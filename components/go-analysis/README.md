@@ -24,8 +24,8 @@ second direct lane over the same packages. The [recorded A/B](analyzer-evaluatio
 one versioned invocation can enforce the exact reviewed set on both supported
 operating systems.
 
-For new Go modules and diff-ratcheted packages that enforce cyclomatic
-complexity (`gocyclo`, max 15), parameters (`revive` with only its rule
+For new Go modules and diff-ratcheted packages that enforce cognitive
+complexity (`gocognit`, max 15), parameters (`revive` with only its rule
 `argument-limit`, max 5) and import boundaries (`depguard`, with
 root-cause-fixing `desc` messages naming the owning replacement API) without
 breaking existing synced baselines, the shared static-analysis check in
@@ -33,8 +33,9 @@ breaking existing synced baselines, the shared static-analysis check in
 own checkout of this repository. It is not synced, so a pull request cannot
 weaken the preset that judges it. That check puts this preset before a repository's
 `.golangci.yml`, so the preset may differ from `.golangci.yml` only by added
-linters and their settings; `go-analysis.test.sh` compares the two. Fix `gocyclo` findings by extracting cohesive
-helper functions rather than adding `//nolint`; extend `depguard.rules` with
+linters and their settings; `go-analysis.test.sh` compares the two. Fix `gocognit` findings by
+returning early, or by moving one step into a function whose name says what it does, rather
+than by adding `//nolint` or `//gocognit:ignore`; extend `depguard.rules` with
 package-layer deny entries naming the owning boundary API. A package that only code
 below one folder may import belongs in the `internal/` folder there: the compiler refuses
 every import from outside.
@@ -58,8 +59,10 @@ override.
 Two of the [shared hooks](../lefthook/README.md) judge the packages of the changed Go files, in
 each module:
 
-- At a commit, `standards-go` runs `golangci-lint`. It reports findings in changed lines only,
-  with the same `golangci-complexity.yml` as CI. `checks.staticAnalysis.tools.golangci` in
+- At a commit, `standards-go` runs `golangci-lint`. It refuses a finding that the last
+  commit does not hold, and a function over the complexity limit that grows, with the same
+  `golangci-complexity.yml` as CI. Only if it finds something does it also check the packages as
+  they were in the last commit. `checks.staticAnalysis.tools.golangci` in
   `automation.json` switches it off, here as in CI. Neither takes an `exclude` list.
 - At a push, the check `go-test` of [`gh preflight`](../preflight-providers/README.md) runs the
   tests of these packages. A change that breaks another package shows in CI.

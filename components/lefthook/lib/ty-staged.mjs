@@ -5,7 +5,6 @@ import process from "node:process";
 import { typeCheckFiles } from "../../preflight-providers/ty-check.mjs";
 import { openScope } from "./static-analysis-scope.mjs";
 
-// Why: a commit does not wait for a download. ty still finds the packages in a .venv.
 const withoutInstall = (_, use) =>
   use({ problem: "a commit installs nothing", isToolMissing: false });
 

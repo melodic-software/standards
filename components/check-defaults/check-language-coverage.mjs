@@ -12,6 +12,7 @@ import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { readRepositoryName } from "../max-file-lines/git-changes.mjs";
 import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
 import { createBinaryJudge } from "./committed-binaries.mjs";
 
@@ -57,17 +58,16 @@ function indexCoveredLanguages(coveredLanguages, registryPath) {
 }
 
 function indexExclude(exclude, registryPath) {
-  return exclude.map(({ globs, reason }) => {
+  return exclude.map(({ globs, reason, ...rest }) => {
     if (!reason?.trim()) {
       throw new Error(
         `The exclude entry for '${globs.join(", ")}' in ${registryPath} has no reason`,
       );
     }
-    return { reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
+    return { ...rest, reason, matchers: globs.map((glob) => globToRegExp(glob.toLowerCase())) };
   });
 }
 
-// Why: matchesGlob lets no wildcard match a leading dot, but Biome does.
 const withoutDots = (text) => text.replaceAll(".", ":");
 
 function isLeftOutByBiome(file, pattern) {
@@ -134,7 +134,13 @@ export function loadLanguageCoverageRegistry(registryPath = DEFAULT_REGISTRY_PAT
   }
   const exclude = indexExclude(raw.exclude, registryPath);
   requireNoOverlap(raw.coveredLanguages, exclude, registryPath);
-  return { raw, exclude, ...indexCoveredLanguages(raw.coveredLanguages, registryPath) };
+  const repositoryExclusions = indexExclude(raw.repositoryExclusions, registryPath);
+  return {
+    raw,
+    exclude,
+    repositoryExclusions,
+    ...indexCoveredLanguages(raw.coveredLanguages, registryPath),
+  };
 }
 
 export function extractNormalizedExtension(relPath) {
@@ -228,7 +234,11 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function judgeFile({ file, root, registry }) {
+function judgeFile({ file, root, registry, data }) {
+  const dataReason = reasonToExclude(file, data);
+  if (dataReason !== undefined) {
+    return { reason: dataReason };
+  }
   const folder = path.posix.dirname(file);
   const folderReason = reasonToExclude(path.posix.join(folder, NAME_ONLY), registry.exclude);
   if (folderReason !== undefined) {
@@ -262,6 +272,11 @@ function hasKnownType(file, { coveredExtensions, exclude }) {
   return coveredExtensions.has(ext) || reasonToExclude(base, exclude) !== undefined;
 }
 
+function readRepositoryData(root, { repositoryExclusions }) {
+  const repository = readRepositoryName(root)?.toLowerCase();
+  return repositoryExclusions.filter(({ repo }) => repo.toLowerCase() === repository);
+}
+
 export function evaluateLanguageCoverage({
   files,
   root = process.cwd(),
@@ -275,6 +290,7 @@ export function evaluateLanguageCoverage({
         .replace(/^\.\//u, ""),
     )
     .filter(Boolean);
+  const data = readRepositoryData(root, registry);
   const unexplained = repositoryExclude.filter(
     ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
   );
@@ -283,12 +299,13 @@ export function evaluateLanguageCoverage({
     root,
     binaries: registry.raw.binaries,
     isKnownType: (file) => hasKnownType(file, registry),
+    isData: (file) => reasonToExclude(file, data) !== undefined,
   });
   const findings = new Set(unexplained.map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry });
+    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)

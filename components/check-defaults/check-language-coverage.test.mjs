@@ -444,17 +444,23 @@ const PROGRAM = "vendor/tool/bin";
 const PACKED = "tests/fixtures/pack.txt";
 const PACKED_AT_TOP = "schema.graphql.gz";
 const packed = gzipSync("type Query");
+const program = Buffer.concat([
+  Buffer.from("7f454c4602010100", "hex"),
+  Buffer.alloc(8),
+  Buffer.from("02003e0001000000", "hex"),
+  Buffer.alloc(40),
+]);
+const javaArchive = Buffer.concat([
+  Buffer.from("504b03040a00000000000000000000000000000000000000000009000400", "hex"),
+  Buffer.from("META-INF/"),
+  Buffer.from("feca0000", "hex"),
+]);
 
 function repositoryWithBinaries(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-binaries-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const contents = {
-    [PROGRAM]: Buffer.concat([
-      Buffer.from("7f454c4602010100", "hex"),
-      Buffer.alloc(8),
-      Buffer.from("02003e0001000000", "hex"),
-      Buffer.alloc(40),
-    ]),
+    [PROGRAM]: program,
     [PACKED]: packed,
     [PACKED_AT_TOP]: packed,
     "vendor/tool/cache.pyc": Buffer.from("2b0e0d0a00000000", "hex"),
@@ -481,6 +487,34 @@ test("a program and a packed file fail in every folder, also under another name"
   ]);
   for (const { message } of result.findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
+  }
+});
+
+test("the registry lets a repository store packed and unknown files, but no program", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-data-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args]);
+  const [{ repo, globs, reason }] = readJson(DEFAULT_REGISTRY_PATH).repositoryExclusions;
+  const inStore = (name) => globs[0].replace("**", name).replace("*", "a");
+  const beside = "assets/scene.zip";
+  const data = { [inStore("scene.zip")]: packed, [inStore("scene.blend")]: Buffer.from([0, 1, 2]) };
+  const programs = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
+  const contents = { ...data, ...programs, [beside]: packed };
+  mkdirSync(path.join(root, path.dirname(inStore("a"))), { recursive: true });
+  for (const [file, content] of Object.entries(contents)) {
+    writeFileSync(path.join(root, file), content);
+  }
+  const files = Object.keys(contents);
+  const run = () => evaluateLanguageCoverage({ files, root });
+  const refuse = (names) => names.map((file) => ["committed-binary", file]);
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/melodic-software/other");
+  assert.deepEqual(rulesByFile(run()), refuse(files));
+  for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
+    git("remote", "set-url", "origin", url);
+    const result = run();
+    assert.deepEqual(rulesByFile(result), refuse([...Object.keys(programs), beside]));
+    assert.deepEqual(result.stats, { checked: 0, excluded: { [reason]: 2 } });
   }
 });
 

@@ -8,7 +8,7 @@ SHIMS_FB="$WORK/shims-fb"
 mkdir "$SHIMS" "$SHIMS_FB"
 SCAN_TOOLS=(awk grep sed sort cut)
 HAS_GL=0
-command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
+if command -v gitleaks >/dev/null 2>&1; then HAS_GL=1; else echo "SKIP: gitleaks not installed" >&2; fi
 write_shim() {
   printf '#!%s\n[ "$SHIM_TOOL" != %s ] || { echo "%s: fatal error: internal error" >&2; exit 2; }\nexec %q "$@"\n' \
     "$BASH" "$2" "$2" "$(command -v "$2")" >"$1/$2"
@@ -32,6 +32,9 @@ git -C "$REPO" add notes.md
 for t in "${SCAN_TOOLS[@]}"; do
   expect "a failing $t blocks the fallback scan and is named" "$(stopped_by "$t")" "$(check_failing "$REPO" "$SHIMS_FB:$NO_GL" "$t")"
 done
+got="$(TMPDIR="$WORK/missing" check "$REPO")"
+expect "a temp folder that cannot be made blocks the commit and names the fix" "1|yes|yes" \
+  "${got%%|*}|$(says "$got" "could not write to a temp directory under $WORK/missing, so this check did not run. Fix: ")|$(says "$got" 'then commit again. Not a fix: skipping the hook.')"
 SILENT_TR="$WORK/silent-tr"
 mkdir "$SILENT_TR"
 printf '#!%s\ncat >/dev/null\n' "$BASH" >"$SILENT_TR/tr"
@@ -42,6 +45,13 @@ expect "a secret that cannot be labeled still blocks and names its file" \
   "1|notes.md: secret or credential pattern: a secret pattern (line unknown)" "$rc|$(head -1 <<<"$err")"
 
 if ((HAS_GL)); then
+  new_repo
+  printf 'token=%s\n' "$FAKE_GHP" >>"$REPO/notes.md"
+  git -C "$REPO" add notes.md
+  got="$(GIT_TRACE=1 check "$REPO")"
+  expect "a message from Git during the gitleaks scan blocks, because gitleaks then misses a token" "1|yes" \
+    "${got%%|*}|$(says "$got" 'gitleaks stops reading when Git writes a message, so a secret could pass.')"
+
   REINDENT_AWK="$WORK/reindent-awk"
   mkdir "$REINDENT_AWK"
   printf '#!%s\ncase "$*" in *non-reindent-ranges.awk*) exit 2 ;; esac\nexec %q "$@"\n' \
@@ -181,6 +191,8 @@ if command -v lefthook >/dev/null; then
     expect "lefthook install --force restores the $state file" "yes" \
       "$(says "$(remote_check)" 'notes.md:1: secret or credential pattern: GitHub PAT')"
   done
+else
+  echo "SKIP: lefthook not installed" >&2
 fi
 
 new_repo

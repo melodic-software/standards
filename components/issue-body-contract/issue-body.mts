@@ -413,10 +413,7 @@ function parseAtxHeading(
 function scanBody(
   body: string,
   headingLevels: readonly number[],
-): {
-  readonly sections: ParsedSection[];
-  readonly hasNoResponse: boolean;
-} {
+): { readonly sections: ParsedSection[]; readonly hasNoResponse: boolean } {
   const allowedLevels = new Set(headingLevels);
   const lines = body.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
   const rawSections: RawSection[] = [];

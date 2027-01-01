@@ -1,6 +1,6 @@
 # Issue-tracker playbook
 
-House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in `melodic-software/github-iac` (`Labels.cs` and `tests/GithubIac.Tests/LabelsGrammarTests.cs`). Read before filing issues or changing issue fields/milestones.
+House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Read before filing issues or changing issue fields/milestones.
 
 ## Issue titles
 
@@ -38,6 +38,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Blocking wait on work or decision | blocked-by relationship |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
 | Versioned plan or rich specification attachment | native Issue Artifact (`gh issue artifact`) |
+| Evidence: images, videos, reports and long logs | [the place in the filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#evidence) |
 | Goal with a due date | milestone |
 | Won't-fix / duplicate closure | close state reason + native Issue Status |
 | Recurring queue or board view | saved view |
@@ -85,7 +86,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
   2. **Stage 2 (`admission -> agent-ready`):** Work admission (`work-admission`) promotes `ready` issues to `agent-ready` strictly when all admission invariants pass: CONWIP occupancy is below ceiling, the issue is a leaf-only native sub-issue (no open child sub-issues; parent/spec containers are never admitted directly), and the issue has zero open `blocked-by` edges.
   3. **Direct owner fast-path:** The repository owner may promote an issue directly to `agent-ready` when intent and scope are already settled; unattended lanes verify setter identity via persisted `fieldEvents`.
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.
-- **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. The three routing and pull-request hold labels (`session-owned`, `needs-human`, `needs-session`, defined in `melodic-software/github-iac` `Labels.cs`) are specified canonically in [filing-prs-and-issues.md#routing-labels](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#routing-labels).
+- **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. The three routing and pull-request hold labels (`session-owned`, `needs-human`, `needs-session`) are specified canonically in [filing-prs-and-issues.md#routing-labels](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#routing-labels).
 - **Decision blockers:** File decisions as their own issue (`Work status: needs-owner-decision`, assigned to owner) and link a native blocked-by edge from the waiting issue.
 
 ### Dependencies, claims, and peer links
@@ -105,7 +106,7 @@ Unset `Work status` (or `needs-triage`) is the triage floor with no label. Prior
 
 ### Recurring and rolling items
 
-Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, defined in `melodic-software/github-iac` `Labels.cs` and validated by `LabelsGrammarTests.cs`) **plus** a hidden HTML-comment body marker carrying stable identity.
+Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`) **plus** a hidden HTML-comment body marker carrying stable identity.
 
 ## Closing pull requests and PR lifecycle
 
@@ -126,7 +127,7 @@ Automation capabilities follow a four-state PR lifecycle:
 
 ## Related
 
-- `melodic-software/github-iac` (`Labels.cs`, `tests/GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
+- `melodic-software/github-iac`: the set of labels. A new or changed label goes through it, and it tests the name.
 
 ## Named readers
 

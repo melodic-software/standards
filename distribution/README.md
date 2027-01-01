@@ -14,7 +14,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 - Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
 - Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
-- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [codeql-scan](../components/codeql-scan/README.md), [security-scan](../components/security-scan/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [gardening-schedule](../components/gardening-schedule/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
+- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [codeql-scan](../components/codeql-scan/README.md), [security-scan](../components/security-scan/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -35,7 +35,9 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 `targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
 
-The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. It opens one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`), with the way to fix it, and closes the issue once the pull request passes and can merge, or is gone. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+
+Every hour, [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) keeps one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`). The issue names and links the failed checks and says how to tell whether the repair belongs here or in the target. A new failed run adds a comment. The issue closes once the pull request passes and can merge, or is gone.
 
 The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
 
@@ -81,27 +83,25 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 [Which repositories the fleet covers](select-dependabot-fleet.sh) · [Schedule and local merge exceptions](../.github/workflows/pr-automerge-dependabot-fleet.yml) · [Dependabot policy](../components/dependabot-policy/README.md) · [What the central job may merge](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0013-require-verified-review-proof-and-scoped-paths-for-fleet-automerge.md)
 
-The fleet merges in this repository and in every repository that receives shared files, by decision of the owner. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
+The fleet merges in this repository and in every public repository that receives shared files, by decision of the owner. GitHub says which repositories are public. To cover the private ones too, set `INCLUDE_PRIVATE_REPOSITORIES` in the workflow to `"true"`. A repository that must not join gets a reason in `LOCAL_MERGE_AUTHORITIES`.
 
-To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is already queued, remove it from the queue too. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow.
+To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge`. If it is queued, remove it from the queue first: GitHub also merges a queued draft. A request to wait in the description has no effect. To stop all central merges, disable the fleet workflow. That also stops the hourly report on sync pull requests that cannot merge, so check those by hand.
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-status-caller` each install `.github/workflows/on-pull-request-review.yml`. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
-
-The status variant maps to the same destination via `dest-overrides`. It reports the review as a commit status, for a repository whose ruleset requires it.
+`pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
 ## Wave 1 private repository cloud automation rollout contract
 
-Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
+Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
 
 | Private repository | CONWIP `highWater` | Required `excludePaths` | Branch-write note |
 | --- | --- | --- | --- |
 | `azure-iac` | `1` | `docs/**`, `eng/**`, `**/packages.lock.json`, `**/package-lock.json` | Security-hold `src/lanes-token-broker/**` |
-| `github-iac` | `1` | `docs/history/**`, `enterprise/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
-| `dotfiles` | `1` | `private_dot_ssh/**`, `dot_claude/**`, `dot_gemini/**`, `dot_config/**`, `dot_docker/**`, `dot_nuget/**`, `dot_playwright/**`, `.chezmoidata/**`, `AppData/**`, `Documents/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); full pipeline enabled (`work-admission`, `work-implement`, bounded `pr-unblock`) |
+| `github-iac` | `1` | `docs/history/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
+| `dotfiles` | `1` | `private_dot_ssh/**`, `dot_claude/**`, `dot_gemini/**`, `dot_config/**`, `dot_docker/**`, `dot_nuget/**`, `dot_playwright/**`, `.chezmoidata/**`, `AppData/**`, `Documents/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); full pipeline enabled (`work-implement`, bounded `pr-unblock`) |
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work admission/implementation) |
-| `game-studio` | `0` (no work admission or implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review, auto-fix and central merge are on; keep `work-admission` and `work-implement` off until a first run passes |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work implementation) |
+| `game-studio` | `0` (no work implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review and auto-fix are on; keep `work-implement` off until a first run passes |

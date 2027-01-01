@@ -53,10 +53,22 @@ import re
 import shutil
 import subprocess
 import sys
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import ModuleType
+
+    from comment_census_report import (
+        CensusReport,
+        FileRecord,
+        LanguageRow,
+        PygmentsCounts,
+        SccCounts,
+        Totals,
+    )
     from pygments.lexer import Lexer
 
 Token = tuple[Any, str]
@@ -69,7 +81,7 @@ EXIT_USAGE = 2
 EXIT_NO_EXTENSION_LIST = 4
 
 
-def _sibling(name: str):
+def _sibling(name: str) -> ModuleType:
     folder = str(Path(__file__).resolve().parent)
     if folder not in sys.path:
         sys.path.append(folder)
@@ -158,7 +170,7 @@ def argv_safe(path: Path) -> str:
     return str(path) if path.is_absolute() else f".{os.sep}{path}"
 
 
-def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
+def scc_counts(files: list[Path]) -> dict[Path, SccCounts] | None:
     if not files:
         return None
     listing = _tool_output(
@@ -172,7 +184,7 @@ def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
     )
     if listing is None:
         return None
-    by_path: dict[Path, dict] = {}
+    by_path: dict[Path, SccCounts] = {}
     for lang in json.loads(listing or b"[]"):
         for f in lang.get("Files", []):
             by_path[Path(f["Location"]).resolve()] = {
@@ -245,23 +257,20 @@ def _with_comments(
 ) -> list[Token]:
     from pygments.token import Comment
 
+    starts, ends = [start for start, _ in spans], [end for _, end in spans]
     out: list[Token] = []
-    at, waiting = 0, iter(spans)
-    span = next(waiting, None)
+    at = 0
     for tok, value in stream:
         done, stop = at, at + len(value)
-        while span and done < stop and span[0] < stop:
-            start, end = span
-            if start >= done:
-                out += [(tok, value[done - at : start - at])] if start > done else []
+        overlapping = spans[bisect_right(ends, at) : bisect_left(starts, stop)]
+        for start, end in overlapping:
+            if start >= at:
+                out.append((tok, value[done - at : start - at]))
                 out.append((Comment.Template, text[start:end]))
             done = min(stop, end)
-            if end <= stop:
-                span = next(waiting, None)
-        if done < stop:
-            out.append((tok, value[done - at :]))
+        out.append((tok, value[done - at :]))
         at = stop
-    return out
+    return [(tok, value) for tok, value in out if value]
 
 
 def _lexed(text: str, lexer: Lexer, ensurenl: bool = True) -> list[Token]:
@@ -406,7 +415,7 @@ def template_text(text: str) -> str:
     return out
 
 
-def _action_spans(text: str):
+def _action_spans(text: str) -> Iterator[tuple[int, int]]:
     at = 0
     while (start := text.find("{{", at)) >= 0:
         at = next(
@@ -449,43 +458,50 @@ def _line_at(text: str, at: int) -> str:
 
 
 class _Block:
-    def __init__(self, can_open_render: bool):
+    def __init__(self, can_open_render: bool) -> None:
         self.can_open_render = can_open_render
         self.branch_rendered = False
 
 
 def _render_starts(text: str, template: bool) -> tuple[str, list[int]]:
-    starts = [0]
-    if template:
-        blanked = blank_actions(text)
-        blocks, at = [_Block(True)], 0
-        for start, end in _action_spans(text):
-            if blanked[at:start].strip():
-                blocks[-1].branch_rendered = True
-            at = end
-            keyword = BLOCK_ACTION.match(text, start)
-            keyword = keyword and keyword.group(1)
-            if keyword in ("else", "end") and len(blocks) == 1:
-                continue
-            if keyword == "else":
-                blocks[-1].branch_rendered = False
-            elif keyword == "end":
-                blocks.pop()
-                continue
-            elif keyword:
-                outer = blocks[-1]
-                blocks.append(
-                    _Block(outer.can_open_render and not outer.branch_rendered)
-                )
-            else:
-                continue
-            if blocks[-1].can_open_render:
-                starts.append(end)
-        text = blanked
-        starts = sorted(
-            {at + len(text[at:]) - len(text[at:].lstrip()) for at in starts}
-        )
-    return text, starts
+    if not template:
+        return text, [0]
+    blanked = blank_actions(text)
+    starts = {
+        len(blanked) - len(blanked[at:].lstrip())
+        for at in _render_openings(text, blanked)
+    }
+    return blanked, sorted(starts)
+
+
+def _render_openings(text: str, blanked: str) -> Iterator[int]:
+    yield 0
+    blocks, at = [_Block(True)], 0
+    for start, end in _action_spans(text):
+        if blanked[at:start].strip():
+            blocks[-1].branch_rendered = True
+        at = end
+        keyword = BLOCK_ACTION.match(text, start)
+        if (
+            keyword
+            and _starts_branch(blocks, keyword.group(1))
+            and blocks[-1].can_open_render
+        ):
+            yield end
+
+
+def _starts_branch(blocks: list[_Block], keyword: str) -> bool:
+    if keyword not in ("else", "end"):
+        outer = blocks[-1]
+        blocks.append(_Block(outer.can_open_render and not outer.branch_rendered))
+        return True
+    if len(blocks) == 1:
+        return False
+    if keyword == "end":
+        blocks.pop()
+        return False
+    blocks[-1].branch_rendered = False
+    return True
 
 
 def lexer_for(name: str, text: str) -> Lexer | None:
@@ -544,7 +560,7 @@ def _file_lexer(name: str, text: str) -> Lexer | None:
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
-def _not_lexed(language: str | None) -> dict[str, str | int | None]:
+def _not_lexed(language: str | None) -> PygmentsCounts:
     return {
         "language": language,
         "comment_lines": 0,
@@ -554,16 +570,13 @@ def _not_lexed(language: str | None) -> dict[str, str | int | None]:
     }
 
 
-def pygments_counts(path: Path) -> dict | None:
+def pygments_counts(path: Path) -> PygmentsCounts | None:
     if not pygments_available():
         return None
     src = path.read_text(encoding="utf-8", errors="replace")
     lexer = lexer_for(str(path), src)
     if lexer is None:
         return _not_lexed("?")
-    line = 1
-    comment_lines: set[int] = set()
-    comment_bytes = 0
     try:
         stream = tokens(src, lexer)
     except Exception as err:
@@ -572,71 +585,75 @@ def pygments_counts(path: Path) -> dict | None:
             file=sys.stderr,
         )
         return _not_lexed(lexer.name)
-    for tok, text in stream:
-        if is_comment_token(tok):
-            body = text.strip("\n")
-            if body.strip():
-                comment_bytes += len(body.encode("utf-8"))
-                for i, part in enumerate(text.split("\n")):
-                    if part.strip():
-                        comment_lines.add(line + i)
-        line += text.count("\n")
+    comment_lines, comment_bytes = _comment_lines_and_bytes(stream)
     return {
         "language": lexer.name,
-        "comment_lines": len(comment_lines),
+        "comment_lines": comment_lines,
         "comment_bytes": comment_bytes,
         "lines": src.count("\n") + (0 if src.endswith("\n") or not src else 1),
         "lexed": True,
     }
 
 
+def _comment_lines_and_bytes(stream: list[Token]) -> tuple[int, int]:
+    lines: set[int] = set()
+    size, line = 0, 1
+    for tok, text in stream:
+        if is_comment_token(tok) and text.strip():
+            size += len(text.strip("\n").encode("utf-8"))
+            parts = enumerate(text.split("\n"), line)
+            lines.update(n for n, part in parts if part.strip())
+        line += text.count("\n")
+    return len(lines), size
+
+
 def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
+def _record_and_layers(
+    path: Path, scc: SccCounts | None, pygments: PygmentsCounts | None
+) -> tuple[FileRecord, dict[str, str]]:
+    record: FileRecord = {
+        "path": str(path),
+        "sha256": sha256_of(path),
+        "size": path.stat().st_size,
+    }
+    layers: dict[str, str] = {}
+    if scc:
+        record = {**record, **scc}
+        layers |= dict.fromkeys(("comment_lines", "lines", "complexity"), "scc")
+    if pygments and pygments["lexed"]:
+        record.setdefault("language", pygments["language"])
+        record.setdefault("lines", pygments["lines"])
+        record["comment_lines"] = pygments["comment_lines"]
+        record["comment_bytes"] = pygments["comment_bytes"]
+        layers.setdefault("lines", "pygments")
+        layers |= {"comment_lines": "pygments", "bytes": "pygments"}
+    if not layers:
+        language = pygments["language"] if pygments else "?"
+        record |= {"language": language, "comment_lines": 0, "lines": 0, "unread": True}
+    return record, layers
+
+
+def census(
+    files: list[Path], layer: str
+) -> tuple[list[FileRecord], dict[str, str | None]]:
     use_scc = layer in ("auto", "scc")
-    scc = scc_counts(files) if use_scc else None
     use_pygments = layer in ("auto", "pygments")
+    if files and layer == "pygments" and not pygments_available():
+        return [], {"error": "pygments is not installed (pip install pygments)"}
+    scc = (scc_counts(files) if use_scc else None) or {}
     records = []
     used: dict[str, set[str]] = {
         field: set() for field in ("comment_lines", "lines", "bytes", "complexity")
     }
     for p in files:
-        rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
-        s = scc.get(p.resolve()) if scc else None
-        g = pygments_counts(p) if use_pygments else None
-        if g is None and layer == "pygments":
-            return [], {"error": "pygments is not installed (pip install pygments)"}
-        if s:
-            rec.update(
-                language=s["language"],
-                comment_lines=s["comment_lines"],
-                code_lines=s["code_lines"],
-                lines=s["lines"],
-                complexity=s["complexity"],
-            )
-            used["lines"].add("scc")
-            used["complexity"].add("scc")
-        if g and g.get("lexed"):
-            rec.setdefault("language", g["language"])
-            rec.setdefault("lines", g["lines"])
-            rec["comment_lines"] = g["comment_lines"]
-            rec["comment_bytes"] = g["comment_bytes"]
-            used["comment_lines"].add("pygments")
-            used["bytes"].add("pygments")
-            if not s:
-                used["lines"].add("pygments")
-        elif s:
-            used["comment_lines"].add("scc")
-        if "comment_lines" not in rec:
-            rec.update(
-                language=(g or {}).get("language", "?"),
-                comment_lines=0,
-                lines=0,
-                unread=True,
-            )
-        records.append(rec)
+        lexed = pygments_counts(p) if use_pygments else None
+        record, layers = _record_and_layers(p, scc.get(p.resolve()), lexed)
+        records.append(record)
+        for field, name in layers.items():
+            used[field].add(name)
     have_layer = (use_scc and scc_available()) or (
         use_pygments and pygments_available()
     )
@@ -651,15 +668,15 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     }
 
 
-def totals(records: list[dict], dedupe: bool) -> dict:
+def totals(records: list[FileRecord], dedupe: bool) -> Totals:
     return _sibling("comment_census_report").totals(records, dedupe)
 
 
-def by_language(records: list[dict]) -> list[dict]:
+def by_language(records: list[FileRecord]) -> list[LanguageRow]:
     return _sibling("comment_census_report").by_language(records)
 
 
-def render(report: dict, top: int) -> str:
+def render(report: CensusReport, top: int) -> str:
     return _sibling("comment_census_report").render(report, top)
 
 

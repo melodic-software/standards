@@ -17,6 +17,7 @@ import {
   selectDeltaRepositories,
   shouldRunFullSweep,
 } from "./audit-fleet.ts";
+import { findGoneCallers } from "./retired-callers.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const SCRIPT = path.join(import.meta.dirname, "audit-fleet.ts");
@@ -147,9 +148,18 @@ test("audit-fleet.ts resolve-zizmor-config merges through a symlinked ci-workflo
   assert.ok(merged["dangerous-triggers"].ignore.includes("on-command-label.yml"));
 });
 
-test("the shared dangerous-triggers ignores name exactly the workflow_run callers the sync delivers", () => {
+interface DestPaths {
+  retired?: Record<string, Record<string, string>>;
+  retiredWorkflowRunCallers: string[];
+}
+
+function load<T>(rel: string): Promise<T> {
+  return import(path.join(REPO_ROOT, rel)) as Promise<T>;
+}
+
+function deliveredCallers(root: string): string[] {
   const manifest = parseYaml(
-    fs.readFileSync(path.join(REPO_ROOT, "distribution", "sync-manifest.yml"), "utf8"),
+    fs.readFileSync(path.join(root, "distribution", "sync-manifest.yml"), "utf8"),
   );
   const delivered = new Set<string>();
   for (const target of Object.values<SyncTarget>(manifest.targets)) {
@@ -160,20 +170,122 @@ test("the shared dangerous-triggers ignores name exactly the workflow_run caller
       };
       for (const [source, destination] of Object.entries<string>(files)) {
         if (path.dirname(destination) !== ".github/workflows") continue;
-        const workflow = parseYaml(fs.readFileSync(path.join(REPO_ROOT, source), "utf8"));
+        const workflow = parseYaml(fs.readFileSync(path.join(root, source), "utf8"));
         if (Object.hasOwn(workflow.on, "workflow_run")) delivered.add(path.basename(destination));
       }
     }
   }
+  return [...delivered];
+}
+
+function ignoreProblems(ignored: string[], delivered: string[], retired: string[]): string[] {
+  return [
+    ...ignored
+      .filter((name) => !delivered.includes(name) && !retired.includes(name))
+      .map(
+        (name) =>
+          `${name}: .github/zizmor.yaml ignores it, but the sync neither delivers it as a workflow_run caller nor retired it as one. Fix: delete the ignore entry. If the sync still delivers the file, but without workflow_run, delete it only after every sync pull request has merged.`,
+      ),
+    ...delivered
+      .filter((name) => !ignored.includes(name))
+      .map(
+        (name) =>
+          `${name}: the sync delivers this workflow_run caller without an ignore entry. Fix: show in components/zizmor/README.md "Ignored callers" that no outside code can run, then add its file name to .github/zizmor.yaml; if you cannot show it, use another trigger. An ignore without that proof is not a fix.`,
+      ),
+    ...retired
+      .filter((name) => !ignored.includes(name))
+      .map(
+        (name) =>
+          `${name}: retired, but its ignore entry is gone. Every repository reads .github/zizmor.yaml at once and keeps the file until its sync pull request merges, so zizmor fails there. Fix: keep the entry in .github/zizmor.yaml until the fleet audit reports that no sync target has the file, then delete it together with its name under retiredWorkflowRunCallers in distribution/dest-paths.json. Deleting that name earlier is not a fix.`,
+      ),
+  ];
+}
+
+test("the shared dangerous-triggers ignores name the delivered workflow_run callers and the retired ones", () => {
   const ignored: string[] = readSharedZizmorRules()["dangerous-triggers"].ignore;
-  assert.deepEqual(
-    {
-      undelivered: ignored.filter((name) => !delivered.has(name)),
-      unlisted: [...delivered].filter((name) => !ignored.includes(name)),
-    },
-    { undelivered: [], unlisted: [] },
-    `.github/zizmor.yaml dangerous-triggers ignores [${ignored}], but the sync delivers workflow_run callers [${[...delivered]}]. Fix: delete an ignore that no caller needs. For a new caller, show in components/zizmor/README.md "Ignored callers" that no outside code can run, then add its file name; if you cannot show it, use another trigger. An ignore without that proof is not a fix.`,
+  const retired = (
+    JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, "distribution", "dest-paths.json"), "utf8"),
+    ) as DestPaths
+  ).retiredWorkflowRunCallers;
+  assert.deepEqual(ignoreProblems(ignored, deliveredCallers(REPO_ROOT), retired), []);
+});
+
+test("a retired workflow_run caller keeps its ignore entry until its retirement is closed", async (t) => {
+  const { commitFiles, useRepository } = await load<{
+    commitFiles: (root: string, files: Record<string, string>) => void;
+    useRepository: (context: TestContext) => { rootDir: string };
+  }>("components/policy-ratchets/test-repository.mjs");
+  const { buildDestPathsIndex } = await load<{
+    buildDestPathsIndex: (root: string, previous: object) => Promise<DestPaths>;
+  }>("distribution/dest-paths.mjs");
+  const { rootDir: root } = useRepository(t);
+  const source = "components/event/on-event.yml";
+  const manifest = (components: string, managed: string) =>
+    `version: 2\ncomponents:\n  base: { files: { base.txt: base.txt } }\n${components}targets:\n  owner/alpha: { managed: [${managed}] }\n`;
+  commitFiles(root, {
+    "base.txt": "base\n",
+    [source]: "on:\n  workflow_run:\n    workflows: [CI]\njobs: {}\n",
+    "distribution/sync-manifest.yml": manifest(
+      `  event: { files: { ${source}: .github/workflows/on-event.yml } }\n`,
+      "base, event",
+    ),
+  });
+  const before = await buildDestPathsIndex(root, { schemaVersion: 1, targets: {} });
+  assert.deepEqual(ignoreProblems(["on-event.yml"], deliveredCallers(root), []), []);
+
+  fs.rmSync(path.join(root, source));
+  commitFiles(root, { "distribution/sync-manifest.yml": manifest("", "base") });
+  const after = await buildDestPathsIndex(root, before);
+  const delivered = deliveredCallers(root);
+  const retired = after.retiredWorkflowRunCallers;
+  assert.deepEqual(retired, ["on-event.yml"]);
+  assert.deepEqual(ignoreProblems(["on-event.yml"], delivered, retired), []);
+
+  const dropped = ignoreProblems([], delivered, retired);
+  assert.equal(dropped.length, 1);
+  assert.match(dropped[0] ?? "", /^on-event\.yml: retired, but its ignore entry is gone\..+Fix: /u);
+
+  assert.match(
+    ignoreProblems(["on-event.yml", "on-unknown.yml"], delivered, retired).join(),
+    /^on-unknown\.yml: .+Fix: delete the ignore entry\./u,
   );
+
+  const addedByHand = [...retired, "on-made-up.yml"];
+  const checked = await buildDestPathsIndex(root, {
+    ...after,
+    retiredWorkflowRunCallers: addedByHand,
+  });
+  assert.deepEqual(checked.retiredWorkflowRunCallers, retired);
+
+  const closed = await buildDestPathsIndex(root, { ...after, retiredWorkflowRunCallers: [] });
+  assert.deepEqual(closed.retiredWorkflowRunCallers, []);
+  assert.deepEqual(closed.retired, after.retired);
+  assert.deepEqual(ignoreProblems([], delivered, closed.retiredWorkflowRunCallers), []);
+});
+
+test("the audit asks to drop an ignore entry only once every sync target is read and lacks the file", () => {
+  const targets = ["melodic-software/open", "melodic-software/secret-app"];
+  const audit = (files: Record<string, "held" | "gone" | "unread">) =>
+    findGoneCallers(
+      ["on-event.yml"],
+      targets,
+      (isPrivate) => (args) => {
+        const name = args.find((arg) => arg.startsWith("name="))?.slice("name=".length) ?? "";
+        assert.equal(isPrivate, name === "secret-app");
+        if (files[name] === "unread") throw new Error(`HTTP 502 for ${name}`);
+        return { data: { repository: { object: files[name] === "held" ? { oid: "1" } : null } } };
+      },
+      ["secret-app"],
+    );
+  const gone = audit({ open: "gone", "secret-app": "gone" });
+  assert.match(gone.gone.join(), /^No sync target has .+on-event\.yml any more\. Fix: /u);
+  assert.deepEqual(gone.problems, []);
+  assert.deepEqual(audit({ open: "gone", "secret-app": "held" }), { gone: [], problems: [] });
+  const unread = audit({ open: "gone", "secret-app": "unread" });
+  assert.deepEqual(unread.gone, []);
+  assert.match(unread.problems.join(), /1 could not be read\. Fix: /u);
+  assert.doesNotMatch(unread.problems.join(), /secret-app/u);
 });
 
 test("computeStandardsAuditHash follows the ci-workflows merge script and stops when it is missing", (t) => {

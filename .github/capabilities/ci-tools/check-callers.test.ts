@@ -7,6 +7,7 @@ import process from "node:process";
 import { after, test } from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { resolveCiWorkflowsCheckout } from "../fleet-audit/fleet-plan.ts";
 import { removeBiomePlugins, SHARED_CHECKS } from "./check-callers.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -277,11 +278,16 @@ test("Biome runs no plugin of a caller and keeps the settings that the caller ex
 });
 
 const ADDED_STATIC_CHECKS = [
-  { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "C901" },
+  { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "PLR0913" },
+  {
+    name: "complexipy",
+    ruleFile: "components/complexipy/complexipy.toml",
+    ruleId: "complexipy/cognitive-complexity",
+  },
   {
     name: "golangci",
     ruleFile: "components/go-analysis/golangci-complexity.yml",
-    ruleId: "gocyclo",
+    ruleId: "gocognit",
   },
   { name: "ast-grep", ruleFile: "components/ast-grep/sgconfig.yaml", ruleId: "no-foo" },
   { name: "ty", ruleFile: "components/ty/ty.toml", ruleId: "invalid-assignment" },
@@ -425,7 +431,8 @@ test("the Biome check leaves the reasons in a caller's config for the checks aft
     "data/published.js": "export {};\n",
   });
   const repo = copySources("language-coverage", path.join(work, "standards-explained"));
-  const otherTools = '"ruff", "golangci", "ast-grep", "ty", "hadolint", "yamllint"';
+  const otherTools =
+    '"ruff", "complexipy", "golangci", "ast-grep", "ty", "hadolint", "yamllint", "zizmor"';
   const ciWorkflows = commitFiles(path.join(work, "ci-explained"), {
     ...answerOptions(
       `{ biome: "true", "biome-mode": "auto", ...Object.fromEntries([${otherTools}].map((tool) => [tool, "false"])) }`,
@@ -497,24 +504,200 @@ test("--probe emits only the tool setup flags required by changed rule files", (
     "needs-go": "false",
     "needs-golangci": "false",
     "needs-hadolint": "false",
+    "needs-zizmor": "false",
   });
   assert.deepEqual(probeFor({ "ruff.toml": "# changed\n" }, "ruff"), {
     "needs-uv": "true",
     "needs-go": "false",
     "needs-golangci": "false",
     "needs-hadolint": "false",
+    "needs-zizmor": "false",
   });
   assert.deepEqual(
     probeFor(
       { "components/go-analysis/golangci-complexity.yml": "version: '2'\n", ".hadolint.yaml": "" },
       "go-hado",
     ),
-    { "needs-uv": "false", "needs-go": "true", "needs-golangci": "true", "needs-hadolint": "true" },
+    {
+      "needs-uv": "false",
+      "needs-go": "true",
+      "needs-golangci": "true",
+      "needs-hadolint": "true",
+      "needs-zizmor": "false",
+    },
   );
+  assert.deepEqual(probeFor({ ".github/zizmor.yaml": "rules: {}\n" }, "zizmor"), {
+    "needs-uv": "false",
+    "needs-go": "false",
+    "needs-golangci": "false",
+    "needs-hadolint": "false",
+    "needs-zizmor": "true",
+  });
   assert.deepEqual(probeFor({ [CHECK_DEFAULTS]: "{}" }, "defaults"), {
     "needs-uv": "true",
     "needs-go": "true",
     "needs-golangci": "true",
     "needs-hadolint": "true",
+    "needs-zizmor": "true",
   });
+});
+
+const AUTOMATION_EVENT = ".github/workflows/on-automation-event.yml";
+const startAfter = (workflow: string): string => `name: Follow
+on:
+  workflow_run:
+    workflows: [${workflow}]
+    types: [completed]
+permissions: {}
+jobs:
+  follow:
+    name: Follow
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/follow.yml@v1
+`;
+const callRunChecks = (options: Readonly<Record<string, unknown>>): string => `name: PR
+on: pull_request
+permissions: {}
+concurrency:
+  group: pr-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Checks
+    permissions:
+      contents: read
+    uses: $/.github/workflows/run-checks.yml
+    with:
+      options-json: '${JSON.stringify(options)}'
+  other-repository:
+    name: Other Repository
+    permissions:
+      contents: read
+    uses: $/.github/workflows/run-checks.yml
+    with:
+      repository: octo/clean
+`;
+const ignoreTriggers = (files: readonly string[], days = 7): string => `rules:
+  dependabot-cooldown:
+    config:
+      days: ${String(days)}
+  dangerous-triggers:
+    ignore:
+${files.map((file) => `      - ${file}\n`).join("")}  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin
+`;
+
+commitFiles(path.join(remotes, "octo/automated.git"), {
+  ".github/workflows/pr.yml": callRunChecks({ "zizmor-paths": ".github" }),
+  [AUTOMATION_EVENT]: startAfter("PR"),
+  "fixtures/action.yml": "runs:\n  using: broken\n",
+});
+commitFiles(path.join(remotes, "octo/already-red.git"), {
+  ".github/workflows/pr.yml": callRunChecks({}),
+  ".github/workflows/a-known-finding.yml": startAfter("PR"),
+  [AUTOMATION_EVENT]: startAfter("PR"),
+});
+
+function changeZizmorConfig(name: string, before: string, now: string, repositories: string) {
+  const repo = path.join(work, `standards-zizmor-${name}`);
+  const config = ".github/zizmor.yaml";
+  const defaults = fs.readFileSync(path.join(ROOT, CHECK_DEFAULTS), "utf8");
+  commitFiles(repo, { [config]: before, [CHECK_DEFAULTS]: defaults });
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  commitFiles(repo, { [config]: now });
+  return runCheck(repo, repositories, resolveCiWorkflowsCheckout(ROOT));
+}
+
+const KEPT = "on-pull-request-unblock.yml";
+const WITH_EXCEPTION = ignoreTriggers([KEPT, path.basename(AUTOMATION_EVENT)]);
+const WITHOUT_EXCEPTION = ignoreTriggers([KEPT]);
+
+test("a zizmor exception removed while a caller has the file fails and names repository, file and rule", () => {
+  const { status, stdout, stderr } = changeZizmorConfig(
+    "removed",
+    WITH_EXCEPTION,
+    WITHOUT_EXCEPTION,
+    "octo/automated octo/already-red",
+  );
+  assert.equal(status, 1, stderr);
+  assert.match(
+    stdout,
+    /^zizmor octo\/automated: 0 -> 1\n {2}dangerous-triggers: 0 -> 1, as in \.github\/workflows\/on-automation-event\.yml:3: /mu,
+  );
+  assert.match(
+    stdout,
+    /^zizmor octo\/already-red: 1 -> 2\n {2}dangerous-triggers: 1 -> 2, as in \.github\/workflows\/on-automation-event\.yml:3: /mu,
+  );
+  assert.match(
+    stdout,
+    /^::error title=Callers::The zizmor rules .* in octo\/already-red, octo\/automated, listed above/mu,
+  );
+});
+
+test("an added zizmor exception passes", () => {
+  const { status, stdout, stderr } = changeZizmorConfig(
+    "added",
+    WITHOUT_EXCEPTION,
+    WITH_EXCEPTION,
+    "octo/automated",
+  );
+  assert.match(stdout, /^zizmor octo\/automated: 1 -> 0$/mu);
+  assert.equal(status, 0, stderr);
+});
+
+test("a zizmor finding that both configurations give passes", () => {
+  const { status, stdout, stderr } = changeZizmorConfig(
+    "unchanged",
+    WITHOUT_EXCEPTION,
+    ignoreTriggers([KEPT], 8),
+    "octo/automated",
+  );
+  assert.match(stdout, /^zizmor octo\/automated: 1 -> 1$/mu);
+  assert.equal(status, 0, stderr);
+});
+
+test("zizmor follows the switch, the threshold and the own exceptions of a caller", async (t) => {
+  const { CI_WORKFLOWS_DIR: before } = process.env;
+  t.after(() => {
+    if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
+    else process.env.CI_WORKFLOWS_DIR = before;
+  });
+  process.env.CI_WORKFLOWS_DIR = resolveCiWorkflowsCheckout(ROOT);
+  const findBlocking = SHARED_CHECKS.find(({ name }) => name === "zizmor")?.findBlocking;
+  const findRules = async (
+    name: string,
+    options: Readonly<Record<string, unknown>>,
+    files: Readonly<Record<string, string>> = {},
+  ) => {
+    const caller = commitFiles(path.join(work, `zizmor-${name}`), {
+      ".github/workflows/pr.yml": callRunChecks(options),
+      [AUTOMATION_EVENT]: `${startAfter("PR")}  build:
+    name: Build
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+`,
+      ...files,
+    });
+    const findings = await findBlocking?.(ROOT, caller);
+    return findings?.map(({ rule }) => rule).sort();
+  };
+  const overlay = `rules:
+  dangerous-triggers:
+    ignore:
+      - on-automation-event.yml
+`;
+  assert.deepEqual(await findRules("low", {}), ["artipacked", "dangerous-triggers"]);
+  assert.deepEqual(await findRules("high", { "zizmor-fail-on-severity": "high" }), [
+    "dangerous-triggers",
+  ]);
+  assert.deepEqual(await findRules("never", { "zizmor-fail-on-severity": "never" }), []);
+  assert.deepEqual(await findRules("off", { zizmor: false }), []);
+  assert.deepEqual(await findRules("own", {}, { ".github/zizmor.yaml": overlay }), ["artipacked"]);
+  await assert.rejects(findRules("wrong", { "zizmor-fail-on-severity": "none" }), /none/u);
 });

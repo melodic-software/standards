@@ -1,7 +1,15 @@
 # shellcheck shell=sh
+lower_without_cr() {
+  case "$1" in
+    *[[:upper:][:cntrl:]]*) sc_lowered="$(printf '%s' "$1" | tr -d '\r' | tr '[:upper:]' '[:lower:]')" ;;
+    *) sc_lowered="$1" ;;
+  esac
+}
+
 find_standards_checkout() {
   sc_raw_repo="${2##*/}"
-  STANDARDS_REPOSITORY="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
+  lower_without_cr "$2"
+  STANDARDS_REPOSITORY="$sc_lowered"
   STANDARDS_PROBLEM=""
   sc_name="$STANDARDS_REPOSITORY"
   if [ -n "${STANDARDS_DIR:-}" ]; then
@@ -84,10 +92,10 @@ checkout_declared_repository() {
       sc_declared="$(jq -er '.conventions.standardsRepository | select(type == "string" or . == false) | tostring' "$sc_auto" 2>/dev/null)" && sc_auto_rc=0 || sc_auto_rc=$?
     fi
     if [ "$sc_auto_rc" -eq 0 ]; then
-      sc_declared="$(printf '%s' "$sc_declared" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
-      case "$sc_declared" in
+      lower_without_cr "$sc_declared"
+      case "$sc_lowered" in
         none | false | "") sc_declared="" ;;
-        *) ;;
+        *) sc_declared="$sc_lowered" ;;
       esac
       return 0
     fi
@@ -115,10 +123,12 @@ checkout_declared_repository() {
 checkout_origin_url() {
   sc_url=""
   if [ -f "$STANDARDS_CHECKOUT/.git/config" ]; then
-    sc_url="$(git config --file "$STANDARDS_CHECKOUT/.git/config" --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+    sc_url="$(git config --file "$STANDARDS_CHECKOUT/.git/config" --get remote.origin.url 2>/dev/null)" || sc_url=""
   elif [ -f "$STANDARDS_CHECKOUT/.git" ]; then
-    sc_url="$(git_in_checkout config --get remote.origin.url | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+    sc_url="$(git_in_checkout config --get remote.origin.url)" || sc_url=""
   fi
+  lower_without_cr "$sc_url"
+  sc_url="$sc_lowered"
   if [ -z "$sc_url" ]; then
     checkout_declared_repository
     case "$sc_declared" in

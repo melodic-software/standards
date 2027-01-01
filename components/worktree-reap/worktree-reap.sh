@@ -372,10 +372,14 @@ raw_roots=()
 if ((${#cli_roots[@]} > 0)); then
   raw_roots=("${cli_roots[@]}")
 else
+  root_rows="$(bash "$scripts/worktree-root-resolve.sh" --all)" || {
+    printf '%s: git could not read the configured worktree roots; its error is above; refusing\n' "$PROG"
+    exit 2
+  }
   while IFS= read -r line; do
     line="${line%$'\r'}"
     [[ -n "$line" ]] && raw_roots+=("$line")
-  done < <(bash "$scripts/worktree-root-resolve.sh" --all 2>/dev/null)
+  done <<<"$root_rows"
   if ((${#raw_roots[@]} == 0)); then
     raw_roots=("$HOME/worktrees")
   fi
@@ -584,6 +588,12 @@ for repo in "${repo_list[@]}"; do
   ((${#regen_names[@]})) || mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
+  if ! head_rows="$(git -C "$repo" for-each-ref --format='%(refname:short)%1f%(upstream)%1f%(upstream:track)%1f%(committerdate:unix)' refs/heads)" ||
+    ! origin_rows="$($dry_run || git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)"; then
+    printf '  skip repo: git could not list its branches; its error is above\n'
+    repo_keep "$repo" fetch-failed
+    continue
+  fi
   declare -A gone=() own=() branch_ct=()
   if $dry_run; then
     while IFS=$'\t' read -r oid b; do
@@ -601,8 +611,8 @@ for repo in "${repo_list[@]}"; do
     fi
   else
     while IFS= read -r b; do
-      own["${b#origin/}"]=1
-    done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
+      [[ -z "$b" ]] || own["${b#origin/}"]=1
+    done <<<"$origin_rows"
   fi
   prune_args+=(--reaped-repo-dir "$repo")
   while IFS=$'\x1f' read -r b upstream track bct; do
@@ -612,7 +622,7 @@ for repo in "${repo_list[@]}"; do
     elif [[ "$track" == '[gone]' ]]; then
       gone["$b"]=1
     fi
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%1f%(upstream)%1f%(upstream:track)%1f%(committerdate:unix)' refs/heads)
+  done <<<"$head_rows"
 
   declare -A open_prs=()
   has_own_remote=false

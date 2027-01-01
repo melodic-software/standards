@@ -13,7 +13,6 @@ function run([command, ...args], { cwd, env }) {
   return result;
 }
 
-// Why: with the GIT_DIR of a hook, a test that runs git would change the repository of the hook.
 function forgetRepositoryOfHook(env) {
   const { stdout } = run(["git", "rev-parse", "--local-env-vars"], { env });
   const names = new Set(stdout.split("\n"));
@@ -63,7 +62,7 @@ export async function listFailuresInPackages({ root, files, command: [command, .
       text(child.stderr),
       once(child, "close"),
     ]);
-    if (status !== 0) failures.push({ module, output: stdout + stderr });
+    if (status !== 0) failures.push({ module, status, stdout, output: stdout + stderr });
   }
   return failures;
 }

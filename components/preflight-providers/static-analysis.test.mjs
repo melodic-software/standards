@@ -16,7 +16,9 @@ import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
+const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
 const RESOLVES = `import { appendFileSync } from "node:fs";
+if (process.env.STANDARDS_DIR !== ${JSON.stringify(STANDARDS_DIR)}) throw new Error("not the standards checkout");
 appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
 `;
 
@@ -90,6 +92,16 @@ function repository(t, files) {
   git(repoRoot, "init", "--quiet");
   return repoRoot;
 }
+
+test("each check fails in a repository without a base", async (t) => {
+  for (const run of [runStaticAnalysis, runBiome, runKnip, runGltf]) {
+    const repoRoot = repository(t, { "package.json": "{}", "biome.json": "{}" });
+    git(repoRoot, "checkout", "-q", "-b", "topic");
+    commitFiles(repoRoot, {});
+    const [problem] = await check(t, { run, repoRoot, baseRef: "" });
+    assert.equal(problem?.rule, "no-merge-base");
+  }
+});
 
 test("knip runs alone and reports under its own name", async (t) => {
   const diagnostics = await check(t, {

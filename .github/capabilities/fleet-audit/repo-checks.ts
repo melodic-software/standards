@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 import { DEPENDABOT_ANALYZER, type RepoRecord, resolveMergeConfigScript } from "./fleet-plan.ts";
 
 export type CheckOutcome = "pass" | "findings" | "error";
@@ -107,21 +108,10 @@ export function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged
   return merged;
 }
 
-interface ZizmorFinding {
-  ident?: string;
-  desc?: string;
-  locations?: {
-    symbolic?: { kind?: string; key?: { Local?: { verbatim_path?: string } } };
-    concrete?: { location?: { start_point?: { row?: number } } };
-  }[];
-}
-
-function describePlace({ locations = [] }: ZizmorFinding): string {
-  const primary = locations.find(({ symbolic }) => symbolic?.kind === "Primary");
-  const file = primary?.symbolic?.key?.Local?.verbatim_path;
-  const row = primary?.concrete?.location?.start_point?.row;
+function describePlace(finding: ZizmorFinding): string {
+  const { file, line } = findPlace(finding);
   if (file === undefined) return "";
-  return row === undefined ? ` (${file})` : ` (${file}:${String(row + 1)})`;
+  return line === undefined ? ` (${file})` : ` (${file}:${String(line)})`;
 }
 
 export function runZizmorOnTarget(

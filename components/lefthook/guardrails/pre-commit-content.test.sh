@@ -36,6 +36,16 @@ git -C "$REPO" add notes.md
 expect "hosted runner and fixed container user homes on added lines pass" "0|" "$(check "$REPO")"
 expect "fallback: hosted runner and fixed container user homes pass" "0|" "$(check_with_fallback "$REPO")"
 
+if [[ "$(uname -s)" != @(MINGW|MSYS|CYGWIN)* ]]; then
+  new_repo
+  printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/l:12: x.txt"
+  git -C "$REPO" add .
+  want_colons="1|l:12: x.txt:1: machine-specific path (home folder of one person)
+$HINT"
+  expect "a file whose name holds a line number blocks" "$want_colons" "$(check "$REPO")"
+  expect "fallback: a file whose name holds a line number blocks" "$want_colons" "$(check_with_fallback "$REPO")"
+fi
+
 new_repo
 printf 'see %s\nsee %s\nsee %s and %s\n' \
   "${SL}home${SL}nodejs${SL}app" "${SL}home${SL}node-x" \

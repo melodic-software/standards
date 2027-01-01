@@ -496,13 +496,14 @@ do_claim_one() {
 }
 
 do_claim_all() {
-  local i rc=0 any=0 b track state
+  local i rc=0 any=0 b track state rows
   local -A gone_branches=()
   ensure_claim_session
   if ((include_gone == 0)); then
+    rows="$(git_unlocated -C "$repo_dir" for-each-ref --format='%(refname:short)%09%(upstream:track)' refs/heads)" || return "$EX_ENV"
     while IFS=$'\t' read -r b track; do
       [[ "$track" == '[gone]' ]] && gone_branches["$b"]=1
-    done < <(git_unlocated -C "$repo_dir" for-each-ref --format='%(refname:short)%09%(upstream:track)' refs/heads 2>/dev/null)
+    done <<<"$rows"
   fi
   for i in "${!WT_PATHS[@]}"; do
     ((WT_IS_LINKED[i])) || continue

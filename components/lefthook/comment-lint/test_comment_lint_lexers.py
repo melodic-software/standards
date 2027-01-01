@@ -4,55 +4,57 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Generator
 from pathlib import Path
 from unittest import mock
 
+from shell_comments import ShellComments
 from test_comment_lint import HERE, flagged, lint, run_main, write_files
 
 
 class RunsAndLexers(unittest.TestCase):
-    def test_blank_line_separates_two_runs(self):
+    def test_blank_line_separates_two_runs(self) -> None:
         text = "# See https://example.com/x\n\n# narrative\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [3])
 
-    def test_blank_line_inside_a_block_comment_ends_the_link(self):
+    def test_blank_line_inside_a_block_comment_ends_the_link(self) -> None:
         text = "/*\n * See https://example.com/x\n\n * narrative\n */\nconst x = 1;\n"
         self.assertEqual(flagged("a.js", text), [4])
 
-    def test_bare_star_line_inside_a_block_comment_ends_the_link(self):
+    def test_bare_star_line_inside_a_block_comment_ends_the_link(self) -> None:
         text = "/*\n * See https://example.com/x\n *\n * narrative\n */\nconst x = 1;\n"
         self.assertEqual(flagged("a.js", text), [4])
 
-    def test_link_passes_its_own_block_comment_paragraph(self):
+    def test_link_passes_its_own_block_comment_paragraph(self) -> None:
         text = "/*\n * The limit follows\n * https://example.com/x\n */\nconst x = 1;\n"
         self.assertEqual(flagged("a.js", text), [])
 
-    def test_license_header_in_blank_separated_paragraphs_passes_whole(self):
+    def test_license_header_in_blank_separated_paragraphs_passes_whole(self) -> None:
         text = (
             "#!/bin/sh\n# Copyright 2026 Example Corp.\n\n"
             "# Provided as is, without warranty of any kind.\n\nx=1\n"
         )
         self.assertEqual(flagged("a.sh", text), [])
 
-    def test_comment_two_blank_lines_below_a_license_fails(self):
+    def test_comment_two_blank_lines_below_a_license_fails(self) -> None:
         text = "# Copyright 2026 Example Corp.\n\n\n# narrative\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [4])
 
-    def test_mts_and_cts_are_judged_as_typescript(self):
+    def test_mts_and_cts_are_judged_as_typescript(self) -> None:
         for path in ("a.mts", "a.cts"):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, "const x = 1; // a note\n"), [1])
 
-    def test_powershell_hash_inside_a_word_is_no_comment(self):
+    def test_powershell_hash_inside_a_word_is_no_comment(self) -> None:
         self.assertEqual(flagged("n.ps1", "dotnet new console -lang C#\n"), [])
 
-    def test_powershell_comment_after_whitespace_still_fails(self):
+    def test_powershell_comment_after_whitespace_still_fails(self) -> None:
         self.assertEqual(flagged("n.ps1", "$x = 1 # a note\n"), [1])
         self.assertEqual(flagged("n.ps1", '$x = "C# note" # note\n'), [1])
 
 
 class AddedTypes(unittest.TestCase):
-    def test_a_comment_in_each_added_type_fails(self):
+    def test_a_comment_in_each_added_type_fails(self) -> None:
         cases = [
             ("a.awk", '{ print "# not" } # a note\n', [1]),
             ("a.css", 'a::before { content: "/* not */"; } /* a note */\n', [1]),
@@ -88,7 +90,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_a_template_is_judged_as_the_file_it_renders_to(self):
+    def test_a_template_is_judged_as_the_file_it_renders_to(self) -> None:
         cases = [
             (
                 "home/dot_y.sh.tmpl",
@@ -126,7 +128,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_a_template_shebang_counts_on_its_first_rendered_line_only(self):
+    def test_a_template_shebang_counts_on_its_first_rendered_line_only(self) -> None:
         cases = [
             (
                 "run_x.sh.tmpl",
@@ -190,7 +192,9 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_an_extensionless_template_is_judged_by_its_first_rendered_line(self):
+    def test_an_extensionless_template_is_judged_by_its_first_rendered_line(
+        self,
+    ) -> None:
         cases = [
             (
                 "executable_tool.tmpl",
@@ -207,7 +211,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_a_template_with_no_lexer_for_its_target_is_not_read(self):
+    def test_a_template_with_no_lexer_for_its_target_is_not_read(self) -> None:
         for path, text in (
             ("notes.tmpl", "# a note\n"),
             ("x.tmpl.tmpl", "# a note\n"),
@@ -218,7 +222,9 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary"))
 
-    def test_a_template_rendering_to_a_file_the_lint_never_judges_is_not_read(self):
+    def test_a_template_rendering_to_a_file_the_lint_never_judges_is_not_read(
+        self,
+    ) -> None:
         readme = "# Title\n\nText.\n\n```bash\nx=1 # a note\n```\n"
         for path, text in (
             ("README.md.tmpl", readme),
@@ -232,7 +238,7 @@ class AddedTypes(unittest.TestCase):
                 self.assertIsNone(lint.findings(path, text, lines, "necessary"))
                 self.assertIsNone(lint._CENSUS.lexer_for(path, text))
 
-    def test_a_directive_in_each_added_type_passes(self):
+    def test_a_directive_in_each_added_type_passes(self) -> None:
         cases = [
             ("a.awk", "# cspell:disable\n{ print $1 }\n"),
             (
@@ -263,7 +269,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), [])
 
-    def test_an_upper_case_extension_is_judged(self):
+    def test_an_upper_case_extension_is_judged(self) -> None:
         cases = [
             ("A.CSS", "a { }\n/* a note */\n", [2]),
             ("B.PY", "x\n# a note\n", [2]),
@@ -273,7 +279,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_an_extensionless_script_is_judged_by_its_shebang(self):
+    def test_an_extensionless_script_is_judged_by_its_shebang(self) -> None:
         cases = [
             ("bin/tool", "#!/usr/bin/env bash\nx=1\n# a note\n", [3]),
             ("bin/tool", "#!/bin/sh\nx=1\n# a note\n", [3]),
@@ -304,7 +310,7 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_an_extensionless_file_without_a_known_shebang_is_not_read(self):
+    def test_an_extensionless_file_without_a_known_shebang_is_not_read(self) -> None:
         for text in (
             "#!/usr/bin/perl\n# a note\n",
             "# a note\n",
@@ -320,7 +326,7 @@ class AddedTypes(unittest.TestCase):
 
 
 class LiteralsAreNoComments(unittest.TestCase):
-    def test_a_regex_literal_after_an_arrow_is_no_comment(self):
+    def test_a_regex_literal_after_an_arrow_is_no_comment(self) -> None:
         lines = [
             "assert.ok(!api.calls.some((p) => /runs\\/8[12356]\\/jobs|check-runs\\/840\\//.test(p)));",
             'assert.deepEqual(posts(w.calls).map((call) => /issues\\/(\\d+)\\//.exec(call)[1]), ["9"]);',
@@ -339,12 +345,12 @@ class LiteralsAreNoComments(unittest.TestCase):
                 with self.subTest(path=path, line=line):
                     self.assertEqual(flagged(path, line + "\n" + after), [4])
 
-    def test_division_after_an_arrow_still_reads_a_comment(self):
+    def test_division_after_an_arrow_still_reads_a_comment(self) -> None:
         self.assertEqual(
             flagged("a.js", "const g = (a) => a / 2 / 3; // a note\n"), [1]
         )
 
-    def test_a_bash_match_pattern_is_no_comment(self):
+    def test_a_bash_match_pattern_is_no_comment(self) -> None:
         lines = [
             '[[ "$1" =~ ^[[:space:]]*(#|//|/\\*|\\*|--) ]]',
             'if [[ "$line" =~ ^(#{1,6})[[:space:]]+(.*)$ ]]; then :; fi',
@@ -356,10 +362,10 @@ class LiteralsAreNoComments(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(flagged("a.sh", line + "\nx=1 # a note\n"), [2])
 
-    def test_a_comment_after_a_bash_match_still_fails(self):
+    def test_a_comment_after_a_bash_match_still_fails(self) -> None:
         self.assertEqual(flagged("a.sh", "[[ $x =~ ^a$ ]] # a note\n"), [1])
 
-    def test_a_quoted_yaml_value_is_no_comment_and_a_plain_scalar_hash_is(self):
+    def test_a_quoted_yaml_value_is_no_comment_and_a_plain_scalar_hash_is(self) -> None:
         self.assertEqual(
             flagged("s.yaml", "action: 'expect text \"Order #1001\"'\n"), []
         )
@@ -370,7 +376,7 @@ class LiteralsAreNoComments(unittest.TestCase):
 class GeneratedMarker(unittest.TestCase):
     MARKER = HERE / "generated-marker.ere"
 
-    def matches(self, line):
+    def matches(self, line: str) -> bool:
         grep_bin = shutil.which("grep") or "grep"
         return (
             subprocess.run(
@@ -382,7 +388,7 @@ class GeneratedMarker(unittest.TestCase):
             == 0
         )
 
-    def test_a_marker_on_a_comment_line_matches(self):
+    def test_a_marker_on_a_comment_line_matches(self) -> None:
         for line in (
             "# GENERATED from lib/x.sh by scripts/sync-shared-copies.sh. Do not edit this copy:",
             "// Code generated by protoc-gen-go. DO NOT EDIT.",
@@ -402,7 +408,7 @@ class GeneratedMarker(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertTrue(self.matches(line))
 
-    def test_a_docstring_or_block_comment_header_skips_the_file(self):
+    def test_a_docstring_or_block_comment_header_skips_the_file(self) -> None:
         for text in (
             '"""\n@generated by mypy-protobuf.  Do not edit manually!\nisort:skip_file\n"""\n',
             "/*\n  This file is generated. Do not edit.\n*/\nint x;\n",
@@ -410,7 +416,7 @@ class GeneratedMarker(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.matches(text.removesuffix("\n")))
 
-    def test_a_marker_outside_a_comment_line_does_not_match(self):
+    def test_a_marker_outside_a_comment_line_does_not_match(self) -> None:
         for line in (
             "description: still counts a finding in an @generated file",
             "# base.globalconfig (that pair is sync-managed and never edited here)",
@@ -429,7 +435,7 @@ DESYNC = 'cat >stub <<\'STUB\'\necho "$STUB_LOG" "it\'s"\nSTUB\n'
 
 
 class ShellTokenRecognition(unittest.TestCase):
-    def test_hash_inside_quotes_after_a_heredoc_is_no_comment(self):
+    def test_hash_inside_quotes_after_a_heredoc_is_no_comment(self) -> None:
         for line in (
             "printf '#!/bin/bash\\necho m\\n' >a.sh",
             "x='a\\n# stub: finding'",
@@ -439,7 +445,7 @@ class ShellTokenRecognition(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(flagged("a.sh", DESYNC + line + "\n"), [])
 
-    def test_heredoc_bodies_are_no_comments(self):
+    def test_heredoc_bodies_are_no_comments(self) -> None:
         cases = (
             'cat <<"EOF"\n# body\nEOF\n',
             "cat <<\\EOF\n# body\nEOF\n",
@@ -451,7 +457,7 @@ class ShellTokenRecognition(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.sh", text), [])
 
-    def test_hash_inside_a_word_is_no_comment(self):
+    def test_hash_inside_a_word_is_no_comment(self) -> None:
         for line in (
             "url=$base#frag",
             'echo "${x}"#tail',
@@ -461,12 +467,12 @@ class ShellTokenRecognition(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(flagged("a.sh", line + "\n"), [])
 
-    def test_parameter_hash_forms_are_no_comments(self):
+    def test_parameter_hash_forms_are_no_comments(self) -> None:
         for line in ("n=$#", "m=${#x}", 'p="${x#*/}"', "q=$((16#ff))", "(( 1 << 2 ))"):
             with self.subTest(line=line):
                 self.assertEqual(flagged("a.sh", DESYNC + line + "\necho '# no'\n"), [])
 
-    def test_real_comments_still_fail(self):
+    def test_real_comments_still_fail(self) -> None:
         cases = (
             (DESYNC + "echo done # trailing\n", [4]),
             ("echo a;# after an operator\n", [1]),
@@ -490,7 +496,7 @@ class ShellTokenRecognition(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.sh", text), want)
 
-    def test_an_unparsed_construct_never_hides_later_comments(self):
+    def test_an_unparsed_construct_never_hides_later_comments(self) -> None:
         cases = (
             ("echo 'unterminated\n# a\necho b # c\n", [2, 3]),
             ('echo "unterminated\n# a\n', [2]),
@@ -506,7 +512,7 @@ class ShellTokenRecognition(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.sh", text), want)
 
-    def test_a_construct_lost_on_a_last_line_without_newline_ends_cleanly(self):
+    def test_a_construct_lost_on_a_last_line_without_newline_ends_cleanly(self) -> None:
         cases = (
             ("# a\necho 'x", [1]),
             ('# a\necho "x', [1]),
@@ -532,7 +538,7 @@ SWEEP_SHELL = (
 )
 
 
-def _sweep_texts():
+def _sweep_texts() -> list[tuple[str, str]]:
     texts = [("composite", SWEEP_SHELL)]
     texts.extend(
         (path.name, path.read_text(encoding="utf-8"))
@@ -542,7 +548,7 @@ def _sweep_texts():
 
 
 class ShellTruncationSweep(unittest.TestCase):
-    def test_every_prefix_scans_and_a_comment_after_it_is_found(self):
+    def test_every_prefix_scans_and_a_comment_after_it_is_found(self) -> None:
         from pygments.lexers import get_lexer_by_name
 
         lexer = get_lexer_by_name("bash", stripnl=False)
@@ -566,11 +572,11 @@ class ShellTruncationSweep(unittest.TestCase):
 
 
 class ScannerFailure(unittest.TestCase):
-    def test_a_scan_that_stops_short_falls_back_to_line_comments(self):
+    def test_a_scan_that_stops_short_falls_back_to_line_comments(self) -> None:
         scanner = lint._CENSUS._ShellComments
         real = scanner._command
 
-        def stop_short(self, close, start):
+        def stop_short(self: ShellComments, close: str | None, start: int) -> None:
             real(self, close, start)
             self.i = start
 
@@ -580,10 +586,14 @@ class ScannerFailure(unittest.TestCase):
         ):
             self.assertEqual(flagged("a.sh", "x='a\n# b'\n  # c\n"), [2, 3])
 
-    def test_a_file_the_reader_fails_on_is_named_and_the_others_still_judged(self):
+    def test_a_file_the_reader_fails_on_is_named_and_the_others_still_judged(
+        self,
+    ) -> None:
         real = lint._findings
 
-        def boom(path, *args):
+        def boom(
+            path: str, *args: object
+        ) -> Generator[list[str], set[str], list[str] | None]:
             if path == "bad.sh":
                 raise ValueError("boom")
             return real(path, *args)

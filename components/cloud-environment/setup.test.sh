@@ -61,6 +61,7 @@ declared GH_VERSION '[0-9][0-9.]*' "setup.sh declares a gh pin (GH_VERSION='<ver
 gh_pin="$decl"
 
 declared GH_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum (GH_SHA256)' '<64 hex chars>'
+declared GH_SHA256_ARM64 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum for arm64 (GH_SHA256_ARM64)' '<64 hex chars>'
 
 assert_contains 'setup.sh verifies the gh asset before installing it' \
   "$script_text" 'sha256sum --check --strict'
@@ -243,8 +244,8 @@ assert_contains 'a set PAGES_PUBLISH_* names its replacement' "$ri_log" \
   'PAGES_PUBLISH_PRIVATE_ENDPOINT is set but ignored; pages-publish reads its config from Key Vault secret pages-publish-config'
 assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
-assert_eq 'every gh extension pin has a repository, a version, an asset and a checksum' '' \
-  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+\|[^| ]+\|[0-9a-f]{64}'$")"
+assert_eq 'every gh extension pin has a repository, a version, and a checksum for each asset' '' \
+  "$(sed -n '/^GH_EXTENSION_PINS=(/,/^)/{//!p}' "$script" | grep -vE "^  '[^|/ ]+/[^|/ ]+\|[0-9.]+(\|[^| ]+\|[0-9a-f]{64})+'$")"
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
@@ -274,6 +275,30 @@ assert_file_absent 'a checksum mismatch installs no extension binary' "$ext_tmp/
 install_pinned_gh_extension_file 'bad-repo' '1.0.0' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
 rc=$?
 assert_exit 'install_pinned_gh_extension_file refuses malformed repo names (2)' 2 "$rc"
+mkdir "$ext_tmp/machine-bin"
+printf '#!/bin/sh\necho "$MACHINE"\n' >"$ext_tmp/machine-bin/uname"
+printf '#!/bin/bash\nprintf "%%s" "${*: -1}" >"${*: -2:1}"\n' >"$ext_tmp/machine-bin/curl"
+printf '#!/bin/sh\nread -r sum file && echo "$(cat "$file") $sum" >>"$CHECKED"\n' >"$ext_tmp/machine-bin/sha256sum"
+chmod 0755 "$ext_tmp/machine-bin/"*
+checked_on() (
+  export MACHINE="$1" CHECKED="$ext_tmp/$1.checked" XDG_DATA_HOME="$ext_tmp/$1"
+  LOG=/dev/null DEGRADED_EVENTS="$ext_tmp/$1.missing"
+  PATH="$ext_tmp/machine-bin:$PATH" install_pinned_gh_extensions
+  cat "$CHECKED"
+)
+pinned_for() {
+  sed -nE "s#^  '([^|]+)\|([0-9.]+)\|(.*\|)?($1)\|([0-9a-f]{64}).*#https://github.com/\1/releases/download/v\2/\4 \5#p" "$script"
+}
+assert_eq 'an x86_64 machine gets the amd64 file and checksum of every extension' "$(pinned_for linux-amd64)" "$(checked_on x86_64)"
+assert_file_absent 'an x86_64 machine misses no extension' "$ext_tmp/x86_64.missing"
+assert_eq 'an aarch64 machine gets the arm64 file and checksum of every extension' "$(pinned_for linux-arm64)" "$(checked_on aarch64)"
+assert_file_absent 'an aarch64 machine misses no extension' "$ext_tmp/aarch64.missing"
+assert_eq 'an extension without a file for the machine is reported' \
+  "$(pinned_for linux-amd64 | sed -E $'s#^https://github.com/([^/]+/[^/]+)/.*#\\1\tno pinned asset linux-riscv64#')" \
+  "$(
+    checked_on riscv64 2>/dev/null
+    cat "$ext_tmp/riscv64.missing"
+  )"
 for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
@@ -324,10 +349,10 @@ case "$url" in
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && bash "${0%/*}/download-verified.sh" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
     ;;
   */_shared/download-verified.sh)
-    echo 'echo "$URL $SHA256 $ARCHIVE_MEMBER"'
+    echo 'if [[ "$RUNNER_ARCH" == ARM64 ]]; then echo "$URL_ARM64 $SHA256_ARM64 $ARCHIVE_MEMBER_ARM64"; else echo "$URL $SHA256 $ARCHIVE_MEMBER"; fi'
     ;;
   */install-sqruff.sh)
-    echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
+    echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff URL_ARM64=arm-release SHA256_ARM64=arm-pin ARCHIVE_MEMBER_ARM64=sqruff bash "$actions/_shared/install-release.sh"'
     ;;
   */install-golangci-lint/install-linux.sh)
     echo 'actions="$(dirname "$0")/.." && URL="$GOLANGCI_LINT_VERSION" SHA256="$GOLANGCI_LINT_SHA256" ARCHIVE_MEMBER=golangci-lint bash "$actions/_shared/install-release.sh"'
@@ -342,8 +367,9 @@ case "$url" in
   *) exit 1 ;;
 esac >"$destination"
 SH
-chmod 0755 "$hook_tmp/release-bin/curl"
-hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
+printf '#!/bin/sh\necho "$MACHINE"\n' >"$hook_tmp/release-bin/uname"
+chmod 0755 "$hook_tmp/release-bin/"*
+hook_line="$(MACHINE=x86_64 PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
 assert_eq 'sqruff installs with the installer of CI and its shared part' \
   'release own-pin sqruff' "$(cat "$HOOK_BIN_DIR/sqruff")"
 assert_eq 'golangci-lint installs with the installer, the pin and the shared part of CI' \
@@ -355,9 +381,22 @@ assert_eq 'stylua installs with the pin and shared installer of CI' \
 assert_eq 'selene installs with the pin and shared installer of CI' \
   'https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-light-0.33.0-linux.zip selene-pin selene' \
   "$(cat "$HOOK_BIN_DIR/selene")"
+assert_eq 'gh installs with its pin and the shared installer of CI' \
+  "https://github.com/cli/cli/releases/download/v$gh_pin/gh_${gh_pin}_linux_amd64.tar.gz $(setup_value GH_SHA256) gh_${gh_pin}_linux_amd64/bin/gh" \
+  "$(cat "$HOOK_BIN_DIR/gh")"
 assert_eq 'only the tools whose CI action could not be read are reported' \
-  "$(printf '%s\n' "${ci_release_tools[@]}" | sort)" \
+  "$(printf '%s\n' "${ci_release_tools[@]}" lychee osv-scanner | sort)" \
   "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"
+mkdir -p "$hook_tmp/released-arm64"
+hook_line="$(HOOK_BIN_DIR="$hook_tmp/released-arm64" MACHINE=aarch64 PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
+assert_eq 'an aarch64 machine gets the arm64 build of gh' \
+  "https://github.com/cli/cli/releases/download/v$gh_pin/gh_${gh_pin}_linux_arm64.tar.gz $(setup_value GH_SHA256_ARM64) gh_${gh_pin}_linux_arm64/bin/gh" \
+  "$(cat "$hook_tmp/released-arm64/gh")"
+assert_eq 'an installer of CI gets the architecture of an aarch64 machine' \
+  'arm-release arm-pin sqruff' "$(cat "$hook_tmp/released-arm64/sqruff")"
+assert_file_absent 'an aarch64 machine never gets an amd64 build' "$hook_tmp/released-arm64/selene"
+assert_contains 'a tool without a pinned build for the machine is reported with that reason' "$hook_line" \
+  'selene was not installed, because it has no pinned build for Linux arm64.'
 
 hook_line="$(report_hook_tool sample 1 2>&1)"
 assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"
@@ -367,14 +406,12 @@ assert_eq 'an installed tool prints nothing' '' "$(report_hook_tool sample 0 2>&
 
 HOOK_BIN_DIR="$hook_tmp/linked"
 HOOK_NPM_DIR="$hook_tmp/npm"
-mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/npm-work" "$hook_tmp/registry-bin"
+mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/registry-bin"
 cat >"$hook_tmp/registry-bin/curl" <<'SH'
 #!/bin/bash
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */standards/main/*) cp "$TEST_STANDARDS_ROOT/${url##*/standards/main/}" "$destination" ;;
-  */biome.mjs) echo 'const PINNED_BIOME_VERSION = "7.7.7";' >"$destination" ;;
-  */ast-grep.mjs) echo 'const PINNED_AST_GREP_VERSION = "8.8.8";' >"$destination" ;;
   *) exit 1 ;;
 esac
 SH
@@ -384,30 +421,26 @@ echo "$*" >>"$TEST_NPM_CALLS"
 [[ "$1" != "$TEST_NPM_FAILS_ON" ]] || exit 1
 bin="$TEST_NPM_DIR/node_modules/.bin"
 mkdir -p "$bin"
-for tool in lefthook markdownlint-cli2 biome ast-grep; do
+for tool in lefthook markdownlint-cli2 biome ast-grep knip; do
   install -m 0755 /dev/null "$bin/$tool"
 done
 SH
 chmod 0755 "$hook_tmp/registry-bin/"*
 npm_hook_output() {
   PATH="$hook_tmp/registry-bin:$PATH" TEST_STANDARDS_ROOT="$root" TEST_NPM_DIR="$HOOK_NPM_DIR" \
-    TEST_NPM_CALLS="$hook_tmp/npm-calls" TEST_NPM_FAILS_ON="$1" install_npm_hook_tools "$hook_tmp/npm-work" 2>&1
+    TEST_NPM_CALLS="$hook_tmp/npm-calls" TEST_NPM_FAILS_ON="$1" install_npm_hook_tools 2>&1
 }
 assert_eq 'an npm install that works prints nothing' '' "$(npm_hook_output none)"
 npm_calls="$(cat "$hook_tmp/npm-calls")"
-assert_contains 'lefthook and markdownlint-cli2 install from the lock file' "$npm_calls" 'ci --prefix '
-assert_contains 'biome and ast-grep install at the versions that CI pins' "$npm_calls" '@biomejs/biome@7.7.7 @ast-grep/cli@8.8.8'
-for tool in lefthook markdownlint-cli2 biome ast-grep; do
+assert_eq 'every npm tool installs from the lock file' "ci --prefix $HOOK_NPM_DIR --ignore-scripts --no-audit --no-fund" "$npm_calls"
+for tool in lefthook markdownlint-cli2 biome ast-grep knip; do
   assert_file_exists "$tool is linked into the bin directory" "$HOOK_BIN_DIR/$tool"
 done
-hook_line="$(npm_hook_output install)"
-assert_eq 'a failed CI-pinned install reports biome and ast-grep only' $'biome\nast-grep' \
-  "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line")"
 hook_line="$(npm_hook_output ci)"
 lefthook_pin="$(jq -r '.devDependencies.lefthook' "$root/package.json")"
 assert_contains 'a missing lefthook says that no hook runs and which command installs it' "$hook_line" \
   "lefthook was not installed, so no git hook runs. Fix: run 'npm install --global lefthook@$lefthook_pin', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
-assert_eq 'a failed lock-file install reports every npm tool' 4 "$(grep -c 'was not installed' <<<"$hook_line")"
+assert_eq 'a failed lock-file install reports every npm tool' 5 "$(grep -c 'was not installed' <<<"$hook_line")"
 
 HOOK_PYTHON_DIR="$hook_tmp/python"
 mkdir -p "$hook_tmp/python-bin"
@@ -416,8 +449,9 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
+  */complexipy-requirements.txt | */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
   */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
+  */complexipy.mjs) echo 'const PINNED_COMPLEXIPY_VERSION = "2.4.6";' >"$destination" ;;
   */ty.mjs) echo 'const PINNED_TY_VERSION = "5.4.3";' >"$destination" ;;
   */tombi.mjs) echo 'const PINNED_TOMBI_VERSION = "3.2.1";' >"$destination" ;;
   */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
@@ -445,6 +479,9 @@ uv_calls="$(cat "$hook_tmp/uv-calls")"
 assert_contains 'its install checks the hashes of that file' "$uv_calls" "--require-hashes --requirement $hook_tmp/sample-pin"
 assert_not_contains 'its install does not use the version constant' "$uv_calls" 'sample==1.0.0'
 assert_eq 'its command is linked into the bin directory' "$HOOK_PYTHON_DIR/sample/bin/sample" "$(readlink "$HOOK_BIN_DIR/sample")"
+PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
+  install_uv_hook_tool sample 'https://example.test/hashed/pin.mjs' quoted_pin PINNED_SAMPLE_VERSION "$hook_tmp/sample-pin" samplelint
+assert_eq 'a command with another name than its package is linked' "$HOOK_PYTHON_DIR/sample/bin/samplelint" "$(readlink "$HOOK_BIN_DIR/samplelint")"
 python_tool_install hashed 'pip install'
 rc=$?
 assert_nonzero 'a failed hash check fails the install' "$rc"
@@ -463,8 +500,8 @@ done
 : >"$hook_tmp/uv-calls"
 PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON=none \
   install_registry_hook_tools >/dev/null 2>&1
-assert_eq 'tombi, ty and gdtoolkit install at the versions that CI pins' \
-  $'tool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
+assert_eq 'complexipy, tombi, ty and gdtoolkit install at the versions that CI pins' \
+  $'tool install --force complexipy==2.4.6\ntool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
 
 apt_bin="$hook_tmp/apt-bin"
 mkdir -p "$apt_bin"
@@ -514,7 +551,6 @@ declare -A other_source=(
   [go]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [gofmt]='part of Go in the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
   [jq]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'
-  [lychee]='only native-extras.yaml calls it; a repository that opts in installs it'
   [node]='setup.sh installs it with nvm'
   [pwsh]='command of the powershell package that setup.sh installs'
   [python3]='part of the image: https://code.claude.com/docs/en/cloud-environments#installed-tools'

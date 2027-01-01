@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
+import sizePolicy from "../max-file-lines/policy.json" with { type: "json" };
+import { commitFiles, GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   filterExcludedFiles,
   getToolExcludeGlobs,
@@ -163,8 +164,8 @@ test("pre-commit-content detects hardcoded machine-specific paths in worktree ed
 test("parseContentScanStderr extracts file, line, rule, and skips summary banners", () => {
   const samplePath = ["/", "home", "/example/project"].join("");
   const sample = [
-    `src/cfg.sh:12: hardcoded path ${samplePath}`,
-    "src/key.txt: secret pattern matched",
+    `src/cfg.sh:12: machine-specific path (${samplePath})`,
+    "src/key.txt: secret or credential pattern in the path: token",
     "guardrails: remove the secrets or machine-specific paths above",
   ].join("\n");
   const parsed = parseContentScanStderr(sample);
@@ -205,7 +206,7 @@ test("comment-lint skips cleanly when disabled in automation.json", async () => 
   }
 });
 
-test("lychee-offline detects broken local markdown links and parses JSON output", async () => {
+test("lychee-offline detects broken local markdown links and parses JSON output", async (t) => {
   const parsed = parseLycheeJsonOutput(
     JSON.stringify({
       fail_map: {
@@ -230,10 +231,11 @@ test("lychee-offline detects broken local markdown links and parses JSON output"
     });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "lychee-offline");
-    assert.ok(
-      findings[0].rule === "broken-local-link" || findings[0].rule === "tool-unavailable",
-      `unexpected rule: ${findings[0].rule}`,
-    );
+    if (findings[0].rule === "tool-unavailable") {
+      t.skip("lychee not installed");
+      return;
+    }
+    assert.equal(findings[0].rule, "broken-local-link");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -255,7 +257,7 @@ test("lychee-offline reads a report larger than Node's default output limit", as
   }
 });
 
-test("ty parses concise output, respects automation.json toggles, and detects type errors", async () => {
+test("ty parses concise output, respects automation.json toggles, and detects type errors", async (t) => {
   const parsed = parseTyConciseOutput(
     'src/demo.py:3:8: error[invalid-assignment] Object of type `Literal["oops"]` is not assignable to `int`\n',
     "/tmp/repo",
@@ -274,16 +276,37 @@ test("ty parses concise output, respects automation.json toggles, and detects ty
     const findings = await runTyCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(findings.length >= 1);
     assert.equal(findings[0].checkId, "ty");
-    assert.ok(
-      findings[0].rule === "invalid-assignment" || findings[0].rule === "tool-unavailable",
-      `unexpected rule: ${findings[0].rule}`,
-    );
-
     const viaProvider = await runCheck({ checkId: "exec-bit", repoRoot: repo, files: ["bad.py"] });
     assert.deepEqual(viaProvider, []);
+
+    if (findings[0].rule === "tool-unavailable") {
+      t.skip("ty not installed");
+      return;
+    }
+    assert.equal(findings[0].rule, "invalid-assignment");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("max-file-lines advises to split a file with too many lines, not one with too many bytes", async (t) => {
+  const repo = initGitRepo({ "README.md": "x\n" });
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  execFileSync("git", ["switch", "-q", "-c", "change"], { cwd: repo, env: GIT_ENV });
+  commitFiles(repo, {
+    "long.js": "f();\n".repeat(1050),
+    "clip.bin": "x".repeat(sizePolicy.maxBytes + 1),
+  });
+  const findings = await runMaxFileLines({
+    repoRoot: repo,
+    files: ["long.js", "clip.bin"],
+    baseRef: "main",
+    env: process.env,
+  });
+  const advice = Object.fromEntries(findings.map(({ file, remediation }) => [file, remediation]));
+  assert.ok(Object.hasOwn(advice, "clip.bin"), JSON.stringify(findings));
+  assert.match(advice["long.js"], /^Split the oversized file/u);
+  assert.doesNotMatch(advice["clip.bin"] ?? "", /Split/u);
 });
 
 test("max-file-lines flags oversized changed files via standards SSOT engine", async () => {
@@ -374,7 +397,7 @@ test("automation-schema validates automation.json against schema and reports vio
   }
 });
 
-test("the ruff parser produces normalized diagnostics", async () => {
+test("the ruff parser produces normalized diagnostics", async (t) => {
   const ruffDiags = parseRuffJsonOutput(
     JSON.stringify([
       {
@@ -397,7 +420,11 @@ test("the ruff parser produces normalized diagnostics", async () => {
   try {
     const ruffLive = await runRuffCheck({ repoRoot: repo, files: ["bad.py"], env: process.env });
     assert.ok(ruffLive.length >= 1);
-    assert.ok(ruffLive[0].rule === "F401" || ruffLive[0].rule === "tool-unavailable");
+    if (ruffLive[0].rule === "tool-unavailable") {
+      t.skip("ruff not installed");
+      return;
+    }
+    assert.equal(ruffLive[0].rule, "F401");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

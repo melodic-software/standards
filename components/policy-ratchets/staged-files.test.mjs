@@ -66,6 +66,41 @@ test("--staged reads the staged settings, and a looser one waits for its own com
   assert.deepEqual(blockingPairs(rootDir), FINDING);
 });
 
+test("--staged refuses a folder at the path of the settings, also where HEAD holds it", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, LIMITS);
+  git(rootDir, "rm", "-q", "automation.json");
+  stage(rootDir, { "automation.json/a.txt": "text\n", ...OVER_LIMIT });
+  const refused = /index:automation\.json is a folder/u;
+  assert.throws(() => blockingPairs(rootDir), refused);
+  git(rootDir, "commit", "-q", "-m", "folder");
+  stage(rootDir, { "notes.txt": "text\n" });
+  assert.throws(() => blockingPairs(rootDir), refused);
+  git(rootDir, "rm", "-q", "-r", "automation.json");
+  stage(rootDir, LIMITS);
+  assert.throws(() => blockingPairs(rootDir), /HEAD:automation\.json has mode 040000/u);
+});
+
+test("--staged keeps the settings of HEAD where the commit removes them", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, LIMITS);
+  git(rootDir, "rm", "-q", "automation.json");
+  stage(rootDir, OVER_LIMIT);
+  assert.deepEqual(blockingPairs(rootDir), FINDING);
+});
+
+test("--staged starts four Git processes for a normal commit", (t) => {
+  const { rootDir, parent } = useRepository(t);
+  commitFiles(rootDir, { ...LIMITS, "tool.py": "VALUE = 1\n" });
+  stage(rootDir, { "tool.py": "VALUE = 2\n", "new.py": "VALUE = 3\n" });
+  const trace = path.join(parent, "trace");
+  t.after(() => delete process.env.GIT_TRACE2);
+  process.env.GIT_TRACE2 = trace;
+  assert.deepEqual(blockingPairs(rootDir), []);
+  const started = fs.readFileSync(trace, "utf8").match(/ version /gu);
+  assert.equal(started.length, 4);
+});
+
 test("--staged judges the first commit of a repository", (t) => {
   const { rootDir } = useRepository(t);
   stage(rootDir, { ...LIMITS, ...OVER_LIMIT });

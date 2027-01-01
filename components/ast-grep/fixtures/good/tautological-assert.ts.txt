@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+
+declare function expect(value: unknown): {
+  toBe(expected: unknown): void;
+  toEqual(expected: unknown): void;
+  not: { toBe(expected: unknown): void };
+};
+
+export async function check(
+  actual: number,
+  expected: number,
+  value: number,
+  compute: (n: number) => number,
+  fetchNext: () => Promise<number>,
+) {
+  assert.equal(actual, expected);
+  assert.strictEqual(actual, 42);
+  assert.notStrictEqual(value, value);
+  assert.ok(value !== value);
+  assert.ok(value != value);
+  expect(actual).toBe(expected);
+  expect(value).not.toBe(value);
+  assert.strictEqual(compute(actual), compute(actual));
+  expect(new Date(0)).toEqual(new Date(0));
+  expect(await fetchNext()).toBe(await fetchNext());
+  let index = 0;
+  assert.equal(index++, index++);
+  let x = 0;
+  assert.equal(x += 1, x += 1);
+  assert.strictEqual((x += 1) + 1, (x += 1) + 1);
+}
+
+export function* checkYield(): Generator<number, void, number> {
+  assert.equal(yield 1, yield 1);
+  assert.strictEqual((yield 2) + 1, (yield 2) + 1);
+}

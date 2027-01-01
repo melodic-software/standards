@@ -5,7 +5,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { CHECK_WITHOUT_FORMATTER, resolveBiome } from "./biome-findings.mjs";
-import { AllowlistError, findRepositoryFile, writeLayeredConfig } from "./biome-layers.mjs";
+import { findRepositoryFile, RepositoryFileError, writeLayeredConfig } from "./biome-layers.mjs";
 import { NOT_CHECKED_STATUS, refuseNewFindings } from "./biome-lint-staged.mjs";
 import { readCommitPolicy, readWorktreePolicy } from "./biome-policy.mjs";
 import { spawnTool } from "./spawn-tool.mjs";
@@ -157,7 +157,6 @@ function runStep(step) {
     : startBiome({ biome, step, configWords: [] });
 }
 
-// Why: with a handler, a signal waits for Biome to end, so the configuration in the Git directory is removed first.
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
   process.on(signal, () => process.exit(SIGNAL_STATUS_BASE + constants.signals[signal]));
 }
@@ -165,7 +164,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
 try {
   process.exitCode = runStep(STEPS[stepName]);
 } catch (error) {
-  if (error instanceof AllowlistError) process.stderr.write(`${error.message}\n`);
+  if (error instanceof RepositoryFileError) process.stderr.write(`${error.message}\n`);
   else say(error.message);
   process.exitCode = 1;
 }

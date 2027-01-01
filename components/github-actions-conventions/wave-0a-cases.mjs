@@ -514,7 +514,7 @@ runs:
 
 test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on capabilities", () => {
   const byName = new Map(vocabulary.capabilities.map((entry) => [entry.name, entry]));
-  for (const name of ["explore", "research", "tidy-code", "run-mutation-tests"]) {
+  for (const name of ["explore", "research", "tidy-code"]) {
     const purpose = byName.get(name)?.purpose ?? "";
     assert.doesNotMatch(purpose, /\bdossier\b|post-merge|sweeps/iu, `${name} purpose: ${purpose}`);
   }
@@ -537,14 +537,17 @@ jobs:
         run: "true"
 `,
   });
-  for (const repository of ["melodic-software/standards", "melodic-software/claude-code-plugins"]) {
-    assert.deepEqual(
-      (
-        await lintRepository({ root: unexemptedRoot, repository, vocabulary, mode: "enforcing" })
-      ).map((item) => item.rule),
-      ["workflow-filename"],
-    );
-  }
+  const repository = "melodic-software/standards";
+  const findings = await lintRepository({
+    root: unexemptedRoot,
+    repository,
+    vocabulary,
+    mode: "enforcing",
+  });
+  assert.deepEqual(
+    findings.map((item) => item.rule),
+    ["workflow-filename"],
+  );
 });
 
 test("pr-require-checks enforces ci-status if condition includes always() or !cancelled()", async () => {

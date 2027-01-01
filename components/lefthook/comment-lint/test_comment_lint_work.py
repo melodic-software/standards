@@ -1,9 +1,17 @@
+from __future__ import annotations
+
 import sys
 import unittest
+from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from test_comment_lint import lint
+
+if TYPE_CHECKING:
+    from types import FrameType
+
+    from _typeshed import TraceFunction
 
 ENGINE = str(Path(__file__).resolve().parent)
 FEW, MANY = 40, 160
@@ -19,10 +27,10 @@ class Change(NamedTuple):
     judges_added: bool = True
 
 
-def bytecodes_run(call):
+def bytecodes_run(call: Callable[[], object]) -> int:
     count = 0
 
-    def trace(frame, event, _):
+    def trace(frame: FrameType, event: str, _: object) -> TraceFunction | None:
         nonlocal count
         if event == "call":
             if not frame.f_code.co_filename.startswith(ENGINE):
@@ -42,7 +50,7 @@ def bytecodes_run(call):
     return count
 
 
-def repeated(template, count):
+def repeated(template: str, count: int) -> list[str]:
     return [
         line.replace("@", str(i))
         for i in range(count)
@@ -50,7 +58,7 @@ def repeated(template, count):
     ]
 
 
-def lint_change(change, count):
+def lint_change(change: Change, count: int) -> None:
     top, bottom = (part.splitlines() for part in change.wrap)
     old = repeated(change.removed, count)
     new = [
@@ -60,9 +68,7 @@ def lint_change(change, count):
         *bottom,
     ]
     options = lint.LintOptions(
-        doc_scope="public",
-        hunks=[(1 if old else 0, old, 1, len(new))],
-        orphans=True,
+        doc_scope="public", hunks=[(1 if old else 0, old, 1, len(new))], orphans=True
     )
     text = "\n".join(new) + "\n"
     ranges = [(1, len(new))] if change.judges_added else []
@@ -70,7 +76,7 @@ def lint_change(change, count):
 
 
 class WorkGrowsWithTheChange(unittest.TestCase):
-    def check(self, change):
+    def check(self, change: Change) -> None:
         _first_trace_undercounts, few, many = (
             bytecodes_run(lambda n=n: lint_change(change, n)) for n in (FEW, FEW, MANY)
         )
@@ -83,7 +89,7 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             "dropping the case",
         )
 
-    def test_a_new_file_without_comments(self):
+    def test_a_new_file_without_comments(self) -> None:
         for path, line in {
             "a.sh": 'echo "value @"',
             "a.py": 'print("line @")',
@@ -96,7 +102,7 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             with self.subTest(path=path):
                 self.check(Change(path, line))
 
-    def test_a_new_file_with_many_comments(self):
+    def test_a_new_file_with_many_comments(self) -> None:
         for path, lines in {
             "one-block.sh": "# note @",
             "paragraphs.sh": "# note @\n#",
@@ -110,7 +116,7 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             with self.subTest(path=path):
                 self.check(Change(path, lines))
 
-    def test_a_changed_file_with_many_comments(self):
+    def test_a_changed_file_with_many_comments(self) -> None:
         for path, removed, added in (
             ("trailing.sh", "x=1@ # note @", "x=@ # note @\ny=2"),
             ("blocks.sh", "# old @\nx=@", "# note @\nx=@\ny=2"),
@@ -119,10 +125,10 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             with self.subTest(path=path):
                 self.check(Change(path, added, removed))
 
-    def test_a_file_with_only_reindented_comments(self):
+    def test_a_file_with_only_reindented_comments(self) -> None:
         self.check(Change("a.sh", "  # note @", "# note @", judges_added=False))
 
-    def test_a_workflow_with_many_permission_reasons(self):
+    def test_a_workflow_with_many_permission_reasons(self) -> None:
         self.check(
             Change(
                 ".github/workflows/a.yml",
@@ -131,7 +137,7 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             )
         )
 
-    def test_a_script_without_semicolons_before_a_documented_class(self):
+    def test_a_script_without_semicolons_before_a_documented_class(self) -> None:
         self.check(
             Change(
                 "a.ts",
@@ -141,7 +147,7 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             )
         )
 
-    def test_a_new_file_with_many_doc_comments(self):
+    def test_a_new_file_with_many_doc_comments(self) -> None:
         for path, lines, wrap in (
             ("a.py", 'def f@():\n    """Adds @."""', ("", "")),
             ("a.ts", "/** Adds @. */\nexport const v@ = 1;", ("", "")),
@@ -166,10 +172,10 @@ class WorkGrowsWithTheChange(unittest.TestCase):
             with self.subTest(path=path):
                 self.check(Change(path, lines, wrap=wrap))
 
-    def test_the_scopes_of_an_array_of_objects(self):
+    def test_the_scopes_of_an_array_of_objects(self) -> None:
         joined = lint._DOCS.doc_javascript.JOINED
 
-        def stored(count):
+        def stored(count: int) -> int:
             objects = "\n".join(repeated("  { v: @, w: w(0) },", count))
             code = f"export const a: A[] = [\n{objects}\n];\n"
             scopes = lint._CENSUS._sibling("doc_blocks").scopes_of(code, joined)

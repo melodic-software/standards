@@ -3,7 +3,7 @@ from __future__ import annotations
 import errno
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
@@ -93,7 +93,6 @@ def _ignore_live_fd_race(entry: Path, proc_root: str, my_uid: int) -> bool:
         _is_non_dumpable(entry, my_uid)
         or is_user_manager(proc_root, int(entry.name), my_uid)
     )
-    # Invariant: an exit is final, so it is read last; read earlier, it misses a process that exits before the other reads.
     return is_exempt or _is_leaving(entry)
 
 
@@ -142,6 +141,15 @@ def _scan_proc_fds(
     return None
 
 
+def _possible_paths(argument: str) -> Iterator[str]:
+    yield argument
+    _, _, value = argument.partition("=")
+    yield value.strip("\"'")
+    for single_quoted, double_quoted in QUOTED_PATH_RE.findall(argument):
+        yield single_quoted or double_quoted
+    yield from PATH_RE.findall(argument)
+
+
 def _scan_proc_cmdline(
     entry: Path, paths: set[str], add_path: Callable[[set[str], str], None]
 ) -> None:
@@ -153,19 +161,9 @@ def _scan_proc_cmdline(
     except OSError:
         return
     for part in raw_cmd.split(b"\0"):
-        if not part:
-            continue
-        s = part.decode("utf-8", errors="ignore")
-        if len(s) > 1:
-            add_path(paths, s)
-        if "=" in s:
-            rhs = s.split("=", 1)[1].strip("\"'")
-            if len(rhs) > 1:
-                add_path(paths, rhs)
-        for q1, q2 in QUOTED_PATH_RE.findall(s):
-            add_path(paths, q1 or q2)
-        for m in PATH_RE.findall(s):
-            add_path(paths, m)
+        for text in _possible_paths(part.decode("utf-8", errors="ignore")):
+            if len(text) > 1:
+                add_path(paths, text)
 
 
 def _scan_proc_maps(
@@ -222,6 +220,31 @@ def _scan_one_proc(
     return True, None
 
 
+def _scan_proc_root(
+    pbase: Path,
+    self_pids: set[int],
+    ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
+) -> dict[str, object]:
+    try:
+        entries = list(pbase.iterdir())
+    except OSError as exc:
+        return _source_err(str(exc))
+    paths: set[str] = set()
+    partial: list[str] = []
+    seen_any = False
+    for entry in entries:
+        if not entry.name.isdigit() or int(entry.name) in self_pids:
+            continue
+        read_cwd, err = _scan_one_proc(entry, ctx, paths, partial)
+        seen_any = seen_any or read_cwd
+        if err:
+            return _source_err(err)
+    _proc_root, _my_uid, on_win, _add_path = ctx
+    if not seen_any and not on_win:
+        return _source_err(f"proc scan saw zero readable processes under {pbase}")
+    return _source_ok(paths, partial)
+
+
 def scan_processes(
     proc_root: str,
     self_pids: set[int],
@@ -239,26 +262,6 @@ def scan_processes(
         if on_win:
             return _source_ok(set()), win_lines
         return _source_err(f"proc root unreadable: {pbase}"), win_lines
-    try:
-        entries = list(pbase.iterdir())
-    except OSError as exc:
-        return _source_err(str(exc)), win_lines
     my_uid = os.getuid() if hasattr(os, "getuid") else -1
-    paths: set[str] = set()
-    seen_any = False
-    partial: list[str] = []
     ctx = (proc_root, my_uid, on_win, add_path)
-    for entry in entries:
-        if not entry.name.isdigit() or int(entry.name) in self_pids:
-            continue
-        read_cwd, err = _scan_one_proc(entry, ctx, paths, partial)
-        if read_cwd:
-            seen_any = True
-        if err:
-            return _source_err(err), win_lines
-    if not seen_any and not on_win:
-        return (
-            _source_err(f"proc scan saw zero readable processes under {pbase}"),
-            win_lines,
-        )
-    return _source_ok(paths, partial), win_lines
+    return _scan_proc_root(pbase, self_pids, ctx), win_lines
