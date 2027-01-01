@@ -34,42 +34,23 @@
     },
     {
       "globs": ["**/*.svg"],
-      "reason": "Drawings: Biome found no mistake in 53 files, and formatting only rewrites what a drawing program exported."
-    },
-    {
-      "globs": ["**/*.excalidraw"],
-      "reason": "One drawing, which its editor writes."
+      "reason": "Drawings: Biome found no mistake in them, and formatting only rewrites what a drawing program exported."
     },
     {
       "globs": ["**/*.txt", "**/*.vtt"],
       "reason": "Plain text has no syntax to check."
     },
     {
-      "globs": [
-        "**/*.baseline",
-        "**/*.exit",
-        "**/*.fixture",
-        "**/*.managed",
-        "**/*.out",
-        "**/*.sha256"
-      ],
+      "globs": ["**/*.managed", "**/*.sha256"],
       "reason": "Stored test data or expected output: a test reads or compares it."
     },
     {
       "globs": ["**/*.jsonl"],
-      "reason": "JSON Lines: jq reads 82 of 83 files, and the other one starts with comment lines on purpose."
+      "reason": "JSON Lines: a program writes the records, and jq found no mistake in them."
     },
     {
       "globs": ["**/*.tsv"],
       "reason": "Tables: no tool in use checks columns that are split by tabs."
-    },
-    {
-      "globs": ["**/*.c4", "**/*.dot", "**/*.mmd"],
-      "reason": "Diagrams: stored output that the tests of their plugins read or compare."
-    },
-    {
-      "globs": ["**/*.cfg", "**/*.tla"],
-      "reason": "TLA+ models and settings, nearly all test data of one plugin, whose own command checks a model. The other .cfg files are settings of one program."
     },
     {
       "globs": [
@@ -84,6 +65,7 @@
     },
     {
       "globs": [
+        "**/*.cfg",
         "**/*.code-workspace",
         "**/*.conf",
         "**/*.env",
@@ -93,7 +75,6 @@
         "**/*.import",
         "**/*.in",
         "**/*.inc",
-        "**/*.mml",
         "**/*.npmrc",
         "**/*.sources",
         "**/*.tscn",
@@ -120,11 +101,11 @@
     },
     {
       "globs": ["**/*.winget"],
-      "reason": "Three files in YAML: yamllint finds nothing in them."
+      "reason": "YAML under a name of its own: yamllint found nothing in these files."
     },
     {
       "globs": ["**/*.hujson"],
-      "reason": "One file, and Biome does not read this extension."
+      "reason": "Biome does not read this extension."
     },
     {
       "globs": [
@@ -166,19 +147,19 @@
     },
     {
       "globs": ["**/*.gdshader"],
-      "reason": "Godot shaders: only the Godot engine compiles .gdshader files, so the project that uses them checks them."
+      "reason": "Only the Godot engine compiles this type. No run in GitHub Actions has Godot, so a mistake shows when somebody opens the scene."
     },
     {
       "globs": ["**/*.toc"],
       "reason": "World of Warcraft addon manifest: no shared linter exists; repository tests parse and validate it."
     },
     {
-      "globs": ["**/*.pl", "**/*.java"],
-      "reason": "One small helper for a test or a script in each language: a tool for one file costs more than it finds."
+      "globs": ["**/*.pl"],
+      "reason": "A small helper: a tool for this language costs more than it finds."
     },
     {
       "globs": ["**/*.cmd"],
-      "reason": "Starters of two lines for Windows: they only call another program."
+      "reason": "Starters for Windows: they only call another program."
     }
   ],
   "repositoryExclusions": [
@@ -466,7 +447,7 @@
       "filenames": ["Dockerfile"],
       "capabilities": {
         "formatter": {
-          "reason": "Three files: a further tool costs more than it finds."
+          "reason": "A further tool costs more than it finds."
         },
         "linter": "hadolint",
         "typecheck": {
@@ -537,7 +518,7 @@
       "extensions": [".awk"],
       "capabilities": {
         "formatter": {
-          "reason": "gawk --pretty-print is not a formatter: it moves functions and changed 250 of 251 files."
+          "reason": "gawk --pretty-print is not a formatter: it moves functions and rewrites nearly every file."
         },
         "linter": "gawk",
         "typecheck": {
@@ -587,13 +568,13 @@
       "extensions": [".wgsl"],
       "capabilities": {
         "formatter": {
-          "reason": "No standalone WGSL formatter is enrolled yet."
+          "reason": "A further tool costs more than it finds: only games have shaders, and few."
         },
         "linter": {
-          "reason": "No standalone WGSL linter is enrolled yet; repository tests and WebGPU validation check shaders."
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which reports every mistake in syntax and types."
         },
         "typecheck": {
-          "reason": "No standalone WGSL type checker is enrolled yet; naga can validate WGSL without a graphics device if later enrolled."
+          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which checks the types."
         },
         "deadCode": {
           "reason": "No chosen tool finds unused shader functions."

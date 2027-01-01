@@ -14,7 +14,7 @@ nothing for the other.
 
 | | Gitleaks scan | Guardrails content scan |
 | --- | --- | --- |
-| Rules | [`.gitleaks.toml`](../../.gitleaks.toml) | [`gitleaks-content.toml`](../lefthook/guardrails/gitleaks-content.toml), with the same secret patterns in [`secret-patterns.sh`](../lefthook/guardrails/secret-patterns.sh) for the content it scans without Gitleaks |
+| Rules | [`.gitleaks.toml`](../../.gitleaks.toml) | [`gitleaks-content.toml`](../lefthook/guardrails/gitleaks-content.toml) |
 | Git hook | `standards-gitleaks` at pre-commit ([`security.yaml`](../lefthook/security.yaml)) | `standards-pre-commit-content` and `standards-pre-push-content` ([`guardrails.yaml`](../lefthook/guardrails.yaml)) |
 | CI | the ci-workflows `gitleaks` action | the ci-workflows `publish-verified-commit` action, on an agent's patch before it is committed |
 | `gitleaks:allow` and `.gitleaksignore` | clear a finding | ignored |

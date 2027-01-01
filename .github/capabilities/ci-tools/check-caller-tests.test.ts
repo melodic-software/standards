@@ -30,6 +30,7 @@ function commitFiles(directory: string, files: Readonly<Record<string, string>>)
 
 const LABEL = "components/rule/label.txt";
 const EXPECTS_OLD = `grep -q old "$REAL_STANDARDS_ROOT/${LABEL}" || { echo "want old"; exit 1; }\n`;
+const EXPECTS_OLD_IN_POWERSHELL = `if ((Get-Content "$env:REAL_STANDARDS_ROOT/${LABEL}") -ne 'old') { exit 1 }\n`;
 const EXPECTS_FETCHED_OLD = `import { execFileSync } from "node:child_process";
 // The tests of ci-workflows get standards with download-standards/checkout.sh.
 const args = ["-C", process.env.STANDARDS_URL, "show", "main:${LABEL}"];
@@ -60,11 +61,17 @@ function check(change: Readonly<Record<string, string>>, tests: Readonly<Record<
 test("a change that breaks a test of ci-workflows fails and names the test and its output", () => {
   const { status, stdout, stderr } = check(
     { [LABEL]: "new" },
-    { "a.test.sh": EXPECTS_OLD, "b.test.mjs": EXPECTS_FETCHED_OLD, "c.test.sh": "exit 1\n" },
+    {
+      "a.test.sh": EXPECTS_OLD,
+      "b.test.mjs": EXPECTS_FETCHED_OLD,
+      "c.test.sh": "exit 1\n",
+      "d.test.ps1": EXPECTS_OLD_IN_POWERSHELL,
+    },
   );
   assert.equal(status, 1, stderr);
   assert.match(stdout, /want old\n::error title=Callers::This change breaks a\.test\.sh in/u);
   assert.match(stdout, /^::error title=Callers::This change breaks b\.test\.mjs in/mu);
+  assert.match(stdout, /^::error title=Callers::This change breaks d\.test\.ps1 in/mu);
   assert.doesNotMatch(stdout, /c\.test\.sh/u);
 });
 

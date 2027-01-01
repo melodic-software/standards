@@ -14,16 +14,12 @@ done
 checks_require_tool shellcheck 'https://github.com/koalaman/shellcheck#installing'
 rcfile=$(shellcheck_resolve_rcfile "$standards_root")
 
-tmp=
-SHELLCHECK_SOURCE_TREE=
-trap 'rm -rf -- ${tmp:+"$tmp"} ${SHELLCHECK_SOURCE_TREE:+"$SHELLCHECK_SOURCE_TREE"}' EXIT HUP INT TERM
-shellcheck_prepare_sources standards-lint-shell "$@" || exit 1
-
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
+  trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
-  shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
+  shellcheck_run_parallel "$rcfile" <"$tmp"
   exit "$?"
 fi
-printf '%s\0' "$@" | shellcheck_run_parallel "$rcfile" "$SHELLCHECK_SOURCE_TREE"
+printf '%s\0' "$@" | shellcheck_run_parallel "$rcfile"

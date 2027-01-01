@@ -20,9 +20,9 @@ yamllint -c "$cfg" "$good" >/dev/null 2>&1
 assert_exit 'yamllint accepts good YAML fixture' 0 "$?"
 
 lint_out="$(yamllint -c "$cfg" "$tmp/invalid.yaml" 2>&1)"
-assert_nonzero 'yamllint rejects truthy yes, duplicate keys, and bad indentation' "$?"
+assert_nonzero 'yamllint rejects truthy yes and duplicate keys' "$?"
 assert_contains 'yamllint reports truthy violation' "$lint_out" 'truthy'
 assert_contains 'yamllint reports key-duplicates violation' "$lint_out" 'key-duplicates'
-assert_contains 'yamllint reports indentation violation' "$lint_out" 'indentation'
+assert_not_contains 'yamllint leaves the layout to Biome' "$lint_out" 'indentation'
 
 [[ $FAILED -eq 0 ]] || exit 1

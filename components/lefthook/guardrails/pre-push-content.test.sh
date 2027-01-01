@@ -185,6 +185,9 @@ expect "a deletion with a CRLF checks nothing" "0|" "$(push_check "$ZERO" "$seed
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
+got="$(GIT_TRACE=1 new_push)"
+expect "a message from Git during the gitleaks scan blocks the push" "1|yes" \
+  "${got%%|*}|$(says "$got" 'gitleaks stops reading when Git writes a message, so a secret could pass.')"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
   "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $planted)
 $HINT" "$(new_push)"
@@ -472,15 +475,12 @@ expect ".gitleaksignore does not bypass pre-push detection" \
 new_repo
 commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
 sha="$(git -C "$REPO" rev-parse HEAD)"
-got="$(PATH="$NO_GL" push_check "$sha" "$ZERO")"
-expect "pre-push falls back and blocks a planted token when gitleaks is absent" \
-  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
-  "$(head -1 <<<"$got")"
-got="$(PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks \
-  push_check "$sha" "$ZERO")"
-expect "pre-push checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
-  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
-  "$(head -1 <<<"$got")"
+NEEDS_GL='guardrails: gitleaks is not on PATH, so the content scan did not run. Fix: install it, https://github.com/gitleaks/gitleaks#installing, then push again. Not a fix: skipping the hook.'
+expect "pre-push stops a planted token and names the fix when gitleaks is absent" "1|$NEEDS_GL" \
+  "$(PATH="$NO_GL" push_check "$sha" "$ZERO")"
+expect "pre-push checks.skipmissing=gitleaks cannot skip the scan when gitleaks is absent" "1|$NEEDS_GL" \
+  "$(PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks \
+    push_check "$sha" "$ZERO")"
 
 new_repo
 commit_text old.md $'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n'"$FAKE_LINUX"$'\n' "seed path"

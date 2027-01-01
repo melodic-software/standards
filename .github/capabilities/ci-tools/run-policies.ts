@@ -337,6 +337,7 @@ function runLefthookLane(): void {
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/home-folder-rule.test.sh",
       "components/lefthook/guardrails/hook-stdin.test.sh",
+      "components/lefthook/guardrails/pre-commit-content-kinds.test.sh",
       "components/lefthook/guardrails/pre-commit-content-limits.test.sh",
       "components/lefthook/guardrails/pre-commit-content-merges.test.sh",
       "components/lefthook/guardrails/pre-commit-content-names.test.sh",
@@ -346,7 +347,6 @@ function runLefthookLane(): void {
       "components/lefthook/guardrails/pre-push-content.test.sh",
       "components/lefthook/guardrails/pre-push-identity.test.sh",
       "components/lefthook/guardrails/refused-text.test.sh",
-      "components/lefthook/guardrails/secret-patterns.test.sh",
     ],
     env,
   );

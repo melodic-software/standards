@@ -26,8 +26,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'the check defaults go only to the repository that resolves the check options' \
-  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 assert_eq 'the workflow YAML reader goes only to ci-workflows' \
   '["melodic-software/ci-workflows"]' "$(managing_targets github-actions-workflow-yaml)"
 assert_eq 'winget-exit-codes goes only to dotfiles and provisioning' \
@@ -53,12 +51,10 @@ for enrolled in ad-hoc-agent-caller command-label-caller; do
       '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
 done
-for deferred in work-admission-caller work-implement-caller; do
-  assert_eq "melodic-software/game-studio keeps $deferred deferred" '0' \
-    "$(COMPONENT="$deferred" yq -r \
-      '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
-      "$actual_manifest")"
-done
+assert_eq 'melodic-software/game-studio keeps work-implement-caller deferred' '0' \
+  "$(yq -r \
+    '[.targets."melodic-software/game-studio".managed[] | select(. == "work-implement-caller")] | length' \
+    "$actual_manifest")"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
     "$(COMPONENT="$enrolled" yq -r \
@@ -72,7 +68,7 @@ for component in automation-event-caller agent-orientation engineering-standards
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
   silent-revert-canary-fleet-caller silent-revert-canary-main-caller \
   comment-policy commit-convention policy-ratchets-engine actions-lock-engine runner-roles-engine \
-  api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime; do
+  api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime work-admission-caller; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

@@ -17,7 +17,6 @@ const validateSchema = ajv.compile(SCHEMA);
 const { consumer } = createTestHarness(test);
 
 const CAPABILITY_WORKFLOWS = [
-  "admit-work-items.yml",
   "analyze-telemetry.yml",
   "explore.yml",
   "implement-work-item.yml",

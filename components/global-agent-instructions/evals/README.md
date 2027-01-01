@@ -15,11 +15,19 @@ Write the hypothesis, the threshold and the stop rule down before the first run,
 ## Final test
 
 - Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
-- A text ships only when the lower one-sided 95 % bound of the difference is above -2 points, measured on all cases.
-- A single case that falls by 3 or more of 5 gets 12 new tries for each text. A fall of 6 or more counts as a loss, and the text does not ship.
-- Simulated: an identical text passes in 93 % of the runs with the pass rates of the last three runs, and in 87 % with those of all earlier runs. A text that is 2 points worse passes in 4 to 6 %.
+- A text ships only when the lower one-sided 95 % bound of the difference is above -6 passed cases. The limit is a number of cases and not a share, because a share would let more through with every added case.
+- A single case that falls by 2 or more of 5 gets 30 new tries for each text. A fall of 10 or more counts as a loss, and the text does not ship.
 
-[`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation. A case that did not run counts as no difference.
+| Simulated text | Result |
+| --- | --- |
+| Identical | Ships in 92 % of the runs with the pass rates of the last three runs before 2026-12-31, and in 87 % with those of all runs before |
+| 6 passed cases worse | Ships in 4 to 5 % |
+| One case that always passed now always fails | The case is caught in 100 % |
+| One case that always passed now passes half the time | The case is caught in 80 % |
+
+So `ships` does not rule out that a single case got somewhat worse.
+
+[`final-test.mjs`](final-test.mjs) computes it, and its tests repeat the simulation with the 82 cases that ran before 2027. A case that did not run counts as no difference.
 
 ## Run it
 
@@ -53,7 +61,7 @@ An unfinished run counts no failures. Start it again with the same `--out`, or i
 
 ## Cases
 
-`cases/<set>/<topic>.json` holds 304 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+`cases/<set>/<topic>.json` holds 362 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
 - **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
@@ -83,4 +91,4 @@ Run them again after a change of the grader, the runner or the model. Write the 
 | One of these runs a second time | The same result, and nearly the same pass rates per case |
 | `compare-graders.mjs`: a grader of another model judges 120 answers again, half of them from cases whose tries disagreed | Cohen's kappa of at least 0.6 |
 
-Confirm the loss with 12 tries per text (`-f cases=<id> -f tries=12`), and don't use those tries in the final test. A loss from an earlier day is no control: one that failed 19 of 27 tries was gone the next day, with the same text and the same model name.
+Confirm the loss with 30 tries per text (`-f cases=<id> -f tries=30`), and don't use those tries in the final test. It is a control when the live text passes at least 29 of them and the other text at most 6. The final test then catches it with a chance of at least 95 %, also counting that 30 tries leave the true pass rates open. A loss from an earlier day is no control: one that failed 19 of 27 tries was gone the next day, with the same text and the same model name.

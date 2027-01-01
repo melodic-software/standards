@@ -116,7 +116,10 @@ checks_has_git_dirs() {
 }
 
 checks_finish() {
-  local failed=0
+  local failed=0 job
+  for job in $(jobs -p); do
+    [[ "$job" == "${COPROC_PID:-}" ]] || wait "$job" 2>/dev/null
+  done
   [[ -e "$CHECKS_TMP/tool-failed" ]] && failed=1
   rm -rf "$CHECKS_TMP"
   ((${1:-0} != 0 || ! failed))

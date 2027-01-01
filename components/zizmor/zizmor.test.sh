@@ -85,7 +85,6 @@ callers=(
   components/pr-unblock/on-pull-request-unblock.yml
   components/pr-review/on-pull-request-review.yml
   components/red-main-recovery/on-red-main-recovery.yml
-  components/work-admission/on-work-admission.yml
   components/work-implement/on-work-implement.yml
 )
 rm "$project/.github/workflows/third-party-tag.yml"

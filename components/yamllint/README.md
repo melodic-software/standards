@@ -6,11 +6,11 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Policy choices
 
-- Extends yamllint's `default` ruleset with 2-space indentation
-  (`indent-sequences: consistent`), trailing-space rejection, and final newline.
+- Only rules about content are on: `anchors`, `comments`, `key-duplicates` and `truthy`.
+  [Biome](../biome/README.md) formats YAML in every repository, so the config does not extend
+  yamllint's `default` ruleset, whose other rules check the layout a second time.
 - `truthy`: allows `"true"`, `"false"`, `"on"`, `"off"` with `check-keys: false`
   so GitHub Actions `on:` triggers lint cleanly without quoting.
-- `document-start` and `line-length` disabled to match [`.editorconfig`](../../.editorconfig).
 
 ## Defaults, extensions and overrides
 

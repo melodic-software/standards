@@ -23,9 +23,7 @@ Third-party files belong in a `vendor/` folder. `biome-layers.mjs` leaves out ev
 folder of that name, so no repository needs an entry for it.
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
-For YAML it owns only the format, and yamllint stays the linter. Write a mapping in
-braces only where it fits on one line. Biome indents a longer one deeper than the
-`indentation` rule of yamllint allows, so write that one as a block.
+For YAML it owns only the format, and yamllint stays the linter.
 Project scope belongs in the target's root config and is intentionally absent
 from the shared file: Biome joins the lists of both files, so an entry there would
 widen or replace the scope of a target. For `packages.lock.json` the shared file
@@ -48,7 +46,7 @@ flag fallbacks that the code needs: on index access, which
 variables that a callback changes. A repository may turn it on in its own file.
 
 Calls of functions and options that a library marks `@deprecated` are left to review on
-purpose. Biome's `noDeprecatedImports` covers only what is imported. The rule
+purpose, and Biome's `noDeprecatedImports` is off. It covers only what is imported. The rule
 [`no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/) covers the rest, but
 in a trial on 2026-12-29 only 3 of its 13 findings outside tests were real
 (`game-studio` not counted). It would also need ESLint and
@@ -126,7 +124,7 @@ as staged and as committed in `HEAD`, and the stricter one applies:
 
 | `automation.json` | Hooks |
 | --- | --- |
-| Biome mode `enforcing` or `auto` | the three layers |
+| Biome mode `enforcing` or `auto` | the three layers, at a commit without the [rules that read other files](#rules-that-read-other-files) |
 | `checks.runChecks.biome` is `false` or has `enabled: false`, or there is no `automation.json` | only the repository's own file; skipped without one |
 | Biome mode `advisory`, or `checks.staticAnalysis.tools.biome.enabled` is `false` while `checks.runChecks.biome` is not set | skipped |
 
@@ -175,6 +173,22 @@ early returns; fix `useMaxParams` by grouping co-traveling arguments into a
 named parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
 rather than adding inline suppressions.
+
+## Rules that read other files
+
+The rules of Biome's `project` and `types`
+[domains](https://biomejs.dev/linter/domains/) follow imports or need types, for example
+`noImportCycles` and `noFloatingPromises`. One of them is enough to make Biome read the
+whole repository: one file then takes 2 to 3 seconds of processor time instead of 0.04.
+
+So `standards-lint-js` leaves out every rule of both domains at a commit, also one that
+the repository itself turns on, together with the report of an unused `biome-ignore`. They
+stay on in the push check, `biome.sh`, `gh preflight check` and CI.
+
+`CROSS_FILE_RULES` in [`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs) lists those
+that the shared files turn on, because Biome reads the repository for them even when a
+command skips them. A test fails when one is missing there. A repository that turns on
+another one gets slower commits until the list names it.
 
 ## Import boundaries
 

@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
 source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
-for tool in go golangci-lint jq node; do
+for tool in go gofmt golangci-lint jq node; do
   command -v "$tool" >/dev/null 2>&1 || skip_suite "$tool not installed"
 done
 
@@ -51,6 +51,15 @@ expect_tests_pass() {
   assert_exit "$label passes at a push" 0 "$?"
   assert_eq "$label has no finding at a push" '[]' "$(jq -c .diagnostics <<<"$out")"
 }
+
+printf 'package layout\n\nfunc One() int {\n\treturn 1\n}\n' | tee "$work/formatted.go" >"$consumer/correct.go"
+printf 'package layout\nfunc One( ) int {\n  return 1 }\n' >"$consumer/untidy.go"
+run_job standards-format-go correct.go untidy.go
+assert_exit 'standards-format-go succeeds' 0 "$rc"
+for name in correct.go untidy.go; do
+  assert_silent "standards-format-go leaves $name in the layout of gofmt" "$(cmp "$work/formatted.go" "$consumer/$name" 2>&1)"
+done
+rm "$consumer"/{correct,untidy}.go
 
 job=standards-go
 assert_contains "$job says to change the code" "$(stated_text standards-go)" 'Change the code at each file:line above'

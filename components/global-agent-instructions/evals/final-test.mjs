@@ -1,8 +1,8 @@
 export const FIRST_TRIES = 5;
-export const RETEST_TRIES = 12;
-const RETEST_FALL = 3;
-const LOSS_FALL = 6;
-const MARGIN_POINTS = -2;
+export const RETEST_TRIES = 30;
+const RETEST_FALL = 2;
+const LOSS_FALL = 10;
+const MARGIN_CASES = -6;
 const ONE_SIDED_95 = 1.6449;
 
 const rate = ({ passes, tries }) => passes / tries;
@@ -11,22 +11,21 @@ const fall = ({ current, proposed }) => current.passes - proposed.passes;
 
 /**
  * `counts` holds one { current, proposed } per case that ran, each { passes, tries }.
- * Cases that did not run count as no difference, so the result is in points over all cases.
+ * The result is in cases, so more cases in the suite don't loosen the limit.
  */
-export function compare(counts, totalCases) {
+export function compare(counts) {
   let sum = 0;
   let variance = 0;
   for (const { current, proposed } of counts) {
     sum += rate(proposed) - rate(current);
     variance += varianceOfRate(proposed) + varianceOfRate(current);
   }
-  const points = (100 * sum) / totalCases;
-  return { points, lowerBound: points - (ONE_SIDED_95 * 100 * Math.sqrt(variance)) / totalCases };
+  return { difference: sum, lowerBound: sum - ONE_SIDED_95 * Math.sqrt(variance) };
 }
 
 export const needsRetest = (firstTries) => fall(firstTries) >= RETEST_FALL;
 export const isLoss = (retest) => fall(retest) >= LOSS_FALL;
 
 export function ships({ lowerBound }, retests) {
-  return lowerBound > MARGIN_POINTS && !retests.some(isLoss);
+  return lowerBound > MARGIN_CASES && !retests.some(isLoss);
 }
