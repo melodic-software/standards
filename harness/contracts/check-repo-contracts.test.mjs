@@ -615,6 +615,11 @@ function readLaneCommands(run, program) {
   return [commands, text, ...used].join("\n");
 }
 
+async function readStepText({ run, with: { config } = {} }, program) {
+  if (run) return readLaneCommands(run, program);
+  return config ? readFile(path.join(REPO_ROOT, config), "utf8") : "";
+}
+
 test("a lane starts when a file changes that its commands or its tests name", async () => {
   const readText = (file) => readFile(path.join(REPO_ROOT, file), "utf8");
   const program = await readText(".github/capabilities/ci-tools/run-policies.ts");
@@ -630,8 +635,8 @@ test("a lane starts when a file changes that its commands or its tests name", as
       const inputs = [...readInputs([step.if]), ...readInputs([job.if])];
       const input = inputs.find((it) => it.startsWith("run-"));
       const patterns = groups[input?.replace("run-", "")];
-      if (!patterns || !step.run) continue;
-      const named = findNamedFiles(readLaneCommands(step.run, program));
+      if (!patterns) continue;
+      const named = findNamedFiles(await readStepText(step, program));
       const texts = await Promise.all(named.map(readText));
       for (const file of [...named, ...findNamedFiles(texts.join("\n"))]) {
         const covers = (it) => coversPattern(it, file) || path.posix.matchesGlob(file, it);
