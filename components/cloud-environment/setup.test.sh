@@ -521,8 +521,8 @@ gdtoolkit_bin="$HOOK_PYTHON_DIR/gdtoolkit/bin"
 assert_eq 'a hashed gdtoolkit with both of its commands reports nothing' '' "$(install_locked_gdtoolkit gd-both 'gdlint gdformat' none)"
 assert_eq 'both commands of a hashed gdtoolkit are linked' \
   "gdformat $gdtoolkit_bin/gdformat"$'\n'"gdlint $gdtoolkit_bin/gdlint" "$(links_in gd-both)"
-assert_contains 'a command that the package does not have is reported with its name' \
-  "$(install_locked_gdtoolkit gd-partial gdlint none)" 'gdformat was not installed'
+assert_eq 'a command that the package does not have is reported with its name, and not the tool' \
+  'cloud setup: gdformat was not installed' "$(install_locked_gdtoolkit gd-partial gdlint none)"
 assert_eq 'only the command that the package has is linked' "gdlint $gdtoolkit_bin/gdlint" "$(links_in gd-partial)"
 assert_eq 'a wrong hash of a tool with two commands names the tool' 'cloud setup: gdtoolkit was not installed' \
   "$(install_locked_gdtoolkit gd-wrong-hash 'gdlint gdformat' 'pip install')"

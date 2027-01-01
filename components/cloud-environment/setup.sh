@@ -434,8 +434,7 @@ install_hashed_python_tool() {
   for command in "${commands[@]:-$tool}"; do
     [[ -x "$tool_env/bin/$command" ]] &&
       ln -sfn "$tool_env/bin/$command" "$(replaceable_bin_dir "$command")/$command" 2>>"$LOG" && continue
-    status=1
-    [[ "$command" == "$tool" ]] || report_hook_tool "$command" 1
+    if [[ "$command" == "$tool" ]]; then status=1; else report_hook_tool "$command" 1; fi
   done
   return "$status"
 }
