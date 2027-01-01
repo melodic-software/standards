@@ -70,7 +70,7 @@ permissions: {}
 
 jobs:
   run-ad-hoc-agent:
-    name: Run Ad Hoc Agent${ONE_BOX_CALL}
+    name: Ad Hoc${ONE_BOX_CALL}
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&

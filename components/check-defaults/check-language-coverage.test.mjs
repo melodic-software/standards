@@ -420,24 +420,46 @@ test("the real registry matches the real pipeline", async () => {
   assert.deepEqual(findings, []);
 });
 
-test("a language with interpreters needs a hook job that takes files without an extension", () => {
+test("a language with interpreters needs a hook job that takes files without an extension", async () => {
   const registry = loadLanguageCoverageRegistry();
   const { "standards-lint-shell-extensionless": _omitted, ...hookJobs } = registry.raw.hookJobs;
-  const pipeline = {
-    "pre-commit": {
-      jobs: Object.keys(hookJobs).map((name) => ({
-        name,
-        glob: name === "standards-lint-shell" ? ["*.{sh,bash}"] : ["*"],
-      })),
-    },
-  };
   const findings = evaluateHookCoverage({
     registry: { raw: { ...registry.raw, hookJobs } },
-    pipeline,
+    pipeline: await loadPipeline(DEFAULT_PIPELINE_PATH),
   });
   assert.ok(
     findings.some(({ message }) => /shell: no .* runs linter 'shellcheck' on x\./u.test(message)),
   );
+});
+
+test("one linter is enough for files without an extension, but not for an extension", () => {
+  const findingsWith = (jobs, noCommitHook) =>
+    evaluateHookCoverage({
+      registry: {
+        raw: {
+          hookJobs: { all: { linter: ["whole"] }, some: { linter: ["partial"] } },
+          coveredLanguages: {
+            x: {
+              extensions: [".x"],
+              interpreters: ["x"],
+              noCommitHook,
+              capabilities: { linter: "whole+partial" },
+            },
+          },
+        },
+      },
+      pipeline: { "pre-commit": { jobs } },
+    }).map(({ rule }) => rule);
+  const all = { name: "all" };
+  const some = { name: "some", glob: ["*.x"] };
+  const unused = { name: "some", glob: ["*.y"] };
+  assert.deepEqual(findingsWith([all, some]), []);
+  assert.deepEqual(findingsWith([{ ...some, name: "all" }, some]), [
+    "language-hook-missing",
+    "language-hook-missing",
+  ]);
+  assert.deepEqual(findingsWith([all, unused]), ["language-hook-missing"]);
+  assert.deepEqual(findingsWith([all, unused], { linter: { partial: "Too slow." } }), []);
 });
 
 const PROGRAM = "vendor/tool/bin";
