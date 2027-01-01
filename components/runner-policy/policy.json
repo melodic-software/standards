@@ -39,23 +39,13 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         }
       ],
-      "allowedCallerPermissions": [
-        {
-          "actions": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "read",
-          "pull-requests": "read"
-        },
-        {
-          "actions": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "read"
-        }
-      ],
-      "allowedCallerPermissionsUntil": "2027-01-15"
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "read"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml": {
       "allowedInputs": [
