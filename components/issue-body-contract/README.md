@@ -29,8 +29,8 @@ template's file name changes, change the destination in `distribution/sync-manif
 
 - **Headings.** A template writes each section as `## <heading>`; a body check accepts either level
   in `headingLevels`.
-- **No status at filing.** A template applies no label and no `Work status`: an unset value is the
-  triage floor, and `agent-ready` is set at triage.
+- **No order at filing.** A template applies no label, because
+  [a label can order a build](../../standards/process/issue-tracker.md#order-the-label-runimplement).
 - **No `_No response_`.** GitHub writes it for a skipped form field; no committed template or prompt
   carries it.
 

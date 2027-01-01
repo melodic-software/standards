@@ -15,7 +15,7 @@ import {
 } from "./contract-docs.mjs";
 import { evidenceGuidance } from "./evidence.mjs";
 
-const { policy, contract, issueFields } = await loadInputs();
+const { policy, contract } = await loadInputs();
 
 const validate = (changed) => validateInputs(changed, contract);
 
@@ -209,7 +209,7 @@ function withEvidence(overrides) {
 }
 
 test("the guide names the place, the commands and every wrong place of evidence once", () => {
-  const text = renderGuide(policy, contract, issueFields);
+  const text = renderGuide(policy, contract);
   const { places, wrongPlaces } = policy.evidence;
   for (const { place, command, imageCommand } of Object.values(places)) {
     for (const part of [place, command, imageCommand]) {
@@ -283,13 +283,13 @@ test("the patterns leave releases of other repositories and plain mentions alone
 });
 
 test("check passes on the committed copies", async () => {
-  assert.deepEqual(await diffOutputs(renderAll(policy, contract, issueFields)), []);
+  assert.deepEqual(await diffOutputs(renderAll(policy, contract)), []);
 });
 
 test("check reports a hand-edited and a missing copy", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "contract-docs-"));
   try {
-    const outputs = renderAll(policy, contract, issueFields);
+    const outputs = renderAll(policy, contract);
     await mkdir(path.join(root, path.dirname(OUTPUTS.template)), { recursive: true });
     await writeFile(path.join(root, OUTPUTS.template), `${outputs[OUTPUTS.template]}edited\n`);
     const drift = await diffOutputs(outputs, root);

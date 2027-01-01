@@ -55,7 +55,7 @@ resolves relative to this directory.
 | github-api-rate-limits | calling the GitHub API or `gh` from a script, loop or agent session; waiting for a pull request or workflow run; many writes in a row; a rate-limit error | engineering/github-api-rate-limits.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
-| issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
+| issue-tracker | filing, titling, triaging, ordering or closing an issue; asking a person on an issue; choosing native Issue Statuses, fields, Issue Artifacts, or `"Relates to"` links | process/issue-tracker.md |
 | legacy-and-migration-debt | renaming, replacing or removing code, APIs or docs; adding or reviewing a shim, fallback or deprecation | engineering/legacy-and-migration-debt.md |
 | naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
 | progressive-disclosure | writing or splitting an instruction file, index, rule or long page; deciding what loads every session and what is read on demand | engineering/progressive-disclosure.md |

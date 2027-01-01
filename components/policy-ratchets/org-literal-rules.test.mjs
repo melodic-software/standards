@@ -31,8 +31,8 @@ const REMEDIES = {
     step('run: test "$LANES_ENABLED" = true'),
   ],
   "workflow-shell-sleep": [step("run: sleep 30"), step("run: bash scripts/wait-for-deploy.sh")],
-  "issue-form-agent-ready": [
-    { path: FORM, content: "labels:\n  - agent-ready\n" },
+  "issue-form-run-implement": [
+    { path: FORM, content: "labels:\n  - run:implement\n" },
     { path: FORM, content: "labels: []\n" },
   ],
   "issue-empty-sentinel": [
@@ -202,9 +202,29 @@ test("a finding in a continued command names the line that holds it", () => {
 
 test("a finding on a CRLF line is reported", () => {
   assert.deepEqual(
-    blockedRules(evaluate({ path: FORM, content: "labels:\r\n  - agent-ready\r\n" })),
-    ["issue-form-agent-ready"],
+    blockedRules(evaluate({ path: FORM, content: "labels:\r\n  - run:implement\r\n" })),
+    ["issue-form-run-implement"],
   );
+});
+
+test("a form that orders a build is refused in each YAML spelling of its labels", () => {
+  const blocks = (content) =>
+    blockedRules(evaluate({ path: FORM, content })).includes("issue-form-run-implement");
+  for (const labels of [
+    "labels: [run:implement]\n",
+    'labels: ["bug", "run:implement"]\n',
+    "labels: ['run:implement', 'bug']\n",
+    "labels: run:implement\n",
+    "labels:\n  - 'run:implement'\n",
+  ]) {
+    assert.ok(blocks(labels), labels);
+  }
+  for (const other of [
+    "labels: [bug, run:implement-later]\n",
+    "description: Sets run:implement\n",
+  ]) {
+    assert.ok(!blocks(other), other);
+  }
 });
 
 const REASON = "false-positive: a sample: https://example.com/evidence";
