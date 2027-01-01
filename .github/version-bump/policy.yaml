@@ -24,6 +24,8 @@ tools:
     fields:
       - path: { regex: "^GH_SHA256='([0-9a-f]{64})'$" }
         digest: { asset: "gh_{version}_linux_amd64.tar.gz" }
+      - path: { regex: "^GH_SHA256_ARM64='([0-9a-f]{64})'$" }
+        digest: { asset: "gh_{version}_linux_arm64.tar.gz" }
       - file: components/cloud-environment/README.md
         path: { regex: '^  - `gh` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
@@ -36,17 +38,20 @@ tools:
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
     version:
-      regex: '^  ''github/gh-stack\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+      regex: '^  ''github/gh-stack\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|[0-9a-f]{64}''$'
     source: { type: github-release, repo: github/gh-stack, tagPrefix: v }
     verify:
       attestation:
         repo: github/gh-stack
         signerWorkflow: github/gh-stack/.github/workflows/release.yml
-        assets: [linux-amd64]
+        assets: [linux-amd64, linux-arm64]
     fields:
       - path:
-          regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+          regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})\|linux-arm64\|[0-9a-f]{64}''$'
         digest: { assetFile: linux-amd64 }
+      - path:
+          regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-arm64 }
       - file: components/cloud-environment/README.md
         path: { regex: '^  - `github/gh-stack` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
@@ -59,17 +64,20 @@ tools:
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
     version:
-      regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+      regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|[0-9a-f]{64}''$'
     source: { type: github-release, repo: github/gh-actions-lock, tagPrefix: v }
     verify:
       attestation:
         repo: github/gh-actions-lock
         signerWorkflow: github/gh-actions-lock/.github/workflows/release.yml
-        assets: [linux-amd64]
+        assets: [linux-amd64, linux-arm64]
     fields:
       - path:
-          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})\|linux-arm64\|[0-9a-f]{64}''$'
         digest: { assetFile: linux-amd64 }
+      - path:
+          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-arm64 }
       - file: components/cloud-environment/README.md
         path: { regex: '^  - `github/gh-actions-lock` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
@@ -82,14 +90,17 @@ tools:
     cooldownDays: 1
     file: components/cloud-environment/setup.sh
     version:
-      regex: '^  ''github/gh-pr-artifact\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+      regex: '^  ''github/gh-pr-artifact\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|[0-9a-f]{64}''$'
     source: { type: github-release, repo: github/gh-pr-artifact, tagPrefix: v }
     verify:
       unverified: Upstream release workflow uses cli/gh-extension-precompile with contents:write only and publishes no attestations or checksums.
     fields:
       - path:
-          regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+          regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})\|linux-arm64\|[0-9a-f]{64}''$'
         digest: { assetFile: linux-amd64 }
+      - path:
+          regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-arm64 }
       - file: components/cloud-environment/README.md
         path: { regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
