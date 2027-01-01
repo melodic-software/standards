@@ -67,7 +67,6 @@
         "enabled": true
       }
     },
-    "spec-verify": { "mode": "off" },
     "pull-request-unblocking": { "enabled": true },
     "pull-request-merging": { "enabled": false },
     "merge": { "enabled": false },
