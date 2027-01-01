@@ -361,7 +361,7 @@
     "melodic-software/ci-workflows/.github/actions/detect-changes",
     "melodic-software/ci-workflows/.github/actions/dotnet-build",
     "melodic-software/ci-workflows/.github/actions/dotnet-format",
-    "melodic-software/ci-workflows/.github/actions/run-automation-script"
+    "melodic-software/ci-workflows/.github/actions/run-github-operation"
   ],
   "reservedJobIds": ["ci-status"],
   "activityGrammar": {
