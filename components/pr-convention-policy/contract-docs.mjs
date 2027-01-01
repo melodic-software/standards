@@ -310,7 +310,9 @@ template names it:
 
 ${states.map(({ text, meaning }) => `- **${text}**: ${meaning}`).join("\n")}
 
-Delete a line or section whose content will never exist. Never write ${quotedChoice(refusedWords)}.
+Delete a line or section whose content will never exist, or is missing while its comment gives no
+state; whoever has the content later adds it back in the same place. Never write
+${quotedChoice(refusedWords)}.
 
 ## Pull request title
 
@@ -328,9 +330,8 @@ ${briefingLine}Fill these sections, as \`## <name>\` headings in this order, eac
 guidance is the org PR template's:
 
 ${renderSections(body.requiredSections)}${optionalSections}
-### Issues that the pull request closes
-
-End the body with them, as plain text, never in backticks (the gate ignores code spans):
+After the sections, end the body with the issues that it closes: no heading, as plain text, never
+in backticks (the gate ignores code spans):
 
 - ${body.closingGuidance}
 - ${codeList(others, " and ")} work like \`${first}\`. Use one keyword per issue; across repositories,

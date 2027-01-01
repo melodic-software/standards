@@ -29,7 +29,9 @@ template names it:
 - **Not met**: an acceptance criterion was checked, and the result does not meet it.
 - **None known**: nobody knows of a risk.
 
-Delete a line or section whose content will never exist. Never write "N/A", "n.a." or "TBD".
+Delete a line or section whose content will never exist, or is missing while its comment gives no
+state; whoever has the content later adds it back in the same place. Never write
+"N/A", "n.a." or "TBD".
 
 ## Pull request title
 
@@ -90,9 +92,8 @@ These sections are optional. Delete one that does not apply, with its heading:
 
 - Rejected options that a reviewer would ask about, with the reason.
 
-### Issues that the pull request closes
-
-End the body with them, as plain text, never in backticks (the gate ignores code spans):
+After the sections, end the body with the issues that it closes: no heading, as plain text, never
+in backticks (the gate ignores code spans):
 
 - Closes #N, for each issue that this is meant to complete, even while criteria are Unverified. Other issues: mention them in a sentence. GitHub fills "Development" from the keyword and closes the issue at the merge into the default branch.
 - `Fixes` and `Resolves` work like `Closes`. Use one keyword per issue; across repositories,
