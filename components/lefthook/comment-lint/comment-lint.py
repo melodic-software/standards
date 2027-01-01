@@ -6,6 +6,7 @@ import functools
 import importlib
 import importlib.util
 import itertools
+import os
 import re
 import shutil
 import subprocess
@@ -36,8 +37,10 @@ grep -E) matches its text; every other one prints
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
 allowed shape only as one of a nested pair. A line with a TODO fails whatever else it holds,
-an issue number included, except in text a program prints (todo_comments.py). When the installed pygments is not the version
-requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
+an issue number included, except in text a program prints (todo_comments.py). When the pygments of the
+python3 that starts this script is not the version requirements.txt beside it pins, the first
+python3 on PATH that has that version takes over (not on Windows); when none has it, one notice
+on stderr names both versions. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
@@ -150,6 +153,7 @@ BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
 PINS = Path(__file__).resolve().with_name("requirements.txt")
 PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
+PYGMENTS_VERSION = "import sys; sys.path[:] = filter(None, sys.path); import pygments; print(pygments.__version__)"
 EXIT_HEADING = re.compile(
     r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
 )
@@ -870,12 +874,45 @@ def _paths(raw: bytes) -> list[str]:
     return [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
 
 
-def _pygments_pin_notice(installed: str) -> str:
+def _pinned_pygments() -> str:
     pin = PINS.is_file() and PYGMENTS_PIN.search(PINS.read_text(encoding="utf-8"))
-    if not pin or pin.group(1) == installed:
+    return pin.group(1) if pin else ""
+
+
+def _pygments_of(python: str) -> str:
+    try:
+        return subprocess.run(  # noqa: S603  # false-positive: a python3 on PATH, no shell, a fixed program
+            [python, "-c", PYGMENTS_VERSION],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        ).stdout.strip()
+    except OSError:
+        return ""
+
+
+def hand_over_to_pinned_python() -> None:
+    pinned = _pinned_pygments()
+    try:
+        installed = importlib.import_module("pygments").__version__
+    except ImportError:
+        installed = ""
+    if os.name != "posix" or pinned in ("", installed):
+        return
+    for folder in os.get_exec_path():
+        python = shutil.which("python3", path=Path(folder).absolute())
+        if python and _pygments_of(python) == pinned:
+            os.execv(python, [python, *sys.argv])  # noqa: S606  # false-positive: a python3 on PATH, no shell, its own arguments
+
+
+def _pygments_pin_notice(installed: str) -> str:
+    pinned = _pinned_pygments()
+    if pinned in ("", installed):
         return ""
     return (
-        f"comment-lint: pygments {installed} is installed and {PINS} pins {pin.group(1)}, so CI "
+        f"comment-lint: pygments {installed} is installed and {PINS} pins {pinned}, so CI "
         "can judge a comment differently. Install the pinned version: uv pip install "
         f"--python '{sys.executable}' --break-system-packages --require-hashes -r '{PINS}'\n"
     )
@@ -958,4 +995,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    hand_over_to_pinned_python()
     sys.exit(main(sys.argv[1:]))
