@@ -4,9 +4,6 @@ components:
   ad-hoc-agent-caller:
     files:
       components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
-  check-defaults:
-    files:
-      components/check-defaults/check-defaults.json: .github/actions/resolve-run-checks-options/check-defaults.json
   codeql-scan:
     files:
       components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
@@ -85,9 +82,6 @@ components:
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  vendor-module-purity:
-    files:
-      components/vendor-module-purity/vendor-module-purity.mjs: .github/scripts/standards-engines/vendor-module-purity/vendor-module-purity.mjs
   winget-exit-codes:
     files:
       components/winget-exit-codes/WinGetExitCodes.json: .github/standards/winget-exit-codes/WinGetExitCodes.json
@@ -200,7 +194,6 @@ targets:
           A session fixes a failed check here.
   melodic-software/ci-workflows:
     managed:
-      - check-defaults
       - command-label-caller
       - editorconfig
       - github-actions-workflow-yaml
@@ -208,7 +201,6 @@ targets:
       - npm-config
       - policy-ratchets-schema
       - pr-review-caller
-      - vendor-module-purity
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
