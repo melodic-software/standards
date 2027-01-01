@@ -196,10 +196,6 @@
       "purpose": "Run ecosystem validation and policy check suites for pull requests."
     },
     {
-      "name": "run-mutation-tests",
-      "purpose": "Run mutation testing over targeted default-branch changes."
-    },
-    {
       "name": "scan-architecture",
       "purpose": "Scan repository module structure and file verified deepening proposals."
     },
@@ -385,7 +381,6 @@
       "explain",
       "measure-coverage",
       "measure-complexity",
-      "test-mutation",
       "simplify#diff",
       "fix-docs#report"
     ]
