@@ -41,10 +41,6 @@ export function isRunCheckEnabled(automation, checkName) {
   if (typeof toolToggle === "boolean") {
     return toolToggle;
   }
-  const legacyToggle = checks.tools?.[checkName];
-  if (typeof legacyToggle === "boolean") {
-    return legacyToggle;
-  }
   const defaultValue = checkDefaults.runChecks?.[camel];
   return typeof defaultValue === "boolean" ? defaultValue : true;
 }
