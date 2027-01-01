@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -33,14 +33,20 @@ test("runLanguageCoverage reports blocking A2 diagnostic for uncovered source ex
   assert.match(diags[0].message, /Fix:/u);
 });
 
-test("runLanguageCoverage leaves out a file that the change deletes", async (t) => {
+test("runLanguageCoverage leaves out a file that the change deletes, but no broken link", async (t) => {
   const repoRoot = createRepository(t, ["src/native.rs"]);
+  symlinkSync("missing", path.join(repoRoot, "src/link.rs"));
   const diags = await runLanguageCoverage({
     repoRoot,
-    files: ["schemas/schema.graphql.gz", "src/native.rs", "src/native.rs/was-a-folder.ts"],
+    files: [
+      "schemas/schema.graphql.gz",
+      "src/link.rs",
+      "src/native.rs",
+      "src/native.rs/was-a-folder.ts",
+    ],
   });
   assert.deepEqual(
     diags.map(({ file }) => file),
-    ["src/native.rs"],
+    ["src/link.rs", "src/native.rs"],
   );
 });
