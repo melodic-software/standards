@@ -149,8 +149,14 @@ const REMEDIES = [
   {
     rule: "require-sha-pins",
     name: "shared action require-sha-pins",
-    violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
-    fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
+    violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v2"),
+    fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
+  },
+  {
+    rule: "require-sha-pins",
+    name: "vendor action require-sha-pins",
+    violation: workflow("      - uses: actions/checkout@main"),
+    fixed: workflow(`      - uses: actions/checkout@${SHA} # v7.0.1`),
   },
   {
     rule: "require-sha-pins",
@@ -420,7 +426,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     `actions/checkout@${SHA.slice(0, 7)}`,
     "actions/checkout@develop",
     "melodic-software/ci-workflows/.github/actions/setup@develop",
-    "melodic-software/ci-workflows/.github/actions/setup@v1",
+    "melodic-software/ci-workflows/.github/actions/setup@v2",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1.0.0",

@@ -1,8 +1,11 @@
+import { OWN_ACTION_REFS } from "../../github-actions-conventions/first-party-refs.mjs";
 import { isMapping } from "../policy-input.mjs";
 import { finding, MAIN_FLOAT_PREFIX } from "./constants.mjs";
 
-const SHARED_ACTION_AT_MAIN =
-  /^melodic-software\/ci-workflows\/(?<path>\.github\/actions\/.+)@main$/iu;
+const FLOATING_SHARED_ACTION = new RegExp(
+  `^melodic-software/ci-workflows/(?<path>\\.github/actions/.+)@(?:${OWN_ACTION_REFS.join("|")})$`,
+  "iu",
+);
 
 export function flatSteps(steps) {
   return (Array.isArray(steps) ? steps : [])
@@ -40,7 +43,7 @@ function outputsRead(scope, id) {
 }
 
 function actionCallError(scope, step, contracts) {
-  const { path } = SHARED_ACTION_AT_MAIN.exec(step.uses).groups;
+  const { path } = FLOATING_SHARED_ACTION.exec(step.uses).groups;
   const reference = `${MAIN_FLOAT_PREFIX}${path}`;
   const contract = contracts.get(reference);
   if (!contract) {
@@ -61,7 +64,7 @@ function actionCallError(scope, step, contracts) {
 
 export function actionCallFindings({ file, jobId, scope, steps, contracts }) {
   const errors = flatSteps(steps)
-    .filter((step) => SHARED_ACTION_AT_MAIN.test(step.uses ?? ""))
+    .filter((step) => FLOATING_SHARED_ACTION.test(step.uses ?? ""))
     .map((step) => actionCallError(scope, step, contracts))
     .filter((error) => error !== undefined);
   if (errors.length === 0) {

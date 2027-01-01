@@ -57,7 +57,7 @@ only at their reviewed Git revision.
    listed in that contract's `approvedShas`; any other ref, an unlisted SHA
    included, is refused. The analyzer performs no network access.
 5. Repository-local calls are left to actionlint, which reads the called file.
-6. Each call of a shared `ci-workflows` action at `@main` is matched to the
+6. Each call of a shared `ci-workflows` action at `@v1` or `@main` is matched to the
    inputs and outputs that `approvedActionContracts` lists. This keeps the list
    that `ci-workflows` compares its changes with complete; it admits no secret
    and no permission.
@@ -93,10 +93,11 @@ not duplicate those changing inventories.
   permissions and secrets its contract already admits. ci-workflows review and
   branch protection are the control for that content, accepted by the owner's
   decision to float first-party reusable workflows.
-- First-party composite actions a caller names directly are written `@main`, but
-  the caller's `actions.lock` pins their commit. A ci-workflows action change
+- First-party composite actions a caller names directly are written `@v1` or
+  `@main`. Without an `actions.lock`, such a call runs whatever that ref points
+  to. Where the caller has one, it pins their commit. A ci-workflows action change
   reaches a caller when a standards sync advances that lock, with no standards
-  review of the action (owner decision). Until then the caller runs the old
+  review of the action (owner decision). Until then that caller runs the old
   action, a security fix included. An action contract covers names only, not
   what the action does.
 - An approved SHA is judged against its path's current contract, not the one it
