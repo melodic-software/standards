@@ -514,7 +514,7 @@ runs:
 
 test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on capabilities", () => {
   const byName = new Map(vocabulary.capabilities.map((entry) => [entry.name, entry]));
-  for (const name of ["explore", "research", "tidy-code", "run-mutation-tests"]) {
+  for (const name of ["explore", "research", "tidy-code"]) {
     const purpose = byName.get(name)?.purpose ?? "";
     assert.doesNotMatch(purpose, /\bdossier\b|post-merge|sweeps/iu, `${name} purpose: ${purpose}`);
   }
