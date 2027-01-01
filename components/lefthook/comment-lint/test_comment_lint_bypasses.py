@@ -1,4 +1,5 @@
 import unittest
+from collections.abc import Mapping
 
 from test_comment_lint import GitDiff, flagged, line_numbers, lint
 
@@ -6,46 +7,46 @@ LINKED = "# The gateway closes idle sockets at 60s,\n# https://example.com/docs/
 
 
 class CommentBesidePowerShellHelp(unittest.TestCase):
-    def test_comment_after_a_help_block_fails(self):
+    def test_comment_after_a_help_block_fails(self) -> None:
         text = "<#\n.SYNOPSIS\nSets the day.\n#>\n# NOT High: the default is High\nparam()\n"
         self.assertEqual(flagged("a.ps1", text), [5])
 
-    def test_comment_before_a_help_block_fails(self):
+    def test_comment_before_a_help_block_fails(self) -> None:
         text = "# a note\n<#\n.SYNOPSIS\nSets the day.\n#>\nparam()\n"
         self.assertEqual(flagged("a.ps1", text), [1])
 
-    def test_comment_on_the_line_that_ends_a_help_block_fails(self):
+    def test_comment_on_the_line_that_ends_a_help_block_fails(self) -> None:
         self.assertEqual(
             flagged("a.ps1", "<#\n.SYNOPSIS\nx\n#> # a note\nparam()\n"), [4]
         )
 
-    def test_comment_after_a_help_block_opened_beside_code_fails(self):
+    def test_comment_after_a_help_block_opened_beside_code_fails(self) -> None:
         text = "function A { <#\n.SYNOPSIS\nx\n#>\n# a note\nparam()\n}\n"
         self.assertEqual(flagged("a.ps1", text), [1, 5])
 
-    def test_two_help_blocks_in_one_run_pass(self):
+    def test_two_help_blocks_in_one_run_pass(self) -> None:
         block = "<#\n.SYNOPSIS\nx\n#>\n"
         self.assertEqual(flagged("a.ps1", block + block + "param()\n"), [])
 
-    def test_line_comment_help_passes_whole(self):
+    def test_line_comment_help_passes_whole(self) -> None:
         text = "# .SYNOPSIS\n# Sets the day.\n# .NOTES\n# Runs once.\nparam()\n"
         self.assertEqual(flagged("a.ps1", text), [])
 
-    def test_link_after_a_help_block_passes(self):
+    def test_link_after_a_help_block_passes(self) -> None:
         text = "<#\n.SYNOPSIS\nx\n#>\n" + LINKED + "param()\n"
         self.assertEqual(flagged("a.ps1", text), [])
 
 
 class CommentInsideCSharpBrackets(unittest.TestCase):
-    def test_comment_in_a_collection_expression_fails(self):
+    def test_comment_in_a_collection_expression_fails(self) -> None:
         text = "int[] A =\n[\n    // a note\n    1, /* b */\n];\n"
         self.assertEqual(flagged("a.cs", text), [3, 4])
 
-    def test_comment_in_a_multi_line_attribute_fails(self):
+    def test_comment_in_a_multi_line_attribute_fails(self) -> None:
         text = '[Theory(\n    // a note\n    DisplayName = "x")]\nvoid F() {}\n'
         self.assertEqual(flagged("a.cs", text), [2])
 
-    def test_slashes_in_an_attribute_string_are_no_comment(self):
+    def test_slashes_in_an_attribute_string_are_no_comment(self) -> None:
         for attribute in (
             '[Route("https://example.com/a")]',
             '[Pattern("[a-z]//")]',
@@ -55,7 +56,7 @@ class CommentInsideCSharpBrackets(unittest.TestCase):
             with self.subTest(attribute=attribute):
                 self.assertEqual(flagged("a.cs", attribute + "\nvoid F() {}\n"), [])
 
-    def test_slashes_in_a_raw_string_are_no_comment(self):
+    def test_slashes_in_a_raw_string_are_no_comment(self) -> None:
         for literal in (
             '"""\n    // raw text\n    """',
             '$$"""\n    // {{x}} text\n    """',
@@ -67,7 +68,7 @@ class CommentInsideCSharpBrackets(unittest.TestCase):
 
 
 class CommentAboveADirective(unittest.TestCase):
-    def test_reason_above_a_directive_that_suppresses_a_finding_passes(self):
+    def test_reason_above_a_directive_that_suppresses_a_finding_passes(self) -> None:
         cases = {
             "a.sh": [
                 "# portability-ok: Linux only",
@@ -119,7 +120,7 @@ class CommentAboveADirective(unittest.TestCase):
         }
         self.assertEqual(self.above(cases), {})
 
-    def test_comment_above_any_other_directive_fails(self):
+    def test_comment_above_any_other_directive_fails(self) -> None:
         cases = {
             "a.sh": [
                 "# portability-scope: fixtures",
@@ -156,7 +157,7 @@ class CommentAboveADirective(unittest.TestCase):
         want = {directive: [1] for block in cases.values() for directive in block}
         self.assertEqual(self.above(cases), want)
 
-    def above(self, cases):
+    def above(self, cases: Mapping[str, list[str]]) -> dict[str, list[int]]:
         judged = {}
         marks = {"a.cs": "//", "a.go": "//", "a.lua": "--", "a.ts": "//"}
         for path, directives in cases.items():
@@ -169,7 +170,7 @@ class CommentAboveADirective(unittest.TestCase):
 
 
 class ProseAfterAToolName(unittest.TestCase):
-    def test_prose_after_a_tool_name_is_no_directive(self):
+    def test_prose_after_a_tool_name_is_no_directive(self) -> None:
         cases = {
             "a.lua": [
                 "-- selene: we keep this odd value",
@@ -193,7 +194,7 @@ class ProseAfterAToolName(unittest.TestCase):
         ]
         self.assertEqual(passed, [])
 
-    def test_directives_of_those_tools_pass(self):
+    def test_directives_of_those_tools_pass(self) -> None:
         cases = {
             "a.lua": [
                 "-- luacheck: max line length 200",
@@ -225,39 +226,39 @@ class ProseAfterAToolName(unittest.TestCase):
 
 
 class RewordedPassingComment(GitDiff, unittest.TestCase):
-    def test_reword_that_drops_the_link_fails(self):
+    def test_reword_that_drops_the_link_fails(self) -> None:
         self.assertEqual(
             self.rewritten("a.sh", LINKED + "x=1\n", "# closes early\n# at 60s\nx=1\n"),
             [1, 2],
         )
 
-    def test_shorter_reword_that_drops_the_link_fails(self):
+    def test_shorter_reword_that_drops_the_link_fails(self) -> None:
         self.assertEqual(
             self.rewritten("a.sh", LINKED + "x=1\n", "# closes early\nx=1\n"), [1]
         )
 
-    def test_reword_that_keeps_the_link_passes(self):
+    def test_reword_that_keeps_the_link_passes(self) -> None:
         new = LINKED.replace("closes", "drops")
         self.assertEqual(self.rewritten("a.sh", LINKED + "x=1\n", new + "x=1\n"), [])
 
-    def test_reword_out_of_an_allowed_marker_fails(self):
+    def test_reword_out_of_an_allowed_marker_fails(self) -> None:
         base, new = "# test-scope: a b\nx=1\n", "# covers a and b\nx=1\n"
         self.assertEqual(
             self.rewritten("a.sh", base, new, allow=["^# test-scope:"]), [1]
         )
         self.assertEqual(self.rewritten("b.sh", base, new), [])
 
-    def test_directive_reworded_to_prose_fails(self):
+    def test_directive_reworded_to_prose_fails(self) -> None:
         base = "x=1\n# shellcheck shell=bash\n# a note\ny=1\n"
         new = "x=1\n# runs under bash\n# a note\ny=1\n"
         self.assertEqual(self.rewritten("a.sh", base, new), [2])
 
-    def test_reword_with_more_failing_lines_than_it_removes_fails(self):
+    def test_reword_with_more_failing_lines_than_it_removes_fails(self) -> None:
         base = "x=1\n# shellcheck shell=bash\n# a note\n# shellcheck enable=all\ny=1\n"
         new = "x=2\n# runs under bash\n# a new note\ny=1\n"
         self.assertEqual(self.rewritten("a.sh", base, new), [2, 3])
 
-    def test_reword_of_a_failing_comment_beside_a_directive_passes(self):
+    def test_reword_of_a_failing_comment_beside_a_directive_passes(self) -> None:
         base = "x=1\n# a note\n# in two lines\n# shellcheck shell=bash\ny=1\n"
         new = "x=1\n# a new note\n# shellcheck shell=sh\ny=1\n"
         self.assertEqual(self.rewritten("a.sh", base, new), [])
@@ -267,28 +268,28 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
     LINKED_BASE = "x=1\n" + LINKED + "y=1\n"
     WAIVED_BASE = "x=1\n# split on purpose\n# shellcheck disable=SC2086\nls $x\n"
 
-    def test_deleting_the_link_fails_the_line_that_stays(self):
+    def test_deleting_the_link_fails_the_line_that_stays(self) -> None:
         new = self.LINKED_BASE.replace("# https://example.com/docs/idle\n", "")
         self.assertEqual(self.rewritten("a.sh", self.LINKED_BASE, new), [2])
 
-    def test_changing_the_link_to_code_fails_the_line_that_stays(self):
+    def test_changing_the_link_to_code_fails_the_line_that_stays(self) -> None:
         new = self.LINKED_BASE.replace("# https://example.com/docs/idle", "z=1")
         self.assertEqual(self.rewritten("a.sh", self.LINKED_BASE, new), [2])
 
-    def test_deleting_the_directive_under_a_reason_fails_the_reason(self):
+    def test_deleting_the_directive_under_a_reason_fails_the_reason(self) -> None:
         new = self.WAIVED_BASE.replace("# shellcheck disable=SC2086\n", "")
         self.assertEqual(self.rewritten("a.sh", self.WAIVED_BASE, new), [2])
 
-    def test_code_put_between_a_reason_and_its_directive_fails_the_reason(self):
+    def test_code_put_between_a_reason_and_its_directive_fails_the_reason(self) -> None:
         new = self.WAIVED_BASE.replace("# shellcheck", "y=1\n# shellcheck")
         self.assertEqual(self.rewritten("a.sh", self.WAIVED_BASE, new), [2])
 
-    def test_deleting_the_waiver_under_a_reason_fails_the_reason(self):
+    def test_deleting_the_waiver_under_a_reason_fails_the_reason(self) -> None:
         base = "x = 1;\n// a reason\n#pragma warning disable CA1031\ny = 1;\n"
         new = base.replace("#pragma warning disable CA1031\n", "")
         self.assertEqual(self.rewritten("a.cs", base, new), [2])
 
-    def test_deleting_the_link_while_indenting_the_rest_fails(self):
+    def test_deleting_the_link_while_indenting_the_rest_fails(self) -> None:
         new = "x=1\n  # The gateway closes idle sockets at 60s,\n  y=1\n"
         hunks, _ = self.change("a.sh", self.LINKED_BASE, new)
         got = lint.findings(
@@ -296,22 +297,22 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
         )
         self.assertEqual(line_numbers(got), [2])
 
-    def test_a_line_that_failed_before_the_change_is_not_reported(self):
+    def test_a_line_that_failed_before_the_change_is_not_reported(self) -> None:
         base = "x=1\n# a note\n# another note\ny=1\n"
         new = base.replace("# another note\n", "")
         self.assertEqual(self.rewritten("a.sh", base, new), [])
 
-    def test_a_line_that_still_passes_is_not_reported(self):
+    def test_a_line_that_still_passes_is_not_reported(self) -> None:
         base = "x=1\n# why at length\n" + LINKED.replace("\n", " ", 1) + "y=1\n"
         new = base.replace("# why at length\n", "")
         self.assertEqual(self.rewritten("a.sh", base, new), [])
 
-    def test_text_that_becomes_a_comment_is_not_reported(self):
+    def test_text_that_becomes_a_comment_is_not_reported(self) -> None:
         base = "cat <<'E'\n# not a comment\nE\ny=1\n"
         new = base.replace("cat <<'E'\n", "")
         self.assertEqual(self.rewritten("a.sh", base, new), [])
 
-    def test_without_the_option_only_added_lines_are_judged(self):
+    def test_without_the_option_only_added_lines_are_judged(self) -> None:
         new = self.LINKED_BASE.replace("# https://example.com/docs/idle\n", "")
         self.assertEqual(
             self.rewritten("a.sh", self.LINKED_BASE, new, orphans=False), []

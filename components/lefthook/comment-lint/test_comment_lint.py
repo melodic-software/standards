@@ -9,9 +9,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from unittest import mock
+
+from comment_diff import Hunk
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "comment-lint.py"
@@ -51,11 +54,27 @@ HOOK_DIFF = (
 )
 
 
-def line_numbers(got):
+class Options(TypedDict, total=False):
+    allow: list[str]
+    max_lines: int
+    hunks: list[Hunk] | None
+    keep_opening: bool
+    orphans: bool
+    doc_scope: str
+    tree: Path | None
+
+
+def line_numbers(got: Iterable[str]) -> list[int]:
     return [int(f.split(":")[1]) for f in got]
 
 
-def flagged(path, text, posture="necessary", added=None, **options):
+def flagged(
+    path: str,
+    text: str,
+    posture: str = "necessary",
+    added: list[tuple[int, int]] | None = None,
+    **options: Unpack[Options],
+) -> list[int]:
     lines = text.count("\n") + 1
     return line_numbers(
         lint.findings(
@@ -64,14 +83,14 @@ def flagged(path, text, posture="necessary", added=None, **options):
     )
 
 
-def write_files(root, files):
+def write_files(root: Path, files: Mapping[str, str]) -> None:
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
 
-def run_main(argv, listed):
+def run_main(argv: list[str], listed: bytes) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     stdin = mock.Mock()
     stdin.buffer.read.return_value = listed
@@ -85,20 +104,20 @@ def run_main(argv, listed):
 
 
 class FindingLine(unittest.TestCase):
-    def test_necessary_line_is_the_design_text(self):
+    def test_necessary_line_is_the_design_text(self) -> None:
         got = lint.findings("src/a.sh", "x=1\n# a note\n", [(1, 2)], "necessary")
         self.assertEqual(got, ["src/a.sh:2: " + NECESSARY])
 
-    def test_none_line_names_none(self):
+    def test_none_line_names_none(self) -> None:
         got = lint.findings("a.py", "x = 1  # a note\n", [(1, 1)], "none")
         self.assertEqual(got, ["a.py:1: " + NONE])
 
-    def test_no_lexer_returns_none(self):
+    def test_no_lexer_returns_none(self) -> None:
         self.assertIsNone(lint.findings("a.zzzunknown", "# x\n", [(1, 1)], "necessary"))
 
 
 class GitDiff:
-    def setUp(self: Any):
+    def setUp(self: Any) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
@@ -107,20 +126,20 @@ class GitDiff:
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "commit.gpgsign", "false")
 
-    def git(self, *args):
+    def git(self, *args: str) -> bytes:
         git_bin = shutil.which("git") or "git"
         return subprocess.run(
             [git_bin, "-C", str(self.repo), *args], check=True, capture_output=True
         ).stdout
 
-    def commit(self, files):
+    def commit(self, files: Mapping[str, str]) -> str:
         for name, text in files.items():
             (self.repo / name).write_text(text, encoding="utf-8")
         self.git("add", "-A")
         self.git("commit", "-q", "--no-verify", "-m", "c")
         return self.git("rev-parse", "HEAD").decode().strip()
 
-    def staged(self, base, new):
+    def staged(self, base: Mapping[str, str], new: Mapping[str, str]) -> bytes:
         self.commit(base)
         for name, text in new.items():
             (self.repo / name).write_text(text, encoding="utf-8")
@@ -129,29 +148,34 @@ class GitDiff:
             "-c", "core.quotePath=false", "diff", "--cached", *HOOK_DIFF, "--"
         )
 
-    def pushed(self, *ranges):
+    def pushed(self, *ranges: tuple[str, str]) -> bytes:
         return b"".join(
             self.git("-c", "core.quotePath=false", "diff", old, new, *HOOK_DIFF, "--")
             for old, new in ranges
         )
 
-    def hunks(self, diff):
+    def hunks(self, diff: bytes) -> dict[str, list[Hunk] | None]:
         p = self.repo / ".git" / "hook.diff"
         p.write_bytes(diff)
         return lint._DIFF.hunks(p)
 
-    def change(self, path, base, new):
+    def change(
+        self, path: str, base: str, new: str
+    ) -> tuple[list[Hunk], list[tuple[int, int]]]:
         hunks = self.hunks(self.staged({path: base}, {path: new}))[path]
+        assert hunks is not None
         return hunks, [(c, c + d - 1) for _, _, c, d in hunks if d]
 
-    def rewritten(self, path, base, new, **options):
+    def rewritten(
+        self, path: str, base: str, new: str, **options: Unpack[Options]
+    ) -> list[int]:
         hunks, added = self.change(path, base, new)
         options = lint.LintOptions(**{"hunks": hunks, "orphans": True, **options})
         return line_numbers(lint.findings(path, new, added, "necessary", options))
 
 
 class UnchangedTrailingComment(GitDiff, unittest.TestCase):
-    def test_diff_hunks_keep_removed_lines(self):
+    def test_diff_hunks_keep_removed_lines(self) -> None:
         diff = self.staged(
             {"a.js": "f\nx=1;  // why\n+++ b/z\n"}, {"a.js": "f\nx = 1; // why\n"}
         )
@@ -159,7 +183,7 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
             self.hunks(diff)["a.js"], [(2, ["x=1;  // why", "+++ b/z"], 2, 1)]
         )
 
-    def test_quoted_path_hunk_content_is_never_a_header(self):
+    def test_quoted_path_hunk_content_is_never_a_header(self) -> None:
         quoted = 'q"é.py'
         diff = self.staged(
             {"a.py": "x=1\n", quoted: "x\n"}, {"a.py": "x = 1\n", quoted: "++ b/a.py\n"}
@@ -171,16 +195,16 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
         )
         self.assertEqual(self.hunks(diff), {"a.py": [(1, ["x=1"], 1, 1)]})
 
-    def test_path_with_a_space_keys_its_hunks_by_name(self):
+    def test_path_with_a_space_keys_its_hunks_by_name(self) -> None:
         diff = self.staged({"a b.py": "x=1  # why\n"}, {"a b.py": "x = 1  # why\n"})
         self.assertEqual(self.hunks(diff), {"a b.py": [(1, ["x=1  # why"], 1, 1)]})
 
-    def test_slash_comment_unchanged_behind_respaced_code_passes(self):
+    def test_slash_comment_unchanged_behind_respaced_code_passes(self) -> None:
         text = "let x = 1; // why\nlet y = 2; // new\n"
         diff = self.staged({"a.js": "let x=1;  // why\nlet y=2;\n"}, {"a.js": text})
         self.assertEqual(flagged("a.js", text, hunks=self.hunks(diff)["a.js"]), [2])
 
-    def test_path_in_two_pushed_ranges_pairs_nothing(self):
+    def test_path_in_two_pushed_ranges_pairs_nothing(self) -> None:
         base = self.commit({"a.py": "x=1  # why\n"})
         one = self.commit({"a.py": "x = 1  # why\n"})
         self.git("checkout", "-q", "-b", "other", base)
@@ -189,7 +213,7 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
         self.assertIsNone(hunks)
         self.assertEqual(flagged("a.py", "x = 1  # why\n", hunks=hunks), [1])
 
-    def test_diff_of_another_text_pairs_nothing(self):
+    def test_diff_of_another_text_pairs_nothing(self) -> None:
         head = "a = 0\nb = 0\nc = 0\nd = 0\n"
         diff = self.staged(
             {"a.py": head + "x=1  # why\n"}, {"a.py": head + "x = 1  # why\n"}
@@ -206,10 +230,10 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
 class RewordedComment(GitDiff, unittest.TestCase):
     BASE = "x = 1\n# The step runs even after a failure\n# so the verdict is still read.\ny = 2\n"
 
-    def check(self, new, base=BASE):
+    def check(self, new: str, base: str = BASE) -> list[int]:
         return self.rewritten("a.py", base, new)
 
-    def test_multi_line_reword_passes(self):
+    def test_multi_line_reword_passes(self) -> None:
         new = "x = 1\n# The step runs unless the run was cancelled\n# so chunk 1's verdict is read.\ny = 2\n"
         hunks, added = self.change("a.py", self.BASE, new)
         self.assertEqual(
@@ -221,42 +245,42 @@ class RewordedComment(GitDiff, unittest.TestCase):
             "control: with no diff every added comment is judged",
         )
 
-    def test_reword_of_one_line_in_the_run_passes(self):
+    def test_reword_of_one_line_in_the_run_passes(self) -> None:
         self.assertEqual(self.check(self.BASE.replace("still read", "read anyway")), [])
 
-    def test_reword_that_shortens_the_run_passes(self):
+    def test_reword_that_shortens_the_run_passes(self) -> None:
         self.assertEqual(
             self.check("x = 1\n# The step reads the verdict after a failure.\ny = 2\n"),
             [],
         )
 
-    def test_new_prose_comment_fails(self):
+    def test_new_prose_comment_fails(self) -> None:
         new = "x = 1\n# The step runs even after a failure\n# so the verdict is still read.\n# set up y\ny = 2\n"
         self.assertEqual(self.check(new, "x = 1\ny = 2\n"), [2, 3, 4])
 
-    def test_comment_that_grows_its_run_fails(self):
+    def test_comment_that_grows_its_run_fails(self) -> None:
         new = self.BASE.replace("read.\n", "read.\n# A cancel stops it.\n")
         self.assertEqual(self.check(new), [4])
 
-    def test_reword_that_grows_its_run_fails(self):
+    def test_reword_that_grows_its_run_fails(self) -> None:
         new = "x = 1\n# The step runs unless\n# the run was cancelled,\n# so the verdict is read.\ny = 2\n"
         self.assertEqual(self.check(new), [2, 3, 4])
 
-    def test_hunk_that_splits_a_base_run_and_adds_comment_lines_fails(self):
+    def test_hunk_that_splits_a_base_run_and_adds_comment_lines_fails(self) -> None:
         base = "# a1\n# a2\n# a3\n# a4\nx = 1\n"
         self.assertEqual(
             self.check("# a1\n# a2\n# a3\nx = 9\n# new 1\n# new 2\ny = 2\n", base),
             [5, 6],
         )
 
-    def test_comment_moved_to_another_hunk_fails(self):
+    def test_comment_moved_to_another_hunk_fails(self) -> None:
         base = "# a note on x\nx = 1\ny = 2\nz = 3\n"
         self.assertEqual(self.check("x = 1\ny = 2\n# a note on z\nz = 3\n", base), [3])
 
-    def test_comment_replacing_code_fails(self):
+    def test_comment_replacing_code_fails(self) -> None:
         self.assertEqual(self.check("x = 1\n# a note\n", "x = 1\ny = 2\n"), [2])
 
-    def test_one_base_run_split_into_two_fails(self):
+    def test_one_base_run_split_into_two_fails(self) -> None:
         base = "x = 1\n# first half\n# second half\ny = 2\n"
         self.assertEqual(
             self.check("x = 1\n# first part\nz = 3\n# second part\ny = 2\n", base),
@@ -265,34 +289,34 @@ class RewordedComment(GitDiff, unittest.TestCase):
 
 
 class AddedLinesOnly(unittest.TestCase):
-    def test_comment_on_unchanged_line_never_fails(self):
+    def test_comment_on_unchanged_line_never_fails(self) -> None:
         self.assertEqual(flagged("a.sh", "# old note\nx=1\n", added=[(2, 2)]), [])
 
-    def test_comment_on_added_line_fails(self):
+    def test_comment_on_added_line_fails(self) -> None:
         self.assertEqual(
             flagged("a.sh", "# old note\n# new note\n", added=[(2, 2)]), [2]
         )
 
 
 class Shape1ShebangAndCookie(unittest.TestCase):
-    def test_shebang_passes(self):
+    def test_shebang_passes(self) -> None:
         self.assertEqual(flagged("a.sh", "#!/bin/sh\nx=1\n"), [])
 
-    def test_shebang_shaped_comment_past_line_one_fails(self):
+    def test_shebang_shaped_comment_past_line_one_fails(self) -> None:
         self.assertEqual(flagged("a.sh", "x=1\ny=2\n#!/bin/sh\n"), [3])
 
-    def test_encoding_cookie_passes(self):
+    def test_encoding_cookie_passes(self) -> None:
         self.assertEqual(
             flagged("a.py", "#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\nx = 1\n"),
             [],
         )
 
-    def test_cookie_shape_past_line_two_fails(self):
+    def test_cookie_shape_past_line_two_fails(self) -> None:
         self.assertEqual(flagged("a.py", "x = 1\ny = 2\n# coding: utf-8\n"), [3])
 
 
 class Shape2ToolDirective(unittest.TestCase):
-    def test_directives_pass(self):
+    def test_directives_pass(self) -> None:
         cases = {
             "a.py": "x = 1  # noqa: E501\ny = 2  # type: ignore[attr-defined]\nz = 3  # pragma: no cover\n",
             "a.sh": "# shellcheck disable=SC2086\nx=$y\n",
@@ -306,10 +330,10 @@ class Shape2ToolDirective(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), [])
 
-    def test_plain_comment_fails(self):
+    def test_plain_comment_fails(self) -> None:
         self.assertEqual(flagged("a.sh", "# set up the cache\nx=1\n"), [1])
 
-    def test_actionlint_directives_pass(self):
+    def test_actionlint_directives_pass(self) -> None:
         workflow = (
             "jobs:\n"
             "  a:\n"
@@ -324,7 +348,7 @@ class Shape2ToolDirective(unittest.TestCase):
         )
         self.assertEqual(flagged("w.yml", workflow), [])
 
-    def test_comment_naming_actionlint_fails(self):
+    def test_comment_naming_actionlint_fails(self) -> None:
         workflow = (
             "jobs:\n"
             "  a:\n"
@@ -337,45 +361,45 @@ class Shape2ToolDirective(unittest.TestCase):
 
 
 class Shape3License(unittest.TestCase):
-    def test_license_run_passes_whole(self):
+    def test_license_run_passes_whole(self) -> None:
         text = "# Copyright 2026 Example Ltd.\n# Use of this file is governed by the terms below.\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [])
 
-    def test_spdx_passes(self):
+    def test_spdx_passes(self) -> None:
         self.assertEqual(
             flagged("a.js", "// SPDX-License-Identifier: MIT\nlet x;\n"), []
         )
 
-    def test_run_without_cue_fails(self):
+    def test_run_without_cue_fails(self) -> None:
         self.assertEqual(
             flagged("a.sh", "# governed by the terms below\n# more\nx=1\n"), [1, 2]
         )
 
 
 class Shape5VersionPin(unittest.TestCase):
-    def test_trailing_comment_on_sha_pinned_uses_passes(self):
+    def test_trailing_comment_on_sha_pinned_uses_passes(self) -> None:
         text = f"steps:\n  - uses: actions/checkout@{SHA} # v7.0.1\n"
         self.assertEqual(flagged("w.yml", text), [])
 
-    def test_trailing_comment_on_tag_pinned_uses_fails(self):
+    def test_trailing_comment_on_tag_pinned_uses_fails(self) -> None:
         self.assertEqual(
             flagged("w.yml", "steps:\n  - uses: actions/checkout@v4 # v4\n"), [2]
         )
 
-    def test_trailing_comment_on_sha_pinned_checkout_ref_passes(self):
+    def test_trailing_comment_on_sha_pinned_checkout_ref_passes(self) -> None:
         text = f"with:\n  ref: {SHA} # v0.75.0\n"
         self.assertEqual(flagged("w.yml", text), [])
 
-    def test_trailing_comment_on_branch_ref_fails(self):
+    def test_trailing_comment_on_branch_ref_fails(self) -> None:
         self.assertEqual(flagged("w.yml", "with:\n  ref: main # v0.75.0\n"), [2])
 
-    def test_full_line_comment_above_pinned_uses_fails(self):
+    def test_full_line_comment_above_pinned_uses_fails(self) -> None:
         text = f"steps:\n  # v7.0.1\n  - uses: actions/checkout@{SHA}\n"
         self.assertEqual(flagged("w.yml", text), [2])
 
 
 class Shape6RetiredIgnoreMarker(unittest.TestCase):
-    def test_marker_passes_neither_its_own_line_nor_the_next(self):
+    def test_marker_passes_neither_its_own_line_nor_the_next(self) -> None:
         for marker in ("remove-comments-ignore", "dissolve-comments-ignore"):
             for text, expected in (
                 (f"x=1 # keep this wording {marker}\n", [1]),
@@ -387,18 +411,18 @@ class Shape6RetiredIgnoreMarker(unittest.TestCase):
 
 
 class Shape7DocComment(unittest.TestCase):
-    def test_python_docstring_passes(self):
+    def test_python_docstring_passes(self) -> None:
         self.assertEqual(
             flagged("a.py", 'def f():\n    """Return one."""\n    return 1\n'), []
         )
 
-    def test_triple_slash_passes(self):
+    def test_triple_slash_passes(self) -> None:
         self.assertEqual(
             flagged("a.cs", "/// <summary>Adds.</summary>\npublic int Add() => 1;\n"),
             [],
         )
 
-    def test_jsdoc_block_passes(self):
+    def test_jsdoc_block_passes(self) -> None:
         self.assertEqual(
             flagged(
                 "a.js", "/**\n * Adds.\n * @returns {number}\n */\nfunction add() {}\n"
@@ -406,16 +430,16 @@ class Shape7DocComment(unittest.TestCase):
             [],
         )
 
-    def test_plain_block_comment_fails(self):
+    def test_plain_block_comment_fails(self) -> None:
         self.assertEqual(
             flagged("a.js", "/*\n * Adds.\n */\nfunction add() {}\n"), [1, 2, 3]
         )
 
-    def test_powershell_help_passes(self):
+    def test_powershell_help_passes(self) -> None:
         text = "function Get-X {\n<#\n.SYNOPSIS\nGets X.\n.PARAMETER Name\nThe name.\n#>\nparam($Name)\n}\n"
         self.assertEqual(flagged("a.ps1", text), [])
 
-    def test_go_doc_on_exported_declaration_passes(self):
+    def test_go_doc_on_exported_declaration_passes(self) -> None:
         self.assertEqual(
             flagged(
                 "a.go",
@@ -424,7 +448,7 @@ class Shape7DocComment(unittest.TestCase):
             [],
         )
 
-    def test_go_comment_on_unexported_declaration_fails(self):
+    def test_go_comment_on_unexported_declaration_fails(self) -> None:
         self.assertEqual(
             flagged(
                 "a.go",
@@ -433,22 +457,22 @@ class Shape7DocComment(unittest.TestCase):
             [3],
         )
 
-    def test_script_header_fails(self):
+    def test_script_header_fails(self) -> None:
         self.assertEqual(flagged("a.sh", "#!/bin/sh\n# Usage: a.sh <dir>\nx=1\n"), [2])
 
 
 class Shape8LinkOrRfc(unittest.TestCase):
-    def test_url_run_passes_under_necessary(self):
+    def test_url_run_passes_under_necessary(self) -> None:
         text = "# The gateway closes idle sockets at 60s,\n# https://example.com/docs/idle\nx=45\n"
         self.assertEqual(flagged("a.sh", text), [])
 
-    def test_rfc_passes_under_necessary(self):
+    def test_rfc_passes_under_necessary(self) -> None:
         self.assertEqual(
             flagged("a.py", "x = 1  # header order is fixed by RFC 9110 section 5.3\n"),
             [],
         )
 
-    def test_link_fails_under_none(self):
+    def test_link_fails_under_none(self) -> None:
         self.assertEqual(
             flagged(
                 "a.sh", "# see https://example.com/docs/idle\nx=45\n", posture="none"
@@ -456,30 +480,30 @@ class Shape8LinkOrRfc(unittest.TestCase):
             [1],
         )
 
-    def test_unlinked_outside_constraint_note_fails(self):
+    def test_unlinked_outside_constraint_note_fails(self) -> None:
         self.assertEqual(
             flagged("a.sh", "# The gateway closes idle sockets at 60s\nx=45\n"), [1]
         )
 
-    def test_link_passes_only_its_own_paragraph_of_a_header(self):
+    def test_link_passes_only_its_own_paragraph_of_a_header(self) -> None:
         text = (
             "#!/bin/sh\n# Usage: a.sh <dir>\n# Runs the suites.\n#\n"
             "# Timeouts follow https://example.com/docs/idle\n#\n# More narrative.\nx=1\n"
         )
         self.assertEqual(flagged("a.sh", text), [2, 3, 7])
 
-    def test_two_line_link_paragraph_below_narrative_passes(self):
+    def test_two_line_link_paragraph_below_narrative_passes(self) -> None:
         text = (
             "# narrative\n#\n# The gateway closes idle sockets at 60s,\n"
             "# https://example.com/docs/idle\nx=45\n"
         )
         self.assertEqual(flagged("a.sh", text), [1])
 
-    def test_link_paragraph_over_the_line_budget_fails_whole(self):
+    def test_link_paragraph_over_the_line_budget_fails_whole(self) -> None:
         text = "# a\n# b\n# c\n# d\n# https://example.com/docs/idle\nx=45\n"
         self.assertEqual(flagged("a.sh", text), [1, 2, 3, 4, 5])
 
-    def test_line_budget_is_the_class_c_max_lines_value(self):
+    def test_line_budget_is_the_class_c_max_lines_value(self) -> None:
         five = "# a\n# b\n# c\n# d\n# https://example.com/docs/idle\nx=45\n"
         two = "# The gateway closes idle sockets at 60s,\n# https://example.com/docs/idle\nx=45\n"
         for text, budget, want in ((five, 5, []), (two, 1, [1, 2])):
@@ -496,7 +520,7 @@ class Shape8LinkOrRfc(unittest.TestCase):
                     all(f"at most {budget} comment lines" in f for f in got), got
                 )
 
-    def test_punctuation_line_below_a_linked_paragraph_fails(self):
+    def test_punctuation_line_below_a_linked_paragraph_fails(self) -> None:
         cases = [
             (
                 "a.js",
@@ -518,7 +542,7 @@ class Shape8LinkOrRfc(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_lines_passing_by_their_own_shape_take_no_line_budget(self):
+    def test_lines_passing_by_their_own_shape_take_no_line_budget(self) -> None:
         linked = "# Header order is fixed by RFC 9110 section 5.3,\n# so the proxy writes Host first.\n"
         cases = [
             ("a.sh", "#!/bin/sh\n" + linked + "x=1\n"),
@@ -532,25 +556,25 @@ class Shape8LinkOrRfc(unittest.TestCase):
 
 
 class Shape9FloorRest(unittest.TestCase):
-    def test_fixme_fails_with_or_without_an_issue(self):
+    def test_fixme_fails_with_or_without_an_issue(self) -> None:
         self.assertEqual(
             flagged("a.py", "x = 1  # FIXME(#9): wrong rounding\ny = 2  # FIXME: z\n"),
             [1, 2],
         )
 
-    def test_requires_and_signature_block_pass(self):
+    def test_requires_and_signature_block_pass(self) -> None:
         text = "#Requires -Version 7\nWrite-Output 1\n# SIG # Begin signature block\n# MIIFAbc\n# SIG # End signature block\n"
         self.assertEqual(flagged("a.ps1", text), [])
 
-    def test_reason_on_line_before_waiver_passes(self):
+    def test_reason_on_line_before_waiver_passes(self) -> None:
         text = "# the glob must split here\n# shellcheck disable=SC2086\nls $x\n"
         self.assertEqual(flagged("a.sh", text), [])
 
-    def test_reason_on_waiver_line_passes(self):
+    def test_reason_on_waiver_line_passes(self) -> None:
         text = 'class A {\n  @SuppressWarnings("unchecked") // safe: the list holds only strings\n  void f() {}\n}\n'
         self.assertEqual(flagged("A.java", text), [])
 
-    def test_reason_two_lines_before_waiver_fails(self):
+    def test_reason_two_lines_before_waiver_fails(self) -> None:
         text = "# the glob must split here\nx=1\n# shellcheck disable=SC2086\nls $x\n"
         self.assertEqual(flagged("a.sh", text), [1])
 
@@ -566,46 +590,46 @@ EXIT_HEADER = (
 
 
 class Shape10ExitCodes(unittest.TestCase):
-    def test_header_exit_codes_pass_under_necessary(self):
+    def test_header_exit_codes_pass_under_necessary(self) -> None:
         self.assertEqual(flagged("a.sh", EXIT_HEADER), [])
 
-    def test_header_without_shebang_passes(self):
+    def test_header_without_shebang_passes(self) -> None:
         self.assertEqual(flagged("a.sh", "# Exits:\n#   0 ok\n#   2 usage\nx=1\n"), [])
 
-    def test_inline_entries_on_heading_pass(self):
+    def test_inline_entries_on_heading_pass(self) -> None:
         self.assertEqual(flagged("a.py", "# Exit: 0 judged; 2 usage\nx = 1\n"), [])
 
-    def test_continuation_of_inline_entry_passes(self):
+    def test_continuation_of_inline_entry_passes(self) -> None:
         text = "# Exit 2: the default branch could not be read;\n#         never the working copy.\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [])
 
-    def test_shallow_line_after_inline_entry_fails(self):
+    def test_shallow_line_after_inline_entry_fails(self) -> None:
         text = "# Exit 2: the default branch could not be read;\n# never the working copy.\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [2])
 
-    def test_rest_of_header_still_fails(self):
+    def test_rest_of_header_still_fails(self) -> None:
         text = "#!/bin/sh\n# Scans a tree.\n# Exit codes:\n#   2  usage\n# The scan never fails.\nx=1\n"
         self.assertEqual(flagged("a.sh", text), [2, 5])
 
-    def test_same_text_after_code_fails(self):
+    def test_same_text_after_code_fails(self) -> None:
         text = "x=1\n" + EXIT_HEADER.split("\n", 1)[1]
         self.assertEqual(flagged("a.sh", text), [2, 3, 4, 5])
 
-    def test_header_exit_codes_fail_under_none(self):
+    def test_header_exit_codes_fail_under_none(self) -> None:
         self.assertEqual(flagged("a.sh", EXIT_HEADER, posture="none"), [2, 3, 4, 5])
 
 
 class AllowPatterns(unittest.TestCase):
-    def test_allow_pattern_passes_repository_marker(self):
+    def test_allow_pattern_passes_repository_marker(self) -> None:
         text = "# silent-skip-ok: output discarded\nx=1\n"
         self.assertEqual(flagged("a.sh", text, allow=["silent-skip-ok:"]), [])
 
-    def test_without_allow_pattern_marker_fails(self):
+    def test_without_allow_pattern_marker_fails(self) -> None:
         self.assertEqual(
             flagged("a.sh", "# silent-skip-ok: output discarded\nx=1\n"), [1]
         )
 
-    def test_allow_pattern_is_extended_regex(self):
+    def test_allow_pattern_is_extended_regex(self) -> None:
         text = "# test-scope: a b\nx=1\n"
         self.assertEqual(flagged("a.sh", text, allow=["^# (test|case)-scope:"]), [])
 
@@ -622,40 +646,40 @@ SCAFFOLD = (
 )
 
 
-def kept(text, keep=True):
+def kept(text: str, keep: bool = True) -> list[int]:
     return flagged("a.sh", text, keep_opening=keep)
 
 
 class KeepOpening(unittest.TestCase):
     def test_opening_block_after_shebang_set_and_blank_passes_and_a_later_comment_fails(
         self,
-    ):
+    ) -> None:
         self.assertEqual(kept(SCAFFOLD), [8])
 
-    def test_without_the_setting_the_opening_block_fails(self):
+    def test_without_the_setting_the_opening_block_fails(self) -> None:
         self.assertEqual(kept(SCAFFOLD, keep=False), [4, 5, 6, 8])
 
-    def test_block_without_shebang_passes(self):
+    def test_block_without_shebang_passes(self) -> None:
         self.assertEqual(kept("# summary\n# more\nx=1\n"), [])
 
-    def test_blank_line_ends_the_block(self):
+    def test_blank_line_ends_the_block(self) -> None:
         self.assertEqual(kept("#!/bin/sh\n# summary\n\n# second paragraph\nx=1\n"), [4])
 
-    def test_set_line_after_the_block_ends_it(self):
+    def test_set_line_after_the_block_ends_it(self) -> None:
         self.assertEqual(kept("# summary\nset -e\n# after set\nx=1\n"), [3])
 
-    def test_code_before_any_comment_keeps_nothing(self):
+    def test_code_before_any_comment_keeps_nothing(self) -> None:
         self.assertEqual(kept("x=1\n# note\n"), [2])
 
-    def test_trailing_comment_on_the_first_code_line_fails(self):
+    def test_trailing_comment_on_the_first_code_line_fails(self) -> None:
         self.assertEqual(kept("# summary\nx=1  # note\n"), [2])
 
-    def test_other_set_commands_end_the_skip(self):
+    def test_other_set_commands_end_the_skip(self) -> None:
         self.assertEqual(kept("set +x\n# summary\nx=1\n"), [2])
 
 
 class StayQuiet(unittest.TestCase):
-    def test_code_the_old_heuristic_misread(self):
+    def test_code_the_old_heuristic_misread(self) -> None:
         cases = {
             "a.sh": "run --flag value\necho ${#name}\necho 'a # b' \"c # d\"\ncat <<EOF\n# heredoc body\nEOF\n",
             "a.c": "#include <stdio.h>\nint x;\n",
@@ -668,7 +692,9 @@ class StayQuiet(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
-    def run_cli(self, files, ranges, listed, **option_files):
+    def run_cli(
+        self, files: Mapping[str, str], ranges: str, listed: bytes, **option_files: str
+    ) -> subprocess.CompletedProcess[bytes]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "root")
             write_files(root, files)
@@ -685,7 +711,7 @@ class Cli(unittest.TestCase):
                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
 
-    def test_cli_reads_root_ranges_and_paths(self):
+    def test_cli_reads_root_ranges_and_paths(self) -> None:
         proc = self.run_cli(
             {"sub/a.sh": "x=1\n# note\n", "b.zzzunknown": "# x\n"},
             "sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n",
@@ -699,7 +725,7 @@ class Cli(unittest.TestCase):
             "comment-lint: b.zzzunknown: no pygments lexer for this name, skipped\n",
         )
 
-    def test_cli_keeps_the_opening_block_of_listed_paths_only(self):
+    def test_cli_keeps_the_opening_block_of_listed_paths_only(self) -> None:
         proc = self.run_cli(
             dict.fromkeys(("kept.sh", "judged.sh"), "# summary\nx=1\n"),
             "kept.sh\t1\t2\njudged.sh\t1\t2\n",
@@ -709,7 +735,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.decode(), "judged.sh:1: " + NECESSARY + "\n")
 
-    def test_cli_rejects_bad_allow_pattern(self):
+    def test_cli_rejects_bad_allow_pattern(self) -> None:
         proc = self.run_cli(
             {"a.sh": "# note\n"}, "a.sh\t1\t1\n", b"a.sh\0", allow="a[\n"
         )
@@ -718,27 +744,27 @@ class Cli(unittest.TestCase):
 
 
 class GoDocInsideGroups(unittest.TestCase):
-    def test_doc_on_exported_const_in_a_group_passes(self):
+    def test_doc_on_exported_const_in_a_group_passes(self) -> None:
         text = "package p\n\nconst (\n\t// Foo is the answer.\n\tFoo = 1\n)\n"
         self.assertEqual(flagged("a.go", text), [])
 
-    def test_doc_on_exported_struct_field_passes(self):
+    def test_doc_on_exported_struct_field_passes(self) -> None:
         text = (
             "package p\n\ntype T struct {\n\t// Name is the name.\n\tName string\n}\n"
         )
         self.assertEqual(flagged("a.go", text), [])
 
-    def test_comment_on_unexported_group_member_fails(self):
+    def test_comment_on_unexported_group_member_fails(self) -> None:
         text = "package p\n\nconst (\n\t// foo is the answer.\n\tfoo = 1\n)\n"
         self.assertEqual(flagged("a.go", text), [4])
 
-    def test_comment_above_a_statement_in_a_function_fails(self):
+    def test_comment_above_a_statement_in_a_function_fails(self) -> None:
         text = "package p\n\nfunc F() {\n\t// call it\n\tPrintln()\n}\n"
         self.assertEqual(flagged("a.go", text), [4])
 
 
 class MoreDirectives(unittest.TestCase):
-    def test_floor_directives_pass(self):
+    def test_floor_directives_pass(self) -> None:
         cases = [
             ("d.c", "// clang-format off\nint x;\n// clang-format on\n"),
             ("d.c", "// cppcheck-suppress nullPointer\nint x;\n"),
@@ -758,15 +784,15 @@ class MoreDirectives(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), [])
 
-    def test_spellchecker_ignore_next_line_passes(self):
+    def test_spellchecker_ignore_next_line_passes(self) -> None:
         text = "# spellchecker:ignore-next-line\nx = 'Win32_SignedDriver'\n"
         self.assertEqual(flagged("t.py", text), [])
 
-    def test_portability_ok_passes(self):
+    def test_portability_ok_passes(self) -> None:
         text = '#!/usr/bin/env bash\n# portability-ok: GNU stat only, Linux-only script\nsize=$(stat -c %s "$1")\necho "$size"\n'
         self.assertEqual(flagged("t.sh", text), [])
 
-    def test_portability_ok_on_the_hit_line_passes(self):
+    def test_portability_ok_on_the_hit_line_passes(self) -> None:
         self.assertEqual(
             flagged(
                 "t.sh", "date -d tomorrow # portability-ok: Linux CI runner only\n"
@@ -774,16 +800,16 @@ class MoreDirectives(unittest.TestCase):
             [],
         )
 
-    def test_portability_scope_passes(self):
+    def test_portability_scope_passes(self) -> None:
         text = "#!/usr/bin/env bash\n# portability-scope: fixture corpus of the portability gate\nx=1\n"
         self.assertEqual(flagged("t.sh", text), [])
 
-    def test_portability_scope_mid_sentence_fails(self):
+    def test_portability_scope_mid_sentence_fails(self) -> None:
         self.assertEqual(
             flagged("t.sh", "x=1\n# the gate honors portability-scope: lines\n"), [2]
         )
 
-    def test_prose_that_resembles_a_directive_fails(self):
+    def test_prose_that_resembles_a_directive_fails(self) -> None:
         cases = [
             ("a.sh", "x=1\n# the global config\n"),
             ("a.sh", "x=1\n# see ex: the parser\n"),
@@ -793,7 +819,7 @@ class MoreDirectives(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), [2])
 
-    def test_real_region_modeline_and_global_still_pass(self):
+    def test_real_region_modeline_and_global_still_pass(self) -> None:
         cases = [
             ("a.cs", "class C {\n#region Fields\nint x;\n#endregion\n}\n"),
             ("a.ts", "// #region helpers\nconst x = 1;\n// #endregion\n"),
