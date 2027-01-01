@@ -375,20 +375,25 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
   );
 });
 
-test("evaluateActionShaPins accepts an own action at @v1 and @main, and an own workflow outside ci-workflows at @main only", () => {
+test("evaluateActionShaPins accepts @v1 only from ci-workflows, whose tag is protected, and @main from every own repository", () => {
   const namesAt = (...references) =>
     evaluateActionShaPins(
       workflowFiles("own", "jobs:", ...references.map((it) => `      - uses: ${it}`)),
       "error",
     ).map(({ name }) => name);
-  const actions = ["ci-workflows/.github/actions/setup", "standards/.github/actions/sync", "tools"];
-  for (const ref of ["v1", "main"]) {
-    assert.deepEqual(namesAt(...actions.map((it) => `melodic-software/${it}@${ref}`)), []);
-  }
-  const otherRefs = actions.map((it) => `melodic-software/${it}@v2`);
-  assert.deepEqual(namesAt(...otherRefs), otherRefs);
-  const workflow = "melodic-software/standards/.github/workflows/sync.yml";
-  assert.deepEqual(namesAt(`${workflow}@main`, `${workflow}@v1`), [`${workflow}@v1`]);
+  const shared = "melodic-software/ci-workflows/.github/actions/setup";
+  const others = [
+    "melodic-software/standards/.github/actions/sync",
+    "melodic-software/standards/.github/workflows/sync.yml",
+    "melodic-software/tools",
+  ];
+  const at = (ref) => [shared, ...others].map((it) => `${it}@${ref}`);
+  assert.deepEqual(namesAt(...at("main")), []);
+  assert.deepEqual(
+    namesAt(...at("v1")),
+    others.map((it) => `${it}@v1`),
+  );
+  assert.deepEqual(namesAt(...at("v2")), at("v2"));
 });
 
 test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonically while honoring ratchets.mode enforcing", () => {

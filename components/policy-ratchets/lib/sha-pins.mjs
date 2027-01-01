@@ -25,7 +25,6 @@ const HEX_40_RE = /^[0-9a-f]{40}$/u;
 const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
 const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
 const FIRST_PARTY_ORG_PREFIX = "melodic-software/";
-const WORKFLOW_DIRECTORY = "/.github/workflows/";
 const PLATFORM_ACTION_OWNERS = new Set([
   "actions",
   "github",
@@ -49,10 +48,7 @@ function isExemptUsesRef(usesTarget, strict) {
   const firstPartyRefs = allowedFirstPartyRefs(repoPath);
   if (firstPartyRefs.length > 0) return firstPartyRefs.includes(ref);
   if (strict) return false;
-  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX)) {
-    const ownRefs = repoPath.includes(WORKFLOW_DIRECTORY) ? [DEFAULT_BRANCH_REF] : OWN_ACTION_REFS;
-    return ownRefs.includes(ref);
-  }
+  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && ref === DEFAULT_BRANCH_REF) return true;
   const slashIndex = repoPath.indexOf("/");
   if (slashIndex > 0) {
     const owner = repoPath.slice(0, slashIndex).toLowerCase();
