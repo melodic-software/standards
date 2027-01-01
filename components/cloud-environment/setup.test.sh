@@ -449,7 +449,8 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */complexipy-requirements.txt | */tombi-requirements.txt | */gdtoolkit-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
+  */gdtoolkit-requirements.txt) [[ -n "${TEST_GDTOOLKIT_LOCK:-}" ]] || { printf 404 && exit 22; } && echo "$TEST_GDTOOLKIT_LOCK" >"$destination" ;;
+  */complexipy-requirements.txt | */tombi-requirements.txt | */ty-requirements.txt) printf 404 && exit 22 ;;
   */gdscript.mjs) echo 'const PINNED_GDTOOLKIT_VERSION = "4.7.1";' >"$destination" ;;
   */complexipy.mjs) echo 'const PINNED_COMPLEXIPY_VERSION = "2.4.6";' >"$destination" ;;
   */ty.mjs) echo 'const PINNED_TY_VERSION = "5.4.3";' >"$destination" ;;
@@ -464,7 +465,12 @@ SH
 cat >"$hook_tmp/python-bin/uv" <<'SH'
 #!/bin/bash
 echo "$*" >>"$TEST_UV_CALLS"
-[[ "$1 $2" != "$TEST_UV_FAILS_ON" ]]
+[[ "$1 $2" != "$TEST_UV_FAILS_ON" ]] || exit 1
+[[ "$1" != venv ]] || rm -rf "${5:?}"
+[[ "$1 $2" == 'pip install' ]] || exit 0
+for command in ${TEST_UV_COMMANDS:-sample samplelint}; do
+  install -D -m 0755 /dev/null "$5/bin/$command"
+done
 SH
 chmod 0755 "$hook_tmp/python-bin/"*
 python_tool_install() {
@@ -502,6 +508,25 @@ PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAI
   install_registry_hook_tools >/dev/null 2>&1
 assert_eq 'complexipy, tombi, ty and gdtoolkit install at the versions that CI pins' \
   $'tool install --force complexipy==2.4.6\ntool install --force gdtoolkit==4.7.1\ntool install --force tombi==3.2.1\ntool install --force ty==5.4.3' "$(sort "$hook_tmp/uv-calls")"
+
+install_locked_gdtoolkit() (
+  HOOK_BIN_DIR="$hook_tmp/$1"
+  mkdir -p "$HOOK_BIN_DIR"
+  PATH="$hook_tmp/python-bin:/usr/bin:/bin" TEST_GDTOOLKIT_LOCK='gdtoolkit==4.7.1 --hash=sha256:aaaa' \
+    TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_COMMANDS="$2" TEST_UV_FAILS_ON="$3" \
+    install_registry_hook_tools 2>&1 | grep -oE '^cloud setup: gd[a-z]+ was not installed' | sort
+)
+links_in() { find "$hook_tmp/$1" -type l -printf '%f %l\n' | sort; }
+gdtoolkit_bin="$HOOK_PYTHON_DIR/gdtoolkit/bin"
+assert_eq 'a hashed gdtoolkit with both of its commands reports nothing' '' "$(install_locked_gdtoolkit gd-both 'gdlint gdformat' none)"
+assert_eq 'both commands of a hashed gdtoolkit are linked' \
+  "gdformat $gdtoolkit_bin/gdformat"$'\n'"gdlint $gdtoolkit_bin/gdlint" "$(links_in gd-both)"
+assert_contains 'a command that the package does not have is reported with its name' \
+  "$(install_locked_gdtoolkit gd-partial gdlint none)" 'gdformat was not installed'
+assert_eq 'only the command that the package has is linked' "gdlint $gdtoolkit_bin/gdlint" "$(links_in gd-partial)"
+assert_eq 'a wrong hash of a tool with two commands names the tool' 'cloud setup: gdtoolkit was not installed' \
+  "$(install_locked_gdtoolkit gd-wrong-hash 'gdlint gdformat' 'pip install')"
+assert_eq 'a wrong hash of a tool with two commands links nothing' '' "$(links_in gd-wrong-hash)"
 
 apt_bin="$hook_tmp/apt-bin"
 mkdir -p "$apt_bin"
