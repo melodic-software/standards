@@ -192,7 +192,7 @@ The sections, each defined once:
 - `Open questions` (optional; every type): What research or a test can still answer. Decisions go into the pinned comment "Action required".
 - `Context` (optional; every type): Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field "Relationships".
 - `Original report` (optional; Bug): The first message about the bug, if someone else sent it.
-  - **Quote:** Verbatim, with who wrote it. If it is missing: "Unknown".
+  - **Quote:** Verbatim, with who wrote it. In a public repository: a summary without names or private details. If it is missing: "Unknown".
   - **Source:** Permalink to the message.
 - `Decision log` (optional; every type; a `<details>` block with this name as its `<summary>`, without a heading): Each decision, with who, when and why.
 

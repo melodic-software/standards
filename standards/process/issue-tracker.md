@@ -18,7 +18,7 @@ Every issue (human, agent, or bot) carries:
 - native Issue Type (set at filing via `--type` or a template);
 - native Issue Status (on enrolled repos), `Work status`, Size, Complexity, Uncertainty, and priority (set known values at filing; triage fills the rest—never placeholders);
 - verifiable acceptance criteria before work starts, each result with its proof ([sections per type](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#issues));
-- a parent issue when decomposing larger work, and a blocked-by edge when waiting on another issue or decision.
+- a parent issue when decomposing larger work, and a blocked-by edge when waiting on another issue.
 
 Bot status reports belong in workflow job summaries; file issues only for incidents needing action (one per incident).
 
@@ -35,7 +35,8 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Trusted lane admission/holds (persisted setter identity) and single-value triage metadata (`Work status`, Priority, Size, Complexity, Uncertainty) | organization issue field |
 | PR state, PR holds (`needs-human`), session-builder handoffs (`needs-session`), ownership (`session-owned`), stackable flags | label |
 | Work breakdown | sub-issues under a parent issue |
-| Blocking wait on work or decision | blocked-by relationship |
+| Blocking wait on other work | blocked-by relationship |
+| Blocking decision or step of a person | pinned comment "Action required" and the person as assignee |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
 | Versioned plan or rich specification attachment | native Issue Artifact (`gh issue artifact`) |
 | Evidence: images, videos, reports and long logs | [the place in the filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#evidence) |
@@ -87,7 +88,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
   3. **Direct owner fast-path:** The repository owner may promote an issue directly to `agent-ready` when intent and scope are already settled; unattended lanes verify setter identity via persisted `fieldEvents`.
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.
 - **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. The three routing and pull-request hold labels (`session-owned`, `needs-human`, `needs-session`) are specified canonically in [filing-prs-and-issues.md#routing-labels](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#routing-labels).
-- **Decisions of a person:** They stand in the pinned comment ["Action required"](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#action-required) of the issue that waits for them.
+- **Decisions of a person:** They stand in the pinned comment ["Action required"](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#action-required) of the issue that waits for them. The hold in `Work status` stays until the answer is in the issue.
 
 ### Dependencies, claims, and peer links
 
