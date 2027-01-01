@@ -149,15 +149,6 @@
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "issues": "write" }
     },
-    "melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml": {
-      "allowedInputs": ["languages", "force", "min-rate-limit-remaining", "max-age-days"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "actions": "read",
-        "contents": "read",
-        "security-events": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml": {
       "allowedInputs": [],
       "allowedSecrets": {},
