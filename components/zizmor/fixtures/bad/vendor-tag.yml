@@ -1,4 +1,4 @@
-name: vendor-float
+name: vendor-tag
 on: push
 permissions: {}
 jobs:

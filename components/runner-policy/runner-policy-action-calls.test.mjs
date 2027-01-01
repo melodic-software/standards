@@ -57,6 +57,20 @@ test("an unlisted action, input or output is named, in a job and in the reposito
   }
 });
 
+test("a call at @v1 is held to the same contract as one at @main", async () => {
+  const atV1 = `${GREET}@v1`;
+  assert.deepEqual(await findingsFor({ "ci.yml": workflow(step({ uses: atV1 })) }), []);
+  for (const [change, problem] of [
+    [{ uses: atV1, input: "age" }, `${GREET}: allowedInputs lacks 'age'`],
+    [{ uses: atV1, output: "size" }, `${GREET}: allowedOutputs lacks 'size'`],
+    [{ uses: `${GREET}-new@v1` }, `${GREET}-new has no entry`],
+  ]) {
+    assert.deepEqual(await findingsFor({ "ci.yml": workflow(step(change)) }), [
+      [".github/workflows/ci.yml", "check", "action-contract", problem],
+    ]);
+  }
+});
+
 test("an output read with an index is named like one read with a dot", async () => {
   for (const read of [
     "steps.greet.outputs['size']",
@@ -102,7 +116,7 @@ test("a call inside a parallel block is read, and every problem of a job is in i
   );
 });
 
-test("only a shared action at main has a contract", async () => {
+test("only a shared action at a floating ref has a contract", async () => {
   const pinned = `${GREET}-new@0123456789abcdef0123456789abcdef01234567`;
   for (const uses of ["actions/checkout@v6", "./.github/actions/own", pinned]) {
     assert.deepEqual(await findingsFor({ "ci.yml": workflow(step({ uses, input: "age" })) }), []);

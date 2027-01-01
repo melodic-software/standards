@@ -15,19 +15,9 @@ rules:
       - on-red-main-recovery.yml
       # outside-limit: GitHub requires workflow_run to allocate the next agent-ready item after PR Require Checks on main; verify-trigger validates the trusted workflow path and job and never checks out forks: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
       - on-work-implement.yml
-  # https://github.com/melodic-software/standards/blob/main/docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md
+  # https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md
   unpinned-uses:
     config:
       policies:
         "melodic-software/*": ref-pin
-        "actions/*": ref-pin
-        "github/*": ref-pin
-        "dependabot/*": ref-pin
-        "microsoft/*": ref-pin
-        "azure/*": ref-pin
-        "Azure/*": ref-pin
-        "anthropics/*": ref-pin
-        "openai/*": ref-pin
-        "google/*": ref-pin
-        "google-github-actions/*": ref-pin
         "*": hash-pin

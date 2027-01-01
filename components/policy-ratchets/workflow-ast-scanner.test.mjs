@@ -375,6 +375,22 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
   );
 });
 
+test("evaluateActionShaPins accepts an own action at @v1 and @main, and an own workflow outside ci-workflows at @main only", () => {
+  const namesAt = (...references) =>
+    evaluateActionShaPins(
+      workflowFiles("own", "jobs:", ...references.map((it) => `      - uses: ${it}`)),
+      "error",
+    ).map(({ name }) => name);
+  const actions = ["ci-workflows/.github/actions/setup", "standards/.github/actions/sync", "tools"];
+  for (const ref of ["v1", "main"]) {
+    assert.deepEqual(namesAt(...actions.map((it) => `melodic-software/${it}@${ref}`)), []);
+  }
+  const otherRefs = actions.map((it) => `melodic-software/${it}@v2`);
+  assert.deepEqual(namesAt(...otherRefs), otherRefs);
+  const workflow = "melodic-software/standards/.github/workflows/sync.yml";
+  assert.deepEqual(namesAt(`${workflow}@main`, `${workflow}@v1`), [`${workflow}@v1`]);
+});
+
 test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonically while honoring ratchets.mode enforcing", () => {
   const existing = { path: ".github/scripts/old.mjs", content: "export {};\n" };
   const added = { path: ".github/scripts/new.cjs", content: "module.exports = {};\n" };
@@ -502,7 +518,7 @@ test("evaluateActionShaPins flags unpinned external workflows, mutable docker://
   );
 });
 
-test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows only, in strict mode too", () => {
+test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows and actions only, in strict mode too", () => {
   const files = workflowFiles(
     "canary-tag",
     "name: Canary Tag",
@@ -528,7 +544,6 @@ test("evaluateActionShaPins admits @v1 for shared ci-workflows workflows only, i
         "melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
         "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
         "melodic-software/standards/.github/workflows/run-checks.yml@v1",
-        "melodic-software/ci-workflows/.github/actions/setup-pinned-node@v1",
       ],
       `strict: ${strict}`,
     );
