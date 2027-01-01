@@ -31,9 +31,10 @@ gl_write_config() {
 }
 
 gl_enter_text_repository() {
+  local listed
   local -a vars=()
-  IFS=$'\n' read -r -d '' -a vars < <(git rev-parse --local-env-vars)
-  ((${#vars[@]})) || return 1
+  listed="$(git rev-parse --local-env-vars)" && [[ -n "$listed" ]] || return 1
+  mapfile -t vars <<<"$listed"
   unset "${vars[@]}"
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_DIR="$gl_tmp_native/$1.git"
   git init -q --bare --template= && mkdir -p "$CHECKS_TMP/$1.git/info" &&
