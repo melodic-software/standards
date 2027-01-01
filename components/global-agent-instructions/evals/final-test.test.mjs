@@ -13,8 +13,7 @@ const LIVE_TEXT_PASS_RATES = [
   0.83, 0.9, 0.9, 0.9, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 ];
 
-// Why: pass rates of all runs before 2026-12-31, of the live text and of drafts.
-const EARLIER_PASS_RATES = [
+const PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31 = [
   0.02, 0.03, 0.03, 0.03, 0.03, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.08, 0.08, 0.09, 0.09, 0.15,
   0.15, 0.16, 0.16, 0.18, 0.24, 0.26, 0.27, 0.27, 0.27, 0.28, 0.34, 0.36, 0.37, 0.37, 0.38, 0.38,
   0.42, 0.46, 0.46, 0.46, 0.5, 0.56, 0.56, 0.58, 0.63, 0.65, 0.65, 0.66, 0.66, 0.66, 0.67, 0.67,
@@ -64,11 +63,17 @@ const isAbout = (share, expected) => Math.abs(share - expected) < 0.02;
 
 test("an identical text ships in about 92 % or 87 % of the runs", () => {
   assert.ok(isAbout(simulate(LIVE_TEXT_PASS_RATES, LIVE_TEXT_PASS_RATES).ships, 0.92));
-  assert.ok(isAbout(simulate(EARLIER_PASS_RATES, EARLIER_PASS_RATES).ships, 0.87));
+  assert.ok(
+    isAbout(
+      simulate(PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31)
+        .ships,
+      0.87,
+    ),
+  );
 });
 
 test("a text that is 2 points worse ships in about 4 % of the runs", () => {
-  for (const rates of [LIVE_TEXT_PASS_RATES, EARLIER_PASS_RATES]) {
+  for (const rates of [LIVE_TEXT_PASS_RATES, PASS_RATES_OF_ALL_RUNS_BEFORE_2026_12_31]) {
     const kept = 1 - (0.02 * TOTAL_CASES) / rates.reduce((sum, rate) => sum + rate, 0);
     const worse = rates.map((rate) => rate * kept);
     assert.ok(isAbout(simulate(rates, worse).ships, 0.04));
