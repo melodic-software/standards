@@ -104,6 +104,7 @@ targets:
       - pr-review-caller
       - pr-template
       - pr-unblock-caller
+      - repository-text
       - telemetry-schedule-caller
       - work-implement-caller
     locally-owned:
@@ -122,6 +123,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - telemetry-schedule-caller
       - work-implement-caller
     locally-owned:
@@ -166,6 +168,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - telemetry-schedule-caller
       - work-implement-caller
     locally-owned:
@@ -201,6 +204,7 @@ targets:
       - npm-config
       - policy-ratchets-schema
       - pr-review-caller
+      - repository-text
     locally-owned:
       ad-hoc-agent-caller:
         reason: >-
@@ -235,6 +239,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - telemetry-schedule-caller
       - work-implement-caller
     locally-owned:
@@ -308,6 +313,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
@@ -366,6 +372,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - telemetry-schedule-caller
       - work-implement-caller
     locally-owned:
@@ -419,6 +426,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - repository-text
       - work-implement-caller
     dest-overrides:
       lychee-online-tools:
