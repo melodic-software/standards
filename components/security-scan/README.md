@@ -1,6 +1,6 @@
 # Security scan caller
 
-Weekly scan of private repositories for secrets in the Git history (gitleaks) and unsafe code (Opengrep). Public repositories do not get it, because they have GitHub's free secret scanning and [`codeql-scan`](../codeql-scan/README.md).
+Weekly scan of private repositories for secrets in the Git history (gitleaks) and unsafe code (Opengrep). Public repositories do not get it, because they have GitHub's free secret scanning and [CodeQL scan](../codeql-scan/README.md).
 
 - `node distribution/render-workflow-callers.mjs write` generates `maintenance-scan-secrets-and-code.yml`. CI checks it with `npm run lint:workflow-callers`.
 - Every private target in `distribution/sync-manifest.yml` manages `security-scan-caller`. A runner-policy test fails when a private target is missing.

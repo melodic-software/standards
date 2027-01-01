@@ -16,7 +16,7 @@ Copies cover only files a tool, editor, host, or GitHub reads before any fetchâ€
 
 - New copies require amending this decision and [`distribution/copied-files.mjs`](../../distribution/copied-files.mjs).
 - Remaining copies are byte-for-byte managed (hand edits fail CI) or wholly locally owned.
-- Rules and CI checks from `main` still float, like [reusable workflows](0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md); fresh clones need one fetch first.
+- Rules and CI checks from `main` still float, like [reusable workflows](0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md); fresh clones need one fetch first.
 
 ## Confirmation
 

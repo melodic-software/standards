@@ -6,9 +6,6 @@
   },
   "checks": {
     "languages": ["shell", "javascript", "typescript", "python", "powershell", "markdown", "yaml"],
-    "codeql": {
-      "languages": ["actions", "javascript-typescript", "python"]
-    },
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:policy-ratchets && npm run lint:md",
     "prePrCommand": "bash scripts/pre-pr-check.sh",
     "staticAnalysis": {
