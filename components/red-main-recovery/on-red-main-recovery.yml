@@ -46,7 +46,7 @@ jobs:
       run-when-disabled: false
 
   recover-red-main:
-    name: Recover Red Main
+    name: Recover
     strategy:
       matrix:
         group: [""]
