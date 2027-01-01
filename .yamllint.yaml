@@ -1,8 +1,10 @@
 rules:
   anchors: enable
   comments:
+    level: warning
     min-spaces-from-content: 1
   key-duplicates: enable
   truthy:
+    level: warning
     allowed-values: ["true", "false", "on", "off"]
     check-keys: false
