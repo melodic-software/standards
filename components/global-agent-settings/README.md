@@ -19,6 +19,8 @@
 
 **Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
 
+**Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
+
 **Agents open web pages with `playwright-cli`, not with a Windows browser.** Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `powershell.exe` or `cmd.exe`. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
 
 ## Commands that Codex does not refuse

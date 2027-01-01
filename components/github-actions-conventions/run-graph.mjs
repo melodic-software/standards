@@ -68,7 +68,7 @@ function createColumnCounter(workflows, recordedColumns = {}) {
 
 function columnFinding({ file, lineCounter, contents }, columns, limit) {
   return {
-    level: "warning",
+    level: "error",
     rule: "run-graph-columns",
     file,
     line: lineOf(lineCounter, contents.get("jobs", true)),

@@ -2,7 +2,7 @@
   "autoCompactEnabled": true,
   "availableModels": ["opus", "sonnet", "fable"],
   "disableClaudeAiConnectors": true,
-  "enableArtifact": false,
+  "enableArtifact": true,
   "modelSettings": {
     "opus": {
       "effortLevel": "high"
@@ -24,6 +24,7 @@
   "permissions": {
     "deny": [
       "Agent(web-fetch)",
+      "Artifact",
       "RemoteTrigger",
       "mcp__claude-code-remote",
       "Read(//**/.aws/**)",

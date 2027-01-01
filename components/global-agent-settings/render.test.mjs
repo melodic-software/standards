@@ -78,6 +78,12 @@ test("making a release or adding files to one is refused, and reading one is not
   }
 });
 
+test("Claude Code publishes no artifact pages and keeps its folder for temporary files", () => {
+  const settings = JSON.parse(renderAll()["claude-code.json"]);
+  assert.ok(settings.permissions.deny.includes("Artifact"));
+  assert.equal(settings.enableArtifact, true);
+});
+
 test("Antigravity CLI gets no rule that could never match", () => {
   const { deny } = JSON.parse(renderAll()["antigravity.json"]).permissions;
   assert.deepEqual(deny, [

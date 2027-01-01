@@ -81,7 +81,7 @@
       "autoCompactEnabled": true,
       "availableModels": ["opus", "sonnet", "fable"],
       "disableClaudeAiConnectors": true,
-      "enableArtifact": false,
+      "enableArtifact": true,
       "modelSettings": {
         "opus": {
           "effortLevel": "high"
@@ -91,7 +91,7 @@
         }
       },
       "permissions": {
-        "deny": ["Agent(web-fetch)", "RemoteTrigger", "mcp__claude-code-remote"]
+        "deny": ["Agent(web-fetch)", "Artifact", "RemoteTrigger", "mcp__claude-code-remote"]
       },
       "skillOverrides": {
         "auto-mode-setup": "off",
