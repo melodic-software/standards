@@ -532,10 +532,6 @@
     "melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract": {
       "allowedInputs": ["draft", "options-json"]
     },
-    "melodic-software/ci-workflows/.github/actions/pr-require-checks/check-queue-holds": {
-      "allowedInputs": ["hold-labels", "options-json"],
-      "allowedOutputs": ["checked-prs"]
-    },
     "melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status": {
       "allowedInputs": ["draft", "options-json", "results"]
     },
