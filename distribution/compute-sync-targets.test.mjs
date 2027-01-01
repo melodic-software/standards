@@ -360,6 +360,7 @@ test("the nightly run syncs a failing sync pull request with older files again",
 });
 
 const ALPHA_ACTIONS = "https://github.com/melodic-software/alpha/actions/runs";
+const WORKFLOW_USER = { login: "github-actions[bot]" };
 const ALPHA_COMMENTS = "repos/melodic-software/standards/issues/9/comments?per_page=100";
 
 function alphaRun(id, conclusion, overrides = {}) {
@@ -408,12 +409,16 @@ function readReport(t, responses, options = {}) {
   return JSON.parse(/^issue-updates=(.*)\n$/u.exec(report.output)[1]);
 }
 
-function openIssueWith({ marker, body }, comments = []) {
+function openIssueWith({ marker, body }, comments = [], commenter = WORKFLOW_USER) {
   return {
     [SYNC_ISSUES]: [
-      { number: 9, body: `## Summary\n\n${body}\n\n<!-- report-failure-issue: ${marker} -->` },
+      {
+        number: 9,
+        user: WORKFLOW_USER,
+        body: `## Summary\n\n${body}\n\n<!-- report-failure-issue: ${marker} -->`,
+      },
     ],
-    [ALPHA_COMMENTS]: comments.map((comment) => ({ body: comment })),
+    [ALPHA_COMMENTS]: comments.map((comment) => ({ user: commenter, body: comment })),
   };
 }
 
@@ -461,6 +466,13 @@ test("the same failure is reported once, and a new failure updates the issue", (
 
   const isUpdated = openIssueWith(first, [second.body]);
   assert.deepEqual(readReport(t, { ...alphaFailsIn(51), ...isUpdated }), []);
+});
+
+test("only the workflow's own comment counts as a report", (t) => {
+  const [first] = readReport(t, alphaFailsIn(41));
+  const [second] = readReport(t, { ...alphaFailsIn(51), ...openIssueWith(first) });
+  const copied = openIssueWith(first, [second.body], { login: "somebody" });
+  assert.equal(readReport(t, { ...alphaFailsIn(51), ...copied }).length, 1);
 });
 
 test("the issue closes once the sync pull request passes or is gone", (t) => {

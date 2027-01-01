@@ -213,15 +213,23 @@ Once the repair is merged, start Maintenance Sync Standards by hand with dry-run
 This issue closes once the pull request passes, with auto-merge on unless the target turns it off. Not a fix: closing that pull request, or editing the synced files in it.`;
 }
 
+function isWrittenByWorkflow({ user }) {
+  return user.login === "github-actions[bot]";
+}
+
 function readOpenIssues() {
-  return readGitHub(`${ISSUES}?state=open&labels=${STUCK_PULL_REQUEST_LABEL}&per_page=100`);
+  return readGitHub(`${ISSUES}?state=open&labels=${STUCK_PULL_REQUEST_LABEL}&per_page=100`).filter(
+    isWrittenByWorkflow,
+  );
 }
 
 function isReported({ url, runs }, issue) {
   const failedRuns = readNewestRuns(runs).filter(hasFailed);
   const evidence =
     failedRuns.length > 0 ? failedRuns.map((run) => run.html_url) : [autoMergeOffMarker(url)];
-  const comments = readGitHub(`${ISSUES}/${issue.number}/comments?per_page=100`);
+  const comments = readGitHub(`${ISSUES}/${issue.number}/comments?per_page=100`).filter(
+    isWrittenByWorkflow,
+  );
   const text = [issue, ...comments].map(({ body }) => body).join("\n");
   return evidence.every((link) => text.includes(link));
 }
