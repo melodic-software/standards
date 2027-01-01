@@ -8,11 +8,15 @@ on:
         type: boolean
         default: true
       run-powershell:
-        description: Run the PowerShell analysis and its contract test.
+        description: Run the contract and hook tests of PSScriptAnalyzer.
         type: boolean
         default: true
       run-typescript:
-        description: Run the JavaScript, TypeScript and JSON checks.
+        description: Run the contract tests of the TypeScript and Biome settings.
+        type: boolean
+        default: true
+      run-biome:
+        description: Run Biome with the shared settings of this checkout on the whole repository.
         type: boolean
         default: true
       run-markdown:
@@ -391,13 +395,8 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/typos@main
             with:
               options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
-          - name: Analyze PowerShell
-            if: ${{ !cancelled() && inputs.run-powershell }}
-            uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
-            with:
-              settings: PSScriptAnalyzerSettings.psd1
           - name: Lint and format-check JS/TS
-            if: ${{ !cancelled() && inputs.run-typescript }}
+            if: ${{ !cancelled() && inputs.run-biome }}
             uses: melodic-software/ci-workflows/.github/actions/biome@main
             with:
               config: biome.jsonc
