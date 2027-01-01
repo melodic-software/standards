@@ -543,10 +543,23 @@ file_name_findings() {
   done
 }
 
+scan_beside_names() {
+  local result=$1 name_rows="$CHECKS_TMP/name-findings" names_run
+  shift
+  list_changes
+  {
+    file_name_findings
+    exit 0
+  } >"$name_rows" &
+  names_run=$!
+  "$@"
+  wait "$names_run" || exit 1
+  cat "$name_rows" >>"$result" || scan_failed .
+}
+
 content_scan() {
   changes_listed=""
-  content_scan_text "$1"
-  file_name_findings >>"$1"
+  scan_beside_names "$1" content_scan_text "$1"
 }
 
 content_scan_text() {
@@ -717,6 +730,15 @@ commits_ranges() {
   ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'
 }
 
+scan_listed_commits() {
+  if ((gl_available)); then
+    gl_content_scan "$1"
+    return
+  fi
+  commits_ranges
+  content_scan_fallback "$1"
+}
+
 content_scan_commits() {
   local result=$1 f k c
   shift
@@ -724,13 +746,7 @@ content_scan_commits() {
   changes_listed=""
   other_parents=()
   printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
-  if ((gl_available)); then
-    gl_content_scan "$CHECKS_TMP/scan-tagged"
-  else
-    commits_ranges
-    content_scan_fallback "$CHECKS_TMP/scan-tagged"
-  fi
-  file_name_findings >>"$CHECKS_TMP/scan-tagged"
+  scan_beside_names "$CHECKS_TMP/scan-tagged" scan_listed_commits "$CHECKS_TMP/scan-tagged"
   scan_ids=()
   while IFS= read -r f; do
     if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then
