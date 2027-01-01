@@ -53,40 +53,6 @@ const VERIFY_TRIGGER_JOB = `  verify-trigger:
     with:
       run-when-disabled: false`;
 
-function renderCodeqlScan() {
-  return `name: Maintenance Scan CodeQL
-
-on:
-  schedule:
-    - cron: "17 7 * * *"
-  workflow_dispatch:
-    inputs:
-      force:
-        description: Run CodeQL analysis even when the latest scan is current.
-        required: false
-        type: boolean
-        default: false
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}
-  cancel-in-progress: false
-
-jobs:
-  maintenance-scan-codeql:
-    name: CodeQL
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    cache-mode: none
-    uses: ${ciUses(".github/workflows/maintenance-scan-codeql.yml")}
-    with:
-      force: \${{ inputs.force || false }}
-`;
-}
-
 function renderSecurityScan() {
   return `name: Maintenance Scan Secrets And Code
 
@@ -401,7 +367,6 @@ export function renderAllCallers() {
   const adHocAgent = renderAdHocAgent(ciUses);
   const prCheckContract = renderPrCheckContract(LIGHT_RUNNER);
   const prUnblock = renderPrUnblock();
-  const codeqlScan = renderCodeqlScan();
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
   const prReview = renderPrReview();
@@ -409,8 +374,6 @@ export function renderAllCallers() {
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
-    "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
-    ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
     ".github/workflows/on-command-label.yml": commandLabel,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
