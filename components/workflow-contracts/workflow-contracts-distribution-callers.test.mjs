@@ -9,6 +9,7 @@ import {
   deleteEvidenceSource,
   OWN_DELETE_EVIDENCE_START_MINUTE,
 } from "../../distribution/render-workflow-callers.mjs";
+import { readManagedComponents } from "../../distribution/sync-manifest-overrides.mjs";
 import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import {
@@ -188,7 +189,7 @@ const RUNNER_ROLE_EXPRESSION = /^\$\{\{ vars\.(RUNNER_ROLE_[A-Z_]+) \|\| '([^']+
 
 function targetsManaging(component) {
   return Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .filter(([, definition]) => readManagedComponents(manifest, definition).includes(component))
     .map(([target]) => target);
 }
 
@@ -298,7 +299,7 @@ test("a trust root receives no job on a spillover runner", async () => {
       .map(({ variable }) => variable),
   );
   for (const target of TRUST_ROOTS) {
-    const { managed } = manifest.targets[target];
+    const managed = readManagedComponents(manifest, manifest.targets[target]);
     const sources = WORKFLOW_CALLERS.filter(({ component }) => managed.includes(component));
     assert.ok(sources.length > 0, target);
     for (const { source } of sources) {
@@ -394,7 +395,7 @@ test("every target carries the shared automation callers for its visibility", ()
   assert.ok(targets.length > 0, "expected at least one target");
   for (const [target, definition] of targets) {
     const referenced = [
-      ...(definition.managed ?? []),
+      ...readManagedComponents(manifest, definition),
       ...Object.keys(definition["locally-owned"] ?? {}),
     ];
     const automations = isPublicTarget(target) ? everyTarget : [...everyTarget, ...privateTarget];

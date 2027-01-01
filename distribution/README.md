@@ -12,6 +12,7 @@ Owns standards files that must physically exist in downstream repositories rathe
 
 Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths and `automerge: false` (default `true`) to opt out of sync PR auto-merge. See [`GLOSSARY.md`](../GLOSSARY.md) and [`sync-manifest.schema.json`](sync-manifest.schema.json) for `managed` and `locally-owned` semantics and schema types.
 
+- A component with `every-target: true` goes to every target, a new one included. No target lists it in `managed`. A target does without it only through `locally-owned` with a reason.
 - Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
 - Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
 - Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [security-scan](../components/security-scan/README.md), [delete-evidence](../components/delete-evidence/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
@@ -47,8 +48,8 @@ The nightly run checks the tree of a public target or its open sync pull request
 | --- | --- |
 | Adopt | Only a file that [ADR 0012](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) lets us copy: add it to `managed`, merge upstream, review generated sync PR. |
 | Update | Edit canonical source; sync proposes the delta. |
-| Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
-| Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
+| Customize / Opt out | Move `managed` -> `locally-owned` upstream first, or add the `locally-owned` entry when the component has `every-target: true` ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
+| Re-adopt | Move `locally-owned` -> `managed`, or delete the `locally-owned` entry when the component has `every-target: true`; sync restores canonical payload. |
 | Retire | Point every reader in the target at the original and merge that first. Then remove the component from the target, or from the manifest, and run `node distribution/dest-paths.mjs write`. The next sync pull request deletes the copy. |
 | Hand over the original | The target keeps the file as its own. Make the component `locally-owned` there and run `node distribution/dest-paths.mjs write`, then remove the component and run it again. Without the first run the sync deletes the file. |
 | Relocate | Change the destination and run `node distribution/dest-paths.mjs write`. The next sync pull request writes the new path and deletes the old one. |
@@ -66,7 +67,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 ## Adopting a new repository
 
-1. Separate shared policy from repo-specific policy; add to `sync-manifest.yml` only [files that may be copied](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) (`locally-owned` only for deliberate exceptions).
+1. Separate shared policy from repo-specific policy; add to `sync-manifest.yml` only [files that may be copied](../docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) (`locally-owned` only for deliberate exceptions). The target gets every component with `every-target: true` without an entry.
 2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo. Set `"conventions": { "standardsRepository": "melodic-software/standards" }` in its `automation.json` as the canonical config home, and keep legacy `standards_repository: melodic-software/standards` in `docs/conventions/source-control.yaml` during migration until [`managed-files-guard`](../components/managed-files-guard/README.md) retires the YAML link check.
 3. Check that the organization sync GitHub App can reach the target. It has access to all repositories of the organization. Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—a target that the App cannot reach fails its own job, and an active repository that is no target gives a warning. An archived one gives none. A trust root (`azure-iac`) that is no target, or a repository set that changes during the check, fails the whole run. Never hand-copy managed bytes around a failed access check.
 4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.

@@ -13,6 +13,7 @@ import { LineCounter, parseDocument, parse as parseYaml } from "yaml";
 import { extractWorkflowTriggers } from "../components/github-actions-conventions/naming-rules.mjs";
 import { checkWorkflowGuardrails } from "../components/github-actions-conventions/workflow-guardrails.mjs";
 import { DEFAULT_BRANCH, GATE_NAME } from "./render-workflow-callers.mjs";
+import { readManagedComponents } from "./sync-manifest-overrides.mjs";
 
 const GIT_REF_NOT_FOUND = 2;
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,7 +30,6 @@ const QUEUE = "queue";
 const PUSH = "push";
 const UNKNOWN = "unknown";
 const MANIFEST = "distribution/sync-manifest.yml";
-const STALE_REASON = new RegExp(`\\binstead of ${GATE_NAME}\\b`, "iu");
 const CI_WORKFLOWS_URL = "https://github.com/melodic-software/ci-workflows.git";
 const CI_WORKFLOWS_REFERENCE = /^melodic-software\/ci-workflows\/([^@]+)@(.+)$/u;
 const INLINE_IGNORE = /#.*zizmor:\s*ignore\[/u;
@@ -54,7 +54,7 @@ function componentFiles(manifest, target, component) {
 function collectTargetWorkflows(manifest, delivered) {
   const managedDeliveries = new Set();
   for (const target of Object.values(manifest.targets ?? {})) {
-    for (const component of target.managed ?? []) {
+    for (const component of readManagedComponents(manifest, target)) {
       const files = componentFiles(manifest, target, component);
       for (const [source, destination] of Object.entries(files)) {
         if (addDeliveredWorkflow(delivered, source, destination)) {
@@ -293,17 +293,6 @@ function recoveryRow(input, findings) {
   return { repository, mode, state, sync };
 }
 
-function checkEnrollment(repository, target, findings) {
-  const managed = target.managed?.includes(RECOVERY);
-  const reason = target["locally-owned"]?.[RECOVERY]?.reason?.trim();
-  if (!managed && !reason) {
-    findings.push(`${repository}: manage ${RECOVERY} or supply a locally-owned opt-out reason`);
-  } else if (reason && STALE_REASON.test(reason)) {
-    findings.push(`${repository}: stale ${RECOVERY} reason, the gate is ${GATE_NAME}`);
-  }
-  return managed;
-}
-
 function readRecoveryRow(input, findings) {
   try {
     return recoveryRow(input, findings);
@@ -340,7 +329,7 @@ export function auditRecoveryContracts({ root, manifest, fleetRoot }) {
   for (const repository of Object.keys(targets).sort((a, b) => a.localeCompare(b, "en"))) {
     const target = targets[repository];
     const local = repository === STANDARDS;
-    const managed = !local && checkEnrollment(repository, target, findings);
+    const managed = !local && readManagedComponents(manifest, target).includes(RECOVERY);
     if (!local && !fleetRoot) continue;
     const input = {
       repository,
