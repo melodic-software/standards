@@ -333,12 +333,6 @@ test("every online link-check caller is managed for exactly the repository it na
   }
 });
 
-test("only paid scanning features split callers by visibility", () => {
-  const visibilities = (component) =>
-    new Set(targetsManaging(component).map((target) => isPublicTarget(target)));
-  assert.deepEqual(visibilities("security-scan-caller"), new Set([false]));
-});
-
 test("the code scan that needs no paid feature goes to every private target", () => {
   assert.deepEqual(
     targetsManaging("security-scan-caller"),
