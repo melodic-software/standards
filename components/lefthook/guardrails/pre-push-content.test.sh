@@ -185,6 +185,9 @@ expect "a deletion with a CRLF checks nothing" "0|" "$(push_check "$ZERO" "$seed
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
+got="$(GIT_TRACE=1 new_push)"
+expect "a message from Git during the gitleaks scan blocks the push" "1|yes" \
+  "${got%%|*}|$(says "$got" 'gitleaks stops reading when Git writes a message, so a secret could pass.')"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
   "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $planted)
 $HINT" "$(new_push)"
