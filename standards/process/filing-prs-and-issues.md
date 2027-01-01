@@ -25,10 +25,11 @@ template names it:
 - **Undecided**: no choice was made.
 - **Unverified**: it is there, but nobody has checked it.
 - **Proposed**: stands in front of a text that is not agreed.
-- **Met** and **Not met**: the result of a checked acceptance criterion.
+- **Met**: an acceptance criterion was checked, and the result meets it.
+- **Not met**: an acceptance criterion was checked, and the result does not meet it.
 - **None known**: nobody knows of a risk.
 
-Delete a line or section whose content will never exist. Never write "N/A".
+Delete a line or section whose content will never exist. Never write "N/A", "n.a." or "TBD".
 
 ## Pull request title
 
@@ -198,8 +199,8 @@ The sections, each defined once:
 
 What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
 its text. The comment has one item for each decision or step, and each item has one person, who is
-mentioned in it and assigned to the issue. Afterwards the answer goes into the decision log, and the
-comment is unpinned.
+mentioned in it and assigned to the issue. Afterwards the answer goes into the section
+`Decision log`, and the comment is unpinned.
 
 ## Routing labels
 

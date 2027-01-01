@@ -21,13 +21,13 @@ const COMMITTED_CONTRACT = loadIssueBodyContract();
 
 const VALID_BUG_SECTIONS = {
   summary: "The scheduled workflow `nightly.yml` fails for everyone who waits for its report.",
-  environment: { Version: "v4.2.0" },
-  reproduction: { Steps: "Open the latest run." },
+  environment: { version: "v4.2.0" },
+  reproduction: { steps: "Open the latest run." },
   "acceptance-criteria":
     "Every listed workflow passes its next scheduled run. Proof: daily audit closes this issue.",
   "expected-behavior": "Scheduled workflows succeed within two cycles.",
   "actual-behavior": "Workflow `nightly.yml` failed on 2026-12-29 and 2026-12-30.",
-  diagnosis: { "Root cause": "Unknown" },
+  diagnosis: { "root-cause": "Unknown" },
 } as const;
 
 const VALID_TASK_SECTIONS = {
@@ -92,7 +92,7 @@ test("renderContractIssueBody emits sections and lines in contract order with op
     sections: {
       "out-of-scope": "Workflows that are disabled.",
       ...VALID_BUG_SECTIONS,
-      reproduction: { Frequency: "2 of 2", Steps: "1. Open the latest run.\n2. Read its log." },
+      reproduction: { frequency: "2 of 2", steps: "1. Open the latest run.\n2. Read its log." },
     },
   });
 
@@ -215,7 +215,7 @@ test("renderContractIssueBody rejects unknown types, unknown sections, empty val
     () =>
       renderContractIssueBody({
         type: "bug",
-        sections: { ...VALID_BUG_SECTIONS, environment: { Version: " " } },
+        sections: { ...VALID_BUG_SECTIONS, environment: { version: " " } },
       }),
     /Section "environment" for issue type "bug" must not be empty/u,
   );
@@ -223,9 +223,9 @@ test("renderContractIssueBody rejects unknown types, unknown sections, empty val
     () =>
       renderContractIssueBody({
         type: "bug",
-        sections: { ...VALID_BUG_SECTIONS, environment: { Browser: "Firefox" } },
+        sections: { ...VALID_BUG_SECTIONS, environment: { Version: "v4.2.0" } },
       }),
-    /Unknown line "Browser" in section "Environment"/u,
+    /Unknown line "Version" in section "Environment"/u,
   );
   for (const key of ["acceptance-criteria", "summary"]) {
     const sections = Object.fromEntries(

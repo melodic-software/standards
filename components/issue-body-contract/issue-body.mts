@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { type ContentState, loadStates, missingTexts } from "../pr-convention-policy/states.mts";
+
 export type RequirementStage = "filing" | "ready" | "never";
 export type IssueTypeKey = "bug" | "feature" | "task";
 
 interface IssueLineDefinition {
+  readonly id: string;
   readonly label: string;
   readonly description?: string;
   readonly missing?: string;
@@ -40,9 +43,9 @@ export interface IssueBodyContract {
 export const CONTRACT_PATH: string = path.join(import.meta.dirname, "contract.json");
 
 const REQUIREMENT_STAGES = new Set<string>(["filing", "ready", "never"]);
-const MISSING_STATES: readonly unknown[] = ["Unknown", "Undecided", "Unverified"];
 const DEFAULT_REQUIRED_STAGES: readonly RequirementStage[] = ["filing", "ready"];
 const NO_RESPONSE_SENTINEL = "_No response_";
+const LINE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const TEMPLATE_NAME_RE = /^[a-z0-9-]+\.md$/u;
 const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 const CLOSE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
@@ -101,21 +104,28 @@ function validateCommentText(value: unknown, at: string, errors: string[]): void
 function validateGuidance(
   { description, missing }: Record<string, unknown>,
   at: string,
+  allowedMissing: readonly unknown[],
   errors: string[],
 ): void {
   if (description !== undefined) {
     validateCommentText(description, `${at}.description`, errors);
   }
-  if (missing !== undefined && !MISSING_STATES.includes(missing)) {
-    errors.push(`${at}.missing must be one of ${MISSING_STATES.join(", ")}`);
+  if (missing !== undefined && !allowedMissing.includes(missing)) {
+    errors.push(`${at}.missing must be one of ${allowedMissing.join(", ")}`);
   }
 }
 
-function validateLines(lines: unknown, at: string, errors: string[]): void {
+function validateLines(
+  lines: unknown,
+  at: string,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
   if (!Array.isArray(lines) || lines.length === 0) {
     errors.push(`${at} must be a non-empty array`);
     return;
   }
+  const ids = new Set<unknown>();
   const labels = new Set<unknown>();
   for (const [index, line] of lines.entries()) {
     const lineAt = `${at}[${String(index)}]`;
@@ -123,8 +133,14 @@ function validateLines(lines: unknown, at: string, errors: string[]): void {
       errors.push(`${lineAt} must be an object`);
       continue;
     }
+    if (typeof line.id !== "string" || !LINE_ID_RE.test(line.id)) {
+      errors.push(`${lineAt}.id must be lower-case words joined by hyphens`);
+    } else if (ids.has(line.id)) {
+      errors.push(`${at} repeats the id ${line.id}`);
+    }
+    ids.add(line.id);
     validateCommentText(line.label, `${lineAt}.label`, errors);
-    validateGuidance(line, lineAt, errors);
+    validateGuidance(line, lineAt, allowedMissing, errors);
     if (labels.has(line.label)) {
       errors.push(`${at} repeats a label`);
     }
@@ -132,7 +148,12 @@ function validateLines(lines: unknown, at: string, errors: string[]): void {
   }
 }
 
-function validateSectionDefinition(section: unknown, at: string, errors: string[]): void {
+function validateSectionDefinition(
+  section: unknown,
+  at: string,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
   if (!isRecord(section)) {
     errors.push(`${at} must be an object`);
     return;
@@ -140,9 +161,9 @@ function validateSectionDefinition(section: unknown, at: string, errors: string[
   if (!isFilledString(section.heading)) {
     errors.push(`${at}.heading is required`);
   }
-  validateGuidance(section, at, errors);
+  validateGuidance(section, at, allowedMissing, errors);
   if (section.lines !== undefined) {
-    validateLines(section.lines, `${at}.lines`, errors);
+    validateLines(section.lines, `${at}.lines`, allowedMissing, errors);
   } else if (section.description === undefined) {
     errors.push(`${at} needs a description or lines`);
   }
@@ -218,6 +239,7 @@ function validateTypeDefinition(
 
 function validateContractSections(
   rawSections: unknown,
+  allowedMissing: readonly unknown[],
   errors: string[],
 ): Readonly<Record<string, unknown>> {
   if (!isRecord(rawSections)) {
@@ -225,7 +247,7 @@ function validateContractSections(
     return {};
   }
   for (const [key, section] of Object.entries(rawSections)) {
-    validateSectionDefinition(section, `sections.${key}`, errors);
+    validateSectionDefinition(section, `sections.${key}`, allowedMissing, errors);
   }
   return rawSections;
 }
@@ -251,7 +273,10 @@ function validateContractTypes(
   }
 }
 
-export function validateContract(contract: unknown): string[] {
+export function validateContract(
+  contract: unknown,
+  states: readonly ContentState[] = loadStates(),
+): string[] {
   if (!isRecord(contract)) {
     return ["root must be an object"];
   }
@@ -267,7 +292,7 @@ export function validateContract(contract: unknown): string[] {
     errors.push("headingLevels must be a non-empty array of integers from 1 to 6");
   }
   validateCommentText(contract.templateComment, "templateComment", errors);
-  const rawSections = validateContractSections(contract.sections, errors);
+  const rawSections = validateContractSections(contract.sections, missingTexts(states), errors);
   validateContractTypes(contract.types, rawSections, errors);
   return errors;
 }
@@ -309,6 +334,17 @@ export function loadIssueBodyContract(filePath?: string): IssueBodyContract {
   return contract;
 }
 
+export function sectionHeading(
+  key: string,
+  contract: Pick<IssueBodyContract, "sections"> = loadIssueBodyContract(),
+): string {
+  const section = lookupOwn(contract.sections, key);
+  if (section === undefined) {
+    throw new Error(`Unknown section "${key}" in issue body contract`);
+  }
+  return section.heading;
+}
+
 function assertValidSectionInputs(
   type: IssueTypeKey,
   allowedKeys: ReadonlySet<string>,
@@ -343,14 +379,14 @@ function formatSectionValue(section: IssueSectionDefinition, value: SectionValue
   if (typeof value === "string") {
     return value.trim();
   }
-  const labels = (section.lines ?? []).map(({ label }) => label);
-  const unknown = Object.keys(value).find((label) => !labels.includes(label));
+  const lines = section.lines ?? [];
+  const unknown = Object.keys(value).find((key) => !lines.some(({ id }) => id === key));
   if (unknown !== undefined) {
     throw new Error(`Unknown line "${unknown}" in section "${section.heading}"`);
   }
-  return labels
-    .flatMap((label) => {
-      const text = lookupOwn(value, label)?.trim();
+  return lines
+    .flatMap(({ id, label }) => {
+      const text = lookupOwn(value, id)?.trim();
       if (text === undefined) return [];
       return [text.includes("\n") ? `**${label}:**\n\n${text}\n` : `**${label}:** ${text}`];
     })

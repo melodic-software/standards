@@ -3,7 +3,9 @@ import {
   loadIssueBodyContract,
   renderContractIssueBody,
   type SectionValue,
+  sectionHeading,
 } from "#components/issue-body-contract/issue-body.mts";
+import { type ContentState, stateText } from "#components/pr-convention-policy/states.mts";
 
 import { OWNER } from "../shared/github.ts";
 
@@ -25,6 +27,7 @@ export type FleetAuditIssueInput =
       readonly failedChecks: readonly string[];
       readonly runUrl: string;
       readonly contract?: IssueBodyContract;
+      readonly states?: readonly ContentState[];
     }
   | {
       readonly visibility: "private";
@@ -33,6 +36,7 @@ export type FleetAuditIssueInput =
       readonly findings: string;
       readonly runUrl: string;
       readonly contract?: IssueBodyContract;
+      readonly states?: readonly ContentState[];
     };
 
 export function localCommand(name: string): string {
@@ -46,15 +50,15 @@ function shortRepositoryName(repository: string): string {
 
 export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
   const resolvedContract = input.contract ?? loadIssueBodyContract();
-  const actualHeading = resolvedContract.sections["actual-behavior"]?.heading ?? "Actual behavior";
+  const actualHeading = sectionHeading("actual-behavior", resolvedContract);
   const repoName = shortRepositoryName(input.repository);
   const shared: Record<string, SectionValue> = {
     summary: `The default branch of \`${input.repository}\` fails the daily fleet audit. ${IMPACT}`,
     environment: {
-      Version: `The default branch of \`${input.repository}\` at the time of [this run](${input.runUrl}).`,
+      version: `The default branch of \`${input.repository}\` at the time of [this run](${input.runUrl}).`,
     },
     context: DEPENDABOT_FIX_NOTE,
-    diagnosis: { "Root cause": "Unknown" },
+    diagnosis: { "root-cause": stateText("unknown", input.states) },
   };
   const sections: Record<string, SectionValue> =
     input.visibility === "private"
@@ -73,7 +77,7 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
             "```",
           ].join("\n"),
           reproduction: {
-            Steps: [
+            steps: [
               `Run this in a clone of \`${OWNER}/standards\` after \`npm run install:deps\`:`,
               "",
               "```sh",
@@ -101,7 +105,7 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
             `Latest failing job: ${input.runUrl}`,
           ].join("\n"),
           reproduction: {
-            Steps: [
+            steps: [
               `1. Run the daily [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep) against the default branch of \`${input.repository}\`.`,
               `2. Open the failing job log at ${input.runUrl} and expand the group \`Audit ${repoName}\`. Each finding is an error line there. For a Dependabot finding, the log also prints the command that shows it in full.`,
             ].join("\n"),

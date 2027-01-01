@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { renderFleetAuditIssueBody } from "../../.github/capabilities/fleet-audit/report-format.ts";
+import { renderIssueBody } from "../../.github/capabilities/scheduled-workflows/report-format.ts";
+import { validateContract } from "../issue-body-contract/issue-body.mts";
+import { renderAll as renderIssueTemplates } from "../issue-body-contract/issue-templates.mjs";
 import {
   diffOutputs,
   loadInputs,
@@ -36,6 +40,43 @@ test("section lines that miss a section or stand in another order are rejected",
   }
 });
 
+test("a section without an id, and an id of an undeclared or repeated section, are rejected", () => {
+  const { risk: _risk, ...withoutRisk } = policy.body.sectionIds;
+  for (const sectionIds of [
+    withoutRisk,
+    { ...policy.body.sectionIds, notes: "Notes" },
+    { ...policy.body.sectionIds, overview: "Summary" },
+  ]) {
+    const errors = validate(withBody({ sectionIds }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /body\.sectionIds headings .* must equal body\.requiredSections/u);
+  }
+});
+
+test("a labeled line without an id, a repeated id and a missing that is no state are rejected", () => {
+  const Summary = [
+    { label: "What" },
+    { id: "why", label: "Why" },
+    { id: "why", label: "Reason", description: "x", missing: "Later" },
+    { description: "y", missing: "Met" },
+  ];
+  const at = 'policy.json body.sectionLines["Summary"]';
+  assert.deepEqual(validate(withBody({ sectionLines: { ...policy.body.sectionLines, Summary } })), [
+    `${at} line "What" has no id`,
+    `${at} repeats the id why`,
+    `${at} missing "Later" must be one of Unknown, Undecided, Unverified`,
+    `${at} missing "Met" must be one of Unknown, Undecided, Unverified`,
+  ]);
+});
+
+test("a repeated id or text of a state is rejected", () => {
+  const [first] = policy.states;
+  assert.deepEqual(validate({ ...policy, states: [...policy.states, first] }), [
+    "policy.json states repeats the id unknown",
+    "policy.json states repeats the text Unknown",
+  ]);
+});
+
 test("a title type without a description is rejected", () => {
   const { test: _test, ...typeDescriptions } = policy.title.typeDescriptions;
   const errors = validate({ ...policy, title: { ...policy.title, typeDescriptions } });
@@ -63,8 +104,8 @@ const twoSections = withBody({
   optionalSections: ["Notes"],
   sectionLines: {
     Summary: [
-      { label: "What", description: "One line." },
-      { label: "Why" },
+      { id: "what", label: "What", description: "One line." },
+      { id: "why", label: "Why" },
       { description: "A picture." },
     ],
     Notes: [{ description: "More.", missing: "Unknown" }],
@@ -107,8 +148,9 @@ test("the guide defines a section once and names the types that use it", () => {
       two: {
         heading: "Two",
         requiredFrom: "ready",
-        lines: [{ label: "Version", description: "Number.", missing: "Unknown" }],
+        lines: [{ id: "version", label: "Version", description: "Number.", missing: "Unknown" }],
       },
+      "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
     },
     types: {
       a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
@@ -207,6 +249,56 @@ test("the patterns leave releases of other repositories and plain mentions alone
     "`GET /users/alice/repos`",
   ]) {
     assert.ok(!isMisplaced(line), line);
+  }
+});
+
+test("a renamed heading, label and state reach every text without a change in code", () => {
+  const renames = {
+    "Actual behavior": "Observed result",
+    "Decision log": "Record of choices",
+    "Alternatives considered": "Options we rejected",
+    "Root cause": "Proven origin",
+    "Blast radius": "Reach of a failure",
+    Unknown: "Not available",
+    "None known": "Nothing found",
+  };
+  const rename = (rules) =>
+    JSON.parse(
+      Object.entries(renames).reduce(
+        (text, [from, to]) => text.replaceAll(from, to),
+        JSON.stringify(rules),
+      ),
+    );
+  const render = (rules, types) => {
+    const { states } = rules;
+    const audit = { contract: types, states, runUrl: "https://example.com/run" };
+    return {
+      ...renderAll(rules, types, issueFields),
+      ...renderIssueTemplates(types),
+      fleetAudit: renderFleetAuditIssueBody({
+        ...audit,
+        visibility: "public",
+        repository: "acme/widget",
+        failedChecks: ["Check action pins"],
+      }),
+      scheduledAudit: renderIssueBody({ ...audit, visibility: "public", rows: [] }),
+    };
+  };
+  const renamedPolicy = rename(policy);
+  const renamedContract = rename(contract);
+  assert.deepEqual(validateInputs(renamedPolicy, renamedContract), []);
+  assert.deepEqual(validateContract(renamedContract, renamedPolicy.states), []);
+  const before = render(policy, contract);
+  const after = render(renamedPolicy, renamedContract);
+  for (const [name, text] of Object.entries(before)) {
+    for (const [from, to] of Object.entries(renames)) {
+      assert.ok(!after[name].includes(from), `${name} still says ${from}`);
+      assert.equal(after[name].split(to).length, text.split(from).length, `${name}: ${to}`);
+    }
+  }
+  for (const audit of ["fleetAudit", "scheduledAudit"]) {
+    assert.ok(after[audit].includes("## Observed result\n"), audit);
+    assert.ok(after[audit].includes("**Proven origin:** Not available"), audit);
   }
 });
 

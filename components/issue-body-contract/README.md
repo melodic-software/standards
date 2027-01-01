@@ -1,8 +1,9 @@
 # Issue-body contract
 
 [`contract.json`](contract.json) is the one record of what an org issue body holds. It defines each
-section once: heading, when it is required, description, and `lines`, each with a `label`. `missing`
-names the state to write while the content of a section or line is missing. Per issue type (bug,
+section once: heading, when it is required, description, and `lines`, each with an `id` and a `label`.
+`missing` is the text of the state to write while the content of a section or line is missing; the
+states stand in [`policy.json`](../pr-convention-policy/README.md#the-standard). Per issue type (bug,
 feature, task), it lists the sections, the template and the native issue type. `templateComment` is
 the comment at the top of every template, also of the pull request template. Everything that writes
 or checks an issue body reads the contract:
@@ -28,6 +29,9 @@ template's file name changes, change the destination in `distribution/sync-manif
 
 ## Rules the contract keeps
 
+- **Ids.** A program names a section by its key and a line by its `id`, never by the heading or the
+  label. Both ids stay when the heading or the label changes, so a new text needs no change in a
+  program.
 - **Headings.** A template writes each section as `## <heading>`; a body check accepts either level
   in `headingLevels`. A `folded` section is a `<details>` block instead, and its `<summary>` holds
   the heading.

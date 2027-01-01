@@ -4,7 +4,7 @@
   "title": "PR convention policy",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "title", "body", "evidence"],
+  "required": ["schemaVersion", "title", "states", "refusedWords", "body", "evidence"],
   "properties": {
     "schemaVersion": {
       "const": 2
@@ -36,10 +36,47 @@
         }
       }
     },
+    "states": {
+      "description": "The words that stand for missing, open or checked content, in pull requests and issues alike. Programs find a state by its id, so a new text needs no change in a program. contract-docs.mjs renders the list into the filing guide, and fails when an id or a text repeats.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text", "meaning", "isAnswer"],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "text": {
+            "$ref": "#/$defs/commentText"
+          },
+          "meaning": {
+            "type": "string",
+            "minLength": 1
+          },
+          "isAnswer": {
+            "description": "False when the content is still missing. Only such a state can be the `missing` of a section or line.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "refusedWords": {
+      "description": "Words that no pull request or issue uses in place of content.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "body": {
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "sectionIds",
         "requiredSections",
         "sectionLines",
         "closingKeywords",
@@ -49,6 +86,17 @@
         "negatedClosers"
       ],
       "properties": {
+        "sectionIds": {
+          "description": "The heading of each section, keyed by the id that programs use. contract-docs.mjs fails unless the headings equal requiredSections and then optionalSections, in order.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "requiredSections": {
           "type": "array",
           "minItems": 1,
@@ -337,6 +385,10 @@
     }
   },
   "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
     "evidencePlace": {
       "type": "object",
       "additionalProperties": false,
@@ -376,8 +428,12 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "dependentRequired": { "missing": ["description"] },
+      "dependentRequired": { "missing": ["description"], "label": ["id"], "id": ["label"] },
       "properties": {
+        "id": {
+          "description": "How programs find the line, unique in its section. It stays when the label changes.",
+          "$ref": "#/$defs/id"
+        },
         "label": {
           "description": "Written in bold in front of the content. A line without one is a comment about the section.",
           "$ref": "#/$defs/commentText"
@@ -386,8 +442,8 @@
           "$ref": "#/$defs/commentText"
         },
         "missing": {
-          "description": "What to write while the content is missing.",
-          "enum": ["Unknown", "Undecided", "Unverified"]
+          "description": "What to write while the content is missing: the text of one of the states whose isAnswer is false. contract-docs.mjs fails on any other.",
+          "type": "string"
         }
       }
     }

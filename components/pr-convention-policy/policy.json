@@ -31,18 +31,72 @@
     },
     "requireScope": false
   },
+  "states": [
+    {
+      "id": "unknown",
+      "text": "Unknown",
+      "meaning": "the fact exists, but we do not have it.",
+      "isAnswer": false
+    },
+    {
+      "id": "undecided",
+      "text": "Undecided",
+      "meaning": "no choice was made.",
+      "isAnswer": false
+    },
+    {
+      "id": "unverified",
+      "text": "Unverified",
+      "meaning": "it is there, but nobody has checked it.",
+      "isAnswer": false
+    },
+    {
+      "id": "proposed",
+      "text": "Proposed",
+      "meaning": "stands in front of a text that is not agreed.",
+      "isAnswer": true
+    },
+    {
+      "id": "met",
+      "text": "Met",
+      "meaning": "an acceptance criterion was checked, and the result meets it.",
+      "isAnswer": true
+    },
+    {
+      "id": "not-met",
+      "text": "Not met",
+      "meaning": "an acceptance criterion was checked, and the result does not meet it.",
+      "isAnswer": true
+    },
+    {
+      "id": "none-known",
+      "text": "None known",
+      "meaning": "nobody knows of a risk.",
+      "isAnswer": true
+    }
+  ],
+  "refusedWords": ["N/A", "n.a.", "TBD"],
   "body": {
     "briefingMaxLines": 40,
+    "sectionIds": {
+      "summary": "Summary",
+      "verification": "Verification",
+      "risk": "Risk",
+      "scope": "Scope",
+      "alternatives": "Alternatives considered"
+    },
     "requiredSections": ["Summary", "Verification"],
     "optionalSections": ["Risk", "Scope", "Alternatives considered"],
     "sectionAliases": {},
     "sectionLines": {
       "Summary": [
         {
+          "id": "what-changed",
           "label": "What changed",
           "description": "In a few sentences."
         },
         {
+          "id": "why",
           "label": "Why"
         },
         {
@@ -54,6 +108,7 @@
           "description": "One table row per acceptance criterion: Criterion, Result (Met, Not met or Unverified), Evidence (link into the pull request artifact). Nothing checked at all: only \"Unverified\". GitHub shows its own checks; do not list them."
         },
         {
+          "id": "unverified",
           "label": "Unverified",
           "description": "Anything else that nobody checked, and why."
         }
@@ -63,23 +118,28 @@
           "description": "No known risk: replace the three lines with \"None known\"."
         },
         {
+          "id": "reversibility",
           "label": "Reversibility",
           "description": "Two-way door and how to roll back, or one-way door and why."
         },
         {
+          "id": "blast-radius",
           "label": "Blast radius",
           "description": "What might go wrong, and how far it would reach."
         },
         {
+          "id": "loosened-checks",
           "label": "Loosened checks",
           "description": "Tests, rules or limits that become weaker."
         }
       ],
       "Scope": [
         {
+          "id": "in-scope",
           "label": "In scope"
         },
         {
+          "id": "out-of-scope",
           "label": "Out of scope",
           "description": "Deliberate exclusions that a reader could expect here."
         }

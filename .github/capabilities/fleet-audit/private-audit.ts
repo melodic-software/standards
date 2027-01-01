@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { loadIssueBodyContract } from "#components/issue-body-contract/issue-body.mts";
+import { sectionHeading } from "#components/issue-body-contract/issue-body.mts";
 
 import { callGhApi, failRun, report } from "../shared/github.ts";
 import {
@@ -34,8 +34,7 @@ function formatFindings(output: string, cloneDir: string): string {
   if (text.length <= MAX_FINDINGS_LENGTH) {
     return text;
   }
-  const stepsHeading = loadIssueBodyContract().sections.reproduction?.heading ?? "Reproduction";
-  return `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under ${stepsHeading} prints the rest]`;
+  return `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under ${sectionHeading("reproduction")} prints the rest]`;
 }
 
 function inspectRepository(name: string, script: string, token: string, runUrl: string) {

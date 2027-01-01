@@ -71,9 +71,17 @@ test("a template shows its comment, each missing state in quotes, and a folded s
     b: {
       heading: "B",
       requiredFrom: "filing",
-      lines: [{ label: "One", description: "Number.", missing: "Unknown" }, { label: "Two" }],
+      lines: [
+        { id: "one", label: "One", description: "Number.", missing: "Unknown" },
+        { id: "two", label: "Two" },
+      ],
     },
-    c: { heading: "C", requiredFrom: "never", description: "Both.", lines: [{ label: "Three" }] },
+    c: {
+      heading: "C",
+      requiredFrom: "never",
+      description: "Both.",
+      lines: [{ id: "three", label: "Three" }],
+    },
     d: { heading: "D", requiredFrom: "never", description: "Last.", folded: true },
   };
   const text = renderTemplate(
@@ -100,10 +108,12 @@ test("an invalid section or type is rejected with its place", () => {
   delete bad.sections.summary.description;
   bad.sections.environment.lines = [];
   bad.sections.reproduction.lines = [
-    { label: "Steps", missing: "Later" },
-    { label: "Steps", description: "x -->" },
-    { description: "No label." },
+    { id: "steps", label: "Steps", missing: "Later" },
+    { id: "steps", label: "Steps", description: "x -->" },
+    { id: "no-label", description: "No label." },
     "Trigger",
+    { label: "No id" },
+    { id: "Root cause", label: "Root cause", missing: "Met" },
   ];
   Object.assign(bad.types.bug, { nativeType: null, template: "Bug.yml" });
   bad.types.task.sections = ["goal", "goal", "missing"];
@@ -120,9 +130,13 @@ test("an invalid section or type is rejected with its place", () => {
     "sections.environment.lines must be a non-empty array",
     "sections.reproduction.lines[0].missing must be one of Unknown, Undecided, Unverified",
     "sections.reproduction.lines[1].description must not close an HTML comment",
+    "sections.reproduction.lines repeats the id steps",
     "sections.reproduction.lines repeats a label",
     "sections.reproduction.lines[2].label is required",
     "sections.reproduction.lines[3] must be an object",
+    "sections.reproduction.lines[4].id must be lower-case words joined by hyphens",
+    "sections.reproduction.lines[5].id must be lower-case words joined by hyphens",
+    "sections.reproduction.lines[5].missing must be one of Unknown, Undecided, Unverified",
     "types.bug.nativeType is required",
     "types.bug.template must be a kebab-case .md name",
     "types.bug.sections repeats a heading",

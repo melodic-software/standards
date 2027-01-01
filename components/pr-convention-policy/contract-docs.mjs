@@ -4,12 +4,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { sectionHeading } from "../issue-body-contract/issue-body.mts";
 import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
 import { validateEvidence } from "./evidence.mjs";
+import { missingTexts, POLICY_PATH } from "./states.mts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
-export const POLICY_PATH = path.join(HERE, "policy.json");
 export const CONTRACT_PATH = path.join(ROOT, "components", "issue-body-contract", "contract.json");
 export const ISSUE_FIELDS_PATH = path.join(ROOT, "components", "issue-fields", "fields.json");
 export const OUTPUTS = {
@@ -29,6 +30,40 @@ function keyMismatch(textsPath, texts, namesPath, names) {
         `policy.json ${textsPath} keys [${keys.join(", ")}] must equal ${namesPath} [${names.join(", ")}] in order`,
       ];
 }
+
+const repeated = (values) => values.filter((value, index) => values.indexOf(value) !== index);
+
+function validateSectionIds({ sectionIds, requiredSections, optionalSections = [] }) {
+  const headings = Object.values(sectionIds ?? {});
+  const sections = [...requiredSections, ...optionalSections];
+  return JSON.stringify(headings) === JSON.stringify(sections)
+    ? []
+    : [
+        `policy.json body.sectionIds headings [${headings.join(", ")}] must equal body.requiredSections and body.optionalSections [${sections.join(", ")}] in order`,
+      ];
+}
+
+function validateLines(name, lines, allowedMissing) {
+  const at = `policy.json body.sectionLines["${name}"]`;
+  const unnamed = lines.filter(({ id, label }) => label && !id);
+  const undefinedStates = lines.filter(
+    ({ missing }) => missing !== undefined && !allowedMissing.includes(missing),
+  );
+  return [
+    ...unnamed.map(({ label }) => `${at} line "${label}" has no id`),
+    ...repeated(lines.flatMap(({ id }) => id ?? [])).map((id) => `${at} repeats the id ${id}`),
+    ...undefinedStates.map(
+      ({ missing }) => `${at} missing "${missing}" must be one of ${allowedMissing.join(", ")}`,
+    ),
+  ];
+}
+
+const validateStates = (states) =>
+  ["id", "text"].flatMap((field) =>
+    repeated(states.map((state) => state[field])).map(
+      (value) => `policy.json states repeats the ${field} ${value}`,
+    ),
+  );
 
 function validateOptionalLifecycleChecks(lifecycle) {
   const checks = [
@@ -95,6 +130,11 @@ export function validateInputs(policy, contract) {
       "body.requiredSections and body.optionalSections",
       [...body.requiredSections, ...optionalSections],
     ),
+    ...validateSectionIds(body),
+    ...validateStates(policy.states),
+    ...Object.entries(body.sectionLines).flatMap(([name, lines]) =>
+      validateLines(name, lines, missingTexts(policy.states)),
+    ),
   ];
   const overlap = optionalSections.filter((section) => body.requiredSections.includes(section));
   if (overlap.length > 0) {
@@ -129,6 +169,9 @@ function renderGuideLine({ label, description, missing }) {
     .filter(Boolean)
     .join(" ");
 }
+
+const quotedChoice = (words) =>
+  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(words.map((word) => `"${word}"`));
 
 const EVIDENCE_LINK = "Where evidence goes: [Evidence](#evidence).";
 
@@ -216,7 +259,7 @@ function renderWorkStatusSummary(issueFields) {
 }
 
 export function renderGuide(policy, contract, issueFields) {
-  const { title, body, evidence } = policy;
+  const { title, body, evidence, states, refusedWords } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
@@ -265,14 +308,9 @@ own templates over the organization's.
 These words mean the same in every pull request and issue. Write one only where the comment in the
 template names it:
 
-- **Unknown**: the fact exists, but we do not have it.
-- **Undecided**: no choice was made.
-- **Unverified**: it is there, but nobody has checked it.
-- **Proposed**: stands in front of a text that is not agreed.
-- **Met** and **Not met**: the result of a checked acceptance criterion.
-- **None known**: nobody knows of a risk.
+${states.map(({ text, meaning }) => `- **${text}**: ${meaning}`).join("\n")}
 
-Delete a line or section whose content will never exist. Never write "N/A".
+Delete a line or section whose content will never exist. Never write ${quotedChoice(refusedWords)}.
 
 ## Pull request title
 
@@ -339,8 +377,8 @@ ${issueSections}
 
 What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
 its text. The comment has one item for each decision or step, and each item has one person, who is
-mentioned in it and assigned to the issue. Afterwards the answer goes into the decision log, and the
-comment is unpinned.
+mentioned in it and assigned to the issue. Afterwards the answer goes into the section
+\`${sectionHeading("decision-log", contract)}\`, and the comment is unpinned.
 
 ## Routing labels
 

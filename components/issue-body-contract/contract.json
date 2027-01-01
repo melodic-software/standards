@@ -18,15 +18,18 @@
       "requiredFrom": "filing",
       "lines": [
         {
+          "id": "version",
           "label": "Version",
           "description": "The version that showed the failure.",
           "missing": "Unknown"
         },
         {
+          "id": "commit",
           "label": "Commit",
           "description": "If that version is not a release."
         },
         {
+          "id": "operating-system",
           "label": "Operating system",
           "description": "With the browser or runtime, if one was involved.",
           "missing": "Unknown"
@@ -38,14 +41,17 @@
       "requiredFrom": "filing",
       "lines": [
         {
+          "id": "steps",
           "label": "Steps",
           "description": "Minimal steps to reproduce. Nobody has reproduced them: start with \"Unverified\". No steps: \"Unknown\"."
         },
         {
+          "id": "trigger",
           "label": "Trigger",
           "description": "The one condition that sets it off."
         },
         {
+          "id": "frequency",
           "label": "Frequency",
           "description": "How often it fails, out of how many tries.",
           "missing": "Unknown"
@@ -68,12 +74,15 @@
       "description": "What shows the failure without running it. Long logs go into an issue artifact.",
       "lines": [
         {
+          "id": "screenshot",
           "label": "Screenshot"
         },
         {
+          "id": "recording",
           "label": "Recording"
         },
         {
+          "id": "logs",
           "label": "Logs"
         }
       ]
@@ -104,11 +113,13 @@
       "requiredFrom": "filing",
       "lines": [
         {
+          "id": "root-cause",
           "label": "Root cause",
           "description": "Only when proven.",
           "missing": "Unknown"
         },
         {
+          "id": "hypotheses",
           "label": "Hypotheses",
           "description": "Possible causes, until one is proven."
         }
@@ -130,11 +141,13 @@
       "description": "The first message about the bug, if someone else sent it.",
       "lines": [
         {
+          "id": "quote",
           "label": "Quote",
           "description": "Verbatim, with who wrote it.",
           "missing": "Unknown"
         },
         {
+          "id": "source",
           "label": "Source",
           "description": "Permalink to the message."
         }

@@ -2,7 +2,9 @@ import {
   type IssueBodyContract,
   loadIssueBodyContract,
   renderContractIssueBody,
+  sectionHeading,
 } from "#components/issue-body-contract/issue-body.mts";
+import { type ContentState, stateText } from "#components/pr-convention-policy/states.mts";
 
 import { OWNER } from "../shared/github.ts";
 import type { ScheduleEntry } from "./cron-schedule.ts";
@@ -115,6 +117,7 @@ export interface ScheduledWorkflowIssueInput {
   readonly rows: readonly string[];
   readonly runUrl: string;
   readonly contract?: IssueBodyContract;
+  readonly states?: readonly ContentState[];
 }
 
 const SUMMARY =
@@ -173,17 +176,18 @@ export function renderIssueBody({
   rows,
   runUrl,
   contract,
+  states,
 }: ScheduledWorkflowIssueInput): string {
   const resolvedContract = contract ?? loadIssueBodyContract();
-  const actualHeading = resolvedContract.sections["actual-behavior"]?.heading ?? "Actual behavior";
+  const actualHeading = sectionHeading("actual-behavior", resolvedContract);
   const copy = VISIBILITY_COPY[visibility];
   return renderContractIssueBody({
     type: "bug",
     marker: copy.marker,
     sections: {
       summary: SUMMARY,
-      environment: { Version: VERSION },
-      reproduction: { Steps: copy.stepsToReproduce(actualHeading) },
+      environment: { version: VERSION },
+      reproduction: { steps: copy.stepsToReproduce(actualHeading) },
       "expected-behavior": `${copy.expectedScheduled} ${EXPECTED_BEHAVIOR_COMMON}`,
       "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
       "acceptance-criteria": [
@@ -193,7 +197,7 @@ export function renderIssueBody({
         NON_FIX_CRITERION,
       ].join("\n"),
       ...(copy.outOfScope === undefined ? {} : { "out-of-scope": copy.outOfScope }),
-      diagnosis: { "Root cause": "Unknown" },
+      diagnosis: { "root-cause": stateText("unknown", states) },
     },
     contract: resolvedContract,
   });
