@@ -34,17 +34,6 @@
       "description": "Opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review, so the update waits."
     },
     {
-      "name": "QUEUE_REUSE_ENABLED",
-      "scope": "organization",
-      "overrideScopes": ["repository"],
-      "kind": "capability-opt-in",
-      "polarity": "enabled",
-      "failClosed": true,
-      "unsetState": "disabled",
-      "activationValue": "true",
-      "description": "Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group."
-    },
-    {
       "name": "MERGE_QUEUE_SELECTIVE_CI_ENABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
