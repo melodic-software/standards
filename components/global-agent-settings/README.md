@@ -21,7 +21,7 @@
 
 **Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
 
-**Agents open web pages with `playwright-cli`, not with a Windows browser.** Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `Start-Process`, `powershell.exe` or `cmd.exe`. A command that only mentions a path to one of these programs is refused too: pass such text in a file. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
+**Agents open web pages with `playwright-cli`, and show the owner a page with `xdg-open`.** `dotfiles` makes `xdg-open` open the default browser of Windows. Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `Start-Process`, `powershell.exe` or `cmd.exe`. A command that only mentions a path to one of these programs is refused too: pass such text in a file. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
 
 ## Commands that Codex does not refuse
 
