@@ -13,6 +13,8 @@ export const CHECK_WITHOUT_FORMATTER = [
   ...LANGUAGES.map((language) => `--${language}-formatter-enabled=false`),
 ];
 
+export const CROSS_FILE_SKIPS = ["--skip=project", "--skip=types"];
+
 function findNativeBiome(launcher) {
   if (process.env.BIOME_BINARY) return launcher;
   const packages = path.resolve(path.dirname(launcher), "../@biomejs");
@@ -32,7 +34,6 @@ function toFinding({ category, severity, location, message }) {
     rule: category,
     severity,
     line: location?.start?.line ?? 1,
-    column: location?.start?.column ?? 1,
     message,
   };
 }
@@ -57,6 +58,7 @@ export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
     command: biomeCmd,
     args: [
       ...CHECK_WITHOUT_FORMATTER,
+      ...CROSS_FILE_SKIPS,
       "--reporter=json",
       "--max-diagnostics=none",
       "--no-errors-on-unmatched",

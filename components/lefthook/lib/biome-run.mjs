@@ -4,7 +4,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { CHECK_WITHOUT_FORMATTER, resolveBiome } from "./biome-findings.mjs";
+import { CHECK_WITHOUT_FORMATTER, CROSS_FILE_SKIPS, resolveBiome } from "./biome-findings.mjs";
 import { findRepositoryFile, RepositoryFileError, writeLayeredConfig } from "./biome-layers.mjs";
 import { NOT_CHECKED_STATUS, refuseNewFindings } from "./biome-lint-staged.mjs";
 import { readCommitPolicy, readWorktreePolicy } from "./biome-policy.mjs";
@@ -26,9 +26,12 @@ const STEPS = {
   lint: {
     readPolicy: readCommitPolicy,
     readExclusions: listCommitExclusions,
-    layers: { withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true" },
+    layers: {
+      withComplexity: process.env.HOOK_BIOME_COMPLEXITY_DISABLED !== "true",
+      withCrossFileRules: false,
+    },
     layeredCommand: CHECK_WITHOUT_FORMATTER,
-    layeredWords: ["--error-on-warnings"],
+    layeredWords: ["--error-on-warnings", ...CROSS_FILE_SKIPS],
     comparesWithLastCommit: true,
   },
   command: {

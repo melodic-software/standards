@@ -24,6 +24,19 @@ export const RULE_GROUPS = [
   "suspicious",
 ];
 
+const CROSS_FILE_RULES = {
+  complexity: ["useArrayFind"],
+  correctness: ["noPrivateImports"],
+  nursery: [
+    "noFloatingPromises",
+    "noMisusedPromises",
+    "useAwaitThenable",
+    "useExhaustiveSwitchCases",
+    "useRegexpExec",
+  ],
+  suspicious: ["noImportCycles", "useArraySortCompare"],
+};
+
 const withSlashes = (file) => file.replaceAll(path.sep, "/");
 
 const sharedFile = (name) => withSlashes(path.join(COMPONENTS, "biome", name));
@@ -85,13 +98,20 @@ function excludeNeighboringWorktrees(repositoryRoot) {
     .map((worktree) => `!!**/${worktree.slice(mainWorktree.length + 1)}`);
 }
 
-const NO_LINT_RULES = { rules: Object.fromEntries(RULE_GROUPS.map((group) => [group, "off"])) };
+const turnOff = (names) => Object.fromEntries(names.map((name) => [name, "off"]));
+const NO_LINT_RULES = { rules: turnOff(RULE_GROUPS) };
+const NO_CROSS_FILE_RULES = {
+  rules: Object.fromEntries(
+    Object.entries(CROSS_FILE_RULES).map(([group, names]) => [group, turnOff(names)]),
+  ),
+};
 
 export function writeLayeredConfig({
   repositoryRoot,
   configPath,
   withComplexity = false,
   withLintRules = true,
+  withCrossFileRules = true,
   excludedGlobs = [],
 }) {
   const { layers, includes, overrides } = describeRepositoryLayer(
@@ -104,6 +124,7 @@ export function writeLayeredConfig({
       ...layers,
       ...(withComplexity ? [sharedFile("biome-complexity.json")] : []),
     ],
+    ...(withCrossFileRules ? {} : { linter: NO_CROSS_FILE_RULES }),
     ...(withLintRules ? {} : { linter: NO_LINT_RULES }),
     vcs: { enabled: true, clientKind: "git", useIgnoreFile: true },
     files: {
