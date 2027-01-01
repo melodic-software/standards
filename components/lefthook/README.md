@@ -61,7 +61,7 @@ Every job except `standards-gitleaks` follows [`lib/missing-tool.sh`](lib/missin
 The secret scans are stricter:
 
 - `standards-gitleaks` fails for everyone without `gitleaks`, whatever `checks.skipmissing` says.
-- The guardrails content scan falls back to its own patterns without `gitleaks`, and an agent cannot skip it when `bash` is missing.
+- The guardrails content scan also fails for everyone without `gitleaks`, whatever `checks.skipmissing` says, and an agent cannot skip it when `bash` is missing.
 
 ## Same verdict as CI
 

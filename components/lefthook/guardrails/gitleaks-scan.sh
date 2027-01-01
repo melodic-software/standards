@@ -30,13 +30,14 @@ gl_write_config() {
   )
 }
 
+GL_PLAIN_DIFF="'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/' 'diff.relative=false' 'diff.external=' 'diff.suppressBlankEmpty=false' 'diff.submodule=short' 'log.abbrevCommit=false' 'log.showSignature=false' 'log.decorate=false' 'log.mailmap=false' 'log.follow=false' 'format.pretty=medium'"
+
 gl_enter_text_repository() {
-  local listed
-  local -a vars=()
+  local listed name
   listed="$(git rev-parse --local-env-vars)" && [[ -n "$listed" ]] || return 1
-  mapfile -t vars <<<"$listed"
-  unset "${vars[@]}"
-  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_DIR="$gl_tmp_native/$1.git"
+  while IFS= read -r name; do unset "$name"; done <<<"$listed"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_PARAMETERS="$GL_PLAIN_DIFF"
+  export GIT_DIR="$gl_tmp_native/$1.git"
   git init -q --bare --template= && mkdir -p "$CHECKS_TMP/$1.git/info" &&
     printf '* -text diff\n' >"$CHECKS_TMP/$1.git/info/attributes" || return 1
   export GIT_WORK_TREE="$gl_tmp_native/$1" GIT_INDEX_FILE="$GIT_DIR/index"
@@ -88,7 +89,7 @@ gl_reads_repository() {
     } < <(cygpath -m "$gl_git_dir" ${gl_index_file:+"$gl_index_file"} ${gl_work_tree:+"$gl_work_tree"})
   fi
   local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
-  gl_git_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/' 'diff.relative=false' 'diff.external=' 'diff.suppressBlankEmpty=false' 'diff.submodule=short' 'log.abbrevCommit=false' 'log.showSignature=false' 'log.decorate=false' 'log.mailmap=false' 'log.follow=false' 'format.pretty=medium' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
+  gl_git_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }${GL_PLAIN_DIFF} 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
 }
 
 gl_run_gitleaks() {

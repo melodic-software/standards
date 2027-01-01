@@ -82,6 +82,25 @@ expect "git < 2.40 falls back and still blocks a token under a custom textconv d
   "1|payload.sec:2: secret or credential pattern: GitHub PAT" \
   "$rc|$(head -1 <<<"$err")"
 
+if ((HAS_GL)); then
+  COLORED="$WORK/colored"
+  mkdir "$COLORED"
+  git config --file "$COLORED/.gitconfig" color.ui always
+  git config --file "$COLORED/.gitconfig" color.diff always
+  printf '#!%s\n[ "${1:-}" != version ] || { echo "git version 2.31.0"; exit 0; }\nunset GIT_CONFIG_GLOBAL\nHOME=%q exec %q "$@"\n' \
+    "$BASH" "$COLORED" "$(real_tool::path git)" >"$COLORED/git"
+  chmod +x "$COLORED/git"
+  new_repo
+  printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+  git -C "$REPO" add notes.md
+  expect "git < 2.32, which reads the user's settings, finds a token when they color every diff" \
+    "1|notes.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(PATH="$COLORED:$PATH" check "$REPO")"
+fi
+
+expect "the scan uses no command that bash 3.2 lacks" "" \
+  "$(grep -nE '^[[:space:]]*(mapfile|readarray)[[:space:]]' "$HERE"/{content-scan,gitleaks-scan,hook-git,hook-json,hook-path,hook-stdin,pre-commit-content,pre-push-content}.sh)"
+
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
