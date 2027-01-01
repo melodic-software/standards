@@ -28,6 +28,12 @@ The rule reports a loop only when all of this holds, and review judges every oth
 
 Other languages have no such rule: a C# `CancellationToken` or a Python method such as `expired()` can hold the limit where the syntax does not show it.
 
+## Hidden listing failure
+
+`hidden-listing-failure-shell` reports `< <(…)` when `git` or `find` runs inside, also in a pipeline or a group. The command that reads a process substitution [does not get its exit status](https://mywiki.wooledge.org/ProcessSubstitution), so a failed listing looks like an empty one, and a script can end with success after it did nothing.
+
+Review these, which the rule does not read: a function, or a launcher such as `command` or `timeout`, that runs `git` or `find` inside; another command in `< <(…)`; and `<(…)` as an argument, as in `diff <(git show a) <(git show b)`.
+
 ## Banned commands
 
 `languageInjections` in [`sgconfig.yaml`](sgconfig.yaml) reads the `run` steps of workflows and composite actions as Bash. These rules read them and the shell scripts in `scripts/` and `.github/scripts/`:
@@ -52,7 +58,16 @@ Review these, which no rule reads:
 
 ## Silent catch
 
-The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. It covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
+The rule reports a `catch` block in JavaScript and TypeScript that holds no statement and no comment. The [Google TypeScript guide](https://google.github.io/styleguide/tsguide.html#empty-catch-blocks) and [ESLint `no-empty`](https://eslint.org/docs/latest/rules/no-empty) draw the same line. The [comment rule](../../standards/engineering/code-comments.md) decides what a comment there may say, so only one that links an outside source stays. The rule covers tests too, where such a block can hide a failed assertion. Biome's `suspicious/noEmptyBlockStatements` finds the same blocks but also every empty function, which is mostly harmless. Review judges a `catch` block with content and `.catch(() => {})`.
+
+## Anti-tautology and empty tests
+
+These rules block test theater at Layer 2 (`gate: new-only`), enforcing [`standards/engineering/testing-strategy.md`](../../standards/engineering/testing-strategy.md) and [`standards/review/testing.md`](../../standards/review/testing.md#quality-over-volume):
+
+- `tautological-assert-{javascript,typescript,tsx,python,go,csharp}`: reports assertions that compare an expression against itself (`assert.equal(x, x)`, `expect(x).toBe(x)`, `assert x == x`, `assert.Equal(t, x, x)`, `Assert.Equal(x, x)` and their strict/deep equivalents). Expressions containing calls, constructors, `await`, `yield`, channel receives (`<-ch`), assignments (including compound assignments such as `+=`), or increment/decrement operators are allowed so determinism and stateful iterator checks pass; 3-argument C# `Assert.Equal(x, x, comparer)` calls are allowed for custom comparer tests; inequality checks (`x !== x`, `x != x`, `.not.toBe(x)`) are allowed for IEEE 754 `NaN` checks (for not-`NaN` checks, use `Number.isNaN` or `math.isnan`). For equality reflexivity tests, call the equality method directly (`x.__eq__(x) is True`, `Assert.True(x.Equals(x))`) or compare two separately constructed equal instances. Aligns with [ESLint `no-self-compare`](https://eslint.org/docs/latest/rules/no-self-compare) and [Go `staticcheck` SA4000](https://staticcheck.dev/docs/checks/#SA4000).
+- `empty-test-{javascript,typescript,tsx}`: reports `test(...)` and `it(...)` calls (and `t.test(...)` subtests) whose callback body contains no executable statement. Intentional deferrals using `test.skip`, `test.todo`, `it.skip`, `it.todo`, or Node `node:test` `{ skip: ... }` / `{ todo: ... }` options are allowed per the [Node.js test runner documentation](https://nodejs.org/api/test.html#skipping-tests).
+
+[`policy-ratchets` `cant-fail-test`](../policy-ratchets/README.md#rules) covers broader test-file heuristics (conditional assertions, early returns, mock-only oracles, runner configs); these `ast-grep` rules provide syntax-aware AST enforcement across every scanned file (measured at 0 findings across 19 scanned repositories).
 
 ## Boolean comparisons in other tools
 
@@ -76,7 +91,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Lua, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever, banned shell commands and `catch` blocks that drop an error. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Advises on unnamed limits and negated `if`/`else` conditions across C#, Go, Lua, Python, and Shell without breaking JS/TS union/JSON boolean checks, and blocks shell waits that can last forever, shell listings that hide a failure, banned shell commands, `catch` blocks that drop an error, tautological self-comparison assertions, and empty JS/TS test bodies. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch, and ShellCheck has none for a wait without a limit. `ast-grep` fills that gap without custom plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.

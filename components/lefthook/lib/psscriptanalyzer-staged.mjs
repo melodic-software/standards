@@ -38,7 +38,7 @@ function resolveFormatSettings(files, root) {
   return fs.existsSync(repositorySettings) ? repositorySettings : DEFAULT_SETTINGS_PATH;
 }
 
-refuseRisenFindings("psscriptanalyzer", (files, root) => {
+await refuseRisenFindings("psscriptanalyzer", (files, root) => {
   const fileByPath = new Map(files.map((file) => [path.resolve(root, file), file]));
   const formatSettings = resolveFormatSettings(files, root);
   const { status, stdout } = runLinter({

@@ -50,7 +50,7 @@ For `model-version` and `known-account-id`, only the comment counts, and not in 
 
 ## Artifact branches
 
-`legacy-artifact-branch-ref`: attach sanitized logs, reports and verification bundles to the issue as native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), never on a Git branch that exists only to hold them.
+`legacy-artifact-branch-ref` finds the names of branches that existed only to hold files. Where such files belong: [Evidence](../../standards/process/filing-prs-and-issues.md#evidence).
 
 ## Machine-specific paths
 

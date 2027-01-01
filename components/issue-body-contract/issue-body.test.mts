@@ -165,11 +165,7 @@ test("renderContractIssueBody wraps folded sections in details and parseBodySect
       content: VALID_TASK_SECTIONS["acceptance-criteria"],
     },
     { heading: "Context", level: 2, content: "Existing automation renders markdown directly." },
-    {
-      heading: "Decisions",
-      level: 2,
-      content: "- 2026-12-30: Adopt shared contract renderer.",
-    },
+    { heading: "Decisions", level: 2, content: "- 2026-12-30: Adopt shared contract renderer." },
   ]);
   assert.deepEqual(validateIssueBody(body, { type: "task" }), []);
 });
@@ -177,10 +173,7 @@ test("renderContractIssueBody wraps folded sections in details and parseBodySect
 test("renderContractIssueBody rejects unknown types, unknown sections, empty values, and missing required sections", () => {
   assert.throws(
     () =>
-      renderContractIssueBody({
-        type: "toString" as IssueTypeKey,
-        sections: VALID_TASK_SECTIONS,
-      }),
+      renderContractIssueBody({ type: "toString" as IssueTypeKey, sections: VALID_TASK_SECTIONS }),
     /Unknown issue type "toString"/u,
   );
   assert.throws(
@@ -369,10 +362,7 @@ test("validateIssueBody rejects _No response_ outside fenced code blocks but all
 
   const invalidOutsideFence = renderContractIssueBody({
     type: "task",
-    sections: {
-      ...VALID_TASK_SECTIONS,
-      context: "_No response_",
-    },
+    sections: { ...VALID_TASK_SECTIONS, context: "_No response_" },
   });
   assert.deepEqual(validateIssueBody(invalidOutsideFence, { type: "task" }), [
     'Body must not contain "_No response_"',
@@ -476,12 +466,7 @@ function generateSyntheticContract(rng: Prng): IssueBodyContract {
     };
   }
 
-  return {
-    schemaVersion: 2,
-    headingLevels: levels,
-    sections,
-    types,
-  };
+  return { schemaVersion: 2, headingLevels: levels, sections, types };
 }
 
 function buildSectionInput(
@@ -581,10 +566,7 @@ test("property: contract mutations (add required, remove allowed, rename heading
       },
       types: {
         ...contract.types,
-        [type]: {
-          ...typeDef,
-          sections: [...typeDef.sections, "added-required"],
-        },
+        [type]: { ...typeDef, sections: [...typeDef.sections, "added-required"] },
       },
     };
     assert.throws(() =>
@@ -602,10 +584,7 @@ test("property: contract mutations (add required, remove allowed, rename heading
         ...contract,
         types: {
           ...contract.types,
-          [type]: {
-            ...typeDef,
-            sections: typeDef.sections.filter((key) => key !== removedKey),
-          },
+          [type]: { ...typeDef, sections: typeDef.sections.filter((key) => key !== removedKey) },
         },
       };
       assert.throws(() =>
@@ -625,13 +604,7 @@ test("property: contract mutations (add required, remove allowed, rename heading
     const newHeading = `Renamed Heading ${String(iteration)}`;
     const renamedContract: IssueBodyContract = {
       ...contract,
-      sections: {
-        ...contract.sections,
-        [renamedKey]: {
-          ...originalDef,
-          heading: newHeading,
-        },
-      },
+      sections: { ...contract.sections, [renamedKey]: { ...originalDef, heading: newHeading } },
     };
     const renamedBody = renderContractIssueBody({
       type,
@@ -679,10 +652,7 @@ test("property: untrusted headings and sentinels inside fenced blocks never brea
       "## Fix",
     ];
     const fencedPayload = `${outerFence}text\n${innerLines.join("\n")}\n${outerFence}`;
-    const taintedInput = {
-      ...input,
-      [targetKey]: `Observed output:\n\n${fencedPayload}`,
-    };
+    const taintedInput = { ...input, [targetKey]: `Observed output:\n\n${fencedPayload}` };
 
     const body = renderContractIssueBody({ type, sections: taintedInput, contract });
     const parsed = parseBodySections(body, contract.headingLevels);

@@ -19,7 +19,7 @@ const NEEDED_JOB_RAN_TERM =
 const SUCCESS_TERM = /^success\s*\(\s*\)$/iu;
 const STATUS_FUNCTION = /(?<![.\w])(?:always|cancelled|failure|success)\s*\(\s*\)/iu;
 
-// Invariant: a skipped job's output is null, and GitHub compares null and a string as numbers, so it equals '0'.
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
 const equalsNull = (text) => Number(text) === 0;
 
 const textOf = (node) => (isScalar(node) && node.value !== null ? String(node.value) : undefined);

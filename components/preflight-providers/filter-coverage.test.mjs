@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { parse, stringify } from "yaml";
+
 import { commitFiles, git, useRepository } from "../policy-ratchets/test-repository.mjs";
 import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { runFilterCoverage } from "./filter-coverage.mjs";
@@ -27,6 +29,13 @@ ${patterns.map((pattern) => `              ${pattern}`).join("\n")}
           documentation-roots: |
             README.md
 `;
+
+function inParallelGroup(text) {
+  const content = parse(text);
+  const { "ci-status": job } = content.jobs;
+  job.steps = [{ run: "true" }, { parallel: job.steps }, { run: "true" }];
+  return stringify(content);
+}
 
 function repositoryWith(t, files) {
   const { rootDir: root } = useRepository(t);
@@ -79,4 +88,18 @@ test("does nothing when the change cannot affect coverage", async (t) => {
 test("does nothing in a repository that does not use the action", async (t) => {
   const { root } = repositoryWith(t, { [WORKFLOW]: "on: push\njobs: {}\n" });
   assert.deepEqual(await runFilterCoverage({ repoRoot: root, files: [WORKFLOW] }), []);
+});
+
+test("reads a step in a parallel group between other steps", { skip: noCheckout }, async (t) => {
+  const grouped = { ...covered, [WORKFLOW]: inParallelGroup(covered[WORKFLOW]) };
+  const { root, commit } = repositoryWith(t, grouped);
+  commit({ [NEW_ROOT_FILE]: "" });
+  const [finding] = await runFilterCoverage({ repoRoot: root, files: [NEW_ROOT_FILE] });
+  assert.equal(finding?.rule, "uncovered-path");
+  assert.match(finding.message, /_typos\.toml/u);
+
+  const patterns = [".github/**", "src/**", NEW_ROOT_FILE];
+  commit({ [WORKFLOW]: inParallelGroup(workflow(patterns)) });
+  const files = [NEW_ROOT_FILE, WORKFLOW];
+  assert.deepEqual(await runFilterCoverage({ repoRoot: root, files }), []);
 });

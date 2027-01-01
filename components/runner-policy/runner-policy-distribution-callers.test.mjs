@@ -24,7 +24,6 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/automation-console", "public"],
   ["melodic-software/ci-workflows", "public"],
   ["melodic-software/claude-code-account-rotation", "public"],
-  ["melodic-software/claude-code-plugins", "public"],
   ["melodic-software/gh-preflight", "public"],
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
@@ -362,10 +361,7 @@ test("standards' own copies of the synced callers match their sources", async ()
 });
 
 test("every target carries the shared automation callers for its visibility", () => {
-  const everyTarget = [
-    ["pr-review-caller", "pr-review-status-caller"],
-    ["red-main-recovery-caller", "automation-event-caller"],
-  ];
+  const everyTarget = [["pr-review-caller"], ["red-main-recovery-caller"]];
   const privateTarget = [["telemetry-schedule-caller"]];
   const targets = Object.entries(manifest.targets);
   assert.ok(targets.length > 0, "expected at least one target");

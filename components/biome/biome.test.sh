@@ -78,6 +78,28 @@ printf '%s\n' \
 lint biome.json disposable-globals.ts >/dev/null
 assert_exit 'AsyncDisposableStack, DisposableStack, and SuppressedError pass noUndeclaredVariables' 0 "$?"
 assert_reported 'a constant binary expression' noConstantBinaryExpressions 'export const check = (value: string): string => "a" ?? value;'
+assert_reported 'an untyped empty array with an evolving type' noEvolvingTypes 'export const collect = (): number[] => {
+  const items = [];
+  items.push(1);
+  return items;
+};'
+assert_reported 'a variable without a type and a value' noEvolvingTypes 'export const pick = (large: boolean): number => {
+  let size;
+  if (large) {
+    size = 2;
+  } else {
+    size = 1;
+  }
+  return size;
+};'
+printf 'export const collect = (): number[] => {\n  const items: number[] = [];\n  items.push(1);\n  return items;\n};\n' >"$consumer/typed-array.ts"
+lint biome.json typed-array.ts >/dev/null
+assert_exit 'an explicitly typed empty array passes noEvolvingTypes' 0 "$?"
+printf '/** @private */\nexport const secret = 1;\n' >"$consumer/private-export.ts"
+printf 'import { secret } from "./private-export.ts";\nexport const exposed = secret;\n' >"$consumer/private-consumer.ts"
+out="$(biome lint --config-path="$consumer/biome.json" "$consumer/private-consumer.ts" 2>&1)"
+assert_exit 'importing a @private export fails' 1 "$?"
+assert_contains 'importing a @private export is reported by noPrivateImports' "$out" 'noPrivateImports'
 assert_reported 'legacy __dirname global in TypeScript' noGlobalDirnameFilename 'export const here = (): string => __dirname;'
 printf 'export const here = () => __dirname;\n' >"$consumer/legacy.mjs"
 out="$(biome lint --config-path="$consumer/biome.json" "$consumer/legacy.mjs" 2>&1)"
@@ -215,6 +237,11 @@ biome_sh format --write -- src/id.ts vendor/id.ts >/dev/null
 assert_exit 'biome.sh formats' 0 "$?"
 assert_eq 'biome.sh formats with the shared indent' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
 assert_eq 'biome.sh leaves a file that biome.json leaves out alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
+printf 'export const size = { width: 1, height: 2 };\n' >"$layered/src/joined.ts"
+printf 'export const size = {\n  width: 1,\n  height: 2,\n};\n' >"$layered/src/split.ts"
+biome_sh format --write -- src/joined.ts src/split.ts >/dev/null
+assert_eq 'biome.sh gives the same code one layout, however it was laid out before' \
+  "$(<"$layered/src/joined.ts")" "$(<"$layered/src/split.ts")"
 assert_eq 'biome.sh removes its configuration' '' "$(find "$layered/.git" -name 'biome-hook.*')"
 
 out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 2>&1)"

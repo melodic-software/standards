@@ -93,7 +93,6 @@ def _ignore_live_fd_race(entry: Path, proc_root: str, my_uid: int) -> bool:
         _is_non_dumpable(entry, my_uid)
         or is_user_manager(proc_root, int(entry.name), my_uid)
     )
-    # Invariant: an exit is final, so it is read last; read earlier, it misses a process that exits before the other reads.
     return is_exempt or _is_leaving(entry)
 
 

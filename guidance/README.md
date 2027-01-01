@@ -14,8 +14,8 @@ Read only the files whose row matches the task. Each `File` resolves relative to
 | domain.bounded-contexts | bounded contexts, context maps, core vs supporting domains, legacy coexistence | domain/bounded-contexts.md |
 | domain.domain-model | entities, value objects, aggregates, consistency boundaries, domain events, invariants, business rules | domain/domain-model.md |
 | domain.ubiquitous-language | glossary, domain vocabulary, conflicting business terms | domain/ubiquitous-language.md |
-| architecture.architecture-styles | monolith vs services, layered, hexagonal, clean, event-driven, serverless, CQRS | architecture/architecture-styles.md |
-| architecture.architecture-decisions | ADRs, quality trade-offs, build vs buy, technology or vendor selection, lock-in, technical standards, sunk cost, architecture reviews, ATAM | architecture/architecture-decisions.md |
+| architecture.architecture-styles | monolith vs services, layered, hexagonal, clean, event-driven, serverless, microkernel (plug-in), CQRS | architecture/architecture-styles.md |
+| architecture.architecture-decisions | ADRs, one-way doors, quality trade-offs, build vs buy, technology or vendor selection, lock-in, technical standards, sunk cost, architecture reviews, ATAM | architecture/architecture-decisions.md |
 | architecture.architecture-views | C4, context diagrams, arc42, viewpoints, UML, system landscape, application portfolio | architecture/architecture-views.md |
 | architecture.architecture-evolution | evolvability, legacy replacement, strangler fig, platform migration, architecture decay, reverse engineering, fitness functions, governance, drift | architecture/architecture-evolution.md |
 | architecture.quality-attributes | quality-attribute scenarios, NFRs, ISO/IEC 25010, maintainability, flexibility, conceptual integrity | architecture/quality-attributes.md |
@@ -95,4 +95,4 @@ Read only the files whose row matches the task. Each `File` resolves relative to
 | ai.model-security | prompt injection, agent permissions, sandboxing, side-effect guards, PII output filters, guardrails, OWASP LLM/Agentic Top 10, OWASP Agent Control Standard | ai/model-security.md |
 | ai.responsible-ai | AI governance, impact assessments, fairness/bias, user transparency, manipulation/exploitation, EU AI Act, NIST AI RMF, ISO/IEC 42001 | ai/responsible-ai.md |
 | ai.coding-agents | coding-agent workflow, delegation, oversight, team AI adoption | ai/coding-agents.md |
-| ai.harness-configuration | agent settings layering, hooks, permission rules/modes, plugins/skills/MCP setup, session model/effort, harness upgrades | ai/harness-configuration.md |
+| ai.harness-configuration | agent settings layering, hooks, permission rules/modes, plugins/skills/MCP setup, session model/effort, harness upgrades, agent scaffolding | ai/harness-configuration.md |

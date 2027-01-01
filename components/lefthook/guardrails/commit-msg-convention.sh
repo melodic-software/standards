@@ -16,7 +16,6 @@ if [ ! -s "$resolver" ]; then
   exit 0
 fi
 
-# Why: Git starts a hook at the top of the working tree, and each process costs about 25 ms on Windows.
 if [ -e .git ]; then
   repo_root="$PWD"
 else

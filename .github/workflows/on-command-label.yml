@@ -1,0 +1,85 @@
+name: On Command Label
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number for command dispatch.
+        required: true
+        type: string
+      command-label:
+        description: Command label to run (needs-exploration or needs-research).
+        required: false
+        type: choice
+        options: [needs-exploration, needs-research]
+        default: needs-exploration
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
+    with:
+      options-json: '{"app-label":"needs-exploration,needs-research"}'
+      run-when-disabled: false
+
+  explore:
+    name: Explore
+    strategy:
+      matrix:
+        group: [""]
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (inputs['command-label'] || github.event.label.name) == 'needs-exploration'
+    concurrency:
+      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-explore
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@v1
+    with:
+      issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: ${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  research:
+    name: Research
+    strategy:
+      matrix:
+        group: [""]
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (inputs['command-label'] || github.event.label.name) == 'needs-research'
+    concurrency:
+      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-research
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/research.yml@v1
+    with:
+      issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: ${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

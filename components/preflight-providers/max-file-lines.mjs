@@ -95,7 +95,6 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
         severity,
         file: item.file,
         message: item.message,
-        // Why: the message for a file with too many bytes names its own fixes, and splitting is none.
         remediation: item.rule === TOO_LARGE ? undefined : REMEDIATION,
       }),
     );

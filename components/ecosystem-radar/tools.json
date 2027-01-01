@@ -52,14 +52,6 @@
   ],
   "tools": [
     {
-      "id": "csharpier",
-      "label": "CSharpier",
-      "repo": "belav/csharpier",
-      "pinnedVersion": "1.4.3",
-      "tier": "third-party",
-      "scorecardCheck": true
-    },
-    {
       "id": "ast-grep",
       "label": "ast-grep",
       "repo": "ast-grep/ast-grep",
@@ -71,7 +63,7 @@
       "id": "biome",
       "label": "Biome",
       "repo": "biomejs/biome",
-      "pinnedVersion": "2.6.11",
+      "pinnedVersion": "2.6.12",
       "tier": "third-party",
       "scorecardCheck": true
     },

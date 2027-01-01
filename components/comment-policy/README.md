@@ -28,11 +28,9 @@ The comment lint's resolver,
 resolution. This repository owns the resolver and the lint. List keys are the union of both files, org entries first; legacy YAML files may
 tighten `comment_lint`, `comment_posture` or `doc_scope`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
-may opt `comment_lint` down from `block` to `report` (never `off`). Under `necessary`, concise
-local invariant/"why" comments starting with `Why:`, `Invariant:`, `Safety:`, or
-`Constraint:` (at most `class_c_max_lines` lines) pass without requiring an
-external URL. `class_c_max_lines` sets how many lines one linked or local-invariant
-comment may hold; its default is our own judgment, since no source gives a number. Keys and value types: `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json) (for legacy YAML keys, [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh) checks the accepted values).
+may opt `comment_lint` down from `block` to `report` (never `off`).
+`class_c_max_lines` sets how many lines one linked comment may hold; its default is
+our own judgment, since no source gives a number. Keys and value types: `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json) (for legacy YAML keys, [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh) checks the accepted values).
 
 ## How a repository takes it
 

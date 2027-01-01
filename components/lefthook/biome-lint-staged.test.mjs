@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import test from "node:test";
 
 import {
@@ -47,7 +49,6 @@ function commitHook(rootDir, files, { env, targets = Object.keys(files) } = {}) 
   return runHook(rootDir, targets, env);
 }
 
-// Why: Biome prints its paths with backslashes on Windows.
 const joinOutput = ({ stdout, stderr }) => (stdout + stderr).replaceAll("\\", "/");
 
 const LEFT_OUT =
@@ -508,11 +509,30 @@ test("Biome that fails does not count as a clean lint", (t) => {
   });
 });
 
+const listBiomeFolders = (rootDir) =>
+  fs.readdirSync(path.join(rootDir, ".git")).filter((name) => /biome/u.test(name));
+
 test("nothing is left behind in the git directory", (t) => {
   const rootDir = useConsumer(t, { [FILE]: log(1) });
   commitHook(rootDir, { [FILE]: log(1) + log(2) });
-  const leftovers = fs
-    .readdirSync(path.join(rootDir, ".git"))
-    .filter((name) => /biome/u.test(name));
-  assert.deepEqual(leftovers, []);
+  assert.deepEqual(listBiomeFolders(rootDir), []);
 });
+
+const skip = process.platform === "win32" && "Windows ends a process without a signal";
+for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
+  test(`${signal} leaves no configuration in the git directory`, { skip }, async (t) => {
+    const rootDir = useConsumer(t, { [FILE]: log(1) });
+    const biome = path.join(rootDir, "biome-shim");
+    fs.writeFileSync(biome, "#!/bin/sh\necho started\nsleep 1\n", { mode: 0o755 });
+    const run = path.join(STANDARDS, "components/lefthook/lib/biome-run.mjs");
+    const child = spawn(process.execPath, [run, "standards-format-js", "format", "format", FILE], {
+      cwd: rootDir,
+      env: { ...GIT_ENV, BIOME_BIN: biome },
+    });
+    await once(child.stdout, "data");
+    assert.equal(listBiomeFolders(rootDir).length, 1);
+    child.kill(signal);
+    await once(child, "close");
+    assert.deepEqual(listBiomeFolders(rootDir), []);
+  });
+}

@@ -14,7 +14,6 @@ export const STAGE_REASONS = Object.freeze({
   NO_GLOSSARIES: "no-glossaries",
 });
 
-// Why: a canonical glossary covers its directory; an additional page covers only itself.
 function isInScope(filePath, changedFiles, coversDirectory) {
   if (changedFiles.includes(filePath)) {
     return true;

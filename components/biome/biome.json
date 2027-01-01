@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "$schema": "https://biomejs.dev/schemas/latest/schema.json",
   "root": false,
   "linter": {
     "enabled": true,
@@ -84,6 +84,7 @@
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
         "noConstantBinaryExpressions": "error",
         "noDuplicateDependencies": "error",
+        "noEvolvingTypes": "error",
         "noExplicitAny": "error",
         "noImportCycles": "error",
         "noSkippedTests": "error",
@@ -137,7 +138,8 @@
       "semicolons": "always",
       "trailingCommas": "all",
       "arrowParentheses": "always",
-      "bracketSpacing": true
+      "bracketSpacing": true,
+      "expand": "never"
     }
   },
   "overrides": [

@@ -8,5 +8,9 @@ export const FIXTURE_EXEMPTION = {
 
 export async function loadFixtureVocabulary() {
   const vocabulary = await loadVocabulary();
-  return { ...vocabulary, exemptions: [...vocabulary.exemptions, FIXTURE_EXEMPTION] };
+  return {
+    ...vocabulary,
+    calledWorkflowColumns: {},
+    exemptions: [...vocabulary.exemptions, FIXTURE_EXEMPTION],
+  };
 }

@@ -62,10 +62,10 @@ test("committed switches.json validates and declares canonical vendor-neutral an
   assert.equal(meteredKeys.overrideScopes, undefined);
 
   const dependabotReview = byName.get("DEPENDABOT_REVIEW_ENABLED");
-  assert.equal(dependabotReview.scope, "repository");
+  assert.equal(dependabotReview.scope, "organization");
   assert.equal(dependabotReview.kind, "capability-opt-in");
   assert.equal(dependabotReview.unsetState, "disabled");
-  assert.equal(dependabotReview.overrideScopes, undefined);
+  assert.deepEqual(dependabotReview.overrideScopes, ["repository"]);
 
   assert.equal(byName.get("PR_REVIEW_DISABLED").scope, "repository");
   assert.equal(byName.get("PR_REVIEW_DISABLED").unsetState, "enabled");

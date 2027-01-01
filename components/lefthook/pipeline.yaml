@@ -1,7 +1,6 @@
 # No top-level settings or skip: https://lefthook.dev/configuration/remotes/
 pre-commit:
   jobs:
-    # Why: no formatter rewrites what these jobs read, so they need not wait for one.
     - name: standards-lint-unformatted
       tags:
         - lint
@@ -362,6 +361,18 @@ pre-commit:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
                   fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+                - name: standards-complexipy
+                  tags:
+                    - lint
+                    - python
+                    - complexipy
+                  script: standards-complexipy.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.py"
+                    - "**/*.py"
+                  fail_text: "Move one cohesive step of each function listed above into its own function, or return early, until its cognitive complexity is within the limit in components/complexipy/complexipy.toml of melodic-software/standards, or install the missing tool. If a file could not be processed, correct its syntax. Then stage the file and commit again. Not a fix: a '# complexipy: ignore' comment, an exclusion, or a higher limit."
                 - name: standards-ty
                   tags:
                     - lint
@@ -385,7 +396,7 @@ pre-commit:
                   glob:
                     - "*.go"
                     - "**/*.go"
-                  fail_text: "Change the code at each file:line above as its message says, or install the missing tool. The name in (parentheses) is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, or a disabled linter."
+                  fail_text: "Change the code at each file:line above as its message says, or install the missing tool. The name in [brackets] is the linter, and https://golangci-lint.run/docs/linters/ explains it. Then stage the file and commit again. Not a fix: a nolint comment without a true reason, an exclusion, or a disabled linter."
                 - name: standards-lint-toml
                   tags:
                     - lint

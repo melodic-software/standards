@@ -72,7 +72,7 @@ if [[ $(uname -s) == Linux ]]; then
   wait "$UNDUMP_PID" 2>/dev/null
 
   proc_race_rc=0
-  python3 -I "$SCRIPT_DIR/test_worktree_in_use_proc.py" || proc_race_rc=$?
+  python3 -I "$SCRIPT_DIR/../../harness/run-unittest.py" discover -s "$SCRIPT_DIR" -p test_worktree_in_use_proc.py || proc_race_rc=$?
   assert_exit "live /proc scan skips processes that exit during it while keeping fail-closed guards" 0 "$proc_race_rc"
 fi
 
@@ -87,7 +87,6 @@ if [[ $(uname -s) == Linux ]]; then
   for n in watched cwd open mapped program terminal session claimed; do
     aged_wt "$REPO_USE" "$ROOT_USE/wt-$n" "feat/use-$n"
   done
-  # Invariant: the holder reads its path from the environment, because a path among its arguments holds the folder too.
   cat >"$TEST_TMPDIR/hold.py" <<'EOF'
 import ctypes, os, pty, sys, time
 kind, ready, path = sys.argv[1], os.environ["READY"], os.environ["HOLD"]

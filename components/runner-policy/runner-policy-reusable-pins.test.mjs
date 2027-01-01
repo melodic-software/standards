@@ -64,7 +64,7 @@ test("the live policy floats first-party ci-workflows contracts on @v1 only with
       `${reference} should not retain lingering migration-only approvedShas`,
     );
   }
-  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml";
+  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml";
   const caller = (ref) =>
     `permissions:\n  contents: read\njobs:\n  scan:\n    uses: ${workflow}@${ref}\n`;
   for (const [ref, expected] of [

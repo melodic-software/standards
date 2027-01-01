@@ -18,7 +18,6 @@ if ! REFUSED_TEXT="$(sh -c "$list_command")"; then
   exit 1
 fi
 [ -n "$REFUSED_TEXT" ] || exit 0
-# Why: a repository or an agent can set another user.email, so the one of the computer decides.
 OWN_ADDRESS="$(git config --global --get user.email || git config --get user.email || true)"
 export REFUSED_TEXT OWN_ADDRESS
 
@@ -31,7 +30,6 @@ kept_message() {
   cleanup="$(git config --get commit.cleanup || true)"
   case "${GIT_EDITOR:-} $cleanup" in
     ": "* | *" verbatim" | *" whitespace" | *" scissors") printf '%s\n' "$message" ;;
-    # Why: Git removes its own comment lines after this hook, and they can name a file that the commit deletes.
     *) printf '%s\n' "$message" | git stripspace --strip-comments ;;
   esac
 }
@@ -62,7 +60,6 @@ case "$event" in
     merge_heads="$(git rev-parse --git-path MERGE_HEAD)"
     if [ -n "$found" ] && [ -f "$merge_heads" ]; then
       while read -r head; do
-        # Why: a line that the merged branch already holds is not added by this commit.
         in_merge="$(staged_findings "$head")"
         found="$(printf '%s\n' "$found" | grep -Fx -- "$in_merge" || true)"
         [ -n "$found" ] || break

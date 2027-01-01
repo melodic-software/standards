@@ -85,6 +85,16 @@ const REMEDIES = {
     { path: SCRIPT, content: "echo ok > /tmp/out.log\n" },
     { path: SCRIPT, content: 'tmp="$(mktemp)" && echo ok > "$tmp"\n' },
   ],
+  "biome-schema-version": [
+    {
+      path: "biome.json",
+      content: '{ "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json" }\n',
+    },
+    {
+      path: "biome.json",
+      content: '{ "$schema": "https://biomejs.dev/schemas/latest/schema.json" }\n',
+    },
+  ],
 };
 
 const evaluate = (file, settings = {}) => evaluatePolicyRatchets({ files: [file], ...settings });

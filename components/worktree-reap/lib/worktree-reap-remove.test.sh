@@ -250,6 +250,16 @@ assert_exit "guard head-moved: refuses removal" 1 "$?"
 assert_eq "guard head-moved: returns keep head-moved kept" "keep head-moved kept" \
   "$REMOVE_VERDICT $REMOVE_REASON $REMOVE_OUTCOME"
 
+setup_wt sub_unread landed
+printf '[submodule "broken\n' >"$CUR_WT/.gitmodules"
+guard_reason="" on_windows=false repo="$CUR_REPO"
+worktree_removal_guard "$CUR_WT" feat/sub_unread "$CUR_HD" 2>/dev/null
+assert_exit "guard submodules-unreadable: refuses removal" 1 "$?"
+assert_eq "guard submodules-unreadable: names the reason" submodules-unreadable "$guard_reason"
+printf '# none\n' >"$CUR_WT/.gitmodules"
+worktree_removal_guard "$CUR_WT" feat/sub_unread "$CUR_HD"
+assert_exit "guard submodules-unreadable: a .gitmodules without a path allows removal" 0 "$?"
+
 setup_wt fp_changed landed
 printf 'edited\n' >"$CUR_WT/README.md"
 worktree_remove_guarded \

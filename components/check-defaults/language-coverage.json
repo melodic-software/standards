@@ -19,6 +19,7 @@
         "**/*.epub",
         "**/*.jpeg",
         "**/*.jpg",
+        "**/*.mp3",
         "**/*.mp4",
         "**/*.ogg",
         "**/*.pdf",
@@ -230,14 +231,7 @@
       "application/zip",
       "application/zstd"
     ],
-    "exceptions": [
-      {
-        "file": "plugins/session-flow/skills/keep-going/scripts/vendor/tzdata-zoneinfo.zip",
-        "url": "https://files.pythonhosted.org/packages/e5/6d/b53b99a9f2766d095985947a5782f1702cabb129a34f7a802d7197af832f/tzdata-2026.3-py2.py3-none-any.whl",
-        "sha256": "40438214aeac6481180e63dc6224b1d803fd56055882bd93ded4083ce59285de",
-        "reason": "The time zone data that a skill in claude-code-plugins needs on Windows. No publisher offers this zip: it was packed by hand from the installed package tzdata 2026.3. The address is the package on PyPI, so its checksum differs, but every file inside is the same except the list of installed files (RECORD). Remove this entry when claude-code-plugins is archived."
-      }
-    ]
+    "exceptions": []
   },
   "hookJobs": {
     "standards-format-shell": {

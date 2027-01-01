@@ -16,8 +16,11 @@ tests=()
 if [[ $# -gt 0 ]]; then
   tests=("$@")
 else
-  while IFS= read -r f; do tests+=("$f"); done \
-    < <(find "$root" -name '*.test.sh' -not -path '*/.git/*' -not -path '*/node_modules/*' | sort)
+  found="$(find "$root" \( -name .git -o -name node_modules \) -prune -o -name '*.test.sh' -print | sort)" || {
+    printf 'run-tests: could not list the suites in %s; the error is above\n' "$root" >&2
+    exit 2
+  }
+  while IFS= read -r f; do [[ -z "$f" ]] || tests+=("$f"); done <<<"$found"
 fi
 
 in_ci=0
@@ -61,6 +64,7 @@ report_suite() {
   else
     passed=$((passed + 1))
     printf 'ok    %s\n' "$rel"
+    grep '^SKIP: ' <<<"$out" | sed 's/^/      | /'
   fi
 }
 

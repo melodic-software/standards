@@ -2,8 +2,8 @@ const OUTPUT_STYLES = { concise: "Concise", standard: "default" };
 const SHELLS = ["Bash", "PowerShell"];
 
 // Rule syntax: https://code.claude.com/docs/en/permissions#permission-rule-syntax
-const commandPatterns = ({ command, flag }) => {
-  if (flag) return [`${[...command, flag].join(" *")}*`];
+const commandPatterns = ({ command, argument }) => {
+  if (argument) return [`${[...command, argument].join(" *")}*`];
   const [program, ...words] = command;
   return [`${command.join(" ")}*`, `${program} -* ${words.join(" ")}*`];
 };

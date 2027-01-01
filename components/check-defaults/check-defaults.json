@@ -26,6 +26,7 @@
     "biome": true,
     "biomeIncludePlugins": true,
     "ruff": true,
+    "complexipy": true,
     "golangci": true,
     "knip": true,
     "astGrep": true,

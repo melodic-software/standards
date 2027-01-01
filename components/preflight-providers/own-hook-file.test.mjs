@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
-import { ROOT } from "../../distribution/dest-paths-index.mjs";
+import { INDEX_RELATIVE_PATH, ROOT } from "../../distribution/dest-paths-index.mjs";
 import { useDirectory, writeFiles } from "../policy-ratchets/test-repository.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 
@@ -86,7 +88,19 @@ test("own jobs and exceptions for other shared jobs pass", async (t) => {
   assert.deepEqual(await findingsOf(t, ""), []);
 });
 
-test("a repository whose lefthook.yml the sync does not manage records its reason in the manifest", async (t) => {
-  const closed = { PREFLIGHT_REPOSITORY: "melodic-software/claude-code-plugins" };
-  assert.deepEqual(await findingsOf(t, inHook("skip: true"), { env: closed }), []);
+test("only a repository whose lefthook.yml the sync manages is held to the shared jobs", async (t) => {
+  const standardsRoot = useDirectory(t);
+  for (const entry of ["components", "lefthook.yml"]) {
+    symlinkSync(path.join(ROOT, entry), path.join(standardsRoot, entry));
+  }
+  const rulesWhenManaging = async (...files) => {
+    const index = { schemaVersion: 1, targets: { [env.PREFLIGHT_REPOSITORY]: files } };
+    writeFiles(standardsRoot, { [INDEX_RELATIVE_PATH]: JSON.stringify(index) });
+    const findings = await findingsOf(t, inHook("skip: true"), { standardsRoot });
+    return findings.map(({ rule }) => rule);
+  };
+  assert.deepEqual(await rulesWhenManaging(".editorconfig"), []);
+  assert.deepEqual(await rulesWhenManaging(".editorconfig", "lefthook.yml"), [
+    "protected-hook-job",
+  ]);
 });

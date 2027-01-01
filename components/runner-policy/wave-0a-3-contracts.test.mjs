@@ -162,23 +162,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
     tightenedFromWrite: true,
   },
   {
-    name: "scan-architecture.yml",
-    role: "automations",
-    permissions: { contents: "read", "id-token": "write", issues: "write" },
-    inputs: { "options-json": JSON.stringify({ partition: "0" }) },
-    tightenedFromWrite: true,
-  },
-  {
-    name: "run-mutation-tests.yml",
-    role: "automations",
-    permissions: { contents: "read", "id-token": "write", issues: "write" },
-    inputs: {
-      "head-sha": "b".repeat(40),
-      "options-json": JSON.stringify({ "base-sha": "a".repeat(40) }),
-    },
-    tightenedFromWrite: true,
-  },
-  {
     name: "triage-work-item.yml",
     role: "issue-lane",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
@@ -212,7 +195,7 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   },
 ];
 
-test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
+test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
   for (const spec of SINGLE_ROLE_AI_CAPABILITIES) {
     const prefix = prefixOf(spec.role);
     for (const secrets of [

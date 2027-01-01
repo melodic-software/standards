@@ -31,7 +31,7 @@ import {
 } from "./naming-rules.mjs";
 import { originRepository } from "./origin-repository.mjs";
 import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./platform-boundary.mjs";
-import { checkQueueReuse } from "./queue-reuse.mjs";
+import { checkRunGraph } from "./run-graph.mjs";
 import {
   ConfigurationError,
   DEFAULT_VOCABULARY_PATH,
@@ -298,7 +298,11 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
   );
   return [
     ...workflows.flatMap((workflow) => lintWorkflow(workflow, repositoryConfig, privateWorkflows)),
-    ...checkQueueReuse(workflows),
+    ...checkRunGraph(workflows, {
+      recordedColumns: vocabulary.calledWorkflowColumns,
+      repository,
+      hasReason: ({ exemptions }) => isWaived(exemptions, "run-graph-columns"),
+    }),
   ];
 }
 

@@ -210,8 +210,15 @@ _lane_read_automation_down() {
   return 2
 }
 
+_lane_show_first_file() {
+  local entry
+  entry="$(git -C "$1" ls-tree --name-only "$2" -- "${@:3}" 2>/dev/null)" || return 1
+  [[ -z "$entry" ]] || git -C "$1" show "$2:${entry%%$'\n'*}" 2>/dev/null
+}
+
 lane_workspace_environment_down() {
-  local rc=0 home_rc=0
+  local rc=0 home_rc=0 notes
+  local -a homes=(config docs/conventions)
   [[ -n "$2" ]] || return 1
   _lane_read_automation_down "$1" "$2" || rc=$?
   if ((rc == 2)); then
@@ -228,12 +235,12 @@ lane_workspace_environment_down() {
     LANE_DOWN_WHY="automation.json on the default branch may declare a Workspace environment down command, but it $LANE_HOME_WHY"
     return 0
   fi
-  if ((home_rc == 0)); then
-    grep -qw down < <(git -C "$1" show "$2:$LANE_CONV_HOME/workspace-environment.md" 2>/dev/null)
-    return
-  fi
-  grep -qw down < <(git -C "$1" show "$2:config/workspace-environment.md" 2>/dev/null ||
-    git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
+  ((home_rc != 0)) || homes=("$LANE_CONV_HOME")
+  notes="$(_lane_show_first_file "$1" "$2" "${homes[@]/%//workspace-environment.md}")" || {
+    LANE_DOWN_WHY="workspace-environment.md on the default branch may declare a Workspace environment down command, but it was not read, because this clone lacks git objects. Fix: git -C $1 fetch --refetch origin"
+    return 0
+  }
+  grep -qw down <<<"$notes"
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
