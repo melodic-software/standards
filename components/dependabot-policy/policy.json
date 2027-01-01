@@ -68,8 +68,7 @@
           "@google/*",
           "@openai/*",
           "react",
-          "react-dom",
-          "pyright"
+          "react-dom"
         ],
         "nuget": ["Microsoft.*", "System.*", "Aspire.*"],
         "dotnet-sdk": ["*"],
