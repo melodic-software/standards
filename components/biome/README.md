@@ -124,7 +124,7 @@ as staged and as committed in `HEAD`, and the stricter one applies:
 
 | `automation.json` | Hooks |
 | --- | --- |
-| Biome mode `enforcing` or `auto` | the three layers |
+| Biome mode `enforcing` or `auto` | the three layers, at a commit without the [rules that read other files](#rules-that-read-other-files) |
 | `checks.runChecks.biome` is `false` or has `enabled: false`, or there is no `automation.json` | only the repository's own file; skipped without one |
 | Biome mode `advisory`, or `checks.staticAnalysis.tools.biome.enabled` is `false` while `checks.runChecks.biome` is not set | skipped |
 
@@ -173,6 +173,18 @@ early returns; fix `useMaxParams` by grouping co-traveling arguments into a
 named parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
 rather than adding inline suppressions.
+
+## Rules that read other files
+
+Nine rules, listed as `CROSS_FILE_RULES` in
+[`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs), follow imports or need types, for
+example `noImportCycles` and `noFloatingPromises`. Each of them makes Biome read the whole
+repository: one file then takes 2 to 3 seconds of processor time instead of 0.04. So
+`standards-lint-js` leaves them out at a commit, together with the report of an unused
+`biome-ignore`, and they stay on in the push check, `biome.sh`, `gh preflight check` and CI.
+
+The test of the layers fails when a rule outside the list makes Biome read the whole
+repository.
 
 ## Import boundaries
 

@@ -224,54 +224,23 @@ test("an override of the repository applies to the old content too", (t) => {
   assertPasses(commitHook(rootDir, { [FILE]: "alert(1);\nexport const a = 1;\n" }), "1");
 });
 
-const FLOATING = "lint/nursery/noFloatingPromises";
-const ASYNC_GO =
-  "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
-const IMPORT_GO = 'import { go } from "./go.ts";\n\n';
-const callsTo = (first, second) =>
-  `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
-const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
-
-test("an edited old error that Biome sees only through another file is left to CI, without a count", (t) => {
-  const rootDir = useTyped(t, `${IMPORT_GO}go(1);\n`);
-  const run = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(2);\n` });
-  assertPasses(run, undefined);
-  assert.match(
-    run.stderr,
-    /^standards-lint-js: did not compare 1 finding\(s\) .* CI compares them /mu,
+test("a finding that Biome makes only with other files is left to the push check and CI", (t) => {
+  const file = "src/use.ts";
+  const rootDir = useConsumer(t, {
+    "src/go.ts":
+      "export async function go(): Promise<number> {\n  return await Promise.resolve(1);\n}\n",
+    [file]: "export const a = 1;\n",
+  });
+  const call = 'import { go } from "./go.ts";\n\ngo();\n';
+  const ignored = call.replace(
+    "\ngo();",
+    "\n// biome-ignore lint/nursery/noFloatingPromises: the process waits for it\ngo();",
   );
-  assert.match(run.stderr, /^src\/use\.ts:3: \[lint\/nursery\/noFloatingPromises\] /mu);
-  assert.doesNotMatch(run.stderr, /before, \d+ now/u);
-});
-
-test("an error that Biome sees only through another file is refused in a new file", (t) => {
-  const rootDir = useConsumer(t, { "src/go.ts": ASYNC_GO });
-  const { status, stderr } = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(1);\n` });
-  assert.equal(status, 1);
-  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-});
-
-test("an old error of another file does not hide a new error of the same rule", (t) => {
-  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
-  const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
-  assert.equal(status, 1);
-  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
-});
-
-test("two errors of one rule on one line are told apart by their columns", (t) => {
-  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
-  const change = { "src/use.ts": callsTo("go(1); save(1);", "save.name;") };
-  const { status, stderr } = commitHook(rootDir, change);
-  assert.equal(status, 1);
-  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
-  assert.match(stderr, /^standards-lint-js: did not compare 1 finding/mu);
-});
-
-test("an edited old error passes beside an old error of another file", (t) => {
-  const rootDir = useTyped(t, callsTo("go(1);", "save(1);"));
-  const run = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(2);") });
-  assertPasses(run, "1");
+  for (const mode of ["auto", "enforcing"]) {
+    assertPasses(commitHook(rootDir, { ...settings(mode), [file]: call }), undefined);
+    assertPasses(commitHook(rootDir, { "src/new.ts": ignored }), undefined);
+    commitFiles(rootDir, { [file]: "export const a = 1;\n" });
+  }
 });
 
 test("the settings of a folder apply to the old content too", (t) => {

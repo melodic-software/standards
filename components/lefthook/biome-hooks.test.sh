@@ -335,8 +335,10 @@ check_layered_biome_config() {
   assert_exit "$label: the repository file overrides an org rule" 0 "$?"
   printf 'import { load } from "./loader.ts";\n\nload();\n' >"$dir/floating.ts"
   hook_out="$(run_biome_job "$dir" standards-lint-js)"
-  assert_exit "$label: the other org rules stay on" 1 "$?"
-  assert_contains "$label: a rule that follows imports works" "$hook_out" 'lint/nursery/noFloatingPromises'
+  assert_exit "$label: the commit hook leaves a rule that follows imports to the push check" 0 "$?"
+  hook_out="$(cd "$dir" && sh "$root/components/biome/biome.sh" lint floating.ts 2>&1)"
+  assert_exit "$label: biome.sh applies a rule that follows imports" 1 "$?"
+  assert_contains "$label: the rule that follows imports is named" "$hook_out" 'lint/nursery/noFloatingPromises'
   git -C "$dir" rm -qf floating.ts
 
   printf 'a {\n  colr: red;\n}\n' >"$dir/page.css"
@@ -403,7 +405,8 @@ SH
   for job in standards-format-js standards-lint-js; do
     RECEIVED_CONFIG="$work/received.json" run_biome_job "$dir" "$job" >/dev/null
     node -p 'const { linter } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-      [...new Set(Object.values(linter?.rules ?? { all: "kept" }))].join()' "$work/received.json"
+      const groups = Object.values(linter?.rules ?? {});
+      groups.length > 0 && groups.every((level) => level === "off") ? "off" : "kept"' "$work/received.json"
   done
 }
 assert_eq 'standards-format-js turns every lint rule off and standards-lint-js keeps them' $'off\nkept' "$(check_rules_of_each_step)"

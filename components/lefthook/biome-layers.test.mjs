@@ -7,7 +7,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import { RULE_GROUPS } from "./lib/biome-layers.mjs";
+import { RULE_GROUPS, writeLayeredConfig } from "./lib/biome-layers.mjs";
 
 const LAYERS_SCRIPT = path.join(import.meta.dirname, "lib", "biome-layers.mjs");
 const NOT_GROUPS = new Set(["preset", "recommended"]);
@@ -54,3 +54,29 @@ for (const name of ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"])
     assert.deepEqual(writeLayers(t, [name]), { status: 0, stderr: "", ownLayers: [name] });
   });
 }
+
+test("without the cross-file rules Biome reads only the files that it is asked to check", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "biome-layers-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const launcher = createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome");
+  fs.mkdirSync(path.join(root, "other"));
+  fs.writeFileSync(path.join(root, "other", "biome.json"), '{ "root": true }\n');
+  fs.writeFileSync(path.join(root, "a.js"), "export const a = 1;\n");
+
+  const readsOtherFolder = (withCrossFileRules) => {
+    const configPath = path.join(root, "layers.json");
+    writeLayeredConfig({
+      repositoryRoot: root,
+      configPath,
+      withComplexity: true,
+      withCrossFileRules,
+    });
+    const args = [launcher, "lint", "--vcs-enabled=false", `--config-path=${configPath}`, "a.js"];
+    const { stdout, stderr } = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
+    assert.match(stdout + stderr, /Checked 1 file|nested root configuration/u);
+    return (stdout + stderr).includes("nested root configuration");
+  };
+
+  assert.equal(readsOtherFolder(false), false);
+  assert.equal(readsOtherFolder(true), true);
+});
