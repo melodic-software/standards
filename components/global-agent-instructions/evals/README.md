@@ -6,7 +6,7 @@ They answer one question: is a proposed text of [`instructions.md`](../instructi
 
 1. Write test tasks without showing the rule text, including tasks where the rule must not act.
 2. If agents already do it without the rule, don't add it.
-3. Test with and without the rule, then repeat on new tasks.
+3. Test with and without the rule, then repeat on new tasks. A wording that was changed after its tasks were seen counts only when it also passes on tasks by an author who does not know the wording.
 4. Run the whole text through the final test.
 5. Repeat for each new model.
 
