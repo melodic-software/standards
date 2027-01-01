@@ -100,6 +100,10 @@
       "reason": "Settings or input of one program, which reports an error in them itself."
     },
     {
+      "globs": ["**/codex.rules"],
+      "reason": "Command rules for Codex, in Starlark: no check in use reads this language, and Codex reports a syntax error when it loads the file."
+    },
+    {
       "globs": ["**/*.winget"],
       "reason": "YAML under a name of its own: yamllint found nothing in these files."
     },
