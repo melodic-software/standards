@@ -11,7 +11,8 @@ owns names in general; this file owns only on/off switches.
 - **A switch that turns off a default-on behavior is named `<THING>_DISABLED`.**
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
-  (`PR_TESTS_DISABLED`, `PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
+  (`PR_TESTS_DISABLED`, `PR_REVIEW_DISABLED`, `PR_REVIEW_STATUS_DISABLED`,
+  `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
   Actions (`WORKFLOWS_DISABLED`) and per-provider kill
   switches (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
@@ -94,6 +95,7 @@ person).
 | `WORKFLOWS_DISABLED` | Organization | Kill switch | On (`enabled`) | Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. Unset leaves every workflow on. |
 | `PR_TESTS_DISABLED` | Organization | Stage opt-out | On (`enabled`) | Leaves out the tests, which are the checks that execute the code, in pull request runs. Static analysis still runs, the merge queue runs the tests before the merge, and a run that a person starts by hand runs them too. Meant for private repositories, where each run costs minutes. Unset runs the tests in pull requests. |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated pull request code review; unset leaves code review enabled. |
+| `PR_REVIEW_STATUS_DISABLED` | Organization | Stage opt-out | On (`enabled`) | Leaves out the job that writes the commit status Pull Request Review. The reviews themselves still run, and the label needs-human still withdraws a pass. So the switch can only block a merge, never allow one: where a repository requires this status, a commit without it waits. Meant for private repositories that do not require it, where each run costs minutes. Unset writes the status. |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated security review; unset leaves security review enabled. |
 | `ANTHROPIC_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Kill switch disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
 | `OPENAI_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
