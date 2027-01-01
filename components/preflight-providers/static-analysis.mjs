@@ -129,6 +129,7 @@ function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, work
     GITHUB_STEP_SUMMARY: os.devNull,
     GITHUB_WORKSPACE: repoRoot,
     RUNNER_TEMP: workDir,
+    STANDARDS_DIR: getStandardsRoot(),
   };
 
   const options = output("options");
@@ -149,7 +150,6 @@ function runEngine({ checkId, tools, repoRoot, base, env, resolver, engine, work
       ...shared,
       GITHUB_OUTPUT: outcomes,
       OPTIONS_JSON: optionsJson,
-      STANDARDS_DIR: getStandardsRoot(),
       STATIC_ANALYSIS_DEFAULT_BRANCH: branchName(defaultBranch),
     },
     repoRoot,
