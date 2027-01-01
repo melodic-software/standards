@@ -12,8 +12,9 @@ correctness.
   globals. It only names `standards-lua` as its base.
 
 These files are not synced. The CI check is the action `check-lua` of
-`ci-workflows`, which also pins the tool versions. No repository has Lua code of
-its own yet, so no workflow calls it. The commit hook runs by
+`ci-workflows`, which also pins the tool versions. Here,
+`_pr-language-checks.yml` runs it on these settings and their fixtures. No other
+repository calls it yet, because none has Lua code. The commit hook runs by
 default in [`pipeline.yaml`](../lefthook/pipeline.yaml) (`default.yaml`), with
 [`lua.yaml`](../lefthook/lua.yaml) kept as a standalone slice.
 
