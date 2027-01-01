@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { test } from "node:test";
+import { text } from "node:stream/consumers";
+import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 
 import { parse as parseYaml } from "yaml";
@@ -102,6 +107,69 @@ test("resolveToolSpec defaults to process.arch and fails closed on unknown tools
     assert.throws(() => resolveToolSpec("yq", badArch), /Unsupported architecture/u);
   }
 });
+
+async function installFromServer(t: TestContext, size: number, statesSize: boolean) {
+  const server = http.createServer((_request, response) => {
+    const body = Buffer.alloc(size);
+    if (!statesSize) {
+      response.write(body);
+    }
+    response.end(statesSize ? body : undefined);
+  });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "install-tool-"));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`;
+  const [bin, downloads] = [path.join(folder, "bin"), path.join(folder, "downloads")];
+  fs.mkdirSync(bin);
+  fs.mkdirSync(downloads);
+  fs.writeFileSync(
+    path.join(bin, "curl"),
+    `#!/usr/bin/env bash
+PATH="\${PATH#*:}" exec curl "\${@:1:$#-2}" --retry 0 --proto =http --noproxy '*' -- ${address}
+`,
+    { mode: 0o755 },
+  );
+  const child = spawn(process.execPath, [path.join(REPO_ROOT, INSTALL_TOOL), "yq"], {
+    env: {
+      ...process.env,
+      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+      TMPDIR: downloads,
+      RUNNER_TEMP: folder,
+    },
+  });
+  const [stdout, stderr] = await Promise.all([
+    text(child.stdout),
+    text(child.stderr),
+    once(child, "close"),
+  ]);
+  return { output: stdout + stderr, leftovers: fs.readdirSync(downloads) };
+}
+
+const DOWNLOAD_LIMIT_BYTES = 100_000_000;
+
+for (const statesSize of [true, false]) {
+  const server = statesSize ? "a server that states the size" : "a server that states no size";
+
+  test(`install-tool.ts takes a download below the limit from ${server}`, async (t) => {
+    const { output, leftovers } = await installFromServer(t, DOWNLOAD_LIMIT_BYTES - 1, statesSize);
+    assert.match(output, /\/yq: FAILED/u);
+    assert.doesNotMatch(output, /download limit/u);
+    assert.deepEqual(leftovers, []);
+  });
+
+  test(`install-tool.ts stops a download above the limit from ${server}`, async (t) => {
+    const { output, leftovers } = await installFromServer(t, DOWNLOAD_LIMIT_BYTES + 1, statesSize);
+    assert.ok(output.includes(resolveToolSpec("yq").url), output);
+    assert.match(output, /download limit of 100 MB.*MAX_DOWNLOAD_BYTES in .*install-tool\.ts/u);
+    assert.doesNotMatch(output, /\/yq: FAILED/u);
+    assert.deepEqual(leftovers, []);
+  });
+}
 
 test("version-bump policy.yaml regex pins match install-tool.ts versions and dual-arch digests", () => {
   const policy = readVersionBumpPolicy() as {

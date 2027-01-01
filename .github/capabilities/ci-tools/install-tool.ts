@@ -181,17 +181,15 @@ export function resolveToolSpec(toolName: string, arch: string = process.arch): 
   };
 }
 
+const MAX_DOWNLOAD_BYTES = 100_000_000;
+const CURL_FILE_TOO_LARGE = 63;
+
 function run(cmd: string, args: readonly string[]): void {
   execFileSync(cmd, [...args], { stdio: "inherit" });
 }
 
-function installReleaseTool(spec: ReleaseToolSpec): void {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `install-${spec.name}-`));
+function download(url: string, file: string): void {
   try {
-    const downloadPath = path.join(
-      workDir,
-      spec.archiveType === "tar.gz" ? `${spec.name}.tar.gz` : spec.name,
-    );
     run("curl", [
       "--fail",
       "--silent",
@@ -205,16 +203,36 @@ function installReleaseTool(spec: ReleaseToolSpec): void {
       "10",
       "--max-time",
       "120",
+      "--max-filesize",
+      String(MAX_DOWNLOAD_BYTES),
       "--retry",
       "8",
       "--retry-all-errors",
       "--retry-max-time",
       "300",
       "--output",
-      downloadPath,
+      file,
       "--",
-      spec.url,
+      url,
     ]);
+  } catch (error) {
+    if ((error as { status?: unknown }).status !== CURL_FILE_TOO_LARGE) {
+      throw error;
+    }
+    throw new Error(
+      `${url} is larger than the download limit of ${String(MAX_DOWNLOAD_BYTES / 1_000_000)} MB, set as MAX_DOWNLOAD_BYTES in ${import.meta.filename}`,
+    );
+  }
+}
+
+function installReleaseTool(spec: ReleaseToolSpec): void {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `install-${spec.name}-`));
+  try {
+    const downloadPath = path.join(
+      workDir,
+      spec.archiveType === "tar.gz" ? `${spec.name}.tar.gz` : spec.name,
+    );
+    download(spec.url, downloadPath);
     execFileSync("sha256sum", ["-c", "-"], {
       input: `${spec.sha256}  ${downloadPath}\n`,
       stdio: ["pipe", "inherit", "inherit"],
