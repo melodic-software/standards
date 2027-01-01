@@ -16,6 +16,20 @@ This guide is the organization default. Where a repository's own PR template, is
 `AGENTS.md` differ from it, the repository's own wins, as GitHub already prefers a repository's
 own templates over the organization's.
 
+## Missing or open content
+
+These words mean the same in every pull request and issue. Write one only where the comment in the
+template names it:
+
+- **Unknown**: the fact exists, but we do not have it.
+- **Undecided**: no choice was made.
+- **Unverified**: it is there, but nobody has checked it.
+- **Proposed**: stands in front of a text that is not agreed.
+- **Met** and **Not met**: the result of a checked acceptance criterion.
+- **None known**: nobody knows of a risk.
+
+Delete a line or section whose content will never exist. Never write "N/A".
+
 ## Pull request title
 
 Conventional Commits: `<type>[(<scope>)]: <subject>`, with `!` before the colon for a breaking
@@ -39,38 +53,51 @@ fails a pull request that carries the `do-not-merge` label.
 
 ## Pull request body
 
-Open the body with one linkage line, written as plain text, never in backticks (the gate ignores
-code spans):
-
-- `Closes #<issue>` (or `Fixes` or `Resolves`) closes the issue on merge. Use one keyword
-  per issue; across repositories, `Closes <owner>/<repo>#<issue>`.
-- `Refs: #<issue>` links an issue without closing it. Never write a disclaimer such
-  as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
-- `No related issue: <reason>` when no issue applies. The reason is required.
-
 Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification.
 
-Then fill these sections, as `## <name>` headings in this order, each with real content. Their
+Fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
 
 ### Summary
 
-What changes and why, in a sentence or two of problem context.
-
-### Fix
-
-The concrete change and how it addresses the problem. Accepted heading alias: `## Changes`.
+- **What changed:** In a few sentences.
+- **Why:**
+- Change explainer: the smallest view that makes the change clear to someone who won't read the code. Choose the form that shows it best. Larger than one screen: publish it as a pull request artifact and link it.
 
 ### Verification
 
-Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Where evidence goes: [Evidence](#evidence).
+- One table row per acceptance criterion: Criterion, Result (Met, Not met or Unverified), Evidence (link into the pull request artifact). Nothing checked at all: only "Unverified". GitHub shows its own checks; do not list them.
+- **Unverified:** Anything else that nobody checked, and why.
 
-Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
+Where evidence goes: [Evidence](#evidence).
 
-- `## Related`: Include when this change touches additional issues, PRs, or decision records beyond the line-1 linkage (one bullet per line, e.g. `- Refs: #<issue-number>`). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. Omit when line-1 linkage already covers the PR.
-- `## Loosened checks`: Include only when this PR relaxes, widens, or exempts a check, threshold, or gate. Name each loosened check, its scope, why it is safe, and its re-tightening trigger.
-- `## Follow-ups`: Include only when deferring non-blocking work: one bullet per follow-up with an explicit advisory marker and linked issue when filed.
-- `## Not verified`: Include only when a check, platform, or runtime surface could not be verified here. State what was skipped, why, and where it will be verified.
+These sections are optional. Delete one that does not apply, with its heading:
+
+### Risk
+
+- No known risk: replace the three lines with "None known".
+- **Reversibility:** Two-way door and how to roll back, or one-way door and why.
+- **Blast radius:** What might go wrong, and how far it would reach.
+- **Loosened checks:** Tests, rules or limits that become weaker.
+
+### Scope
+
+- **In scope:**
+- **Out of scope:** Deliberate exclusions that a reader could expect here.
+
+### Alternatives considered
+
+- Rejected options that a reviewer would ask about, with the reason.
+
+### Issues that the pull request closes
+
+End the body with them, as plain text, never in backticks (the gate ignores code spans):
+
+- Closes #N, for each issue that this is meant to complete, even while criteria are Unverified. Other issues: mention them in a sentence. GitHub fills "Development" from the keyword and closes the issue at the merge into the default branch.
+- `Fixes` and `Resolves` work like `Closes`. Use one keyword per issue; across repositories,
+  `Closes <owner>/<repo>#<issue>`.
+- Never write a disclaimer such as "does not close #12": GitHub closes the issue anyway, and the
+  gate reports it.
 
 A miss fails the check `PR Check Contract`. Draft from the repository's PR template, else the
 `melodic-software/.github` default; `gh pr create --body` skips the template.
@@ -137,18 +164,42 @@ The canonical `Work status` values (SSOT: [`fields.json`](https://github.com/mel
 
 The sections, each defined once:
 
-- `Goal` (required when filing; every type): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
-- `Questions for @[person]` (optional; every type): Decisions and steps only this person can make or do, each with a recommendation.
-- `Open questions` (optional; every type): What an agent must still find out, as a plain list. An answer moves to "Decisions".
-- `Acceptance criteria` (required before work starts; every type): One result per item with its proof: "Result. Proof: how it is checked." Where evidence goes: [Evidence](#evidence).
-- `Constraints` (optional; every type): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
-- `Out of scope` (optional; every type): What a reader could reasonably expect here but this issue does not do.
-- `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. If there is none: "Not agreed yet."
-- `Actual behavior` (required when filing; Bug): What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code.
-- `Steps to reproduce` (optional; Bug): The shortest command or steps that show it.
-- `Root cause` (optional; Bug): The checked cause. A guess belongs in "Open questions".
-- `Context` (optional; every type): Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked.
-- `Decisions` (optional; every type; folded in a `<details>` block): What was decided, by whom, when and why, newest first. Includes the approval of the goal.
+- `Goal` (required when filing; Feature, Task): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
+- `Summary` (required when filing; Bug): What fails, where and for whom, in one or two sentences.
+- `Environment` (required when filing; Bug):
+  - **Version:** The version that showed the failure. If it is missing: "Unknown".
+  - **Commit:** If that version is not a release.
+  - **Operating system:** With the browser or runtime, if one was involved. If it is missing: "Unknown".
+- `Reproduction` (required when filing; Bug):
+  - **Steps:** Minimal steps to reproduce. Nobody has reproduced them: start with "Unverified". No steps: "Unknown".
+  - **Trigger:** The one condition that sets it off.
+  - **Frequency:** How often it fails, out of how many tries. If it is missing: "Unknown".
+- `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. Not agreed: start with "Proposed". No proposal: "Undecided".
+- `Actual behavior` (required when filing; Bug): What happens instead. Observed or reported facts only.
+- `Evidence` (optional; Bug): What shows the failure without running it. Long logs go into an issue artifact.
+  - **Screenshot:**
+  - **Recording:**
+  - **Logs:**
+- `Acceptance criteria` (required before work starts; every type): One testable result per item, with its verification method. If it is missing: "Undecided". Where evidence goes: [Evidence](#evidence).
+- `Constraints` (optional; Feature, Task): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
+- `Key interfaces` (optional; Bug): Names and contracts that the fix touches. No file paths.
+- `Out of scope` (optional; every type): Deliberate exclusions that a reader could expect here.
+- `Diagnosis` (required when filing; Bug):
+  - **Root cause:** Only when proven. If it is missing: "Unknown".
+  - **Hypotheses:** Possible causes, until one is proven.
+- `Open questions` (optional; every type): What research or a test can still answer. Decisions go into the pinned comment "Action required".
+- `Context` (optional; every type): Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field "Relationships".
+- `Original report` (optional; Bug): The first message about the bug, if someone else sent it.
+  - **Quote:** Verbatim, with who wrote it. If it is missing: "Unknown".
+  - **Source:** Permalink to the message.
+- `Decision log` (optional; every type; a `<details>` block with this name as its `<summary>`, without a heading): Each decision, with who, when and why.
+
+### Action required
+
+What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
+its text. The comment has one item for each decision or step, and each item has one person, who is
+mentioned in it and assigned to the issue. Afterwards the answer goes into the decision log, and the
+comment is unpinned.
 
 ## Routing labels
 
@@ -175,5 +226,5 @@ label, and intake triage takes it from there.
 ## Named readers
 
 - `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs` (`npm run lint:contract-docs`): generates this file from `components/pr-convention-policy/policy.json`, `components/issue-body-contract/contract.json`, and `components/issue-fields/fields.json`.
-- `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): links contributors and agents here for full PR rules.
+- `melodic-software/.github` `.github/PULL_REQUEST_TEMPLATE.md` (synced from `components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md`): generated by the same script from the same records.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/issue-tracker.md`, `standards/engineering/naming.md`, `standards/engineering/deterministic-artifact-scaffolding.md`, `components/issue-body-contract/README.md`, and `components/pr-convention-policy/README.md`.

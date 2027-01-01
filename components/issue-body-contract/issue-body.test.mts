@@ -20,11 +20,14 @@ import {
 const COMMITTED_CONTRACT = loadIssueBodyContract();
 
 const VALID_BUG_SECTIONS = {
-  goal: "Keep scheduled workflows green so recurring automation stays reliable.",
+  summary: "The scheduled workflow `nightly.yml` fails for everyone who waits for its report.",
+  environment: { Version: "v4.2.0" },
+  reproduction: { Steps: "Open the latest run." },
   "acceptance-criteria":
     "Every listed workflow passes its next scheduled run. Proof: daily audit closes this issue.",
   "expected-behavior": "Scheduled workflows succeed within two cycles.",
   "actual-behavior": "Workflow `nightly.yml` failed on 2026-12-29 and 2026-12-30.",
+  diagnosis: { "Root cause": "Unknown" },
 } as const;
 
 const VALID_TASK_SECTIONS = {
@@ -81,18 +84,15 @@ test("loadIssueBodyContract throws clearly for missing, unparsable, or invalid f
   );
 });
 
-test("renderContractIssueBody emits sections in contract order with optional marker and trailing newline", () => {
+test("renderContractIssueBody emits sections and lines in contract order with optional marker and trailing newline", () => {
   const marker = "<!-- org/repo tracker -->";
   const body = renderContractIssueBody({
     type: "bug",
     marker,
     sections: {
-      "steps-to-reproduce": "1. Open the latest run.",
-      "actual-behavior": VALID_BUG_SECTIONS["actual-behavior"],
-      constraints: "Do not disable the schedule.",
-      goal: VALID_BUG_SECTIONS.goal,
-      "expected-behavior": VALID_BUG_SECTIONS["expected-behavior"],
-      "acceptance-criteria": VALID_BUG_SECTIONS["acceptance-criteria"],
+      "out-of-scope": "Workflows that are disabled.",
+      ...VALID_BUG_SECTIONS,
+      reproduction: { Frequency: "2 of 2", Steps: "1. Open the latest run.\n2. Read its log." },
     },
   });
 
@@ -101,13 +101,19 @@ test("renderContractIssueBody emits sections in contract order with optional mar
   assert.deepEqual(
     parseBodySections(body).map((section) => section.heading),
     [
-      "Goal",
-      "Acceptance criteria",
-      "Constraints",
+      "Summary",
+      "Environment",
+      "Reproduction",
       "Expected behavior",
       "Actual behavior",
-      "Steps to reproduce",
+      "Acceptance criteria",
+      "Out of scope",
+      "Diagnosis",
     ],
+  );
+  assert.equal(
+    parseBodySections(body)[2]?.content,
+    "**Steps:**\n\n1. Open the latest run.\n2. Read its log.\n\n**Frequency:** 2 of 2",
   );
   assert.deepEqual(validateIssueBody(body, { type: "bug" }), []);
 });
@@ -116,6 +122,7 @@ test("renderContractIssueBody derives heading level and text from the contract",
   const contract: IssueBodyContract = {
     schemaVersion: 2,
     headingLevels: [3, 4],
+    templateComment: "Write the content.",
     sections: {
       summary: { heading: "Summary", requiredFrom: "filing", description: "Short summary." },
       proof: { heading: "Proof", requiredFrom: "ready", description: "Verification." },
@@ -146,13 +153,13 @@ test("renderContractIssueBody wraps folded sections in details and parseBodySect
     sections: {
       ...VALID_TASK_SECTIONS,
       context: "Existing automation renders markdown directly.",
-      decisions: "- 2026-12-30: Adopt shared contract renderer.",
+      "decision-log": "- 2026-12-30: Adopt shared contract renderer.",
     },
   });
 
   assert.ok(
     body.includes(
-      "<details>\n<summary>Decisions</summary>\n\n## Decisions\n\n- 2026-12-30: Adopt shared contract renderer.\n\n</details>\n",
+      "<details>\n<summary>Decision log</summary>\n\n- 2026-12-30: Adopt shared contract renderer.\n\n</details>\n",
     ),
   );
 
@@ -165,7 +172,11 @@ test("renderContractIssueBody wraps folded sections in details and parseBodySect
       content: VALID_TASK_SECTIONS["acceptance-criteria"],
     },
     { heading: "Context", level: 2, content: "Existing automation renders markdown directly." },
-    { heading: "Decisions", level: 2, content: "- 2026-12-30: Adopt shared contract renderer." },
+    {
+      heading: "Decision log",
+      level: undefined,
+      content: "- 2026-12-30: Adopt shared contract renderer.",
+    },
   ]);
   assert.deepEqual(validateIssueBody(body, { type: "task" }), []);
 });
@@ -204,26 +215,27 @@ test("renderContractIssueBody rejects unknown types, unknown sections, empty val
     () =>
       renderContractIssueBody({
         type: "bug",
-        sections: {
-          goal: VALID_BUG_SECTIONS.goal,
-          "expected-behavior": VALID_BUG_SECTIONS["expected-behavior"],
-          "actual-behavior": VALID_BUG_SECTIONS["actual-behavior"],
-        },
+        sections: { ...VALID_BUG_SECTIONS, environment: { Version: " " } },
       }),
-    /Missing required section "acceptance-criteria" for issue type "bug"/u,
+    /Section "environment" for issue type "bug" must not be empty/u,
   );
   assert.throws(
     () =>
       renderContractIssueBody({
         type: "bug",
-        sections: {
-          "acceptance-criteria": VALID_BUG_SECTIONS["acceptance-criteria"],
-          "expected-behavior": VALID_BUG_SECTIONS["expected-behavior"],
-          "actual-behavior": VALID_BUG_SECTIONS["actual-behavior"],
-        },
+        sections: { ...VALID_BUG_SECTIONS, environment: { Browser: "Firefox" } },
       }),
-    /Missing required section "goal" for issue type "bug"/u,
+    /Unknown line "Browser" in section "Environment"/u,
   );
+  for (const key of ["acceptance-criteria", "summary"]) {
+    const sections = Object.fromEntries(
+      Object.entries(VALID_BUG_SECTIONS).filter(([name]) => name !== key),
+    );
+    assert.throws(
+      () => renderContractIssueBody({ type: "bug", sections }),
+      new RegExp(`Missing required section "${key}" for issue type "bug"`, "u"),
+    );
+  }
 });
 
 test("parseBodySections ignores headings inside backtick and tilde fenced code blocks", () => {
@@ -290,9 +302,9 @@ test("parseBodySections preserves internal details blocks while stripping folded
     "</details>",
     "",
     "<details>",
-    "<summary>Decisions</summary>",
+    "<summary>Decision log</summary>",
     "",
-    "## Decisions",
+    "- Keep it.",
     "",
     "</details>",
   ].join("\n");
@@ -300,27 +312,16 @@ test("parseBodySections preserves internal details blocks while stripping folded
   const parsed = parseBodySections(body);
   assert.equal(parsed.length, 2);
   assert.ok(parsed[0]?.content.includes("<summary>Logs</summary>"));
-  assert.equal(parsed[1]?.heading, "Decisions");
-  assert.equal(parsed[1]?.content, "");
+  assert.ok(parsed[0]?.content.endsWith("</details>"));
+  assert.equal(parsed[1]?.heading, "Decision log");
+  assert.equal(parsed[1]?.content, "- Keep it.");
 });
 
 test("validateIssueBody rejects missing, empty, duplicate, and unknown headings and honors requiredStages", () => {
-  const filingOnly = [
-    "### goal",
-    "",
-    "Fix broken audit.",
-    "",
-    "## Expected behavior",
-    "",
-    "Audit passes.",
-    "",
-    "## Actual behavior",
-    "",
-    "Audit fails.",
-  ].join("\n");
+  const filingOnly = ["### goal", "", "Fix broken audit."].join("\n");
 
-  assert.deepEqual(validateIssueBody(filingOnly, { type: "bug", requiredStages: ["filing"] }), []);
-  assert.deepEqual(validateIssueBody(filingOnly, { type: "bug" }), [
+  assert.deepEqual(validateIssueBody(filingOnly, { type: "task", requiredStages: ["filing"] }), []);
+  assert.deepEqual(validateIssueBody(filingOnly, { type: "task" }), [
     'Missing required section "Acceptance criteria"',
   ]);
 
@@ -466,7 +467,13 @@ function generateSyntheticContract(rng: Prng): IssueBodyContract {
     };
   }
 
-  return { schemaVersion: 2, headingLevels: levels, sections, types };
+  return {
+    schemaVersion: 2,
+    headingLevels: levels,
+    templateComment: "Write the content.",
+    sections,
+    types,
+  };
 }
 
 function buildSectionInput(
@@ -524,14 +531,16 @@ test("property: rendered synthetic contracts round-trip through parseBodySection
       assert.ok(body.startsWith(`${marker}\n\n`));
     }
 
-    const parsed = parseBodySections(body, contract.headingLevels);
+    const parsed = parseBodySections(body, contract);
     assert.deepEqual(
       parsed.map((section) => section.heading),
       expectedOrder.map((key) => contract.sections[key]?.heading),
     );
     assert.deepEqual(
       parsed.map((section) => section.level),
-      expectedOrder.map(() => contract.headingLevels[0]),
+      expectedOrder.map((key) =>
+        contract.sections[key]?.folded === true ? undefined : contract.headingLevels[0],
+      ),
     );
     assert.deepEqual(
       parsed.map((section) => section.content),
@@ -611,13 +620,21 @@ test("property: contract mutations (add required, remove allowed, rename heading
       sections: input,
       contract: renamedContract,
     });
-    assert.ok(renamedBody.includes(`${"#".repeat(contract.headingLevels[0] ?? 2)} ${newHeading}`));
-    assert.deepEqual(validateIssueBody(renamedBody, { type, contract: renamedContract }), []);
-    const staleErrors = validateIssueBody(body, { type, contract: renamedContract });
     assert.ok(
-      staleErrors.some((error) => error.includes(`Unknown heading "${originalDef.heading}"`)),
-      staleErrors.join("\n"),
+      renamedBody.includes(
+        originalDef.folded === true
+          ? `<summary>${newHeading}</summary>`
+          : `${"#".repeat(contract.headingLevels[0] ?? 2)} ${newHeading}`,
+      ),
     );
+    assert.deepEqual(validateIssueBody(renamedBody, { type, contract: renamedContract }), []);
+    if (originalDef.folded !== true) {
+      const staleErrors = validateIssueBody(body, { type, contract: renamedContract });
+      assert.ok(
+        staleErrors.some((error) => error.includes(`Unknown heading "${originalDef.heading}"`)),
+        staleErrors.join("\n"),
+      );
+    }
   }
 });
 
@@ -655,7 +672,7 @@ test("property: untrusted headings and sentinels inside fenced blocks never brea
     const taintedInput = { ...input, [targetKey]: `Observed output:\n\n${fencedPayload}` };
 
     const body = renderContractIssueBody({ type, sections: taintedInput, contract });
-    const parsed = parseBodySections(body, contract.headingLevels);
+    const parsed = parseBodySections(body, contract);
     assert.deepEqual(
       parsed.map((section) => section.heading),
       expectedOrder.map((key) => contract.sections[key]?.heading),
@@ -666,7 +683,7 @@ test("property: untrusted headings and sentinels inside fenced blocks never brea
 
 test("committed contract rejects legacy non-contract audit headings", () => {
   const legacyBody = [
-    "## Steps to reproduce",
+    "## Reproduction",
     "",
     "Run the check.",
     "",
@@ -696,7 +713,8 @@ test("committed contract rejects legacy non-contract audit headings", () => {
     'Unknown heading "Fix"',
     'Unknown heading "Severity"',
     'Unknown heading "Severity justification"',
-    'Missing required section "Goal"',
+    'Missing required section "Summary"',
+    'Missing required section "Diagnosis"',
     'Missing required section "Acceptance criteria"',
   ]) {
     assert.ok(

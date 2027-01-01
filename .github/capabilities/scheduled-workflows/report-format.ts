@@ -117,19 +117,21 @@ export interface ScheduledWorkflowIssueInput {
   readonly contract?: IssueBodyContract;
 }
 
-const ISSUE_GOAL =
-  "Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. A scheduled or follow-up job runs with nobody watching, so its work stays undone until someone acts on this list.";
+const SUMMARY =
+  "The listed scheduled workflows, follow-up workflows, and Dependabot update jobs do not run cleanly. They run with nobody watching, so their work stays undone until someone acts on this list.";
 
-const ISSUE_ACCEPTANCE_CRITERIA =
+const VERSION = "The default branch of each listed repository at the time of its newest run.";
+
+const RECOVERY_CRITERION =
   "- Every listed scheduled workflow, follow-up workflow, and Dependabot update job runs cleanly again. Proof: the daily check rewrites this list and closes this issue once every listed workflow and Dependabot job has recovered.";
 
-const FIX_CONSTRAINT =
+const FIX_CRITERION =
   "- Correct what made each listed workflow or Dependabot job fail or run out of time, then re-run it or wait for the next scheduled run.";
 
-const COUNTING_CONSTRAINT =
+const COUNTING_CRITERION =
   "- A scheduled run that passes when it is re-run counts. A manual or skipped run does not.";
 
-const NON_FIX_CONSTRAINT =
+const NON_FIX_CRITERION =
   "- Disabling the workflow, removing its schedule, ignoring the failed step, or only raising `timeout-minutes` is not a fix.";
 
 const LIMITS_SOURCE = `[the audit that sets these limits](https://github.com/${OWNER}/standards/blob/main/.github/capabilities/scheduled-workflows/report-format.ts)`;
@@ -138,7 +140,7 @@ const EXPECTED_BEHAVIOR_COMMON = `A follow-up workflow, which starts after anoth
 
 interface VisibilityIssueCopy {
   readonly marker: string;
-  readonly extraConstraints: readonly string[];
+  readonly outOfScope?: string;
   readonly expectedScheduled: string;
   readonly actualSummary: string;
   readonly stepsToReproduce: (actualHeading: string) => string;
@@ -147,7 +149,7 @@ interface VisibilityIssueCopy {
 const VISIBILITY_COPY: Readonly<Record<RepositoryVisibility, VisibilityIssueCopy>> = {
   public: {
     marker: MARKER,
-    extraConstraints: ["- A workflow that is disabled on GitHub is left out."],
+    outOfScope: "- A workflow that is disabled on GitHub.",
     expectedScheduled: `Every scheduled workflow in a public ${OWNER} repository succeeds at least once in two cycles.`,
     actualSummary:
       "scheduled workflows with no successful scheduled run in two cycles, and in at least 24 hours, follow-up workflows at or above their limit, or Dependabot update jobs that keep failing:",
@@ -159,7 +161,6 @@ const VISIBILITY_COPY: Readonly<Record<RepositoryVisibility, VisibilityIssueCopy
   },
   private: {
     marker: PRIVATE_MARKER,
-    extraConstraints: [],
     expectedScheduled: "The newest scheduled run of every workflow in this repository succeeds.",
     actualSummary: `scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled. It also lists follow-up workflows at or above their limit, and Dependabot update jobs that keep failing:`,
     stepsToReproduce: (actualHeading) =>
@@ -180,17 +181,19 @@ export function renderIssueBody({
     type: "bug",
     marker: copy.marker,
     sections: {
-      goal: ISSUE_GOAL,
-      "acceptance-criteria": ISSUE_ACCEPTANCE_CRITERIA,
-      constraints: [
-        FIX_CONSTRAINT,
-        COUNTING_CONSTRAINT,
-        ...copy.extraConstraints,
-        NON_FIX_CONSTRAINT,
-      ].join("\n"),
+      summary: SUMMARY,
+      environment: { Version: VERSION },
+      reproduction: { Steps: copy.stepsToReproduce(actualHeading) },
       "expected-behavior": `${copy.expectedScheduled} ${EXPECTED_BEHAVIOR_COMMON}`,
       "actual-behavior": `[This check](${runUrl}) found ${copy.actualSummary}\n\n${renderTable(rows)}`,
-      "steps-to-reproduce": copy.stepsToReproduce(actualHeading),
+      "acceptance-criteria": [
+        RECOVERY_CRITERION,
+        FIX_CRITERION,
+        COUNTING_CRITERION,
+        NON_FIX_CRITERION,
+      ].join("\n"),
+      ...(copy.outOfScope === undefined ? {} : { "out-of-scope": copy.outOfScope }),
+      diagnosis: { "Root cause": "Unknown" },
     },
     contract: resolvedContract,
   });

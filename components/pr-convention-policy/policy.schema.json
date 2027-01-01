@@ -6,7 +6,9 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "title", "body", "evidence"],
   "properties": {
-    "schemaVersion": { "const": 2 },
+    "schemaVersion": {
+      "const": 2
+    },
     "title": {
       "type": "object",
       "additionalProperties": false,
@@ -24,9 +26,14 @@
         "typeDescriptions": {
           "description": "What each allowed type means, keyed by type. contract-docs.mjs renders it into the filing guide, and fails unless its keys equal allowedTypes in order.",
           "type": "object",
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "requireScope": { "type": "boolean" }
+        "requireScope": {
+          "type": "boolean"
+        }
       }
     },
     "body": {
@@ -34,7 +41,9 @@
       "additionalProperties": false,
       "required": [
         "requiredSections",
+        "sectionLines",
         "closingKeywords",
+        "closingGuidance",
         "noIssueMarkers",
         "nonClosingMarkers",
         "negatedClosers"
@@ -50,25 +59,11 @@
           }
         },
         "sectionAliases": {
-          "description": "Alternative ## section headings accepted for a required section, keyed by canonical required section name.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "sectionGuidance": {
-          "description": "Author guidance per required section, keyed by section name. contract-docs.mjs renders it into the org PR template and the filing guide, and fails unless its keys equal requiredSections. A newline starts a new template line.",
-          "type": "object",
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "description": "No section has a second heading.",
+          "const": {}
         },
         "optionalSections": {
-          "description": "Conditional ## sections included only when applicable (for example Loosened checks, Follow-ups, Not verified). Absent optional sections are valid; a present optional section must carry real content.",
+          "description": "## sections that a body holds only when they apply. An absent one is valid; a present one must carry real content.",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
@@ -77,13 +72,19 @@
             "minLength": 1
           }
         },
-        "optionalSectionGuidance": {
-          "description": "Author guidance per optional section, keyed by section name. When optionalSections is present, contract-docs.mjs fails unless its keys equal optionalSections in order.",
+        "sectionLines": {
+          "description": "The lines of each section, keyed by section name. contract-docs.mjs renders them into the org PR template and the filing guide, and fails unless the keys equal requiredSections and then optionalSections, in order.",
           "type": "object",
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/sectionLine"
+            }
+          }
         },
         "briefingMaxLines": {
-          "description": "Target maximum line count for a concise PR briefing body (advisory guidance rendered into the PR template and filing guide).",
+          "description": "Target maximum line count of a body (advisory; rendered into the filing guide).",
           "type": "integer",
           "minimum": 1
         },
@@ -96,24 +97,17 @@
             "pattern": "^[A-Z][A-Za-z]*$"
           }
         },
+        "closingGuidance": {
+          "description": "How a body names the issues that it closes: the comment at the end of the org PR template, and a rule in the filing guide.",
+          "$ref": "#/$defs/commentText"
+        },
         "noIssueMarkers": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
+          "description": "A pull request without an issue says nothing about it.",
+          "const": []
         },
         "nonClosingMarkers": {
-          "description": "Markers that link an issue without closing it: a line holding only `<marker>: [owner/repo]#N`, indented at most three spaces, matched case-insensitively.",
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Z][a-z]*( [a-z]+)*$"
-          }
+          "description": "Other issues are mentioned in a sentence, without a marker.",
+          "const": []
         },
         "negatedClosers": {
           "description": "A closing reference preceded by a disclaimer fails outright, because GitHub's parser ignores the disclaimer and still closes the issue. The disclaimer is searched among the last `wordWindow` words between the previous `.!?;,` and the keyword.",
@@ -125,27 +119,40 @@
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z]+$" }
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z]+$"
+              }
             },
             "triggerSuffixes": {
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z']+$" }
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z']+$"
+              }
             },
             "affirmativePhrases": {
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z]+ [a-z]+$" }
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z]+ [a-z]+$"
+              }
             },
-            "wordWindow": { "type": "integer", "minimum": 1, "maximum": 50 }
+            "wordWindow": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
           }
         }
       }
     },
     "evidence": {
-      "description": "Where images, videos, reports and long logs belong. The one record for pull requests and issues: contract-docs.mjs and issue-templates.mjs render it into the templates and the filing guide, and gh preflight reads it to refuse a body whose evidence is in a wrong place.",
+      "description": "Where images, videos, reports and long logs belong. The one record for pull requests and issues: contract-docs.mjs renders it into the filing guide, and gh preflight reads it for its scaffold and to refuse a body whose evidence is in a wrong place.",
       "type": "object",
       "additionalProperties": false,
       "required": ["guidance", "exampleGuidance", "places", "wrongPlaces"],
@@ -165,8 +172,12 @@
           "additionalProperties": false,
           "required": ["pullRequest", "issue"],
           "properties": {
-            "pullRequest": { "$ref": "#/$defs/evidencePlace" },
-            "issue": { "$ref": "#/$defs/evidencePlace" }
+            "pullRequest": {
+              "$ref": "#/$defs/evidencePlace"
+            },
+            "issue": {
+              "$ref": "#/$defs/evidencePlace"
+            }
           }
         },
         "wrongPlaces": {
@@ -177,7 +188,10 @@
             "additionalProperties": false,
             "required": ["rule"],
             "properties": {
-              "rule": { "type": "string", "minLength": 1 },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
               "patterns": {
                 "description": "Regular expressions for one line of a body, in the syntax that Go (RE2) and JavaScript share. {repository} stands for the owner and name of the repository that the body is for. When a pattern has a group, the first one holds the text to show. A rule without patterns is not checked.",
                 "type": "array",
@@ -186,7 +200,9 @@
                 "items": {
                   "type": "string",
                   "minLength": 1,
-                  "not": { "pattern": "\\(\\?<?[=!]|\\\\[1-9]" }
+                  "not": {
+                    "pattern": "\\(\\?<?[=!]|\\\\[1-9]"
+                  }
                 }
               }
             }
@@ -205,14 +221,22 @@
           "additionalProperties": false,
           "required": ["preferDraft", "fallbackHoldLabels", "guidance"],
           "properties": {
-            "preferDraft": { "type": "boolean" },
+            "preferDraft": {
+              "type": "boolean"
+            },
             "fallbackHoldLabels": {
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "minLength": 1 }
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            "guidance": { "type": "string", "minLength": 1 }
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "mergeQueuePushGuard": {
@@ -220,8 +244,14 @@
           "additionalProperties": false,
           "required": ["field", "guidance"],
           "properties": {
-            "field": { "type": "string", "minLength": 1 },
-            "guidance": { "type": "string", "minLength": 1 }
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "prePrParity": {
@@ -233,9 +263,15 @@
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "minLength": 1 }
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            "guidance": { "type": "string", "minLength": 1 }
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "reviewBarrier": {
@@ -243,7 +279,10 @@
           "additionalProperties": false,
           "required": ["guidance"],
           "properties": {
-            "guidance": { "type": "string", "minLength": 1 }
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "heuristicGuardBaseline": {
@@ -251,7 +290,10 @@
           "additionalProperties": false,
           "required": ["guidance"],
           "properties": {
-            "guidance": { "type": "string", "minLength": 1 }
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "convergenceCircuitBreaker": {
@@ -259,8 +301,14 @@
           "additionalProperties": false,
           "required": ["configKey", "guidance"],
           "properties": {
-            "configKey": { "type": "string", "minLength": 1 },
-            "guidance": { "type": "string", "minLength": 1 }
+            "configKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "capabilityStates": {
@@ -274,9 +322,15 @@
               "minItems": 4,
               "maxItems": 4,
               "uniqueItems": true,
-              "items": { "type": "string", "minLength": 1 }
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            "guidance": { "type": "string", "minLength": 1 }
+            "guidance": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }
@@ -293,10 +347,48 @@
           "type": "string",
           "minLength": 1
         },
-        "subject": { "type": "string", "minLength": 1 },
-        "place": { "type": "string", "minLength": 1 },
-        "command": { "type": "string", "minLength": 1 },
-        "imageCommand": { "type": "string", "minLength": 1 }
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imageCommand": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "commentText": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "-->"
+      }
+    },
+    "sectionLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": { "missing": ["description"] },
+      "properties": {
+        "label": {
+          "description": "Written in bold in front of the content. A line without one is a comment about the section.",
+          "$ref": "#/$defs/commentText"
+        },
+        "description": {
+          "$ref": "#/$defs/commentText"
+        },
+        "missing": {
+          "description": "What to write while the content is missing.",
+          "enum": ["Unknown", "Undecided", "Unverified"]
+        }
       }
     }
   }

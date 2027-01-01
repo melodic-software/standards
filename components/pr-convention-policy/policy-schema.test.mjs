@@ -13,6 +13,9 @@ function withBody(overrides) {
   return { ...policy, body: { ...policy.body, ...overrides } };
 }
 
+const withLine = (line) =>
+  withBody({ sectionLines: { ...policy.body.sectionLines, Summary: [line] } });
+
 const { negatedClosers } = policy.body;
 const withClosers = (overrides) =>
   withBody({ negatedClosers: { ...negatedClosers, ...overrides } });
@@ -28,6 +31,12 @@ const REFUSED = {
     evidence: { ...evidence, places: { pullRequest: evidence.places.pullRequest } },
   },
   "a body without its markers": withBody({ nonClosingMarkers: undefined }),
+  "a marker that links an issue without closing it": withBody({ nonClosingMarkers: ["See"] }),
+  "a marker for a missing issue": withBody({ noIssueMarkers: ["None"] }),
+  "a second heading for a section": withBody({ sectionAliases: { Summary: ["Overview"] } }),
+  "a line without a label or a description": withLine({ missing: "Unknown" }),
+  "a line with an undefined state": withLine({ description: "Why.", missing: "Later" }),
+  "a line that closes its comment": withLine({ description: "x -->" }),
   "a briefing without a line": withBody({ briefingMaxLines: 0 }),
   "an earlier version": { ...policy, schemaVersion: 1 },
   "no trigger suffix": withClosers({ triggerSuffixes: [] }),

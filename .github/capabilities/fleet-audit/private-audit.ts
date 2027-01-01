@@ -34,8 +34,7 @@ function formatFindings(output: string, cloneDir: string): string {
   if (text.length <= MAX_FINDINGS_LENGTH) {
     return text;
   }
-  const stepsHeading =
-    loadIssueBodyContract().sections["steps-to-reproduce"]?.heading ?? "Steps to reproduce";
+  const stepsHeading = loadIssueBodyContract().sections.reproduction?.heading ?? "Reproduction";
   return `${text.slice(0, MAX_FINDINGS_LENGTH)}\n[cut here; the command under ${stepsHeading} prints the rest]`;
 }
 

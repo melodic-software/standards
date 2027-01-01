@@ -1,44 +1,44 @@
 ---
-# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json and components/pr-convention-policy/policy.json.
+# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.
 name: Feature
 about: Something new for a user.
 title: ""
 type: Feature
 ---
 
+<!--
+Comments are instructions. Write the content, then delete the comment.
+If content is still missing, write the state that the comment gives in quotes.
+If the comment gives none, or the content will never come, delete the line or section. Whoever has the content later adds it back in the same place.
+-->
+
 ## Goal
 
-<!-- Required when filing. The result and why it matters, in one to three sentences. No solution. Only the owner changes this. -->
-
-## Questions for @[person]
-
-<!-- Optional: delete this section if not used. Decisions and steps only this person can make or do, each with a recommendation. -->
+<!-- The result and why it matters, in one to three sentences. No solution. Only the owner changes this. -->
 
 ## Open questions
 
-<!-- Optional: delete this section if not used. What an agent must still find out, as a plain list. An answer moves to "Decisions". -->
+<!-- What research or a test can still answer. Decisions go into the pinned comment "Action required". -->
 
 ## Acceptance criteria
 
-<!-- Required before work starts. One result per item with its proof: "Result. Proof: how it is checked." Images, videos, reports and long logs belong in an issue artifact, added after filing: `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`. A single image may also be attached to the text itself: `gh issue edit <number> --attach ./image.png`. -->
+<!-- One testable result per item, with its verification method. "Undecided" -->
 
 ## Constraints
 
-<!-- Optional: delete this section if not used. Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone. -->
+<!-- Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone. -->
 
 ## Out of scope
 
-<!-- Optional: delete this section if not used. What a reader could reasonably expect here but this issue does not do. -->
+<!-- Deliberate exclusions that a reader could expect here. -->
 
 ## Context
 
-<!-- Optional: delete this section if not used. Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked. -->
+<!-- Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field "Relationships". -->
 
 <details>
-<summary>Decisions</summary>
+<summary>Decision log</summary>
 
-## Decisions
-
-<!-- Optional: delete this section if not used. What was decided, by whom, when and why, newest first. Includes the approval of the goal. -->
+<!-- Each decision, with who, when and why. -->
 
 </details>

@@ -1,67 +1,150 @@
 {
   "schemaVersion": 2,
   "headingLevels": [2, 3],
+  "templateComment": "Comments are instructions. Write the content, then delete the comment.\nIf content is still missing, write the state that the comment gives in quotes.\nIf the comment gives none, or the content will never come, delete the line or section. Whoever has the content later adds it back in the same place.",
   "sections": {
     "goal": {
       "heading": "Goal",
       "requiredFrom": "filing",
       "description": "The result and why it matters, in one to three sentences. No solution. Only the owner changes this."
     },
-    "questions-for-person": {
-      "heading": "Questions for @[person]",
-      "requiredFrom": "never",
-      "description": "Decisions and steps only this person can make or do, each with a recommendation."
+    "summary": {
+      "heading": "Summary",
+      "requiredFrom": "filing",
+      "description": "What fails, where and for whom, in one or two sentences."
     },
-    "open-questions": {
-      "heading": "Open questions",
+    "environment": {
+      "heading": "Environment",
+      "requiredFrom": "filing",
+      "lines": [
+        {
+          "label": "Version",
+          "description": "The version that showed the failure.",
+          "missing": "Unknown"
+        },
+        {
+          "label": "Commit",
+          "description": "If that version is not a release."
+        },
+        {
+          "label": "Operating system",
+          "description": "With the browser or runtime, if one was involved.",
+          "missing": "Unknown"
+        }
+      ]
+    },
+    "reproduction": {
+      "heading": "Reproduction",
+      "requiredFrom": "filing",
+      "lines": [
+        {
+          "label": "Steps",
+          "description": "Minimal steps to reproduce. Nobody has reproduced them: start with \"Unverified\". No steps: \"Unknown\"."
+        },
+        {
+          "label": "Trigger",
+          "description": "The one condition that sets it off."
+        },
+        {
+          "label": "Frequency",
+          "description": "How often it fails, out of how many tries.",
+          "missing": "Unknown"
+        }
+      ]
+    },
+    "expected-behavior": {
+      "heading": "Expected behavior",
+      "requiredFrom": "filing",
+      "description": "What should happen, with a link to where it was agreed. Not agreed: start with \"Proposed\". No proposal: \"Undecided\"."
+    },
+    "actual-behavior": {
+      "heading": "Actual behavior",
+      "requiredFrom": "filing",
+      "description": "What happens instead. Observed or reported facts only."
+    },
+    "evidence": {
+      "heading": "Evidence",
       "requiredFrom": "never",
-      "description": "What an agent must still find out, as a plain list. An answer moves to \"Decisions\"."
+      "description": "What shows the failure without running it. Long logs go into an issue artifact.",
+      "lines": [
+        {
+          "label": "Screenshot"
+        },
+        {
+          "label": "Recording"
+        },
+        {
+          "label": "Logs"
+        }
+      ]
     },
     "acceptance-criteria": {
       "heading": "Acceptance criteria",
       "requiredFrom": "ready",
-      "description": "One result per item with its proof: \"Result. Proof: how it is checked.\""
+      "description": "One testable result per item, with its verification method.",
+      "missing": "Undecided"
     },
     "constraints": {
       "heading": "Constraints",
       "requiredFrom": "never",
       "description": "Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone."
     },
+    "key-interfaces": {
+      "heading": "Key interfaces",
+      "requiredFrom": "never",
+      "description": "Names and contracts that the fix touches. No file paths."
+    },
     "out-of-scope": {
       "heading": "Out of scope",
       "requiredFrom": "never",
-      "description": "What a reader could reasonably expect here but this issue does not do."
+      "description": "Deliberate exclusions that a reader could expect here."
     },
-    "expected-behavior": {
-      "heading": "Expected behavior",
+    "diagnosis": {
+      "heading": "Diagnosis",
       "requiredFrom": "filing",
-      "description": "What should happen, with a link to where it was agreed. If there is none: \"Not agreed yet.\""
+      "lines": [
+        {
+          "label": "Root cause",
+          "description": "Only when proven.",
+          "missing": "Unknown"
+        },
+        {
+          "label": "Hypotheses",
+          "description": "Possible causes, until one is proven."
+        }
+      ]
     },
-    "actual-behavior": {
-      "heading": "Actual behavior",
-      "requiredFrom": "filing",
-      "description": "What happens instead, with the version and the error text. Only facts; say whether it was measured or read in the code."
-    },
-    "steps-to-reproduce": {
-      "heading": "Steps to reproduce",
+    "open-questions": {
+      "heading": "Open questions",
       "requiredFrom": "never",
-      "description": "The shortest command or steps that show it."
-    },
-    "root-cause": {
-      "heading": "Root cause",
-      "requiredFrom": "never",
-      "description": "The checked cause. A guess belongs in \"Open questions\"."
+      "description": "What research or a test can still answer. Decisions go into the pinned comment \"Action required\"."
     },
     "context": {
       "heading": "Context",
       "requiredFrom": "never",
-      "description": "Facts about today that the work depends on: what exists, where, and where this request came from. Only what was checked."
+      "description": "Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field \"Relationships\"."
     },
-    "decisions": {
-      "heading": "Decisions",
+    "original-report": {
+      "heading": "Original report",
+      "requiredFrom": "never",
+      "description": "The first message about the bug, if someone else sent it.",
+      "lines": [
+        {
+          "label": "Quote",
+          "description": "Verbatim, with who wrote it.",
+          "missing": "Unknown"
+        },
+        {
+          "label": "Source",
+          "description": "Permalink to the message."
+        }
+      ]
+    },
+    "decision-log": {
+      "heading": "Decision log",
       "requiredFrom": "never",
       "folded": true,
-      "description": "What was decided, by whom, when and why, newest first. Includes the approval of the goal."
+      "description": "Each decision, with who, when and why."
     }
   },
   "types": {
@@ -71,18 +154,20 @@
       "template": "bug.md",
       "nativeType": "Bug",
       "sections": [
-        "goal",
-        "questions-for-person",
-        "open-questions",
-        "acceptance-criteria",
-        "constraints",
-        "out-of-scope",
+        "summary",
+        "environment",
+        "reproduction",
         "expected-behavior",
         "actual-behavior",
-        "steps-to-reproduce",
-        "root-cause",
+        "evidence",
+        "acceptance-criteria",
+        "key-interfaces",
+        "out-of-scope",
+        "diagnosis",
+        "open-questions",
         "context",
-        "decisions"
+        "original-report",
+        "decision-log"
       ]
     },
     "feature": {
@@ -92,13 +177,12 @@
       "nativeType": "Feature",
       "sections": [
         "goal",
-        "questions-for-person",
         "open-questions",
         "acceptance-criteria",
         "constraints",
         "out-of-scope",
         "context",
-        "decisions"
+        "decision-log"
       ]
     },
     "task": {
@@ -108,13 +192,12 @@
       "nativeType": "Task",
       "sections": [
         "goal",
-        "questions-for-person",
         "open-questions",
         "acceptance-criteria",
         "constraints",
         "out-of-scope",
         "context",
-        "decisions"
+        "decision-log"
       ]
     }
   }
