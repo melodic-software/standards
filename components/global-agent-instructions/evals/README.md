@@ -65,11 +65,11 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 
 ## Cases
 
-`cases/<set>/<topic>.json` holds 362 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+`cases/<set>/<topic>.json` holds 520 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
 - **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.
-- **Privacy:** this repository is public. Use no real person, address, private repository, path or amount.
+- **Privacy:** this repository is public. Use no real private person, address, private repository, path or amount. Practitioners who publish their work may be named as a source to look at, never with an invented statement.
 
 ## Which cases run
 
