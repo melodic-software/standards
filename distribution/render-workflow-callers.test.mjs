@@ -333,26 +333,24 @@ test("every long call is drawn as one box and keeps its job names", () => {
   }
 });
 
-test("every review caller reports the review, also for a hold label and a merge group", () => {
+test("every review caller reports a review, and a status that is due without one", () => {
   const reporting = callerJobs.filter(({ id }) => id === "report-review-status");
   assert.deepEqual(
     reporting.map(({ source }) => source),
     REVIEW_CALLERS,
   );
-  const starts = (workflowRun, outcome = "", label = undefined) =>
+  const starts = (outcome, reportStatus) =>
     evaluateWorkflowValue(reporting[0].job.if, {
       cancelled: () => false,
-      endsWith: (text, end) => String(text ?? "").endsWith(end),
-      github: { event: { workflow_run: workflowRun, label } },
-      needs: { "review-pull-request": { outputs: { "pipeline-outcome": outcome } } },
+      needs: {
+        "resolve-review-trigger": { outputs: { "report-status": reportStatus } },
+        "review-pull-request": { outputs: { "pipeline-outcome": outcome } },
+      },
     });
-  assert.equal(starts(undefined, "", { name: "needs-human" }), true);
-  assert.equal(starts(undefined, "", { name: "documentation" }), false);
-  const person = { login: "maintainer" };
-  assert.equal(starts({ event: "pull_request", actor: person }), false);
-  assert.equal(starts({ event: "pull_request", actor: person }, "pass"), true);
-  assert.equal(starts({ event: "pull_request", actor: { login: "sync[bot]" } }), true);
-  assert.equal(starts({ event: "merge_group", actor: person }), true);
+  assert.equal(starts("pass", "false"), true);
+  assert.equal(starts("", "true"), true);
+  assert.equal(starts("", "false"), false);
+  assert.equal(starts("", ""), false);
 });
 
 for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
