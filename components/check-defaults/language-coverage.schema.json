@@ -20,7 +20,7 @@
       "const": 2
     },
     "exclude": {
-      "description": "Files that no check reads. The first entry that matches a file gives its reason. Upper and lower case are the same.",
+      "description": "Files that no check reads. The first entry that matches a file gives its reason. Upper and lower case are the same. A reason gives no count, because nobody updates it.",
       "type": "array",
       "uniqueItems": true,
       "items": {
