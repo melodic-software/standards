@@ -11,6 +11,56 @@ gl_absolute_to() {
 }
 
 gl_write_config() {
+  local cfg="$CHECKS_TMP/gitleaks.toml" rules
+  read_file rules "$gitleaks_cfg_base"
+  if [[ -z "$rules" ]] || ! printf '%s' "$rules" >"$cfg"; then scan_failed "$cfg"; fi
+  printf '%s' '{{- range .}}{{.Commit}}{{"\x1f"}}{{.RuleID}}{{"\x1f"}}{{.Description}}{{"\x1f"}}{{.StartLine}}{{"\x1f"}}{{.File}}{{"\x00"}}{{end}}' \
+    >"$CHECKS_TMP/gl.tmpl" || scan_failed .
+  printf '%s' '{{range .}}{{.File}}{{"\t"}}{{.StartLine}}{{"\t"}}{{.RuleID}}{{"\t"}}{{.Description}}{{"\n"}}{{end}}' \
+    >"$CHECKS_TMP/gl-text.tmpl" || scan_failed .
+  mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .
+  gl_tmp_native="$CHECKS_TMP"
+  if command -v cygpath >/dev/null 2>&1; then
+    gl_tmp_native="$(cygpath -m "$CHECKS_TMP")" || scan_failed .
+  fi
+  gl_flags=(
+    --no-banner --redact --log-level error --ignore-gitleaks-allow --max-decode-depth 0
+    -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
+    -f template --report-template "$gl_tmp_native/gl.tmpl"
+  )
+}
+
+gl_enter_text_repository() {
+  local -a vars=()
+  IFS=$'\n' read -r -d '' -a vars < <(git rev-parse --local-env-vars)
+  ((${#vars[@]})) || return 1
+  unset "${vars[@]}"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_DIR="$gl_tmp_native/$1.git"
+  git init -q --bare --template= && mkdir -p "$CHECKS_TMP/$1.git/info" &&
+    printf '* -text diff\n' >"$CHECKS_TMP/$1.git/info/attributes" || return 1
+  export GIT_WORK_TREE="$gl_tmp_native/$1" GIT_INDEX_FILE="$GIT_DIR/index"
+  git add -f .
+}
+
+gl_scan_texts() {
+  local name=$1 rc=0
+  local err="$CHECKS_TMP/$name.err"
+  rm -rf "$CHECKS_TMP/$name.git"
+  : >"$CHECKS_TMP/$name.rows" || return 1
+  (
+    cd "$CHECKS_TMP/$name" && gl_enter_text_repository "$name" || exit 1
+    command gitleaks git --staged "${gl_flags[@]}" --report-template "$gl_tmp_native/gl-text.tmpl" \
+      -r "$gl_tmp_native/$name.rows" "$gl_tmp_native/gl-empty"
+  ) >/dev/null 2>"$err" || rc=$?
+  [[ ! -s "$err" ]] && ((rc == 0 || rc == 99)) && return 0
+  {
+    printf 'guardrails: gitleaks exited %s during the content scan\n' "$rc"
+    cat "$err"
+  } >>"$scan_error"
+  return 1
+}
+
+gl_reads_repository() {
   local gl_ver
   gl_ver="$(git version 2>/dev/null)" || return 1
   if [[ "$gl_ver" =~ ([0-9]+)\.([0-9]+) ]]; then
@@ -20,17 +70,6 @@ gl_write_config() {
   else
     return 1
   fi
-  local cfg="$CHECKS_TMP/gitleaks.toml"
-  [[ -f "$gitleaks_cfg_base" ]] || {
-    printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
-    return 1
-  }
-  local rules
-  read_file rules "$gitleaks_cfg_base"
-  if [[ -z "$rules" ]] || ! printf '%s' "$rules" >"$cfg"; then scan_failed "$cfg"; fi
-  printf '%s' '{{- range .}}{{.Commit}}{{"\x1f"}}{{.RuleID}}{{"\x1f"}}{{.Description}}{{"\x1f"}}{{.StartLine}}{{"\x1f"}}{{.File}}{{"\x00"}}{{end}}' \
-    >"$CHECKS_TMP/gl.tmpl" || scan_failed .
-  mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .
   : >"$CHECKS_TMP/gl-empty-attr" || scan_failed .
   checks_has_git_dirs || scan_failed .
   gl_git_dir="${CHECKS_GIT_DIRS%%$'\n'*}"
@@ -40,14 +79,12 @@ gl_write_config() {
   fi
   gl_absolute_to gl_index_file "${GIT_INDEX_FILE:-}"
   gl_absolute_to gl_work_tree "${GIT_WORK_TREE:-}"
-  gl_tmp_native="$CHECKS_TMP"
   if command -v cygpath >/dev/null 2>&1; then
     {
-      read -r gl_tmp_native
       read -r gl_git_dir
       [[ -z "$gl_index_file" ]] || read -r gl_index_file
       [[ -z "$gl_work_tree" ]] || read -r gl_work_tree
-    } < <(cygpath -m "$gl_tmp_native" "$gl_git_dir" ${gl_index_file:+"$gl_index_file"} ${gl_work_tree:+"$gl_work_tree"})
+    } < <(cygpath -m "$gl_git_dir" ${gl_index_file:+"$gl_index_file"} ${gl_work_tree:+"$gl_work_tree"})
   fi
   local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
   gl_git_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/' 'diff.relative=false' 'diff.external=' 'diff.suppressBlankEmpty=false' 'diff.submodule=short' 'log.abbrevCommit=false' 'log.showSignature=false' 'log.decorate=false' 'log.mailmap=false' 'log.follow=false' 'format.pretty=medium' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
@@ -149,11 +186,6 @@ gl_content_scan() {
   done <"$CHECKS_TMP/changes"
 
   local gl_out="$CHECKS_TMP/gl.out" gl_err="$CHECKS_TMP/gl.err" gl_run=""
-  local -a gl_flags=(
-    --no-banner --redact --log-level error --ignore-gitleaks-allow --max-decode-depth 0
-    -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
-    -f template --report-template "$gl_tmp_native/gl.tmpl"
-  )
   : >"$gl_out"
   : >"$gl_err"
   if ((readable && ${#scan_ids[@]} == 0)); then

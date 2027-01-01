@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/pre-commit-content-test-fixtures.sh"
 SHIMS="$WORK/shims"
 SHIMS_FB="$WORK/shims-fb"
 mkdir "$SHIMS" "$SHIMS_FB"
-SCAN_TOOLS=(awk grep sed sort cut)
+SCAN_TOOLS=(awk sort cut)
 HAS_GL=0
 if command -v gitleaks >/dev/null 2>&1; then HAS_GL=1; else echo "SKIP: gitleaks not installed" >&2; fi
 write_shim() {
@@ -30,19 +30,22 @@ printf 'line one\nline two\ntoken=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >
 git -C "$REPO" add notes.md
 ((! HAS_GL)) || expect "a failing gitleaks blocks and is named" "$(stopped_by gitleaks)" "$(check_failing "$REPO" "$SHIMS:$PATH" gitleaks)"
 for t in "${SCAN_TOOLS[@]}"; do
-  expect "a failing $t blocks the fallback scan and is named" "$(stopped_by "$t")" "$(check_failing "$REPO" "$SHIMS_FB:$NO_GL" "$t")"
+  expect "a failing $t blocks the fallback scan and is named" "$(stopped_by "$t")" "$(check_failing "$REPO" "$SHIMS_FB:$OLD_GIT:$PATH" "$t")"
 done
 got="$(TMPDIR="$WORK/missing" check "$REPO")"
 expect "a temp folder that cannot be made blocks the commit and names the fix" "1|yes|yes" \
   "${got%%|*}|$(says "$got" "could not write to a temp directory under $WORK/missing, so this check did not run. Fix: ")|$(says "$got" 'then commit again. Not a fix: skipping the hook.')"
-SILENT_TR="$WORK/silent-tr"
-mkdir "$SILENT_TR"
-printf '#!%s\ncat >/dev/null\n' "$BASH" >"$SILENT_TR/tr"
-chmod +x "$SILENT_TR/tr"
-err="$(cd "$REPO" && PATH="$SILENT_TR:$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
-rc=$?
-expect "a secret that cannot be labeled still blocks and names its file" \
-  "1|notes.md: secret or credential pattern: a secret pattern (line unknown)" "$rc|$(head -1 <<<"$err")"
+if ((HAS_GL)); then
+  GIT_FAILS="$WORK/git-fails"
+  mkdir "$GIT_FAILS"
+  printf '#!%s\necho "ERR [git] fatal: planted" >&2\n' "$BASH" >"$GIT_FAILS/gitleaks"
+  chmod +x "$GIT_FAILS/gitleaks"
+  for mode in "" --worktree; do
+    got="$(PATH="$GIT_FAILS:$OLD_GIT:$PATH" check "$REPO" $mode)"
+    expect "a Gitleaks that exits 0 after a Git error blocks the scan of extracted content ${mode:-at a commit}" "1|yes|yes" \
+      "${got%%|*}|$(says "$got" 'gitleaks exited 0 during the content scan')|$(says "$got" 'fatal: planted')"
+  done
+fi
 
 if ((HAS_GL)); then
   REINDENT_AWK="$WORK/reindent-awk"
@@ -75,31 +78,17 @@ expect "git < 2.40 falls back and still blocks a token under a custom textconv d
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
-rc=$?
-expect "missing gitleaks falls back and blocks a planted token (human)" \
-  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
-  "$rc|$(head -1 <<<"$err")"
-err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 "$BASH" "$CHECK" 2>&1 >/dev/null)"
-rc=$?
-expect "missing gitleaks falls back and blocks a planted token (agent)" \
-  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
-  "$rc|$(head -1 <<<"$err")"
-err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks "$BASH" "$CHECK" 2>&1 >/dev/null)"
-rc=$?
-expect "checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
-  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
-  "$rc|$(head -1 <<<"$err")"
+NEEDS_GL='guardrails: gitleaks is not on PATH, so the content scan did not run. Fix: install it, https://github.com/gitleaks/gitleaks#installing, then commit again. Not a fix: skipping the hook.'
+expect "missing gitleaks stops a planted token and names the fix (human)" "1|$NEEDS_GL" "$(PATH="$NO_GL" check "$REPO")"
+expect "missing gitleaks stops a planted token and names the fix (agent)" "1|$NEEDS_GL" "$(PATH="$NO_GL" CLAUDECODE=1 check "$REPO")"
+expect "checks.skipmissing=gitleaks cannot skip the scan when gitleaks is absent" "1|$NEEDS_GL" \
+  "$(PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks check "$REPO")"
 printf 'clean\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
-rc=$?
-NEEDS_GL='guardrails: gitleaks is not on PATH, so the home folder rule did not run. Fix: install it, '
-expect "missing gitleaks stops a clean staged file and names the fix" "1|yes" "$rc|$(says "$err" "$NEEDS_GL")"
-err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" --worktree 2>&1 >/dev/null)"
-rc=$?
-expect "missing gitleaks passes --worktree when nothing changed" "0|" "$(cd "$REPO" && git commit -q -m clean --no-verify && PATH="$NO_GL" check "$REPO" --worktree)"
-expect "missing gitleaks stops --worktree with a change and names the fix" "1|yes" "$rc|$(says "$err" "$NEEDS_GL")"
+expect "missing gitleaks stops a clean staged file and names the fix" "1|$NEEDS_GL" "$(PATH="$NO_GL" check "$REPO")"
+expect "missing gitleaks stops --worktree with a change and names the fix" "1|$NEEDS_GL" "$(PATH="$NO_GL" check "$REPO" --worktree)"
+git -C "$REPO" commit -q -m clean --no-verify
+expect "missing gitleaks stops --worktree when nothing changed and names the fix" "1|$NEEDS_GL" "$(PATH="$NO_GL" check "$REPO" --worktree)"
 
 FAKE_GL="$WORK/fake-gitleaks"
 mkdir "$FAKE_GL"
@@ -123,10 +112,9 @@ expect "a Gitleaks secret finding for a commit that is not pushed blocks, and ot
     FAKE_GL_COMMIT=unknown PATH="$FAKE_GL:$PATH" CHECK="$HERE/pre-push-content.sh" check "$REPO" origin "$WORK/none.git")"
 
 COPY="$WORK/plugin"
-mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection}
+mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared}
 cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
 cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
-cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
 cp "$PLUGIN"/lib/{{check-lib,missing-tool}.sh,{changed-ranges,nul-blob-paths}.awk} "$COPY/lib/git-hooks/shared"
 cat >"$COPY/lib/git-hooks/check-lib.sh" <<'EOF'
 lib="${lib%/*}/shared/check-lib.sh"
@@ -148,8 +136,7 @@ expect "the plugin folder layout: the pre-push scan loads through the wrapper" "
   "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
 git init -q "$COPY"
 git -C "$COPY" add .
-for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/hook-{json,stdin,git,path}.sh \
-  lib/secret-detection/secret-patterns.sh \
+for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh,gitleaks-content.toml} hooks/hook-{json,stdin,git,path}.sh \
   lib/git-hooks/shared/{missing-tool.sh,{changed-ranges,nul-blob-paths}.awk}; do
   for state in missing empty; do
     spoil_part "$state" "$COPY/$part"
