@@ -42,6 +42,7 @@ jobs:
               components/ast-grep/**
               components/check-defaults/**
               components/commit-convention/**
+              components/biome/**
               components/lefthook/**
               components/lefthook-*/**
               components/lua/**
