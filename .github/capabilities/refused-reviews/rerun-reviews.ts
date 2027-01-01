@@ -107,7 +107,7 @@ const SUBJECTS: Record<Kind, string> = {
   unchecked: "missing check run",
 };
 const REASONS: Record<Kind, string> = {
-  refused: "a usage limit refused its review",
+  refused: "the AI review was down",
   lost: "its review ended without a result",
   unchecked: "PR Require Checks skipped every job for its newest commit",
 };

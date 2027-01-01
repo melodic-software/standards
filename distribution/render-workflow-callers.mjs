@@ -176,9 +176,7 @@ const REPORT_STATUS_JOB = `
     if: >-
       \${{ !cancelled()
       && (needs.review-pull-request.outputs.pipeline-outcome != ''
-      || github.event.label.name == 'needs-human'
-      || github.event.workflow_run.event == 'merge_group'
-      || endsWith(github.event.workflow_run.actor.login, '[bot]')) }}
+      || needs.resolve-review-trigger.outputs.report-status == 'true') }}
     cache-mode: none
     permissions:
       actions: read
