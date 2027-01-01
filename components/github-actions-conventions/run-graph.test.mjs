@@ -80,7 +80,7 @@ test("a shared workflow adds the recorded number of columns, else one", async (t
 });
 
 test("a recorded reason allows four columns, not five", async (t) => {
-  const repository = "melodic-software/game-studio";
+  const repository = "melodic-software/claude-code-account-rotation";
   const gate = (length) => ({ "pr-require-checks.yml": chain(length) });
   assert.deepEqual(await columnsReported(t, gate(4), { repository }), []);
   assert.deepEqual(await columnsReported(t, gate(5), { repository }), [

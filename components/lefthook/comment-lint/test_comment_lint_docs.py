@@ -1,6 +1,7 @@
 import tempfile
 import time
 import unittest
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from test_comment_lint import GitDiff, lint, write_files
@@ -8,26 +9,34 @@ from test_comment_lint import GitDiff, lint, write_files
 LONG = 50
 
 
-def rows(path, text, scope="public", tree=None, posture="necessary"):
+def rows(
+    path: str,
+    text: str,
+    scope: str = "public",
+    tree: Path | None = None,
+    posture: str = "necessary",
+) -> list[list[str]]:
     options = lint.LintOptions(doc_scope=scope, tree=tree)
     got = lint.findings(path, text, [(1, text.count("\n") + 1)], posture, options)
     return [row.split(": ", 1) for row in got]
 
 
-def flagged(path, text, scope="public", tree=None):
+def flagged(
+    path: str, text: str, scope: str = "public", tree: Path | None = None
+) -> list[int]:
     return [int(where.rsplit(":", 1)[1]) for where, _ in rows(path, text, scope, tree)]
 
 
 class DocCase(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.tree = Path(folder.name)
 
-    def write(self, files):
+    def write(self, files: Mapping[str, str]) -> None:
         write_files(self.tree, files)
 
-    def check(self, path, cases):
+    def check(self, path: str, cases: Iterable[tuple[str, list[int]]]) -> None:
         for text, expected in cases:
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text, tree=self.tree), expected)
@@ -36,7 +45,7 @@ class DocCase(unittest.TestCase):
 class CSharpDocs(DocCase):
     MEMBER = "public class A {{\n  /// <summary>Adds.</summary>\n  {}\n}}\n"
 
-    def test_docs_on_reachable_members_pass(self):
+    def test_docs_on_reachable_members_pass(self) -> None:
         self.check(
             "A.cs",
             [
@@ -56,7 +65,7 @@ class CSharpDocs(DocCase):
             ],
         )
 
-    def test_docs_on_hidden_members_fail(self):
+    def test_docs_on_hidden_members_fail(self) -> None:
         self.check(
             "A.cs",
             [
@@ -74,7 +83,7 @@ class CSharpDocs(DocCase):
             ],
         )
 
-    def test_public_member_of_a_hidden_type_fails(self):
+    def test_public_member_of_a_hidden_type_fails(self) -> None:
         nested = "{} class A {{\n  {} class B {{\n    /// <summary>C.</summary>\n    public int C;\n  }}\n}}\n"
         self.check(
             "A.cs",
@@ -85,7 +94,9 @@ class CSharpDocs(DocCase):
             ],
         )
 
-    def test_a_partial_type_without_an_access_word_may_be_public_elsewhere(self):
+    def test_a_partial_type_without_an_access_word_may_be_public_elsewhere(
+        self,
+    ) -> None:
         text = "partial {} A {{\n  /// <summary>B.</summary>\n  {} int B;\n}}\n"
         self.check(
             "A.cs",
@@ -96,7 +107,7 @@ class CSharpDocs(DocCase):
             ],
         )
 
-    def test_public_test_class_fails(self):
+    def test_public_test_class_fails(self) -> None:
         text = "/// <summary>A.</summary>\npublic class A { }\n"
         for path in (
             "ATests.cs",
@@ -111,7 +122,7 @@ class CSharpDocs(DocCase):
 
 
 class JavaScriptDocs(DocCase):
-    def test_docs_on_exports_pass(self):
+    def test_docs_on_exports_pass(self) -> None:
         for path in ("a.js", "a.ts"):
             self.check(
                 path,
@@ -140,7 +151,7 @@ class JavaScriptDocs(DocCase):
         )
         self.check("a.d.ts", [("/** A. */\ndeclare function a(): void;\n", [])])
 
-    def test_docs_inside_an_exported_type_or_signature_pass(self):
+    def test_docs_inside_an_exported_type_or_signature_pass(self) -> None:
         inner = "{{\n  /** B. */\n  b: string;\n}}"
         self.check(
             "a.ts",
@@ -160,7 +171,7 @@ class JavaScriptDocs(DocCase):
             ],
         )
 
-    def test_docs_in_a_body_after_an_exported_type_or_signature_fail(self):
+    def test_docs_in_a_body_after_an_exported_type_or_signature_fail(self) -> None:
         inner = "{\n  /** B. */\n  const b = 1;\n}\n"
         for head in (
             "export function a(o: { a: 1 }) ",
@@ -173,7 +184,7 @@ class JavaScriptDocs(DocCase):
             with self.subTest(head=head):
                 self.assertEqual(len(flagged("a.ts", head + inner)), 1)
 
-    def test_docs_in_a_later_object_follow_the_statement_that_opened_it(self):
+    def test_docs_in_a_later_object_follow_the_statement_that_opened_it(self) -> None:
         later = "[{ a: 1 }, { a: 2 }, {\n  /** A. */\n  a: 3,\n}];\n"
         for head, passes in (
             ("export const b = ", True),
@@ -190,7 +201,7 @@ class JavaScriptDocs(DocCase):
             with self.subTest(head=head):
                 self.assertEqual(flagged("a.ts", head + later) == [], passes)
 
-    def test_docs_on_unexported_code_fail(self):
+    def test_docs_on_unexported_code_fail(self) -> None:
         self.check(
             "a.ts",
             [
@@ -208,13 +219,13 @@ class JavaScriptDocs(DocCase):
             ],
         )
 
-    def test_braces_in_a_template_literal_do_not_hide_an_export(self):
+    def test_braces_in_a_template_literal_do_not_hide_an_export(self) -> None:
         for literal in ("`${f({ a, ...b })}`", "`${f({ a: `${c({})}` })}`", "`}`"):
             text = f"const b = {literal};\n/** A. */\nexport const a = 1;\n"
             with self.subTest(literal=literal):
                 self.assertEqual(flagged("a.ts", text), [])
 
-    def test_a_long_doc_on_unexported_code_fails_once(self):
+    def test_a_long_doc_on_unexported_code_fails_once(self) -> None:
         text = "/**\n" + " * a\n" * LONG + " */\nconst a = 1;\n"
         self.assertEqual(flagged("a.js", text), [1])
 
@@ -222,13 +233,13 @@ class JavaScriptDocs(DocCase):
         "/**\n * Adds.\n * @param {{\n *   a: number }} b\n */\nfunction add(b) {}\n"
     )
 
-    def test_type_tags_pass_where_a_type_checker_reads_them(self):
+    def test_type_tags_pass_where_a_type_checker_reads_them(self) -> None:
         types = "/** @type {number} */\nlet a;\nf(/** @type {string} */ (a));\n"
         self.assertEqual(flagged("a.js", types), [1, 3])
         self.assertEqual(flagged("a.js", "// @ts-check\n" + types), [])
         self.assertEqual(flagged("a.js", "// @ts-check\n" + self.TYPED), [3])
 
-    def test_the_finding_beside_type_tags_says_to_keep_them(self):
+    def test_the_finding_beside_type_tags_says_to_keep_them(self) -> None:
         text = rows("a.js", "// @ts-check\n" + self.TYPED)[0][1]
         self.assertTrue(
             text.endswith("keep its type tags, which the type checker reads")
@@ -236,7 +247,7 @@ class JavaScriptDocs(DocCase):
         kept = self.TYPED.replace(" * Adds.\n", "")
         self.assertEqual(flagged("a.js", "// @ts-check\n" + kept), [])
 
-    def test_prose_beside_a_type_tag_is_judged(self):
+    def test_prose_beside_a_type_tag_is_judged(self) -> None:
         prose = " * words\n" * 6
         for lines, first in (
             (" * @param {string} a the opening { mark\n" + prose, 4),
@@ -249,7 +260,7 @@ class JavaScriptDocs(DocCase):
             with self.subTest(lines=lines):
                 self.assertEqual(flagged("a.js", text), [first])
 
-    def test_type_tags_without_braces_pass(self):
+    def test_type_tags_without_braces_pass(self) -> None:
         for tag in (
             "@private",
             "@private @readonly",
@@ -267,7 +278,9 @@ class JavaScriptDocs(DocCase):
                 with self.subTest(text=text):
                     self.assertEqual(flagged("a.js", text), [])
 
-    def test_a_long_comment_that_almost_is_a_type_tag_is_read_in_linear_time(self):
+    def test_a_long_comment_that_almost_is_a_type_tag_is_read_in_linear_time(
+        self,
+    ) -> None:
         for start, repeated, count in (
             ("", " ", 20_000),
             (" * @readonly", " ", 20_000),
@@ -280,13 +293,13 @@ class JavaScriptDocs(DocCase):
                 self.assertEqual(flagged("a.js", text), [2])
                 self.assertLess(time.process_time() - began, 0.5)
 
-    def test_ts_check_counts_only_before_the_first_code(self):
+    def test_ts_check_counts_only_before_the_first_code(self) -> None:
         types = "/** @type {number} */\nlet a;\n"
         self.assertEqual(flagged("a.js", "// A\n\n// @ts-check\n" + types), [1])
         late = "function f() {\n  // @ts-check\n}\n" + types
         self.assertEqual(flagged("a.js", late), [4])
 
-    def test_a_config_with_check_js_decides_too(self):
+    def test_a_config_with_check_js_decides_too(self) -> None:
         text = "/** @type {number} */\nlet a;\n"
         self.write(
             {
@@ -306,12 +319,12 @@ class JavaScriptDocs(DocCase):
         unchecked = "// @ts-nocheck\n" + text
         self.assertEqual(flagged("src/a.js", unchecked, tree=self.tree), [2])
 
-    def test_a_config_without_check_js_does_not(self):
+    def test_a_config_without_check_js_does_not(self) -> None:
         self.write({"tsconfig.json": '{"compilerOptions": {"allowJs": true}}'})
         text = "/** @type {number} */\nlet a;\n"
         self.assertEqual(flagged("a.js", text, tree=self.tree), [1])
 
-    def test_an_unusual_config_is_read_as_far_as_it_goes(self):
+    def test_an_unusual_config_is_read_as_far_as_it_goes(self) -> None:
         text = "/** @type {number} */\nlet a;\n"
         checked = '{"compilerOptions": {"checkJs": true}, "exclude": [1, {}]}'
         for data, expected in (
@@ -328,7 +341,7 @@ class JavaScriptDocs(DocCase):
 
 
 class PythonDocs(DocCase):
-    def test_docs_on_public_names_pass(self):
+    def test_docs_on_public_names_pass(self) -> None:
         self.check(
             "a.py",
             [
@@ -344,7 +357,7 @@ class PythonDocs(DocCase):
             ],
         )
 
-    def test_names_added_to_all_after_its_first_assignment_are_public(self):
+    def test_names_added_to_all_after_its_first_assignment_are_public(self) -> None:
         for added in (
             '__all__ += ["b"]',
             '__all__.extend(["b"])',
@@ -358,7 +371,7 @@ class PythonDocs(DocCase):
                 with self.subTest(text=text):
                     self.assertEqual(flagged("a.py", text), [5])
 
-    def test_only_the_module_changes_its_own_all(self):
+    def test_only_the_module_changes_its_own_all(self) -> None:
         doc = 'def b():\n    """B."""\n'
         for other in (
             'def _a():\n    __all__ = ["b"]\n',
@@ -370,7 +383,7 @@ class PythonDocs(DocCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.py", text), [3])
 
-    def test_docs_on_private_names_fail(self):
+    def test_docs_on_private_names_fail(self) -> None:
         self.check(
             "a.py",
             [
@@ -384,7 +397,7 @@ class PythonDocs(DocCase):
         self.assertEqual(flagged("_a.py", '"""A."""\n'), [1])
         self.assertEqual(flagged("test_a.py", 'def a():\n    """A."""\n'), [2])
 
-    def test_the_quotes_of_a_docstring_do_not_matter(self):
+    def test_the_quotes_of_a_docstring_do_not_matter(self) -> None:
         for doc in (
             '"A."',
             "'A.'",
@@ -401,7 +414,7 @@ class PythonDocs(DocCase):
         self.assertEqual(flagged("a.py", "def a():\n    'A.'\n"), [])
         self.assertEqual(flagged("a.py", "def _a():\n    return 'A.'\n"), [])
 
-    def test_printed_docstrings_pass(self):
+    def test_printed_docstrings_pass(self) -> None:
         doc = '"""A.\n' + "b\n" * 9 + '"""\n'
         shown = f"import click\n@cli.command()\ndef _a():\n    {doc}"
         self.check(
@@ -417,13 +430,13 @@ class PythonDocs(DocCase):
             ],
         )
 
-    def test_a_string_that_is_data_is_no_docstring(self):
+    def test_a_string_that_is_data_is_no_docstring(self) -> None:
         text = (
             'def _a():\n    return f(\n        """\n        data\n        """\n    )\n'
         )
         self.assertEqual(flagged("a.py", text), [])
 
-    def test_a_file_that_does_not_parse_keeps_its_docstrings(self):
+    def test_a_file_that_does_not_parse_keeps_its_docstrings(self) -> None:
         self.assertEqual(flagged("a.py", 'def _a(:\n    """A."""\n'), [])
 
 
@@ -433,7 +446,7 @@ SCRIPT = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
 
 
 class PowerShellDocs(DocCase):
-    def test_help_on_an_entry_script_passes(self):
+    def test_help_on_an_entry_script_passes(self) -> None:
         long = "<#\n.SYNOPSIS\n" + "a\n" * 9 + "#>\n"
         self.check(
             "tests/run.ps1",
@@ -445,7 +458,7 @@ class PowerShellDocs(DocCase):
             ],
         )
 
-    def test_help_on_a_library_that_only_defines_things_fails(self):
+    def test_help_on_a_library_that_only_defines_things_fails(self) -> None:
         for before, after in (
             ("$script:K = 1", ""),
             ("$script:K = @{\n  A = 1\n  B = @(\n    2\n  )\n}", ""),
@@ -458,7 +471,7 @@ class PowerShellDocs(DocCase):
             with self.subTest(before=before, after=after):
                 self.assertEqual(flagged("a.ps1", SCRIPT.format(before, after)), [1])
 
-    def test_help_on_a_script_that_does_work_passes(self):
+    def test_help_on_a_script_that_does_work_passes(self) -> None:
         for before, after in (
             ("param(\n  $A\n)", ""),
             ("[CmdletBinding()]\nparam()", ""),
@@ -472,7 +485,7 @@ class PowerShellDocs(DocCase):
                 self.assertEqual(flagged("a.ps1", SCRIPT.format(before, after)), [])
         self.assertEqual(flagged("a.ps1", HELP + "\n\n$A = 1\n"), [])
 
-    def test_help_no_reader_can_open_fails(self):
+    def test_help_no_reader_can_open_fails(self) -> None:
         self.check(
             "a.ps1",
             [
@@ -485,7 +498,7 @@ class PowerShellDocs(DocCase):
         self.assertEqual(flagged("a.psm1", HELP + "\n\nSet-It\n"), [1])
         self.assertEqual(flagged("a.Tests.ps1", HELP + "\n\nSet-It\n"), [1])
 
-    def test_help_on_an_exported_function_passes(self):
+    def test_help_on_an_exported_function_passes(self) -> None:
         before = HELP + "function Set-It {\n}\n"
         ending = "function Set-It {\nGet-It\n" + HELP + "}\n"
         for export in (
@@ -500,14 +513,14 @@ class PowerShellDocs(DocCase):
         hidden = SET_IT + "Export-ModuleMember -Function Get-It -Alias Set-It\n"
         self.assertEqual(flagged("a.psm1", hidden), [2])
 
-    def test_help_that_hides_the_help_in_the_function_fails(self):
+    def test_help_that_hides_the_help_in_the_function_fails(self) -> None:
         text = HELP + "\n" + SET_IT
         got = rows("a.psm1", text)
         self.assertEqual([where for where, _ in got], ["a.psm1:1"])
         self.assertIn("it hides the help inside Set-It from Get-Help", got[0][1])
         self.assertEqual(flagged("a.psm1", text.removeprefix(HELP)), [])
 
-    def test_a_manifest_exports_for_the_files_beside_it(self):
+    def test_a_manifest_exports_for_the_files_beside_it(self) -> None:
         manifest = "@{{\n    NestedModules = @('b.ps1')\n    FunctionsToExport = @(\n        '{}'\n    )\n}}\n"
         self.write({"m/a.psd1": manifest.format("Set-It")})
         self.assertEqual(flagged("m/b.ps1", SET_IT, tree=self.tree), [])
@@ -515,7 +528,7 @@ class PowerShellDocs(DocCase):
         self.write({"o/a.psd1": manifest.format("Get-It")})
         self.assertEqual(flagged("o/b.ps1", SET_IT, tree=self.tree), [2])
 
-    def test_an_export_list_is_read_to_its_end(self):
+    def test_an_export_list_is_read_to_its_end(self) -> None:
         for export, expected in (
             ("Export-ModuleMember -Function Get-It,\n    Set-It", []),
             ("Export-ModuleMember -Function Get-It, `\n    Set-It", []),
@@ -535,7 +548,7 @@ class PowerShellDocs(DocCase):
                     flagged("a.psm1", SET_IT + export + "\n")[:1], expected
                 )
 
-    def test_a_manifest_list_is_read_as_new_module_manifest_writes_it(self):
+    def test_a_manifest_list_is_read_as_new_module_manifest_writes_it(self) -> None:
         text = "function Set-It8 {\n" + HELP + "param()\n}\n"
         written = (
             "@{\n\n# Functions to export from this module\n"
@@ -559,7 +572,7 @@ class PowerShellDocs(DocCase):
 class GoDocs(DocCase):
     CGO_HEAD = 'package {}\n\nimport "C"\n\n'
 
-    def test_docs_on_exported_names_pass(self):
+    def test_docs_on_exported_names_pass(self) -> None:
         self.check(
             "a.go",
             [
@@ -570,7 +583,7 @@ class GoDocs(DocCase):
             ],
         )
 
-    def test_docs_go_doc_does_not_show_fail(self):
+    def test_docs_go_doc_does_not_show_fail(self) -> None:
         self.check(
             "a.go",
             [
@@ -580,7 +593,7 @@ class GoDocs(DocCase):
             ],
         )
 
-    def test_docs_no_other_repository_can_import_fail(self):
+    def test_docs_no_other_repository_can_import_fail(self) -> None:
         exported = "package {}\n\n// A is.\nfunc A() {{}}\n"
         field = "package a\n\ntype A struct {\n\t// B is.\n\tB int\n}\n"
         for path, text, expected in (
@@ -596,7 +609,7 @@ class GoDocs(DocCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), expected)
 
-    def test_only_the_cgo_directive_that_names_its_function_passes(self):
+    def test_only_the_cgo_directive_that_names_its_function_passes(self) -> None:
         linked = "// A: https://example.com/a\n// and\n//export A\nfunc A() {}\n"
         for code, expected in (
             ("//export A\nfunc A() {}\n", []),
@@ -615,24 +628,24 @@ class GoDocs(DocCase):
                     self.assertEqual(flagged(path, text), expected)
         self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
 
-    def test_a_cited_source_on_an_internal_name_passes(self):
+    def test_a_cited_source_on_an_internal_name_passes(self) -> None:
         text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
         self.assertEqual(flagged("internal/a/a.go", text), [])
 
-    def test_test_functions_are_no_exported_docs(self):
+    def test_test_functions_are_no_exported_docs(self) -> None:
         for name in ("TestA", "BenchmarkA", "FuzzA", "ExampleA"):
             text = f"package a\n\n// {name} is.\nfunc {name}() {{}}\n"
             with self.subTest(name=name):
                 self.assertEqual(flagged("a_test.go", text), [3])
 
-    def package_docs(self, files):
+    def package_docs(self, files: Mapping[str, str]) -> dict[str, list[str]]:
         self.write({f"p/{name}.go": text for name, text in files.items()})
         return {
             name: [message for _, message in rows(f"p/{name}.go", text, tree=self.tree)]
             for name, text in files.items()
         }
 
-    def test_one_file_keeps_the_package_doc(self):
+    def test_one_file_keeps_the_package_doc(self) -> None:
         doc = "// Package a is.\npackage a\n"
         for kept, files in (
             ("a", {"a": doc, "b": doc}),
@@ -649,7 +662,7 @@ class GoDocs(DocCase):
                     self.assertEqual(len(messages), 1)
                     self.assertIn(f"{kept}.go already holds the package", messages[0])
 
-    def test_what_is_no_package_doc_takes_no_place(self):
+    def test_what_is_no_package_doc_takes_no_place(self) -> None:
         doc = "// Package a is.\npackage a\n"
         for other in (
             "package a\n",
@@ -664,7 +677,7 @@ class GoDocs(DocCase):
 
 
 class OtherLanguages(DocCase):
-    def test_every_doc_comment_passes(self):
+    def test_every_doc_comment_passes(self) -> None:
         self.check("a.java", [("/** A. */\nclass A {}\n", [])])
 
 
@@ -678,7 +691,7 @@ class Scopes(DocCase):
         ("a.java", "/** A. */\nclass A {}\n"),
     )
 
-    def test_none_fails_every_doc_comment_no_program_reads(self):
+    def test_none_fails_every_doc_comment_no_program_reads(self) -> None:
         for path, text in self.SAMPLES:
             with self.subTest(path=path):
                 self.assertEqual(len(flagged(path, text, "none")), 1)
@@ -690,13 +703,13 @@ class Scopes(DocCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text, "none"), [])
 
-    def test_all_passes_every_doc_comment(self):
+    def test_all_passes_every_doc_comment(self) -> None:
         hidden = ("a.js", "/** A. */\nfunction a() {}\n")
         for path, text in (*self.SAMPLES, hidden):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text, "all"), [])
 
-    def test_a_kept_doc_comment_may_have_any_length(self):
+    def test_a_kept_doc_comment_may_have_any_length(self) -> None:
         for path, text in (
             ("a.cs", "/// a\n" * LONG + "public class A { }\n"),
             ("a.js", "/**\n" + " * a\n" * LONG + " */\nexport const a = 1;\n"),
@@ -708,7 +721,7 @@ class Scopes(DocCase):
                 with self.subTest(path=path, scope=scope):
                     self.assertEqual(flagged(path, text, scope), [])
 
-    def test_licenses_directives_and_linked_constraints_still_pass(self):
+    def test_licenses_directives_and_linked_constraints_still_pass(self) -> None:
         for text in (
             "/** @license MIT */\nlet a;\n",
             "/** biome-ignore lint/a: b */\nlet a;\n",
@@ -717,14 +730,14 @@ class Scopes(DocCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.js", text), [])
 
-    def test_the_posture_does_not_change_the_doc_rule(self):
+    def test_the_posture_does_not_change_the_doc_rule(self) -> None:
         for path, text in self.SAMPLES:
             with self.subTest(path=path):
                 self.assertEqual(rows(path, text, posture="none"), [])
 
 
 class Messages(unittest.TestCase):
-    def test_a_finding_names_the_comment_the_rule_and_the_fix(self):
+    def test_a_finding_names_the_comment_the_rule_and_the_fix(self) -> None:
         got = rows("A.cs", "/// <summary>A.</summary>\ninternal class A { }\n")
         self.assertEqual(
             got,
@@ -740,18 +753,18 @@ class Messages(unittest.TestCase):
 
 
 class ChangedDocs(GitDiff, unittest.TestCase):
-    def judged(self, base, new):
+    def judged(self, base: str, new: str) -> list[int]:
         return self.rewritten("a.cs", base, new, doc_scope="public")
 
     HIDDEN = "/// <summary>A.</summary>\nclass A { }\n"
 
-    def test_an_old_doc_comment_is_not_reported(self):
+    def test_an_old_doc_comment_is_not_reported(self) -> None:
         self.assertEqual(self.judged(self.HIDDEN, self.HIDDEN + "class B { }\n"), [])
 
-    def test_rewording_an_old_doc_comment_is_not_reported(self):
+    def test_rewording_an_old_doc_comment_is_not_reported(self) -> None:
         self.assertEqual(self.judged(self.HIDDEN, self.HIDDEN.replace("A.", "B.")), [])
 
-    def test_hiding_the_member_reports_its_doc_comment(self):
+    def test_hiding_the_member_reports_its_doc_comment(self) -> None:
         shown = self.HIDDEN.replace("class", "public class")
         self.assertEqual(self.judged(shown, self.HIDDEN), [1])
 

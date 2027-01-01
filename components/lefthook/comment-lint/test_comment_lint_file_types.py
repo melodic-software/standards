@@ -6,7 +6,7 @@ ZSH_TEMPLATE = "{{ if .wsl }}\nautoload -Uz compinit # a note\n{{ end }}\n"
 LONG = "{{- /* Renders the map as JSON.\n   One entry per host. */ -}}\n"
 
 
-def comment_text(path, text):
+def comment_text(path: str, text: str) -> list[str]:
     census = lint._CENSUS
     return [
         value
@@ -16,7 +16,7 @@ def comment_text(path, text):
 
 
 class ConfigurationTypes(unittest.TestCase):
-    def test_a_comment_in_each_type_fails(self):
+    def test_a_comment_in_each_type_fails(self) -> None:
         cases = {
             "a.globalconfig": ("is_global = true\n# a note\n; b note\n", [2, 3]),
             "a.jq": ("def f: .;\n# a note\nf # b note\n", [2, 3]),
@@ -36,7 +36,7 @@ class ConfigurationTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), want)
 
-    def test_a_file_without_a_failing_comment_passes(self):
+    def test_a_file_without_a_failing_comment_passes(self) -> None:
         linked = "# https://example.com/limits\n"
         cases = {
             "a.globalconfig": linked + "is_global = true\n",
@@ -54,7 +54,7 @@ class ConfigurationTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), [])
 
-    def test_a_zsh_glob_flag_is_no_comment(self):
+    def test_a_zsh_glob_flag_is_no_comment(self) -> None:
         cases = {
             "[[ $x == (#i)linux* ]] && y=1\n": [],
             "print *(#qN) **/*(#q.om[1,3])\n": [],
@@ -73,10 +73,10 @@ class ConfigurationTypes(unittest.TestCase):
                     lines = [n - first.count("\n") for n in flagged(path, first + text)]
                     self.assertEqual(lines, want)
 
-    def test_bash_has_no_glob_flag(self):
+    def test_bash_has_no_glob_flag(self) -> None:
         self.assertEqual(flagged("a.sh", "x=(#i)\n1)\n"), [1])
 
-    def test_each_type_is_in_the_list_the_hook_selects_by(self):
+    def test_each_type_is_in_the_list_the_hook_selects_by(self) -> None:
         types = "globalconfig jq service timer winget fragments hujson user-data zsh"
         shells = "zshrc zshenv zprofile"
         want = {f".{name}" for name in f"{types} {shells}".split()}
@@ -84,21 +84,21 @@ class ConfigurationTypes(unittest.TestCase):
 
 
 class JqReader(unittest.TestCase):
-    def test_a_comment_inside_an_interpolation_is_found(self):
+    def test_a_comment_inside_an_interpolation_is_found(self) -> None:
         text = '"a # \\(.b # c\n) # d" # e\n'
         self.assertEqual(comment_text("a.jq", text), ["# c", "# e"])
 
-    def test_an_odd_backslash_run_continues_a_comment(self):
+    def test_an_odd_backslash_run_continues_a_comment(self) -> None:
         self.assertEqual(comment_text("a.jq", "# a \\\nb\n.\n"), ["# a \\\nb"])
         self.assertEqual(comment_text("a.jq", "# a \\\\\n.\n"), ["# a \\\\"])
 
-    def test_an_escaped_quote_or_nested_parenthesis_keeps_the_string_open(self):
+    def test_an_escaped_quote_or_nested_parenthesis_keeps_the_string_open(self) -> None:
         text = '"\\" # \\((1 | (2))) #" # a\n'
         self.assertEqual(comment_text("a.jq", text), ["# a"])
 
 
 class CloudConfigHeader(unittest.TestCase):
-    def test_the_header_is_syntax_on_the_first_line_only(self):
+    def test_the_header_is_syntax_on_the_first_line_only(self) -> None:
         cases = (
             ("#cloud-config\na: 1\n", []),
             ("#cloud-config\r\na: 1\r\n", []),
@@ -109,25 +109,27 @@ class CloudConfigHeader(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.user-data", text), want)
 
-    def test_the_header_is_a_comment_in_any_other_yaml_file(self):
+    def test_the_header_is_a_comment_in_any_other_yaml_file(self) -> None:
         self.assertEqual(flagged("a.yaml", "#cloud-config\na: 1\n"), [1])
 
-    def test_the_header_is_not_counted_as_a_comment(self):
+    def test_the_header_is_not_counted_as_a_comment(self) -> None:
         self.assertEqual(comment_text("a.user-data", "#cloud-config\n# a\n"), ["# a"])
 
 
 class TemplateComments(unittest.TestCase):
-    def test_a_comment_over_several_lines_fails_whatever_the_template_renders(self):
+    def test_a_comment_over_several_lines_fails_whatever_the_template_renders(
+        self,
+    ) -> None:
         paths = "a.sh a.ps1 dot_x.toml NOTES.md a.json dot_gitconfig modify_a.json"
         for path in paths.split():
             with self.subTest(path=path):
                 self.assertEqual(flagged(f"{path}.tmpl", "x\n" + LONG + "y\n"), [2, 3])
 
-    def test_a_comment_on_one_line_passes(self):
+    def test_a_comment_on_one_line_passes(self) -> None:
         self.assertEqual(flagged("a.sh.tmpl", "{{- /* the host */ -}}\nx=1\n"), [])
         self.assertIsNone(lint.findings("a.md.tmpl", "{{/* x */}}\n", [], "necessary"))
 
-    def test_a_linked_comment_within_the_limit_passes(self):
+    def test_a_linked_comment_within_the_limit_passes(self) -> None:
         for text in (
             "{{- /* Follows\n  https://example.com/x */ -}}\nx=1\n",
             "{{- /*\n  Follows\n  https://example.com/x\n*/ -}}\nx=1\n",
@@ -135,12 +137,14 @@ class TemplateComments(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.sh.tmpl", text), [])
 
-    def test_a_comment_in_a_here_document_or_shaped_as_a_doc_comment_fails(self):
+    def test_a_comment_in_a_here_document_or_shaped_as_a_doc_comment_fails(
+        self,
+    ) -> None:
         self.assertEqual(flagged("a.sh.tmpl", f"cat <<E\n{LONG}E\n"), [2, 3])
         doc = LONG.replace("/*", "/**")
         self.assertEqual(flagged("a.sh.tmpl", doc), [1, 2])
 
-    def test_actions_and_strings_are_no_comments(self):
+    def test_actions_and_strings_are_no_comments(self) -> None:
         for text in (
             "{{ if\n  .a }}\nx=1\n{{ end }}\n",
             '{{ "/* not\n  a comment */" }}\nx=1\n',
@@ -149,11 +153,11 @@ class TemplateComments(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(flagged("a.sh.tmpl", text), [])
 
-    def test_the_code_around_a_comment_is_still_read(self):
+    def test_the_code_around_a_comment_is_still_read(self) -> None:
         text = f"x='a\n{LONG}# not'\ny=1 # a note\n"
         self.assertEqual(flagged("a.sh.tmpl", text), [2, 3, 5])
 
-    def test_tokens_cover_the_text_with_each_comment_whole(self):
+    def test_tokens_cover_the_text_with_each_comment_whole(self) -> None:
         comment = "/* a\r\n b }} c */"
         text = f"\ufeffx=1\r\n{{{{- {comment} -}}}} y=2 # z\r\n{{{{/* q\n*/}}}}"
         census = lint._CENSUS
@@ -166,7 +170,7 @@ class TemplateComments(unittest.TestCase):
             comment_text("a.sh.tmpl", text), ["/* a\n b }} c */", "# z", "/* q\n*/"]
         )
 
-    def test_the_opening_comment_passes_where_the_policy_keeps_it(self):
+    def test_the_opening_comment_passes_where_the_policy_keeps_it(self) -> None:
         text = LONG + "x=1\n" + LONG
         self.assertEqual(flagged("a.sh.tmpl", text, keep_opening=True), [4, 5])
 

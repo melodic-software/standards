@@ -47,7 +47,7 @@ class ShellComments:
         "?": "?",
     }
 
-    def __init__(self, text: str):
+    def __init__(self, text: str) -> None:
         self.s = text
         self.i = 0
         self.n = len(text)
@@ -61,9 +61,8 @@ class ShellComments:
             at = self._line_end(0)
             self.spans.append(("hashbang", 0, at))
         while True:
-            self.i, self.pending, self.lost = at, [], None
-            self._command(None, at)
-            if self.lost is None:
+            lost = self._scan_from(at)
+            if lost is None:
                 if self.i != self.n:
                     if self.STRICT:
                         raise RuntimeError(
@@ -71,10 +70,15 @@ class ShellComments:
                         )
                     self._line_comments(at)
                 break
-            start, resume = self.lost
+            start, resume = lost
             self.spans = [span for span in self.spans if span[1] < start]
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
         return sorted(self.spans, key=lambda span: span[1])
+
+    def _scan_from(self, at: int) -> tuple[int, int] | None:
+        self.i, self.pending, self.lost = at, [], None
+        self._command(None, at)
+        return self.lost
 
     def tokens(self) -> list[tuple[Any, str]]:
         from pygments.token import Comment, String, Text
@@ -354,7 +358,7 @@ class ShellComments:
         return self.DOUBLE_ESCAPE.sub(r"\1", body) if quote == '"' else body
 
     def _ansi(self, body: str) -> str:
-        def one(match: re.Match) -> str:
+        def one(match: re.Match[str]) -> str:
             code = match.group(1)
             if code[0] == "x" and len(code) > 1:
                 return chr(int(code[1:], 16))

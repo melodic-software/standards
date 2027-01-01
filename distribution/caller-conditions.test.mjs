@@ -13,7 +13,6 @@ const BOTH_SWITCHES_ON = SWITCHES.map((name) => `${name} == 'true'`).join(" && "
 const VERIFY_TRIGGER = "verify-trigger";
 const RUN_WHEN_DISABLED = "run-when-disabled";
 const WORKFLOWS_THAT_TEST_THE_SWITCHES = [
-  "admit-work-items.yml",
   "pr-review-resolve-trigger.yml",
   "unblock-pull-request.yml",
   "verify-trigger.yml",
@@ -38,14 +37,6 @@ const CONDITIONS_WITH_SWITCHES = [
     conditions: {
       [VERIFY_TRIGGER]: FROM_DEFAULT_BRANCH_BY_HAND,
       "unblock-pull-request": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') && ${PUBLIC_OR_INCLUDED_COMPUTE}`,
-    },
-  },
-  {
-    sources: ["components/work-admission/on-work-admission.yml"],
-    conditions: {
-      [VERIFY_TRIGGER]: FROM_DEFAULT_BRANCH_BY_HAND,
-      "admit-work-items": `!cancelled() && ${BOTH_SWITCHES_ON} && (github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true')`,
-      "admit-work-items-reactive": `${BOTH_SWITCHES_ON} && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event)) && ${PUBLIC_OR_INCLUDED_COMPUTE}`,
     },
   },
   {
@@ -98,11 +89,8 @@ const POSSIBLE_VALUES = {
     "workflow_dispatch",
     OTHER,
   ],
-  "github.event.workflow_run.head_repository.full_name": [ABSENT, "owner/repo", "fork/repo"],
   "github.event_name": ["issues", "pull_request", "schedule", "workflow_dispatch", "workflow_run"],
   "github.ref": ["refs/heads/main", "refs/heads/other"],
-  "github.repository": ["owner/repo"],
-  "needs.verify-trigger.outputs.proceed": [ABSENT, "true", "false"],
   "vars.AUTOMATION_LANES_ENABLED": SWITCH_VALUES,
   "vars.AUTOMATION_LANES_REPO_ENABLED": SWITCH_VALUES,
   "vars.CI_BUDGET_ACTIVE_TIER": [ABSENT, "tier-0-ghec", OTHER],

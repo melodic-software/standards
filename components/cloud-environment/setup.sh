@@ -25,6 +25,7 @@ CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlin
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
 HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
+NO_PINNED_BUILD=90
 LOG='/var/log/melodic-env-setup.log'
 SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
@@ -201,6 +202,9 @@ report_hook_tool() {
   local tool="$1" status="$2"
   if ((status == 0)); then
     log "$tool installed for the git hooks"
+  elif ((status == NO_PINNED_BUILD)); then
+    record_degraded_tool "$tool" "$tool has no pinned build for Linux $(linux_arch)"
+    report_hook_gap "$tool was not installed, because it has no pinned build for Linux $(linux_arch). Fix: commit files that need it on an amd64 machine. Not a fix: skipping the hook that needs it"
   elif [[ "$tool" == lefthook ]]; then
     record_degraded_tool "$tool" 'lefthook was not installed, so no git hook runs'
     report_hook_gap "lefthook was not installed, so no git hook runs. Fix: run '$(lefthook_install_command)', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
@@ -233,6 +237,15 @@ quoted_pin() {
   sed -n -E "s#^.*[ \"]$2\"?( =|:) \"([0-9][0-9.]*)\".*\$#\2#p" "$1" | head -n 1
 }
 json_pin() { jq -er ".$2" "$1"; }
+linux_arch() {
+  local machine
+  machine="$(uname -m)"
+  case "$machine" in
+    x86_64) echo amd64 ;;
+    aarch64 | arm64) echo arm64 ;;
+    *) printf '%s\n' "$machine" ;;
+  esac
+}
 lefthook_install_command() {
   local version
   version="$(quoted_pin "$HOOK_NPM_DIR/package.json" lefthook 2>/dev/null)"
@@ -248,8 +261,12 @@ replaceable_bin_dir() {
 }
 
 install_release_binary() {
-  local tool="$1" installer="$2" work="$3"
-  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH=X64 BIN="$tool" \
+  local tool="$1" installer="$2" work="$3" runner_arch=X64
+  if [[ "$(linux_arch)" == arm64 ]]; then
+    runner_arch=ARM64
+    [[ -z "${URL:-}" || -n "${URL_ARM64:-}" ]] || return "$NO_PINNED_BUILD"
+  fi
+  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH="$runner_arch" BIN="$tool" \
     timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
   install -m 0755 "$work/ci-workflows/bin/$tool" "$HOOK_BIN_DIR/$tool" 2>>"$LOG"
 }
@@ -260,24 +277,35 @@ install_ci_release_tool() {
   version="$(action_default "$action" version)"
   SHA256="$(action_default "$action" sha256)" \
   URL="$(linux_install_env "$action" URL "$version")" \
+  SHA256_ARM64="$(linux_install_env "$action" SHA256_ARM64 "$version")" \
+  URL_ARM64="$(linux_install_env "$action" URL_ARM64 "$version")" \
   ARCHIVE_MEMBER="$(linux_install_env "$action" ARCHIVE_MEMBER "$version")" \
+  ARCHIVE_MEMBER_ARM64="$(linux_install_env "$action" ARCHIVE_MEMBER_ARM64 "$version")" \
   VERSION_CMD="$(linux_install_env "$action" VERSION_CMD "$version")" \
     install_release_binary "$tool" "$installer" "$work"
 }
 install_osv_scanner() {
-  local installer="$1" work="$2" pin="$2/osv-scanner-pin.json" version
+  local installer="$1" work="$2" pin="$2/osv-scanner-pin.json" version release
   fetch_to "$CI_WORKFLOWS_RAW/.github/osv-scanner-pin.json" "$pin" || return 1
   version="$(json_pin "$pin" version)" || return 1
+  release="https://github.com/google/osv-scanner/releases/download/v$version"
   SHA256="$(json_pin "$pin" binary.sha256)" \
-  URL="https://github.com/google/osv-scanner/releases/download/v$version/$(json_pin "$pin" binary.asset)" \
+  URL="$release/$(json_pin "$pin" binary.asset)" \
+  SHA256_ARM64="$(json_pin "$pin" binaryArm64.sha256)" \
+  URL_ARM64="$release/$(json_pin "$pin" binaryArm64.asset)" \
     install_release_binary osv-scanner "$installer" "$work"
 }
 GH_VERSION='2.108.0'
 GH_SHA256='09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
+GH_SHA256_ARM64='46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02'
 install_gh() {
+  local release="https://github.com/cli/cli/releases/download/v$GH_VERSION"
   SHA256="$GH_SHA256" \
-    URL="https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+    URL="$release/gh_${GH_VERSION}_linux_amd64.tar.gz" \
     ARCHIVE_MEMBER="gh_${GH_VERSION}_linux_amd64/bin/gh" \
+    SHA256_ARM64="$GH_SHA256_ARM64" \
+    URL_ARM64="$release/gh_${GH_VERSION}_linux_arm64.tar.gz" \
+    ARCHIVE_MEMBER_ARM64="gh_${GH_VERSION}_linux_arm64/bin/gh" \
     install_release_binary gh "$1" "$2"
 }
 install_sqruff() {
@@ -532,24 +560,14 @@ install_hooks_in_checkouts() {
 }
 
 GH_EXTENSION_PINS=(
-  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
-  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
-  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
-  'melodic-software/gh-preflight|0.17.0|linux-amd64|8e1fceff92474f1f234f4b46a94838448d3e7e216cf3899f0be940ae479c2e7e|linux-arm64|8ba01cc65b4a21b5ce01ce58650472407daa9c13b6d9e4fec34928f28285b237'
+  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b|linux-arm64|803ec91eeba9b2ac38827e299a79830fe75ca7284f0c28d60e6a2704bb34ed13'
+  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a|linux-arm64|b51f0ba96784950bf945272c7e0d3f9fb4c53d378b37070f8eb6cdbe71b190a8'
+  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126|linux-arm64|f4baf31594981adeaeb0e0dabeb606382feb15697ee1dbe72c29ea3105227d21'
+  'melodic-software/gh-preflight|0.19.0|linux-amd64|858b514131b690832c107548f3f5eeb196fa636e31c4b709d4fb98a2b47e8aa0|linux-arm64|ff6573aec6f47df2cd256d8656c8f8f7111b966dd7cdeab1e2080804d22b097b'
 )
-gh_extension_asset() {
-  local arch
-  arch="$(uname -m)"
-  case "$arch" in
-    x86_64) arch=amd64 ;;
-    aarch64) arch=arm64 ;;
-    *) ;;
-  esac
-  printf 'linux-%s\n' "$arch"
-}
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_assets ext_asset ext_sha ext_tmp
-  ext_asset="$(gh_extension_asset)"
+  ext_asset="linux-$(linux_arch)"
   for spec in "${GH_EXTENSION_PINS[@]}"; do
     IFS='|' read -r ext_repo ext_ver ext_assets <<<"$spec"
     [[ -z "$only" || "$only" == "$ext_repo" ]] || continue

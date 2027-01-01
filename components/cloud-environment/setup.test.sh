@@ -61,6 +61,7 @@ declared GH_VERSION '[0-9][0-9.]*' "setup.sh declares a gh pin (GH_VERSION='<ver
 gh_pin="$decl"
 
 declared GH_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum (GH_SHA256)' '<64 hex chars>'
+declared GH_SHA256_ARM64 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum for arm64 (GH_SHA256_ARM64)' '<64 hex chars>'
 
 assert_contains 'setup.sh verifies the gh asset before installing it' \
   "$script_text" 'sha256sum --check --strict'
@@ -290,11 +291,14 @@ pinned_for() {
 }
 assert_eq 'an x86_64 machine gets the amd64 file and checksum of every extension' "$(pinned_for linux-amd64)" "$(checked_on x86_64)"
 assert_file_absent 'an x86_64 machine misses no extension' "$ext_tmp/x86_64.missing"
-assert_eq 'an aarch64 machine gets the arm64 file and checksum of gh-preflight' "$(pinned_for linux-arm64)" "$(checked_on aarch64)"
-assert_contains 'gh-preflight has a pin for arm64' "$(pinned_for linux-arm64)" 'melodic-software/gh-preflight/'
+assert_eq 'an aarch64 machine gets the arm64 file and checksum of every extension' "$(pinned_for linux-arm64)" "$(checked_on aarch64)"
+assert_file_absent 'an aarch64 machine misses no extension' "$ext_tmp/aarch64.missing"
 assert_eq 'an extension without a file for the machine is reported' \
-  $'github/gh-stack\tno pinned asset linux-arm64\ngithub/gh-actions-lock\tno pinned asset linux-arm64\ngithub/gh-pr-artifact\tno pinned asset linux-arm64' \
-  "$(cat "$ext_tmp/aarch64.missing")"
+  "$(pinned_for linux-amd64 | sed -E $'s#^https://github.com/([^/]+/[^/]+)/.*#\\1\tno pinned asset linux-riscv64#')" \
+  "$(
+    checked_on riscv64 2>/dev/null
+    cat "$ext_tmp/riscv64.missing"
+  )"
 for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
@@ -345,10 +349,10 @@ case "$url" in
     echo 'mkdir -p "$RUNNER_TEMP/ci-workflows/bin" && bash "${0%/*}/download-verified.sh" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"'
     ;;
   */_shared/download-verified.sh)
-    echo 'echo "$URL $SHA256 $ARCHIVE_MEMBER"'
+    echo 'if [[ "$RUNNER_ARCH" == ARM64 ]]; then echo "$URL_ARM64 $SHA256_ARM64 $ARCHIVE_MEMBER_ARM64"; else echo "$URL $SHA256 $ARCHIVE_MEMBER"; fi'
     ;;
   */install-sqruff.sh)
-    echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"'
+    echo 'actions="$(dirname "$0")/.." && URL=release SHA256=own-pin ARCHIVE_MEMBER=sqruff URL_ARM64=arm-release SHA256_ARM64=arm-pin ARCHIVE_MEMBER_ARM64=sqruff bash "$actions/_shared/install-release.sh"'
     ;;
   */install-golangci-lint/install-linux.sh)
     echo 'actions="$(dirname "$0")/.." && URL="$GOLANGCI_LINT_VERSION" SHA256="$GOLANGCI_LINT_SHA256" ARCHIVE_MEMBER=golangci-lint bash "$actions/_shared/install-release.sh"'
@@ -363,8 +367,9 @@ case "$url" in
   *) exit 1 ;;
 esac >"$destination"
 SH
-chmod 0755 "$hook_tmp/release-bin/curl"
-hook_line="$(PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
+printf '#!/bin/sh\necho "$MACHINE"\n' >"$hook_tmp/release-bin/uname"
+chmod 0755 "$hook_tmp/release-bin/"*
+hook_line="$(MACHINE=x86_64 PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
 assert_eq 'sqruff installs with the installer of CI and its shared part' \
   'release own-pin sqruff' "$(cat "$HOOK_BIN_DIR/sqruff")"
 assert_eq 'golangci-lint installs with the installer, the pin and the shared part of CI' \
@@ -382,6 +387,16 @@ assert_eq 'gh installs with its pin and the shared installer of CI' \
 assert_eq 'only the tools whose CI action could not be read are reported' \
   "$(printf '%s\n' "${ci_release_tools[@]}" lychee osv-scanner | sort)" \
   "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line" | sort)"
+mkdir -p "$hook_tmp/released-arm64"
+hook_line="$(HOOK_BIN_DIR="$hook_tmp/released-arm64" MACHINE=aarch64 PATH="$hook_tmp/release-bin:$PATH" install_ci_release_tools 2>&1)"
+assert_eq 'an aarch64 machine gets the arm64 build of gh' \
+  "https://github.com/cli/cli/releases/download/v$gh_pin/gh_${gh_pin}_linux_arm64.tar.gz $(setup_value GH_SHA256_ARM64) gh_${gh_pin}_linux_arm64/bin/gh" \
+  "$(cat "$hook_tmp/released-arm64/gh")"
+assert_eq 'an installer of CI gets the architecture of an aarch64 machine' \
+  'arm-release arm-pin sqruff' "$(cat "$hook_tmp/released-arm64/sqruff")"
+assert_file_absent 'an aarch64 machine never gets an amd64 build' "$hook_tmp/released-arm64/selene"
+assert_contains 'a tool without a pinned build for the machine is reported with that reason' "$hook_line" \
+  'selene was not installed, because it has no pinned build for Linux arm64.'
 
 hook_line="$(report_hook_tool sample 1 2>&1)"
 assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"

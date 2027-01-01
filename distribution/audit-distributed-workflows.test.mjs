@@ -309,21 +309,10 @@ on:
   schedule:
     - cron: '47 7 * * 1'
 jobs:
-  detect:
-    steps:
-      - uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
   ci-status:
     name: CI Status
     steps:
       - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
-        with:
-          draft: refuse
-          options-json: |
-            {
-              "earlier-pass-job":"detect",
-              "needs-status": \${{ toJSON(needs) }},
-              "scope-outputs": {"unit": "\${{ needs.detect.outputs.unit }}"}
-            }
 `;
 
 function fleetFixture(t) {
@@ -361,7 +350,6 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
   const caller = renderCaller().replace("[Checks]", "[PR Require Checks]");
   const brokenGate = parse(GATE_FIXTURE);
   delete brokenGate.on.schedule;
-  brokenGate.jobs["ci-status"].steps[0].with.draft = "allow";
   writeFile(fleetRoot, `${MANAGED}/${GATE}`, stringify(brokenGate));
   const { findings } = audit(t, {
     caller,
@@ -374,7 +362,6 @@ test("the distribution audit reports each recovery violation", OPTIONS, async (t
     "stale reason": /gh-preflight.*stale.*PR Require Checks/u,
     "missing schedule": /melodic-software\/\.github:.*schedule/u,
     "missing managed listener": /melodic-software\/\.github:.*missing.*on-red-main-recovery/u,
-    "draft reuse": /melodic-software\/\.github:.*draft: refuse/u,
   })) {
     await t.test(issue, () => assert.match(errors, pattern));
   }
@@ -446,35 +433,6 @@ test("a mismatched gate, wrong event family and blank opt-out are findings", (t)
   assert.match(errors, /melodic-software\/\.github:.*PR Require Checks/u);
   assert.match(errors, /melodic-software\/\.github:.*merge_group/u);
   assert.match(errors, /melodic-software\/tools.*push.*main/u);
-});
-
-test("only a refusing CI Status bound to the detector can attest a reusable pass", (t) => {
-  const fixture = fleetFixture(t);
-  const { fleetRoot } = fixture;
-  const gate = GATE_FIXTURE.replaceAll("melodic-software/ci-workflows/", "$/").replaceAll(
-    "@main",
-    "",
-  );
-  writeFile(
-    fleetRoot,
-    `${MANAGED}/${GATE}`,
-    gate
-      .replace("draft: refuse", "draft: allow")
-      .replace(
-        "      - uses: $/.github/actions/detect-earlier-pass",
-        "      - parallel:\n          - uses: $/.github/actions/detect-earlier-pass\n            with: {draft: refuse}",
-      ),
-  );
-  writeFile(
-    fleetRoot,
-    `${GO_REPO}/${GATE}`,
-    gate.replace(", ready_for_review", "").replace('"detect"', '"wrong","fail-on-draft":false'),
-  );
-  const errors = auditRecoveryContracts(fixture).findings.join("\n");
-  assert.match(errors, /melodic-software\/\.github:.*draft: refuse/u);
-  assert.match(errors, /gh-preflight.*earlier-pass-job/u);
-  assert.match(errors, /gh-preflight.*fail-on-draft/u);
-  assert.match(errors, /gh-preflight.*ready_for_review/u);
 });
 
 test("an incomplete snapshot cannot report an enabled listener or discard a repository", (t) => {

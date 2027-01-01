@@ -1,12 +1,14 @@
 import importlib
 import sys
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 regex_parser = importlib.import_module("re._parser")
 
 
-def samples(tokens):
+def samples(tokens: Iterable[tuple[int, Any]]) -> list[str]:
     texts = [""]
     for kind, value in tokens:
         match str(kind):
