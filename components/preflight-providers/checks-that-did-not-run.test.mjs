@@ -502,3 +502,40 @@ test("comment-lint reports its findings and fails when it could not judge every 
   assert.ok(findings.some((item) => item.file === "app.js" && item.severity === "warning"));
   assert.match(notRun(findings)[0]?.message ?? "", /comment-lint\.py exited 5/u);
 });
+
+const PINNED_PYGMENTS = /^pygments==([^\s;\\]+)/mu.exec(
+  readFileSync(
+    path.join(STANDARDS_ROOT, "components/lefthook/comment-lint/requirements.txt"),
+    "utf8",
+  ),
+)[1];
+const PYGMENTS_VERSION = "import pygments; print(pygments.__version__)";
+const pygmentsOnPath = spawnSync("python3", ["-c", PYGMENTS_VERSION], { encoding: "utf8" });
+const NEEDS_PINNED_PYGMENTS = {
+  skip:
+    !process.env.CI &&
+    pygmentsOnPath.stdout?.trim() !== PINNED_PYGMENTS &&
+    `python3 has no pygments ${PINNED_PYGMENTS}`,
+};
+
+test(
+  "comment-lint judges where the repository's own python3 comes first",
+  NEEDS_PINNED_PYGMENTS,
+  async (t) => {
+    const repo = makeRepository(t);
+    writeFileSync(path.join(repo, "app.js"), "// Set value to one\nexport const value = 1;\n");
+    const own = path.join(makeFolder(t), "own");
+    execFileSync("python3", ["-m", "venv", "--without-pip", own]);
+    const env = {
+      ...process.env,
+      PATH: `${path.join(own, "bin")}${path.delimiter}${process.env.PATH}`,
+    };
+    assert.equal(spawnSync("python3", ["-c", "import pygments"], { env }).status, 1);
+    const options = { checkId: "comment-lint", repoRoot: repo, files: ["app.js"], env };
+    const findings = await runCheck(options);
+    assert.deepEqual(
+      findings.map(({ file, line, severity }) => ({ file, line, severity })),
+      [{ file: "app.js", line: 1, severity: "error" }],
+    );
+  },
+);
