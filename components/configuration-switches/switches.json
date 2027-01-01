@@ -85,7 +85,7 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Master switch for the AI reviews of pull requests, for the organization or one repository. While it is on, no AI review starts, and the status Pull Request Review says that nobody reviewed the change and does not block the merge. Findings and holds of earlier reviews still block. Use it while the reviewers are down for longer, so that reviews do not keep failing. Unset leaves the reviews on."
+      "description": "Master switch for the AI reviews of pull requests, for the organization or one repository. While it is on, no AI review starts, and the status Pull Request Review says that nobody reviewed the change and does not block the merge. Findings and holds still block the commit they were given for; a new commit gets past them. Use it while the reviewers are down for longer, so that reviews do not keep failing. Unset leaves the reviews on."
     },
     {
       "name": "PR_REVIEW_STATUS_DISABLED",

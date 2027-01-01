@@ -40,7 +40,7 @@ A missing AI review does not block a merge, and a pull request never looks revie
 | The review is down and the change is security-sensitive | pending | The owner approves it in `merge-approval`, or the security review passes after the reset. |
 | The review is down and auto-merge is on | pending | Turn auto-merge off and run the job again: nothing merges an unreviewed change by itself. |
 | AI reviews are switched off (`PR_REVIEW_DISABLED`) | success, `NOT reviewed: AI reviews are switched off`, also for a security-sensitive change and with auto-merge on | [Review locally](#reviewing-locally), then merge. |
-| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused` | [Review locally](#reviewing-locally), then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. Turn auto-merge off first. |
+| Workflows are paused (`WORKFLOWS_DISABLED`) | success, `NOT reviewed: workflows are paused`. In private repositories the pause also starts by itself when the Actions budget is used up. | [Review locally](#reviewing-locally), then merge. No job decides whether the change is security-sensitive, so the person or agent that merges does. Turn auto-merge off first. |
 | The review is down, and the last review held an earlier commit, the owner rejected it, or the history was rewritten after that review | pending | The owner approves it in `merge-approval`, or the review passes after the reset. |
 | The review is down, and the last review of an earlier commit failed | success, and the text adds that the last review failed | Check that the new commit fixes the findings, [review locally](#reviewing-locally), then merge. |
 | An earlier review of the same commit failed or holds it | unchanged | Fix the findings or wait for the approval. |
@@ -52,7 +52,7 @@ A review that crashes or runs into its time limit counts as failed, not as down.
 ### Reviewing locally
 
 - Run one code review and one security review of the whole diff, in parallel, each in its own fresh subagent that did not write the change. Use the review commands of the tool where it has them; no product is required. Fix what they find, and say in the pull request what was reviewed.
-- If the owner told the agent to merge without a review, skip it and merge. For a security-sensitive change the owner must know that the security review did not run; then the agent approves the waiting `merge-approval` request for the owner.
+- If the owner told the agent to merge without a review, skip it and merge. For a security-sensitive change the owner must know that the security review did not run; then the agent approves the waiting `merge-approval` request for the owner, and its comment says that an agent gave the approval and what the owner said.
 
 ### Turning all AI reviews off
 
