@@ -207,6 +207,7 @@
       "allowedInputs": [
         "review-outcome",
         "approval-environment",
+        "needs-approval",
         "merge-after-approval",
         "head-sha"
       ],
