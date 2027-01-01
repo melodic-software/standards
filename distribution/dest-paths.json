@@ -767,5 +767,5 @@
       "2165449e0e2cc3e35b9b4c19a4a7fea5d83a2ed1"
     ]
   },
-  "retiredWorkflowRunCallers": ["on-work-admission.yml"]
+  "retiredWorkflowRunCallers": []
 }
