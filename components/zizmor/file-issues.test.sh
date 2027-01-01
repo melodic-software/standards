@@ -21,6 +21,10 @@ case "$sub" in
   api)
     printf 'api\n' >>"$MOCK_GH_LOG"
     jq_filter=''
+    if [[ " $* " != *' author:app/standards-app '* ]]; then
+      printf 'the search does not ask for the author: %s\n' "$*" >&2
+      exit 2
+    fi
     while [[ $# -gt 0 ]]; do
       if [[ "$1" == --jq ]]; then
         jq_filter="$2"

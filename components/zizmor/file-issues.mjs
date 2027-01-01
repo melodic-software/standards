@@ -50,7 +50,8 @@ function fileIssue(entry, issueAuthor, contractPath) {
     runUrl: url,
     ...(contract ? { contract } : {}),
   });
-  const q = `q=repo:${repository} is:issue in:body "${MARKER}"`;
+  const app = issueAuthor.replace(/\[bot\]$/u, "");
+  const q = `q=repo:${repository} is:issue author:app/${app} in:body "${MARKER}"`;
   const raw = gh(["api", "-X", "GET", "search/issues", "-f", q, "--jq", SEARCH_JQ], true);
   const existing = JSON.parse(raw).find(
     (item) => item.author?.toLowerCase() === issueAuthor && hasMarker(item.body),
