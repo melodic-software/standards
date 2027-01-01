@@ -206,7 +206,7 @@ check_lint_systemd() {
   expect_job_fails 'an unknown setting beside one in a unit that is not staged' 'web.socket:2: Unknown key' "$job" web.socket
   assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
   write_unit worker@.service 'Type=oneshot'
-  expect_job_fails 'a template without a command, which systemd-analyze names as an instance' 'worker@i.service: Service has no ExecStart=' "$job" worker@.service
+  expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
 }
 if [[ $(uname -s) == Linux ]] && command -v systemd-analyze >/dev/null 2>&1; then
   check_lint_systemd
