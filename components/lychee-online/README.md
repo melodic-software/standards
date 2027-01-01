@@ -20,7 +20,8 @@ Two switches, each with one job:
   `lychee-online-<repo>` component. The cron differs per target, and `globs` and
   `extra-args` may. The manifest has no per-target values or transforms
   (`distribution/README.md`), so each target has its own source file under
-  `targets/`. `tools` and `game-studio` also check `**/*.made.json`: these files
+  `targets/`. `tools` also checks `**/*.made.json`, and `game-studio`
+  `**/*.provenance.json`: these files
   record where a picture or a sound comes from and under which license. The destination is
   `.github/workflows/maintenance-check-links-online.yml`, whose
   [stem in Title Case](../github-actions-conventions/README.md#workflow-files)
