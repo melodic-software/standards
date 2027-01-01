@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { fillPlaceholders, placeholdersIn } from "../pr-convention-policy/placeholders.mts";
 import { type ContentState, loadStates, missingTexts } from "../pr-convention-policy/states.mts";
 
 export type RequirementStage = "filing" | "ready" | "never";
@@ -22,6 +23,12 @@ export interface IssueSectionDefinition {
   readonly folded?: boolean;
 }
 
+interface IssueCommentDefinition {
+  readonly heading: string;
+  readonly description: string;
+  readonly lines: readonly IssueLineDefinition[];
+}
+
 export type SectionValue = string | Readonly<Record<string, string>>;
 
 export interface IssueTypeDefinition {
@@ -36,6 +43,7 @@ export interface IssueBodyContract {
   readonly schemaVersion: number;
   readonly headingLevels: readonly number[];
   readonly templateComment: string;
+  readonly comments: { readonly actionRequired: IssueCommentDefinition };
   readonly sections: Readonly<Record<string, IssueSectionDefinition>>;
   readonly types: Readonly<Record<string, IssueTypeDefinition>>;
 }
@@ -45,6 +53,7 @@ export const CONTRACT_PATH: string = path.join(import.meta.dirname, "contract.js
 const REQUIREMENT_STAGES = new Set<string>(["filing", "ready", "never"]);
 const DEFAULT_REQUIRED_STAGES: readonly RequirementStage[] = ["filing", "ready"];
 const NO_RESPONSE_SENTINEL = "_No response_";
+const ACTION_REQUIRED_LINE_IDS = ["decision", "manual-step"] as const;
 const LINE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const TEMPLATE_NAME_RE = /^[a-z0-9-]+\.md$/u;
 const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
@@ -237,6 +246,45 @@ function validateTypeDefinition(
   validateTypeSections(typeDef.sections, sections, at, errors);
 }
 
+function validateActionRequired(
+  comments: unknown,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
+  const at = "comments.actionRequired";
+  const comment = isRecord(comments) ? comments.actionRequired : undefined;
+  if (!isRecord(comment)) {
+    errors.push(`${at} must be an object`);
+    return;
+  }
+  const { heading, description, lines } = comment;
+  validateCommentText(heading, `${at}.heading`, errors);
+  validateCommentText(description, `${at}.description`, errors);
+  validateLines(lines, `${at}.lines`, allowedMissing, errors);
+  const ids = Array.isArray(lines) ? lines.filter(isRecord).map(({ id }) => id) : [];
+  for (const id of ACTION_REQUIRED_LINE_IDS) {
+    if (!ids.includes(id)) {
+      errors.push(`${at}.lines has no line ${id}`);
+    }
+  }
+}
+
+function validateCommentNames(
+  sections: Readonly<Record<string, unknown>>,
+  comments: unknown,
+  errors: string[],
+): void {
+  const known = new Set(isRecord(comments) ? Object.keys(comments).map((key) => `{${key}}`) : []);
+  for (const [key, section] of Object.entries(sections)) {
+    if (!isRecord(section) || typeof section.description !== "string") continue;
+    for (const name of placeholdersIn(section.description)) {
+      if (!known.has(name)) {
+        errors.push(`sections.${key}.description names ${name}, which is not a comment`);
+      }
+    }
+  }
+}
+
 function validateContractSections(
   rawSections: unknown,
   allowedMissing: readonly unknown[],
@@ -292,7 +340,10 @@ export function validateContract(
     errors.push("headingLevels must be a non-empty array of integers from 1 to 6");
   }
   validateCommentText(contract.templateComment, "templateComment", errors);
-  const rawSections = validateContractSections(contract.sections, missingTexts(states), errors);
+  const allowedMissing = missingTexts(states);
+  validateActionRequired(contract.comments, allowedMissing, errors);
+  const rawSections = validateContractSections(contract.sections, allowedMissing, errors);
+  validateCommentNames(rawSections, contract.comments, errors);
   validateContractTypes(contract.types, rawSections, errors);
   return errors;
 }
@@ -343,6 +394,19 @@ export function sectionHeading(
     throw new Error(`Unknown section "${key}" in issue body contract`);
   }
   return section.heading;
+}
+
+export function withCommentNames(
+  section: IssueSectionDefinition,
+  { comments }: Pick<IssueBodyContract, "comments">,
+): IssueSectionDefinition {
+  if (section.description === undefined) {
+    return section;
+  }
+  const headings = Object.fromEntries(
+    Object.entries(comments).map(([key, { heading }]) => [key, heading]),
+  );
+  return { ...section, description: fillPlaceholders(section.description, headings) };
 }
 
 function assertValidSectionInputs(

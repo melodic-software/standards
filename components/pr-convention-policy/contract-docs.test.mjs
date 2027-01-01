@@ -135,9 +135,31 @@ test("a section that is both required and optional is rejected", () => {
   assert.ok(errors.some((error) => /overlaps body\.requiredSections: \[Summary\]/u.test(error)));
 });
 
+test("the guide and the templates take the comment for a person from its entry", () => {
+  const changed = structuredClone(contract);
+  const comment = changed.comments.actionRequired;
+  Object.assign(comment, { heading: "Needs a person", description: "Ask one thing." });
+  for (const line of comment.lines) line.label = `Changed ${line.id}`;
+  const guide = renderGuide(policy, changed, issueFields);
+  const text = guide.slice(guide.indexOf("\n### Needs a person\n"), guide.indexOf("\n## Routing"));
+  for (const part of [
+    "- `Needs a person`: Ask one thing.\n  - **Changed decision:**\n  - **Changed manual-step:**\n",
+    "\n- [ ] @person **Changed decision:** question. Recommended: answer.\n",
+  ]) {
+    assert.ok(text.includes(part), `${part}\n${text}`);
+  }
+  assert.ok(guide.includes('Decisions go into the pinned comment "Needs a person".'));
+  const { heading, description, lines } = contract.comments.actionRequired;
+  for (const old of [heading, description, ...lines.map(({ label }) => `**${label}:**`)]) {
+    assert.ok(!guide.includes(old), old);
+    assert.ok(renderGuide(policy, contract, issueFields).includes(old), old);
+  }
+});
+
 test("the guide defines a section once and names the types that use it", () => {
   const text = renderGuide(policy, {
     headingLevels: [2],
+    comments: contract.comments,
     sections: {
       shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
       one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },

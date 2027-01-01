@@ -2,6 +2,22 @@
   "schemaVersion": 2,
   "headingLevels": [2, 3],
   "templateComment": "Comments are instructions. Write the content, then delete the comment.\nIf content is still missing, write the state that the comment gives in quotes.\nIf the comment gives none, or the content will never come, delete the line or section. Whoever has the content later adds it back in the same place.",
+  "comments": {
+    "actionRequired": {
+      "heading": "Action required",
+      "description": "Only what a person must do: a decision or a manual step. One item each, with one person.",
+      "lines": [
+        {
+          "id": "decision",
+          "label": "Decision"
+        },
+        {
+          "id": "manual-step",
+          "label": "Manual step"
+        }
+      ]
+    }
+  },
   "sections": {
     "goal": {
       "heading": "Goal",
@@ -128,7 +144,7 @@
     "open-questions": {
       "heading": "Open questions",
       "requiredFrom": "never",
-      "description": "What research or a test can still answer. Decisions go into the pinned comment \"Action required\"."
+      "description": "What research or a test can still answer. Decisions go into the pinned comment \"{actionRequired}\"."
     },
     "context": {
       "heading": "Context",
