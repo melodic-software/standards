@@ -573,6 +573,48 @@ test("triage starts each investigation by its own result and both by the result 
   assert.deepEqual(startedBy("all"), ["explore", "research"]);
 });
 
+test("a closed issue starts the next item of the queue and never the closed one", () => {
+  assert.deepEqual(workflows[WORK_IMPLEMENT_CALLER].on.issues, { types: ["labeled", "closed"] });
+  const { "verify-trigger": verify, "implement-work-item": implement } = jobsOf(
+    "components/work-implement/on-work-implement.yml",
+  );
+  const startOf = (name, event, inputs = {}) => {
+    const contexts = {
+      inputs,
+      vars: {},
+      github: { event_name: name, event },
+      needs: { "verify-trigger": { outputs: { proceed: "true" } } },
+    };
+    const trusted = evaluateWorkflowValue(verify.with["options-json"], contexts);
+    return {
+      starts: Boolean(evaluateExpression(implement.if, contexts)),
+      issue: evaluateWorkflowValue(implement.with["issue-number"], contexts),
+      group: evaluateGroup(implement.concurrency.group, contexts),
+      bots: JSON.parse(trusted)["bot-sender-ids"],
+    };
+  };
+  const issue = { number: 7 };
+  const person = { login: "maintainer", id: 1 };
+  const lanesApp = { login: "melodic-automation-lanes[bot]", id: 2 };
+  const syncApp = { login: "melodic-standards-sync[bot]", id: 4 };
+  const otherApp = { login: "other[bot]", id: 3 };
+  const queue = { starts: true, issue: "", group: "on-work-implement-allocate", bots: "" };
+  const item = { starts: true, issue: "7", group: "on-work-implement-7", bots: "" };
+  const closed = { action: "closed", issue };
+  const labeled = { action: "labeled", issue, label: { name: "run:implement" } };
+
+  assert.deepEqual(startOf("issues", { ...closed, sender: person }), queue);
+  const listedFor = (event) => startOf("issues", event).bots;
+  assert.equal(listedFor({ ...closed, sender: lanesApp }), "2");
+  assert.equal(listedFor({ ...labeled, sender: lanesApp }), "");
+  assert.equal(listedFor({ ...closed, sender: syncApp }), "");
+  assert.equal(listedFor({ ...closed, sender: otherApp }), "");
+  assert.deepEqual(startOf("issues", { ...labeled, sender: person }), item);
+  assert.equal(startOf("issues", { ...labeled, label: { name: "bug" } }).starts, false);
+  assert.deepEqual(startOf("workflow_run", { action: "completed" }), queue);
+  assert.deepEqual(startOf("workflow_dispatch", {}, { "issue-number": "7" }), item);
+});
+
 test("a repair that follows a check started by hand counts as an automatic start", () => {
   const options = jobsOf(UNBLOCK_CALLER)["unblock-pull-request"].with["options-json"];
   const triggerEvent = /toJSON\((github\.event\.workflow_run\.event != [^)]+)\)/u.exec(options)[1];
@@ -622,10 +664,10 @@ test("an implementation starts only when verify-trigger answers that it may proc
 
 test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {
   const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
-  assert.equal(
-    JSON.parse(jobs["verify-trigger"].with["options-json"])["app-label"],
-    "run:implement",
-  );
+  const options = evaluateWorkflowValue(jobs["verify-trigger"].with["options-json"], {
+    github: { event: { action: "labeled" } },
+  });
+  assert.equal(JSON.parse(options)["app-label"], "run:implement");
   const issueNumber = evaluateWorkflowValue(jobs["implement-work-item"].with["issue-number"], {
     github: { event: { issue: { number: 7 } } },
     inputs: {},
