@@ -12,3 +12,7 @@ def build(name):
     handle = open("x")
     banner = "implicit" "concat"
     return location
+
+
+def count(*values, **options):
+    return len(values) + len(options)

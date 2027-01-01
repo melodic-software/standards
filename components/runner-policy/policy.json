@@ -187,15 +187,6 @@
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
       }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
-      "allowedInputs": ["pr-number", "app-slug"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "read",
-        "pull-requests": "write"
-      }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-check-contract-private-callers.yml": {
       "allowedInputs": ["target-repository", "base-ref", "head-ref"],
       "allowedSecrets": {
@@ -220,16 +211,6 @@
       "allowedInputs": ["filters", "defaults"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-require-checks-review-verdict.yml": {
-      "allowedInputs": ["event-name", "pr-number", "head-sha", "options-json"],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "actions": "read",
-        "checks": "read",
-        "contents": "read",
-        "pull-requests": "read"
-      }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-review-report-status.yml": {
       "allowedInputs": [
@@ -565,9 +546,6 @@
     },
     "melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status": {
       "allowedInputs": ["draft", "options-json", "results"]
-    },
-    "melodic-software/ci-workflows/.github/actions/pr-require-checks/require-review-verdict": {
-      "allowedInputs": ["options-json"]
     },
     "melodic-software/ci-workflows/.github/actions/psscriptanalyzer": {
       "allowedInputs": ["settings"]

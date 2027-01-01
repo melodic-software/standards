@@ -44,7 +44,7 @@ jobs:
       options-json: \${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
 
   triage-work-item:
-    name: Triage Work Item${ONE_BOX_CALL}
+    name: Triage${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: \${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
     cache-mode: none

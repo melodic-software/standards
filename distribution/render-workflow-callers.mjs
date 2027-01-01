@@ -75,7 +75,7 @@ concurrency:
 
 jobs:
   maintenance-scan-codeql:
-    name: Maintenance Scan CodeQL
+    name: CodeQL
     permissions:
       actions: read
       contents: read
@@ -103,7 +103,7 @@ concurrency:
 
 jobs:
   maintenance-scan-secrets-and-code:
-    name: Maintenance Scan Secrets And Code
+    name: Secrets And Code
     permissions:
       contents: read
     cache-mode: none
@@ -161,7 +161,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
-    name: Unblock Pull Request${ONE_BOX_CALL}
+    name: Unblock${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
@@ -205,7 +205,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 const REPORT_STATUS_JOB = `
   report-review-status:
-    name: Report Review Status${ONE_BOX_CALL}
+    name: Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
     if: >-
       \${{ !cancelled()
@@ -308,7 +308,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   analyze-telemetry:
-    name: Analyze Telemetry
+    name: Telemetry
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
@@ -368,7 +368,7 @@ jobs:
 ${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
-    name: Recover Red Main${ONE_BOX_CALL}
+    name: Recover${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()

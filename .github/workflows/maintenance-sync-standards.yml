@@ -77,7 +77,7 @@ jobs:
           printf 'targets=%s\n' "$INPUT_TARGETS" >> "$GITHUB_OUTPUT"
 
   maintenance-sync-standards:
-    name: Maintenance Sync Standards
+    name: Standards
     strategy:
       matrix:
         group: [""]

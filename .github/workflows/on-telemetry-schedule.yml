@@ -29,7 +29,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 
   analyze-telemetry:
-    name: Analyze Telemetry
+    name: Telemetry
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()

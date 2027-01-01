@@ -19,6 +19,8 @@
 
 **Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
 
+**Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
+
 ## What belongs elsewhere
 
 - **One computer:** paths, local servers, status line and notifications belong in `dotfiles`.
