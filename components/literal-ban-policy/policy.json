@@ -326,6 +326,17 @@
       "fixGuidance": "Allocate an isolated temporary directory via `mktemp -d \"${TMPDIR:-/tmp}/...\"` or `$RUNNER_TEMP`.",
       "notAFix": "another fixed filename under `/tmp/`, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "biome-schema-version",
+      "target": "content",
+      "pattern": "\\bbiomejs\\.dev/schemas/\\d",
+      "flags": "",
+      "pathGlobs": ["**/*.json", "**/*.jsonc"],
+      "message": "Biome schema with a version, which Biome warns about after its next update.",
+      "fixGuidance": "Name `https://biomejs.dev/schemas/latest/schema.json`.",
+      "notAFix": "a newer version, or an exception.",
+      "sourceStandard": "standards/engineering/reference-dont-duplicate.md"
     }
   ]
 }
