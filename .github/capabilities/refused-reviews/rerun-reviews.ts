@@ -218,11 +218,15 @@ function readLostReview(
 ): FoundReview | undefined {
   const run = readNewestCheckRun(gh, pullRequest.repository.name, pullRequest.headRefOid);
   if (run === undefined || hasFailed(run)) return undefined;
-  // Why: the review starts when the checks end, so its longest time counts from there.
-  const startedAt = run.status === "completed" ? Date.parse(run.updated_at) : now;
-  const isFirstReviewPossible = run.run_attempt === 1 && now - startedAt <= settings.reviewMaxMs;
+  const checksEndedAt = run.status === "completed" ? Date.parse(run.updated_at) : now;
+  const isFirstReviewPossible =
+    run.run_attempt === 1 && now - checksEndedAt <= settings.reviewMaxMs;
   if (isFirstReviewPossible) return undefined;
-  return { ...toReview(gh, pullRequest, run, now, settings), kind: "lost", startedAt };
+  return {
+    ...toReview(gh, pullRequest, run, now, settings),
+    kind: "lost",
+    startedAt: checksEndedAt,
+  };
 }
 
 const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
@@ -235,9 +239,27 @@ const isWithoutReview = ({ author, commits }: PullRequest) =>
 const describe = (kind: Kind, repository: string, number: number, problem: string) =>
   `The ${kind} review of ${repository}#${String(number)} was not started again: ${problem.replaceAll(/\s+/gu, " ")}`;
 
+function readReview(
+  gh: GhApi,
+  pullRequest: PullRequest,
+  verdict: Verdict | undefined,
+  now: number,
+  settings: Settings,
+): FoundReview | (FoundReview & RefusedReview) | undefined {
+  if (verdict?.outcome === "waiting") {
+    return readRefusedReview(gh, pullRequest, verdict, now, settings);
+  }
+  if (verdict === undefined && isWithoutReview(pullRequest)) {
+    return readLostReview(gh, pullRequest, now, settings);
+  }
+  return undefined;
+}
+
+const isRefused = (review: FoundReview): review is FoundReview & RefusedReview =>
+  review.kind === "refused";
+
 function findReviews(gh: GhApi, now: number, settings: Settings) {
-  const refused: (FoundReview & RefusedReview)[] = [];
-  const lost: FoundReview[] = [];
+  const found: FoundReview[] = [];
   const unstartable: Record<Kind, number> = { refused: 0, lost: 0 };
   const problems: string[] = [];
   const failures: string[] = [];
@@ -247,12 +269,8 @@ function findReviews(gh: GhApi, now: number, settings: Settings) {
   for (const pullRequest of open.filter(mayBeReviewed)) {
     const verdict = readVerdict(pullRequest);
     try {
-      if (verdict?.outcome === "waiting") {
-        refused.push(readRefusedReview(gh, pullRequest, verdict, now, settings));
-      } else if (verdict === undefined && isWithoutReview(pullRequest)) {
-        const review = readLostReview(gh, pullRequest, now, settings);
-        if (review) lost.push(review);
-      }
+      const review = readReview(gh, pullRequest, verdict, now, settings);
+      if (review) found.push(review);
     } catch (error) {
       const kind = verdict === undefined ? "lost" : "refused";
       unstartable[kind] += 1;
@@ -263,6 +281,8 @@ function findReviews(gh: GhApi, now: number, settings: Settings) {
   }
   const repositories = new Set(open.map(({ repository }) => repository.name));
   const read = `Read ${String(open.length)} open pull requests in ${String(repositories.size)} repositories.`;
+  const refused = found.filter(isRefused);
+  const lost = found.filter((review) => !isRefused(review));
   return { refused, lost, unstartable, problems, failures, read };
 }
 
