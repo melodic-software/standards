@@ -273,7 +273,7 @@ test("the lint hands the private workflows of the repository to the rule", async
   }
 });
 
-test("only the hold-label checks, the budget failover and the ad hoc agent are exempt", async () => {
+test("only the hold-label checks, the review status, the budget failover and the ad hoc agent are exempt", async () => {
   const { exemptions } = await loadVocabulary();
   const exemptFrom = (rule) =>
     exemptions
@@ -284,6 +284,7 @@ test("only the hold-label checks, the budget failover and the ad hoc agent are e
     "pr-check-contract.yml",
     "pr-check-contract-private-callers.yml",
     "pr-check-contract-reusable.yml",
+    "pr-review-report-status.yml",
     "on-ci-budget-failover.yml",
     "maintenance-reconcile-ci-budget-failover.yml",
   ]);
