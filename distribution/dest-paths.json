@@ -15,6 +15,7 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
     ],
@@ -27,6 +28,7 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -47,6 +49,7 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -91,6 +94,7 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "eng/dotnet-analysis/BannedSymbols.production.txt",
@@ -210,6 +214,7 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
     ],
@@ -252,6 +257,7 @@
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
       "lefthook.yml"
@@ -273,7 +279,8 @@
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/PULL_REQUEST_TEMPLATE.md": "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/agent-prompts": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -286,7 +293,8 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/asset-library": {
       ".github/dependabot.yml": "components/dependabot-policy/github-actions.dependabot.yml",
@@ -306,7 +314,8 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/azure-iac": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -359,7 +368,8 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/control-hub": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -468,7 +478,8 @@
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
-      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml"
+      ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/provisioning": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
@@ -511,7 +522,8 @@
       ".npmrc": ".npmrc",
       ".github/workflows/pr-check-contract.yml": "components/pr-check-contract/pr-check-contract.yml",
       ".github/workflows/on-pull-request-review.yml": "components/pr-review/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml"
+      ".github/workflows/on-pull-request-unblock.yml": "components/pr-unblock/on-pull-request-unblock.yml",
+      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     }
   },
   "sourceModes": {
@@ -562,8 +574,7 @@
       ".github/ISSUE_TEMPLATE/task.yml": "components/issue-body-contract/forms/task.yml",
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
     "melodic-software/agent-prompts": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
@@ -571,7 +582,6 @@
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".node-version": ".node-version"
     },
     "melodic-software/automation-console": {
@@ -579,7 +589,6 @@
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".node-version": ".node-version"
     },
@@ -595,7 +604,6 @@
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".node-version": ".node-version"
     },
     "melodic-software/dotfiles": {
@@ -615,8 +623,7 @@
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-merge-group-review-status.yml": "components/pr-review/on-merge-group-review-status.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
     "melodic-software/provisioning": {
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
@@ -627,7 +634,6 @@
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml",
-      ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml",
       ".github/workflows/pr-verify-stateful.yml": "components/stateful-verify/pr-verify-stateful.yml",
       ".node-version": ".node-version"
     }
@@ -744,14 +750,6 @@
       "0809492215cc8d27bd8133aa47cb5aa3d9520631",
       "1bbbdff4537129481894a704bc778776e723bfea",
       "9b9aafca1a11770ae006cff4bd50ac59d88ab70b"
-    ],
-    "components/work-implement/on-work-implement.yml": [
-      "77bfadc8885b5cbc19c3e29af5904cd2a486ead9",
-      "8a2c1939b81b24ac85149b96cddc0e69dc484f55",
-      "008c4a95870e73459f13c952c6fcad66b334353a",
-      "709e1b7b1754064eddf86ecb0244099830054f4e",
-      "c6506bedc03a04776dcacbe6220089b7f5afd55a",
-      "cd9dcdd54a6c01ca274e18315926e68294fcd4d7"
     ],
     "ruff.toml": [
       "3c26fb0ccb818466dea12e10c4ef8ce6ec2acffd",

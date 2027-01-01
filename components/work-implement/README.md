@@ -1,6 +1,6 @@
 # Work implement caller
 
-Sync-managed thin caller workflow (`.github/workflows/on-work-implement.yml`) rendered from `renderWorkImplement` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to opt-in repositories enrolled in automated work implementation.
+Sync-managed thin caller workflow (`.github/workflows/on-work-implement.yml`) rendered from `renderWorkImplement` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to every public repository in which agents work and to the private repositories it lists. `ci-workflows` and `standards` hold the shared parts themselves and need a caller of their own.
 
 ## Ownership and delivery
 
