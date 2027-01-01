@@ -114,6 +114,7 @@ targets:
       - pr-template
       - pr-unblock-caller
       - telemetry-schedule-caller
+      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -131,6 +132,7 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
+      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -174,6 +176,7 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
+      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -244,6 +247,7 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
+      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -376,6 +380,7 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
+      - work-implement-caller
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -428,6 +433,7 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
+      - work-implement-caller
     dest-overrides:
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml
