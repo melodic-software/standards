@@ -16,7 +16,9 @@ import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
+const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
 const RESOLVES = `import { appendFileSync } from "node:fs";
+if (process.env.STANDARDS_DIR !== ${JSON.stringify(STANDARDS_DIR)}) throw new Error("not the standards checkout");
 appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
 `;
 
