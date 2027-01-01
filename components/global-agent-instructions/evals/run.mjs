@@ -57,8 +57,8 @@ function openRun(directory, inputs) {
   return run;
 }
 
-function decide({ stopped, first, fell, retests }, { cases, total }) {
-  const result = compare(first, total);
+function decide({ stopped, first, fell, retests }, { cases }) {
+  const result = compare(first);
   if (stopped || first.length < cases.length || (isFinalTest && retests.length < fell.length)) {
     return { verdict: "unfinished", ...result };
   }
@@ -67,7 +67,7 @@ function decide({ stopped, first, fell, retests }, { cases, total }) {
 }
 
 function describe(
-  { verdict, points, lowerBound },
+  { verdict, difference, lowerBound },
   { stopped, first, retests },
   { cases, total, tested, rows },
 ) {
@@ -83,7 +83,7 @@ function describe(
     ...(stopped
       ? [`Stopped early (${stopped}). Start again with the same folder to go on.`, ""]
       : []),
-    `- Difference over all ${total} cases: ${points.toFixed(2)} points, lower bound ${lowerBound.toFixed(2)}`,
+    `- Difference in passed cases, of ${total}: ${difference.toFixed(2)}, lower bound ${lowerBound.toFixed(2)}`,
     `- Cases that ran: ${first.length} of ${cases.length} chosen`,
     `- Agent runs: ${rows.length}, agent: ${tested.agent}, model: ${tested.model}`,
     `- Cases with a loss that a retest confirmed: ${retests.filter(isLoss).length} of ${retests.length} retested`,
@@ -149,7 +149,7 @@ const outcome = await runBothTexts({
     onError: ({ entry, arm }, message) => console.error(`${entry.id} ${arm}: ${message}`),
   },
 });
-const decision = decide(outcome, { cases, total: all.length });
+const decision = decide(outcome, { cases });
 const summary = describe(decision, outcome, { cases, total: all.length, tested, rows });
 writeFileSync(path.join(results, "summary.md"), summary);
 console.warn(summary);
