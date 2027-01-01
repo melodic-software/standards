@@ -426,11 +426,17 @@ install_npm_hook_tools() {
   done
 }
 install_hashed_python_tool() {
-  local tool="$1" requirements="$2" command="${3:-$1}" tool_env="$HOOK_PYTHON_DIR/$1"
+  local tool="$1" requirements="$2" tool_env="$HOOK_PYTHON_DIR/$1" command status=0
+  local -a commands=("${@:3}")
   UV_VENV_CLEAR=1 timeout "$(hook_tool_seconds_left)" uv venv --no-config --python python3 "$tool_env" >>"$LOG" 2>&1 &&
     timeout "$(hook_tool_seconds_left)" uv pip install --no-config --python "$tool_env" \
-      --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 &&
-    ln -sfn "$tool_env/bin/$command" "$(replaceable_bin_dir "$command")/$command" 2>>"$LOG"
+      --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 || return 1
+  for command in "${commands[@]:-$tool}"; do
+    [[ -x "$tool_env/bin/$command" ]] &&
+      ln -sfn "$tool_env/bin/$command" "$(replaceable_bin_dir "$command")/$command" 2>>"$LOG" && continue
+    if [[ "$command" == "$tool" ]]; then status=1; else report_hook_tool "$command" 1; fi
+  done
+  return "$status"
 }
 install_uv_tool() {
   local package="$1" version="$2" command="$3"
@@ -438,16 +444,17 @@ install_uv_tool() {
     uv tool install --force "$package==$version" >>"$LOG" 2>&1
 }
 install_uv_hook_tool() {
-  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" command="${6:-$1}" http_status version
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
+  local -a commands=("${@:6}")
   if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
-    install_hashed_python_tool "$tool" "$pin_file" "$command"
+    install_hashed_python_tool "$tool" "$pin_file" "${commands[@]}"
     return
   fi
   [[ "$http_status" == 404 ]] || return 1
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
-  install_uv_tool "$tool" "$version" "$command"
+  install_uv_tool "$tool" "$version" "${commands[0]:-$tool}"
 }
 install_check_jsonschema() {
   fetch_to "$CI_WORKFLOWS_RAW/.github/actions/check-jsonschema/requirements.txt" "$1" &&
@@ -487,7 +494,7 @@ install_registry_hook_tools() {
     report_hook_tool complexipy "$?"
   ) &
   (
-    install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint
+    install_uv_hook_tool gdtoolkit "$CI_STATIC_ANALYSIS_TOOLS/gdscript.mjs" quoted_pin PINNED_GDTOOLKIT_VERSION "$work/gdscript.mjs" gdlint gdformat
     report_hook_tool gdtoolkit "$?"
   ) &
   (
