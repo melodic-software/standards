@@ -16,7 +16,6 @@ import { ONE_BOX_CALL } from "./one-box-call.mjs";
 import {
   renderCommandLabel,
   renderIssueTriage,
-  renderWorkAdmission,
   renderWorkImplement,
 } from "./render-lane-callers.mjs";
 import { renderAdHocAgent } from "./render-opt-in-callers.mjs";
@@ -406,7 +405,6 @@ export function renderAllCallers() {
   const commandLabel = renderCommandLabel(ciUses);
   const issueTriage = renderIssueTriage(ciUses);
   const prReview = renderPrReview();
-  const workAdmission = renderWorkAdmission(ciUses, VERIFY_TRIGGER_JOB);
   const workImplement = renderWorkImplement(ciUses);
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
@@ -427,7 +425,6 @@ export function renderAllCallers() {
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
-    "components/work-admission/on-work-admission.yml": workAdmission,
     "components/work-implement/on-work-implement.yml": workImplement,
   };
 }
