@@ -151,8 +151,17 @@ async function buildAllowedIndex() {
   return index;
 }
 
+const LINE_WIDTH = 100;
+
+function joinShortLists(json) {
+  return json.replaceAll(/^(.*)\[\n([^[\]{}]*)\n\s*\](,?)$/gm, (block, start, items, end) => {
+    const line = `${start}[${items.trim().replaceAll(/\n\s*/g, " ")}]${end}`;
+    return line.length <= LINE_WIDTH ? line : block;
+  });
+}
+
 export function formatDestPathsIndex(index) {
-  return `${JSON.stringify(index, null, 2)}\n`;
+  return `${joinShortLists(JSON.stringify(index, null, 2))}\n`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

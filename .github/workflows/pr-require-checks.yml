@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !github.event.pull_request.draft }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && (!github.event.pull_request.draft || github.run_attempt != '1') }}
     permissions:
       contents: read
       pull-requests: read

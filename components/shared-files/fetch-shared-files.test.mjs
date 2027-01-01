@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import {
   assertFails,
@@ -107,6 +108,69 @@ describe("fetch", () => {
       endings.map(([status]) => status),
       [0, 0, 0, 0],
     );
+  });
+
+  const overlaps = {
+    "about to put its files in place": ["renameSync", 1],
+    "about to read the files that are there": ["readdirSync", 0],
+  };
+  const startOthersAt = (it, method, position) => {
+    write(it.consumer, {
+      ".shared-files/start-others.mjs": `import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+const original = fs.${method};
+const others = Number(process.env.OTHER_STARTS);
+fs.${method} = (...args) => {
+  if (others > 0 && args[${position}] === ${JSON.stringify(path.join(it.consumer, PARTS_FOLDER))}) {
+    fs.${method} = original;
+    const env = { ...process.env, OTHER_STARTS: String(others - 1) };
+    const { status } = spawnSync(process.execPath, ["shared-files.mjs"], { env, stdio: "inherit" });
+    fs.writeSync(1, \`other start: \${status}\\n\`);
+  }
+  return original(...args);
+};`,
+    });
+    const hook = pathToFileURL(path.join(it.consumer, ".shared-files/start-others.mjs")).href;
+    return it.run([], { ...it.online, NODE_OPTIONS: `--import=${hook}`, OTHER_STARTS: "3" });
+  };
+  const assertAllSucceed = (result) => {
+    assertSucceeds(result);
+    assert.deepEqual(result.stdout.match(/other start: .*/gu), Array(3).fill("other start: 0"));
+  };
+
+  test("lets several starts fetch the same missing files", (t) => {
+    const it = setUp(t);
+    assertAllSucceed(startOthersAt(it, ...overlaps["about to put its files in place"]));
+    assert.equal(it.read(BUTTON), "first\r\n");
+  });
+
+  for (const [moment, [method, position]] of Object.entries(overlaps)) {
+    test(`lets others fetch a changed commit while a start is ${moment}`, (t) => {
+      const it = setUp(t);
+      assertSucceeds(it.run());
+      it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+      assertAllSucceed(startOthersAt(it, method, position));
+      assert.equal(it.read(BUTTON), "second");
+      assertSucceeds(it.run([], it.offline));
+    });
+  }
+
+  test("refuses edits made while it fetches", (t) => {
+    const it = setUp(t);
+    assertSucceeds(it.run());
+    it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
+    write(it.consumer, {
+      ".shared-files/edit.mjs": `import fs from "node:fs";
+const original = fs.mkdtempSync;
+fs.mkdtempSync = (...args) => {
+  fs.writeFileSync(${JSON.stringify(path.join(it.consumer, BUTTON))}, "mine");
+  return original(...args);
+};`,
+    });
+    const hook = pathToFileURL(path.join(it.consumer, ".shared-files/edit.mjs")).href;
+    const result = it.run([], { ...it.online, NODE_OPTIONS: `--import=${hook}` });
+    assertFails(result, /edited by hand/u);
+    assert.equal(it.read(BUTTON), "mine");
   });
 
   test("takes a new tool commit although an earlier fetch of it was stopped", (t) => {

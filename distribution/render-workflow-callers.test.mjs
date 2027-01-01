@@ -230,8 +230,6 @@ test("each caller forwards exactly the secrets it needs", () => {
 
 test("each caller job holds only the write permissions it needs", () => {
   const writesByJob = new Map([
-    ["admit-work-items", ["id-token", "issues"]],
-    ["admit-work-items-reactive", ["id-token", "issues"]],
     ["analyze-telemetry", ["id-token", "issues"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
@@ -266,10 +264,6 @@ test("each lane checks both switches locally or through a shared workflow", () =
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/verify-trigger.yml@v1`, source);
       continue;
     }
-    if (id === "admit-work-items-reactive") {
-      assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/admit-work-items.yml@v1`, source);
-      continue;
-    }
     if (id === "resolve-review-trigger") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@v1`, source);
       continue;
@@ -289,11 +283,6 @@ test("a caller refuses the triggers it cannot trust", () => {
     [`${AD_HOC_CALLER}#run-ad-hoc-agent`]: [onDefaultBranch],
     "components/command-label/on-command-label.yml#verify-trigger": [
       "github.event.sender.type != 'Bot'",
-    ],
-    "components/work-admission/on-work-admission.yml#admit-work-items-reactive": [
-      runSucceeded,
-      "github.event.workflow_run.head_repository.full_name == github.repository",
-      "contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))",
     ],
     "components/work-implement/on-work-implement.yml#implement-work-item": [implementLabel],
     "components/work-implement/on-work-implement.yml#verify-trigger": [

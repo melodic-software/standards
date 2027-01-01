@@ -277,6 +277,12 @@ jobs:
               **/*.css
               **/*.json
               **/*.jsonc
+            biome:
+              .github/workflows/_ci.yml
+              .github/workflows/_pr-policy-checks.yml
+              biome.jsonc
+              components/biome/**
+              package.json
             markdown:
               .github/capabilities/ci-tools/**
               harness/shell/**
@@ -421,6 +427,7 @@ jobs:
       run-shell: ${{ !contains(needs.detect-changes.outputs.results, '"shell":"false"') }}
       run-powershell: ${{ !contains(needs.detect-changes.outputs.results, '"powershell":"false"') }}
       run-typescript: ${{ !contains(needs.detect-changes.outputs.results, '"typescript":"false"') }}
+      run-biome: ${{ !contains(needs.detect-changes.outputs.results, '"biome":"false"') }}
       run-markdown: ${{ !contains(needs.detect-changes.outputs.results, '"markdown":"false"') }}
       run-platforms: ${{ !contains(needs.detect-changes.outputs.results, '"platforms":"false"') }}
       run-policy: ${{ !contains(needs.detect-changes.outputs.results, '"policy":"false"') }}

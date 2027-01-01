@@ -22,7 +22,7 @@ CASES = [
 
 
 class OpeningOfALocalReason(unittest.TestCase):
-    def test_it_fails_without_a_source(self):
+    def test_it_fails_without_a_source(self) -> None:
         for path, comment, opening in CASES:
             text = comment.format(f"{opening} callers hold the lock.")
             line = text[: text.index(opening)].count("\n") + 1
@@ -30,22 +30,22 @@ class OpeningOfALocalReason(unittest.TestCase):
                 with self.subTest(text=text, posture=posture):
                     self.assertEqual(flagged(path, text, posture), [line])
 
-    def test_it_passes_with_a_source_as_any_other_comment(self):
+    def test_it_passes_with_a_source_as_any_other_comment(self) -> None:
         for source in ("https://example.com/limits", "RFC 9110 section 9.2.2"):
             for path, comment, opening in CASES:
                 text = comment.format(f"{opening} idle sockets close, {source}")
                 with self.subTest(text=text):
                     self.assertEqual(flagged(path, text), [])
 
-    def test_a_source_in_another_paragraph_does_not_excuse_it(self):
+    def test_a_source_in_another_paragraph_does_not_excuse_it(self) -> None:
         text = "# Why: a\n#\n# Idle: https://example.com/limits\nx = 1\n"
         self.assertEqual(flagged("a.py", text), [1])
 
-    def test_a_source_does_not_lift_the_line_limit(self):
+    def test_a_source_does_not_lift_the_line_limit(self) -> None:
         text = "# Why: a\n# b\n# https://example.com/limits\nx = 1\n"
         self.assertEqual(flagged("a.py", text), [1, 2, 3])
 
-    def test_it_does_not_excuse_a_todo(self):
+    def test_it_does_not_excuse_a_todo(self) -> None:
         self.assertEqual(flagged("a.py", "# Why: TODO fix later\nx = 1\n"), [1])
 
 

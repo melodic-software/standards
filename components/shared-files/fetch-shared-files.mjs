@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { isDeepStrictEqual } from "node:util";
 
 export const MANIFEST = "shared-files.json";
 export const STARTER = "shared-files.mjs";
@@ -31,6 +32,8 @@ const FILE_PERMISSIONS = { [PLAIN_FILE_MODE]: 0o644, [PROGRAM_FILE_MODE]: 0o755 
 const FETCH_ATTEMPTS = 3;
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 const FIRST_RETRY_PAUSE_MS = 1000;
+const REPLACE_ATTEMPTS = 10;
+const REPLACE_RETRY_PAUSE_MS = 50;
 const UNFINISHED_IS_ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
 const IgnoreStatus = { IGNORED: 0, NOT_IGNORED: 1 };
 const ExitCode = { OK: 0, FAILED: 1, WRONG_ARGUMENTS: 2 };
@@ -362,22 +365,57 @@ function inTemporaryFolder(prefix, work) {
   }
 }
 
-function restoreAfterInterruption(folder, previous) {
+function retryWhileOthersReplace(work) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return work();
+    } catch (error) {
+      if (!error.syscall || attempt === REPLACE_ATTEMPTS) throw error;
+      pause(REPLACE_RETRY_PAUSE_MS);
+    }
+  }
+}
+
+function discard(root, folder) {
+  inUnfinishedFolder(root, (unfinished) =>
+    fs.renameSync(folder, path.join(unfinished, "discarded")),
+  );
+}
+
+function restoreAfterInterruption(root, folder, previous) {
   if (!fs.existsSync(previous)) return;
-  if (fs.existsSync(folder)) fs.rmSync(previous, { recursive: true, force: true });
+  if (fs.existsSync(folder)) discard(root, previous);
   else fs.renameSync(previous, folder);
 }
 
-function replaceFolder(folder, previous, complete) {
+function replaceFolder(root, folder, previous, complete) {
   fs.mkdirSync(path.dirname(folder), { recursive: true });
   if (fs.existsSync(folder)) {
+    restoreAfterInterruption(root, folder, previous);
     fs.mkdirSync(path.dirname(previous), { recursive: true });
     fs.renameSync(folder, previous);
   }
   try {
     fs.renameSync(complete, folder);
   } finally {
-    restoreAfterInterruption(folder, previous);
+    restoreAfterInterruption(root, folder, previous);
+  }
+}
+
+function findWantedFiles(folder, home) {
+  const record = readRecord(folder);
+  try {
+    if (!record) {
+      if (!fs.existsSync(folder)) return;
+      throw new Error(`${home.to} holds files that this tool did not fetch. Move them away.`);
+    }
+    refuseEdits(folder, home, record.files);
+    if (!holdsWhatIsWanted(record, home)) return;
+    refuseWrongDigest(home, record.files);
+    return record.files;
+  } catch (error) {
+    if (isDeepStrictEqual(readRecord(folder), record)) throw error;
+    return findWantedFiles(folder, home);
   }
 }
 
@@ -397,17 +435,11 @@ function fetchHome(root, home) {
   refuseTrackedFolder(root, home.to);
   const folder = path.join(root, home.to);
   const previous = path.join(root, PREVIOUS_FOLDER, home.to);
-  restoreAfterInterruption(folder, previous);
-  const record = readRecord(folder);
-  if (record) {
-    refuseEdits(folder, home, record.files);
-    if (holdsWhatIsWanted(record, home)) {
-      refuseWrongDigest(home, record.files);
-      return describe(home, record.files);
-    }
-  } else if (fs.existsSync(folder)) {
-    throw new Error(`${home.to} holds files that this tool did not fetch. Move them away.`);
-  }
+  const present = retryWhileOthersReplace(() => {
+    restoreAfterInterruption(root, folder, previous);
+    return findWantedFiles(folder, home);
+  });
+  if (present) return describe(home, present);
   return inUnfinishedFolder(root, (unfinished) => {
     const store = path.join(unfinished, "store");
     const complete = path.join(unfinished, "complete");
@@ -420,7 +452,9 @@ function fetchHome(root, home) {
     refuseWrongDigest(home, files);
     const newRecord = { repository, commit, paths, files };
     fs.writeFileSync(path.join(complete, RECORD), `${JSON.stringify(newRecord, null, 2)}\n`);
-    replaceFolder(folder, previous, complete);
+    retryWhileOthersReplace(() => {
+      if (!findWantedFiles(folder, home)) replaceFolder(root, folder, previous, complete);
+    });
     return describe(home, files);
   });
 }

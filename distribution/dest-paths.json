@@ -133,7 +133,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".npmrc",
@@ -199,7 +198,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
@@ -245,7 +243,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       "lefthook.yml"
@@ -400,7 +397,6 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
       "tools/user-packages/WinGetExitCodes.json": "components/winget-exit-codes/WinGetExitCodes.json",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/game-studio": {
@@ -464,7 +460,6 @@
       ".github/workflows/on-red-main-recovery.yml": "components/red-main-recovery/on-red-main-recovery.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/pr-pipeline-sandbox": {
@@ -510,7 +505,6 @@
       ".gitattributes": ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml": "components/security-scan/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-telemetry-schedule.yml": "components/telemetry-schedule/on-telemetry-schedule.yml",
-      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml": "components/work-implement/on-work-implement.yml"
     },
     "melodic-software/tools": {
@@ -563,7 +557,6 @@
     "components/telemetry-schedule/on-telemetry-schedule.yml": "100644",
     "components/vendor-module-purity/vendor-module-purity.mjs": "100644",
     "components/winget-exit-codes/WinGetExitCodes.json": "100644",
-    "components/work-admission/on-work-admission.yml": "100644",
     "components/work-implement/on-work-implement.yml": "100644"
   },
   "retired": {
@@ -607,6 +600,7 @@
       ".node-version": ".node-version"
     },
     "melodic-software/dotfiles": {
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml",
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1",
       "ruff.toml": "ruff.toml"
     },
@@ -618,6 +612,9 @@
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
       ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
+    "melodic-software/knowledge-corpus": {
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
+    },
     "melodic-software/pr-pipeline-sandbox": {
       ".github/workflows/on-automation-event.yml": "components/automation-event/on-automation-event.yml",
       ".github/workflows/on-gardening-schedule.yml": "components/gardening-schedule/on-gardening-schedule.yml",
@@ -627,6 +624,9 @@
     },
     "melodic-software/provisioning": {
       "PSScriptAnalyzerSettings.psd1": "PSScriptAnalyzerSettings.psd1"
+    },
+    "melodic-software/songwriting": {
+      ".github/workflows/on-work-admission.yml": "components/work-admission/on-work-admission.yml"
     },
     "melodic-software/tools": {
       ".github/standards/tsconfig/tsconfig.json": "components/tsconfig/tsconfig.json",
@@ -767,5 +767,5 @@
       "2165449e0e2cc3e35b9b4c19a4a7fea5d83a2ed1"
     ]
   },
-  "retiredWorkflowRunCallers": []
+  "retiredWorkflowRunCallers": ["on-work-admission.yml"]
 }
