@@ -109,7 +109,7 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
   }
   writeFileSync(
     path.join(temp, "gh"),
-    '#!/usr/bin/env bash\ncat "$GH_RESPONSES/$(tr / _ <<<"$2")" || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }\n',
+    '#!/usr/bin/env bash\n[[ "$2" != *"/comments?"* || "$3 $4" == "--paginate --slurp" ]] && cat "$GH_RESPONSES/$(tr / _ <<<"$2")" || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }\n',
     { mode: 0o755 },
   );
   const outputFile = path.join(temp, "github-output.txt");
@@ -379,7 +379,7 @@ function alphaJobs(id, conclusions) {
   const jobs = Object.entries(conclusions).map(([name, conclusion], index) => ({
     name,
     conclusion,
-    html_url: `${ALPHA_ACTIONS}/${id}/job/${index + 1}`,
+    html_url: `https://github.com/melodic-software/alpha/runs/${id}/jobs/${index + 1}`,
   }));
   return { [`repos/melodic-software/alpha/actions/runs/${id}/jobs?per_page=100`]: { jobs } };
 }
@@ -418,7 +418,7 @@ function openIssueWith({ marker, body }, comments = [], commenter = WORKFLOW_USE
         body: `## Summary\n\n${body}\n\n<!-- report-failure-issue: ${marker} -->`,
       },
     ],
-    [ALPHA_COMMENTS]: comments.map((comment) => ({ user: commenter, body: comment })),
+    [ALPHA_COMMENTS]: [[], ...comments.map((comment) => [{ user: commenter, body: comment }])],
   };
 }
 
@@ -430,7 +430,9 @@ test("the report names the failed check, links it, and tells the two ways to rep
   assert.equal(opened.marker, "stuck-sync melodic-software/alpha");
   assert.equal(opened.failed, true);
   assert.match(opened.body, /https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\b/u);
-  assert.ok(opened.body.includes(`[CI / Test](${ALPHA_ACTIONS}/41/job/2)`));
+  assert.ok(
+    opened.body.includes("[CI / Test](https://github.com/melodic-software/alpha/runs/41/jobs/2)"),
+  );
   assert.doesNotMatch(opened.body, /CI \/ Lint|CI \/ Docs|PR Check Contract/u);
   assert.match(opened.body, /^- .*`base\.txt`.* repair it in this repository/imu);
   assert.match(opened.body, /^- .*melodic-software\/alpha owns it/mu);
@@ -462,7 +464,7 @@ test("the same failure is reported once, and a new failure updates the issue", (
   const [second, ...others] = readReport(t, { ...alphaFailsIn(51), ...openIssueWith(first) });
   assert.deepEqual(others, []);
   assert.equal(second.marker, first.marker);
-  assert.ok(second.body.includes(`${ALPHA_ACTIONS}/51/job/2`));
+  assert.match(second.body, /alpha\/runs\/51\/jobs\/2\b/u);
 
   const isUpdated = openIssueWith(first, [second.body]);
   assert.deepEqual(readReport(t, { ...alphaFailsIn(51), ...isUpdated }), []);

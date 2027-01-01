@@ -77,9 +77,9 @@ function readPrivateTargets(cwd) {
     .map((name) => `${OWNER}/${name}`);
 }
 
-function readGitHub(endpoint) {
+function readGitHub(endpoint, flags = []) {
   return JSON.parse(
-    execFileSync("gh", ["api", endpoint], {
+    execFileSync("gh", ["api", endpoint, ...flags], {
       encoding: "utf8",
       maxBuffer: Number.POSITIVE_INFINITY,
     }),
@@ -191,12 +191,20 @@ function readFailedChecks({ target, runs }) {
     });
 }
 
-const autoMergeOffMarker = (url) => `<!-- auto-merge-off: ${url} -->`;
+function listReportMarkers({ url, runs }) {
+  const failedRuns = readNewestRuns(runs).filter(hasFailed);
+  const reasons =
+    failedRuns.length > 0
+      ? failedRuns.map(({ html_url: link }) => `failed-run: ${link}`)
+      : [`auto-merge-off: ${url}`];
+  return reasons.map((reason) => `<!-- ${reason} -->`);
+}
 
 function describeStuckPullRequest(pullRequest, syncedFiles) {
   const { target, url, runs, needsAutoMerge } = pullRequest;
+  const markers = listReportMarkers(pullRequest).join("\n");
   if (!hasFailingWorkflow(runs)) {
-    return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.\n\n${autoMergeOffMarker(url)}`;
+    return `The sync pull request of ${target} has been open for more than a day and auto-merge is off, so nothing merges it: ${url}. For example, the merge queue removed it. Read on the pull request why that happened, correct the cause, and turn auto-merge on again. This issue closes once the pull request is merged, or its checks pass with auto-merge on. Not a fix: closing that pull request, or merging it past a rule.\n\n${markers}`;
   }
   const checks = readFailedChecks(pullRequest).map(
     ({ name, html_url: link }) => `[${name}](${link})`,
@@ -210,7 +218,9 @@ Open the log of the failed check. The file that its error names decides where to
 
 Once the repair is merged, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. That builds the sync pull request again on the newest commits of both repositories; a rerun of the failed check would test the old ones. When the repair is in an action that actions.lock pins, turn advance-own on too. Only when no file is at fault, for example because the workflow was cancelled, rerun it.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""}
 
-This issue closes once the pull request passes, with auto-merge on unless the target turns it off. Not a fix: closing that pull request, or editing the synced files in it.`;
+This issue closes once the pull request passes, with auto-merge on unless the target turns it off. Not a fix: closing that pull request, or editing the synced files in it.
+
+${markers}`;
 }
 
 function isWrittenByWorkflow({ user }) {
@@ -223,15 +233,14 @@ function readOpenIssues() {
   );
 }
 
-function isReported({ url, runs }, issue) {
-  const failedRuns = readNewestRuns(runs).filter(hasFailed);
-  const evidence =
-    failedRuns.length > 0 ? failedRuns.map((run) => run.html_url) : [autoMergeOffMarker(url)];
-  const comments = readGitHub(`${ISSUES}/${issue.number}/comments?per_page=100`).filter(
-    isWrittenByWorkflow,
-  );
+function isReported(pullRequest, issue) {
+  const pages = readGitHub(`${ISSUES}/${issue.number}/comments?per_page=100`, [
+    "--paginate",
+    "--slurp",
+  ]);
+  const comments = pages.flat().filter(isWrittenByWorkflow);
   const text = [issue, ...comments].map(({ body }) => body).join("\n");
-  return evidence.every((link) => text.includes(link));
+  return listReportMarkers(pullRequest).every((marker) => text.includes(marker));
 }
 
 function listIssueUpdates({ targets, pullRequests, openIssues, destPaths }) {
