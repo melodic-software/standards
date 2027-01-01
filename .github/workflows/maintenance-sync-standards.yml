@@ -39,9 +39,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      issues: read
     outputs:
-      issue-updates: ${{ steps.select.outputs.issue-updates }}
       run: ${{ steps.select.outputs.run || steps.passthrough.outputs.run }}
       targets: ${{ steps.select.outputs.targets || steps.passthrough.outputs.targets }}
     steps:
@@ -78,31 +76,11 @@ jobs:
           printf 'run=true\n' >> "$GITHUB_OUTPUT"
           printf 'targets=%s\n' "$INPUT_TARGETS" >> "$GITHUB_OUTPUT"
 
-  report-stuck-pull-requests:
-    name: Report Stuck Pull Requests (${{ matrix.target }})
-    needs: select-targets
-    if: ${{ needs.select-targets.outputs.issue-updates != '' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
-    timeout-minutes: 5
-    cache-mode: none
-    permissions:
-      issues: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.select-targets.outputs.issue-updates) }}
-    steps:
-      - name: Open the issue of a stuck pull request, or close it
-        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
-        with:
-          key: ${{ matrix.title }}
-          marker: ${{ matrix.marker }}
-          failed: ${{ matrix.failed }}
-          body: ${{ matrix.body }}
-          labels: ${{ matrix.label }}
-
   maintenance-sync-standards:
     name: Maintenance Sync Standards
+    strategy:
+      matrix:
+        group: [""]
     needs: select-targets
     if: ${{ needs.select-targets.outputs.run == 'true' }}
     cache-mode: none

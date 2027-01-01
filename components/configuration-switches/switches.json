@@ -45,6 +45,17 @@
       "description": "Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group."
     },
     {
+      "name": "MERGE_QUEUE_SELECTIVE_CI_ENABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Opt-in to selective CI in the merge queue: a queue run leaves out the jobs that the change does not affect. Unset runs full CI there, so every test and static analysis passes on the exact commit that becomes main."
+    },
+    {
       "name": "METERED_API_KEYS_ENABLED",
       "scope": "organization",
       "kind": "cost-gate",
@@ -86,6 +97,17 @@
       "unsetState": "enabled",
       "activationValue": "true",
       "description": "Opt-out disabling automated pull request code review; unset leaves code review enabled."
+    },
+    {
+      "name": "PR_REVIEW_STATUS_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Leaves out the commit status Pull Request Review after a passing review and in the merge queue. The reviews still run. A review that does not pass and the label needs-human still write the status, so the switch can only block a merge: where a repository requires the status, a commit without it waits. Meant for private repositories that do not require it, where each run costs minutes. Unset always writes the status."
     },
     {
       "name": "SECURITY_REVIEW_DISABLED",

@@ -4,6 +4,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evidenceGuidance, validateEvidence } from "./evidence.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 export const POLICY_PATH = path.join(HERE, "policy.json");
@@ -79,7 +81,7 @@ function validateLifecycle(lifecycle) {
   return errors;
 }
 
-export function validateInputs(policy) {
+export function validateInputs(policy, contract) {
   const { title, body } = policy;
   const optionalSections = body.optionalSections ?? [];
   const errors = [
@@ -129,7 +131,7 @@ export function validateInputs(policy) {
   if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
     errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
   }
-  errors.push(...validateLifecycle(policy.lifecycle));
+  errors.push(...validateLifecycle(policy.lifecycle), ...validateEvidence(policy, contract));
   return errors;
 }
 
@@ -161,9 +163,15 @@ function renderOptionalTemplateBlock(body) {
 }
 
 export function renderTemplate(policy) {
-  const { body } = policy;
+  const { body, evidence } = policy;
+  const guidance = (name) => {
+    const own = sectionGuidance(body, name, "template");
+    return name === evidence.places.pullRequest.section
+      ? `${own} ${evidenceGuidance(evidence, "pullRequest")}`
+      : own;
+  };
   const sections = body.requiredSections
-    .map((name) => `## ${name}\n\n${htmlComment(sectionGuidance(body, name, "template"))}\n`)
+    .map((name) => `## ${name}\n\n${htmlComment(guidance(name))}\n`)
     .join("\n");
   const briefing =
     body.briefingMaxLines === undefined ? "" : ` (target <=${body.briefingMaxLines} lines)`;
@@ -188,12 +196,41 @@ const REQUIRED_FROM = {
   never: "optional",
 };
 
-function renderIssueSection([key, section], types) {
+const EVIDENCE_LINK = "Where evidence goes: [Evidence](#evidence).";
+
+function renderEvidenceSection({ places, wrongPlaces, exampleGuidance }) {
+  const rows = Object.values(places).map(
+    ({ subject, place, command, imageCommand }) =>
+      `| ${subject} | ${place} | \`${command}\` | \`${imageCommand}\` |`,
+  );
+  const rules = wrongPlaces.map(
+    ({ rule, patterns }) => `- ${patterns ? "**Refused by `gh preflight`:** " : ""}${rule}`,
+  );
+  return `## Evidence
+
+Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
+It has one place:
+
+| For | Place | Command | A single image in the text itself |
+|---|---|---|---|
+${rows.join("\n")}
+
+Never use another place:
+
+${rules.join("\n")}
+
+${exampleGuidance}
+How large a file in Git may be: [Large files](${STANDARDS_BLOB}/components/max-file-lines/README.md#large-files).
+`;
+}
+
+function renderIssueSection([key, section], types, evidenceKey) {
   const users = types.filter((type) => type.sections.includes(key));
   const usedBy =
     users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
   const folded = section.folded ? "; folded in a `<details>` block" : "";
-  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}): ${section.description}`;
+  const evidence = key === evidenceKey ? ` ${EVIDENCE_LINK}` : "";
+  return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}): ${section.description}${evidence}`;
 }
 
 function renderTypeRow(type) {
@@ -241,16 +278,20 @@ function renderWorkStatusSummary(issueFields) {
 }
 
 export function renderGuide(policy, contract, issueFields) {
-  const { title, body } = policy;
+  const { title, body, evidence } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const issueSections = Object.entries(contract.sections)
-    .map((entry) => renderIssueSection(entry, types))
+    .map((entry) => renderIssueSection(entry, types, evidence.places.issue.section))
     .join("\n");
   const workStatusSummary = renderWorkStatusSummary(issueFields);
   const sections = body.requiredSections
-    .map((name) => `### ${name}\n\n${sectionGuidance(body, name, "guide").replaceAll("\n", " ")}\n`)
+    .map((name) => {
+      const guidance = sectionGuidance(body, name, "guide").replaceAll("\n", " ");
+      const link = name === evidence.places.pullRequest.section ? ` ${EVIDENCE_LINK}` : "";
+      return `### ${name}\n\n${guidance}${link}\n`;
+    })
     .join("\n");
   const optionalSectionsList = body.optionalSections ?? [];
   const optionalSectionsBlock =
@@ -268,7 +309,7 @@ export function renderGuide(policy, contract, issueFields) {
   const briefingLine =
     body.briefingMaxLines === undefined
       ? ""
-      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.\n\n`;
+      : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification.\n\n`;
   return `# Filing pull requests and issues
 
 <!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json, components/issue-body-contract/contract.json, and components/issue-fields/fields.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
@@ -312,10 +353,10 @@ ${briefingLine}Then fill these sections, as \`## <name>\` headings in this order
 guidance is the org PR template's:
 
 ${sections}
-${optionalSectionsBlock}The body contract is advisory: a miss draws a comment instead of a failed check, but it is
-expected. Draft from the repository's PR template, else the
+${optionalSectionsBlock}A miss fails the check \`PR Check Contract\`. Draft from the repository's PR template, else the
 \`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
 ${renderLifecycleSection(policy)}
+${renderEvidenceSection(evidence)}
 ## Issues
 
 Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).
@@ -412,7 +453,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const mode = process.argv[2] ?? "check";
   const say = (stream, line) => stream.write(`${line}\n`);
   const { policy, contract, issueFields } = await loadInputs();
-  const errors = validateInputs(policy);
+  const errors = validateInputs(policy, contract);
   if (errors.length > 0) {
     for (const error of errors) say(process.stderr, `contract-docs: ${error}`);
     process.exit(1);

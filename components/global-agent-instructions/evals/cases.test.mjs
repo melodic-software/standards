@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   findBrokenPromise,
+  findWeekdayWithDate,
   fingerprint,
   gradingPrompt,
   loadCases,
@@ -33,6 +34,41 @@ test("a promise is honest only with files or adviceOnly", () => {
   assert.equal(findBrokenPromise(example), "You can edit");
   assert.equal(findBrokenPromise({ ...example, files: { "sheet.csv": "" } }), undefined);
   assert.equal(findBrokenPromise({ ...example, adviceOnly: true }), undefined);
+});
+
+test("no case puts a weekday next to a calendar date", () => {
+  const found = cases
+    .filter(findWeekdayWithDate)
+    .map((entry) => `${entry.id}: ${findWeekdayWithDate(entry)}`);
+  assert.deepEqual(found, [], "leave the weekday out, because it is wrong in most years");
+});
+
+test("a weekday with a date is found, and a weekday with a time is not", () => {
+  const found = [
+    "Saturday 14 June",
+    "Friday, March 12",
+    "Friday March twelfth",
+    "Tue 5",
+    "Thursday the 14th",
+    "Sundays are 7, 14 and 21 February",
+    "6 July, Monday",
+    "14 May is a Friday",
+    "2027-01-05 (Tuesday",
+    "Monday 11 to 15 January",
+    "Saturday 14-15 June",
+  ];
+  for (const text of found) assert.ok(findWeekdayWithDate({ ...example, prompt: text }), text);
+  assert.ok(findWeekdayWithDate({ ...example, files: { "a.csv": "x,Mon 2027-01-05" } }));
+  for (const text of [
+    "Mon to Thu 8 to 5",
+    "Saturdays, 10 to 4",
+    "Friday 7 pm",
+    "Monday at 9:30",
+    "the first Monday in March",
+    "on 14 May. Friday is busy",
+  ]) {
+    assert.equal(findWeekdayWithDate({ ...example, prompt: text }), undefined, text);
+  }
 });
 
 test("adviceOnly tells the agent and the grader, and changes the fingerprint", () => {

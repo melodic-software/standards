@@ -3,6 +3,10 @@ import { FIRST_TRIES, needsRetest, RETEST_TRIES } from "./final-test.mjs";
 
 const ARMS = ["current", "proposed"];
 const ERRORS_IN_A_ROW = 5;
+const AWS_DOCUMENTATION_KEYS = /\b(?:AKIA|ASIA)[A-Z0-9]{9}EXAMPLE\b/gu;
+
+export const withoutExampleKeys = (answer) =>
+  answer.replaceAll(AWS_DOCUMENTATION_KEYS, "[example key]");
 
 function readVerdict(text) {
   try {

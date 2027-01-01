@@ -121,12 +121,12 @@ runs:
   );
 });
 
-test("evaluateWorkflowComments flags inline linter suppressions while allowing concise invariant comments and SHA version tags", () => {
+test("evaluateWorkflowComments flags inline linter suppressions and leaves every other comment to the comment lint", () => {
   const files = [
     {
       path: ".github/workflows/clean-and-dirty.yml",
       content: `name: Demo
-# Invariant: cancel-in-progress stays false so check-suite IDs never invert.
+# Cancelled runs keep their check suite: https://docs.github.com/en/rest/checks/suites
 jobs:
   build:
     steps:
@@ -289,7 +289,7 @@ test("evaluateWorkflowComments catches inline linter suppressions inside run/scr
     `          # false-positive: prose before ${secretAllow}`,
     `          TOKEN=placeholder # ${secretAllow}`,
     "          # shellcheck source=lib.sh",
-    "          # ordinary invariant comment",
+    "          # an ordinary comment",
     "          arr=(a b)",
     `          echo "\${#arr[@]}"`,
     "          cat <<'EOF'",

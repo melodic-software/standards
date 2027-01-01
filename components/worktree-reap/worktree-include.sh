@@ -143,7 +143,7 @@ load_manifest() {
 }
 
 manifest_rows() {
-  local wt_top="$1" wt_list="$2" manifest="$3" rel i oid
+  local wt_top="$1" wt_list="$2" manifest="$3" rel i oid hashed
   local -A carried_oid=()
   local -a present=() oids=() cr_names=()
   load_manifest "$manifest" "$wt_top" || die "diff: unreadable manifest: $manifest" 3
@@ -159,7 +159,10 @@ manifest_rows() {
     diff_rel+=("$rel")
   done
   if ((${#present[@]} > 0)); then
-    mapfile -t oids < <(printf './%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
+    new_temp_file_to hashed
+    printf './%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths >"$hashed" 2>/dev/null ||
+      die "diff: failed hashing carried files in $wt_top" 3
+    mapfile -t oids <"$hashed"
     ((${#oids[@]} == ${#present[@]})) || die "diff: failed hashing carried files in $wt_top" 3
     for i in "${!present[@]}"; do
       [[ "${oids[$i]}" == "${carried_oid[${present[$i]}]:-}" ]] && continue

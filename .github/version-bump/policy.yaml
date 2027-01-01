@@ -100,17 +100,20 @@ tools:
     group: cloud-environment-gh
     file: components/cloud-environment/setup.sh
     version:
-      regex: '^  ''melodic-software/gh-preflight\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'
+      regex: '^  ''melodic-software/gh-preflight\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|[0-9a-f]{64}''$'
     source: { type: github-release, repo: melodic-software/gh-preflight, tagPrefix: v }
     verify:
       attestation:
         repo: melodic-software/gh-preflight
         signerWorkflow: melodic-software/gh-preflight/.github/workflows/release-publish-binaries.yml
-        assets: [linux-amd64]
+        assets: [linux-amd64, linux-arm64]
     fields:
       - path:
-          regex: '^  ''melodic-software/gh-preflight\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'
+          regex: '^  ''melodic-software/gh-preflight\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})\|linux-arm64\|[0-9a-f]{64}''$'
         digest: { assetFile: linux-amd64 }
+      - path:
+          regex: '^  ''melodic-software/gh-preflight\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|([0-9a-f]{64})''$'
+        digest: { assetFile: linux-arm64 }
       - file: components/cloud-environment/README.md
         path: { regex: '^  - `melodic-software/gh-preflight` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
@@ -205,6 +208,21 @@ tools:
         digest: { assetFile: "hyperfine-v{version}-x86_64-unknown-linux-musl.tar.gz" }
       - path: { regex: '^  hyperfine: "([0-9a-f]{64})",$' }
         digest: { assetFile: "hyperfine-v{version}-aarch64-unknown-linux-musl.tar.gz" }
+
+  scc:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: { regex: '^const SCC_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$' }
+    source: { type: github-release, repo: boyter/scc, tagPrefix: v }
+    verify:
+      checksums: { asset: checksums.txt, algo: sha256 }
+    fields:
+      - path: { regex: '^const SCC_SHA256 = "([0-9a-f]{64})";$' }
+        digest: { asset: scc_Linux_x86_64.tar.gz }
+      - path: { regex: '^  scc: "([0-9a-f]{64})",$' }
+        digest: { asset: scc_Linux_arm64.tar.gz }
 
   typescript:
     class: third-party

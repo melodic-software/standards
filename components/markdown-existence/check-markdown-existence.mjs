@@ -84,7 +84,6 @@ function newMarkdown(changes) {
     .filter((file) => MARKDOWN.test(file));
 }
 
-// Invariant: during a merge a file is new only if neither parent has it.
 function listNewStaged(root, stagedFiles) {
   const wanted = new Set(
     stagedFiles.map((file) =>

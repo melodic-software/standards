@@ -56,7 +56,6 @@
       { "name": "review" },
       { "name": "review-security" },
       { "name": "run-checks" },
-      { "name": "run-plugin-evals" },
       { "name": "scan-dependencies" },
       {
         "name": "test-platforms",
@@ -85,10 +84,6 @@
       { "name": "generate-dependabot-changelog-fragments" },
       { "name": "publish-binaries" },
       { "name": "publish-image" },
-      {
-        "name": "publish-plugins",
-        "purpose": "Publish Claude Code plugins to their marketplace."
-      },
       { "name": "tag" }
     ],
     "maintenance": [
@@ -146,10 +141,6 @@
     ],
     "upstream": [
       {
-        "name": "apply-changelog",
-        "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
-      },
-      {
         "name": "monitor-awaited-features",
         "purpose": "Open an issue when an upstream feature that we wait for has shipped."
       }
@@ -181,6 +172,10 @@
       "purpose": "Execute an autonomous implementation capability to produce or update a pull request."
     },
     {
+      "name": "investigate",
+      "purpose": "Answer the open questions of an issue with evidence, without a person."
+    },
+    {
       "name": "merge-pull-request",
       "purpose": "Merge an approved pull request once gate checks and merge policy pass."
     },
@@ -195,10 +190,6 @@
     {
       "name": "review-pull-request",
       "purpose": "Run multi-engine pull request code and security review lanes."
-    },
-    {
-      "name": "run-automations",
-      "purpose": "Start the automations that belong to an event and are on the allowlist of the calling repository."
     },
     {
       "name": "run-checks",
@@ -276,6 +267,7 @@
     "generate",
     "implement",
     "install",
+    "investigate",
     "label",
     "lint",
     "log",
@@ -453,7 +445,49 @@
   "displayNameLevel": "warning",
   "partitionNamingLevel": "error",
   "jobNameExceptions": [],
+  "calledWorkflowColumns": {
+    "ad-hoc-agent": 8,
+    "bump-pinned-versions": 2,
+    "explore": 5,
+    "implement-work-item": 6,
+    "maintenance-delete-stale-branches": 2,
+    "maintenance-file-dead-links": 2,
+    "maintenance-file-recurring-issues": 2,
+    "maintenance-scan-codeql": 2,
+    "pr-automerge-dependabot-fleet": 2,
+    "pr-review-report-status": 3,
+    "pr-verify-stateful": 2,
+    "recover-red-main": 3,
+    "release-deploy-preview": 2,
+    "research": 5,
+    "review-pull-request": 6,
+    "run-checks": 2,
+    "scan-architecture": 5,
+    "simplify-code": 6,
+    "sync-standards": 3,
+    "tidy-code": 6,
+    "triage-work-item": 5,
+    "unblock-pull-request": 8
+  },
   "exemptions": [
+    {
+      "path": ".github/workflows/release-tag-stable.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["run-graph-columns"],
+      "reason": "Four columns: the check of who started the run, the canary, the job with the release key and the report stay separate jobs, so that only one of them can reach the key."
+    },
+    {
+      "path": ".github/workflows/pr-require-checks.yml",
+      "repository": "melodic-software/game-studio",
+      "rules": ["run-graph-columns"],
+      "reason": "Four columns: the tests wait for the list of changed studios, which waits for the search for an earlier pass. Joined, a reused pass would start the tests with an empty list."
+    },
+    {
+      "path": ".github/workflows/pr-require-checks.yml",
+      "repository": "melodic-software/claude-code-account-rotation",
+      "rules": ["run-graph-columns"],
+      "reason": "Four columns: both Windows test jobs use one build, so that they test the same files."
+    },
     {
       "path": ".github/workflows/pr-check-contract.yml",
       "rules": ["workflows-switch-missing"],
@@ -494,12 +528,6 @@
       "repository": "melodic-software/ci-workflows",
       "rules": ["workflow-filename"],
       "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the lifecycle-phase-free workflow_call lane filename."
-    },
-    {
-      "path": ".github/workflows/file-demotion-issues.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-filename"],
-      "reason": "Bespoke lifecycle-phase-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
     },
     {
       "path": "docs/conventions/source-control/commit-convention.yml",

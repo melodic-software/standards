@@ -16,7 +16,6 @@ function isOfferedWithoutTests(title) {
   );
 }
 
-// Why: the merge queue reuses only a pull request run whose title names the tested commit. A run without tests must not carry that title, or its pass would merge untested code.
 export function checkQueueReuse(workflows) {
   if (!workflows.some(({ source }) => source.includes(TESTS_SWITCH))) {
     return [];

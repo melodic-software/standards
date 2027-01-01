@@ -8,7 +8,7 @@ SHIMS_FB="$WORK/shims-fb"
 mkdir "$SHIMS" "$SHIMS_FB"
 SCAN_TOOLS=(awk grep sed sort cut)
 HAS_GL=0
-command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
+if command -v gitleaks >/dev/null 2>&1; then HAS_GL=1; else echo "SKIP: gitleaks not installed" >&2; fi
 write_shim() {
   printf '#!%s\n[ "$SHIM_TOOL" != %s ] || { echo "%s: fatal error: internal error" >&2; exit 2; }\nexec %q "$@"\n' \
     "$BASH" "$2" "$2" "$(command -v "$2")" >"$1/$2"
@@ -184,6 +184,8 @@ if command -v lefthook >/dev/null; then
     expect "lefthook install --force restores the $state file" "yes" \
       "$(says "$(remote_check)" 'notes.md:1: secret or credential pattern: GitHub PAT')"
   done
+else
+  echo "SKIP: lefthook not installed" >&2
 fi
 
 new_repo

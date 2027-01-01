@@ -1,4 +1,5 @@
 import { NEEDS_HUMAN_LABEL } from "./caller-labels.mjs";
+import { ONE_BOX_CALL } from "./one-box-call.mjs";
 
 const READONLY_MODE = "readonly";
 const VERIFY_MODE = "verify";
@@ -14,7 +15,6 @@ on:
     inputs:
       capability:
         description: Canonical capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, perf-hill-climb, or custom).
-        required: false
         type: choice
         options:
           - simplify-code
@@ -26,53 +26,43 @@ on:
           - custom
       mode:
         description: Execution mode (${READONLY_MODE} emits artifacts only; ${VERIFY_MODE} runs sandboxed tests and emits artifacts only; ${DRAFT_PR_MODE} opens a draft PR; ${PR_MODE} opens a ready PR on verified diff).
-        required: false
         type: choice
         options: [${AD_HOC_MODES.join(", ")}]
         default: ${READONLY_MODE}
       hold:
         description: Apply ${NEEDS_HUMAN_LABEL} hold label on ready PR so CI and AI review run while auto-merge stays blocked.
-        required: false
         type: boolean
         default: false
       task_instructions:
         description: Optional bounded owner instructions (required when capability is custom).
-        required: false
         type: string
         default: ""
       issue_artifact_ref:
         description: "Optional GitHub Issue Artifact reference (#issue for the latest artifact, #issue/num, or #issue:name)."
-        required: false
         type: string
         default: ""
       closes_issue:
         description: "Optional number of the issue in this repository that the run completes; merging its PR closes it. Needs mode draft-pr or pr."
-        required: false
         type: string
         default: ""
       exclude_paths:
         description: Optional newline/comma-separated or JSON array of relative path globs to exclude.
-        required: false
         type: string
         default: ""
       context_repos:
         description: Optional comma/newline-separated or JSON array of same-owner sibling repos (owner/repo, max 5) staged read-only.
-        required: false
         type: string
         default: ""
       context_repo_ids:
         description: Optional numeric repository IDs matching context_repos (private/internal callers only; leave empty on public repos).
-        required: false
         type: string
         default: ""
       prefetch_urls:
         description: Optional comma/newline-separated or JSON array of allowlisted HTTPS doc URLs or 40-hex SHA-pinned raw URLs (max 10).
-        required: false
         type: string
         default: ""
       base_branch:
         description: Target base branch for analysis or draft PR creation.
-        required: false
         type: string
         default: main
 
@@ -80,7 +70,7 @@ permissions: {}
 
 jobs:
   run-ad-hoc-agent:
-    name: Run Ad Hoc Agent
+    name: Run Ad Hoc Agent${ONE_BOX_CALL}
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
@@ -90,7 +80,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
-      issues: read
+      issues: write
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:

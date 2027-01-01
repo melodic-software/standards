@@ -46,6 +46,25 @@ Prefer GitHub's self-repository `$/` syntax over workspace-relative `./` wheneve
 - Use `uses: $/.github/actions/<action>` for same-repository composite actions and `uses: $/.github/workflows/<file>.yml` for repository-local reusable workflows. `$/` loads directly from the running commit without a preceding `actions/checkout` step and prevents ref drift.
 - Keep `./.github/actions/...` (or `./.base/...`) **only** when a job intentionally checks out a different commit (such as `$MERGE_SHA^1` or a release tip SHA) or invokes a runtime-staged directory not present at the workflow's own commit.
 
+## Readable run graphs
+
+A person who opens a run sees at a glance what started, what passed and what failed. GitHub draws every job, also the skipped ones, and [shrinks the graph](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-the-visualization-graph) until it fits. Up to three columns the text keeps its full size (measured on 2026-12-31).
+
+- **A run contains only what its event can start.** Each automation has a workflow file of its own.
+- **At most three columns.** The columns are the longest chain of jobs, including the jobs of called workflows. Four need a reason in the `exemptions` of [`vocabulary.json`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/vocabulary.json).
+- **Draw a long call as one box.** Where a call would exceed the limit, give the calling job a matrix with one empty entry. The jobs keep their names, permissions and results. The value stays empty, because any other value appears in the job names that the merge queue and the review gate read:
+
+  ```yaml
+  strategy:
+    matrix:
+      group: [""]
+  ```
+
+- **A job needs a reason.** Its own permissions or credentials, runner, approval, concurrency group, matrix or separate re-run justify a job. Everything else is a step.
+- **Names are short and say each thing once.** A called job does not repeat the name of its caller. A job that can be skipped has no matrix expression in its name, because GitHub then shows the expression.
+
+GitHub does not document how it draws a matrix. A skipped call that is drawn as one box says "Waiting for pending jobs" in the graph; the list on the left is correct.
+
 ## Native parallel steps (`parallel:`)
 
 Use GitHub Actions' native `parallel:` step blocks to run independent, non-mutating steps concurrently inside one job (for example read-only linters, independent unit tests, or independent self-checks) without paying extra runner startup and checkout overhead:
@@ -74,10 +93,11 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
 | Workflow, job, step, and composite-action naming plus `merge-group-push-duplicate`, `merge-group-missing-schedule` and `cache-key-missing-arch` guardrails (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
+| Columns of the run graph (`run-graph-columns`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
 | Dependabot schedule, cooldown, grouping, and auto-merge tiers | [`components/dependabot-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) |
 | Pull-request workflow concurrency blocks | [`components/concurrency-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/concurrency-policy/README.md) |
 | Inline `run:` script line budget (`checks.ratchets.maxInlineRunLines` / `max-inline-run-lines`) | [`components/policy-ratchets/README.md`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md) |
 | Workflow file size (`max-workflow-lines`) and instruction context budgets (`context-budget`) | [`components/policy-ratchets/README.md`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md) |
 | Literal-ban operational rules (switches, vendor-leaked org vars, legacy aliases, `sleep`, `actions/cache`, floating `*-latest`) | [`components/literal-ban-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/README.md) |
 | Banned shell commands in `run` steps and scripts (raw `--force`, `--no-verify`, `gh label create`, a download piped into a shell) | [`components/ast-grep/README.md`](https://github.com/melodic-software/standards/blob/main/components/ast-grep/README.md#banned-commands) |
-| Dependency vulnerability scanning (`osv-scanner` via `pr-scan-dependencies.yml`) | [`standards/engineering/container-supply-chain.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/container-supply-chain.md) |
+| Dependency vulnerability scanning (`osv-scanner` in `run-checks.yml`) | [`standards/engineering/container-supply-chain.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/container-supply-chain.md) |

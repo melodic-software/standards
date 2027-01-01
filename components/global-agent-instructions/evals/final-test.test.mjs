@@ -6,16 +6,15 @@ import { compare, FIRST_TRIES, isLoss, needsRetest, RETEST_TRIES, ships } from "
 const TOTAL_CASES = 304;
 const RUNS = 8000;
 
-// Why: the noise of the test depends on these pass rates of the live text, from three runs on the cases that can tell texts apart.
-const RATES = [
+const LIVE_TEXT_PASS_RATES = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.11, 0.17, 0.2, 0.2, 0.2,
   0.3, 0.3, 0.3, 0.3, 0.33, 0.33, 0.33, 0.4, 0.4, 0.5, 0.5, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.67,
   0.67, 0.67, 0.7, 0.7, 0.7, 0.7, 0.8, 0.8, 0.8, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83, 0.83,
   0.83, 0.9, 0.9, 0.9, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 ];
 
-// Why: the same from all runs before 2026-12-31, of the live text and of drafts.
-const EARLIER_RATES = [
+// Why: pass rates of all runs before 2026-12-31, of the live text and of drafts.
+const EARLIER_PASS_RATES = [
   0.02, 0.03, 0.03, 0.03, 0.03, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.08, 0.08, 0.09, 0.09, 0.15,
   0.15, 0.16, 0.16, 0.18, 0.24, 0.26, 0.27, 0.27, 0.27, 0.28, 0.34, 0.36, 0.37, 0.37, 0.38, 0.38,
   0.42, 0.46, 0.46, 0.46, 0.5, 0.56, 0.56, 0.58, 0.63, 0.65, 0.65, 0.66, 0.66, 0.66, 0.67, 0.67,
@@ -64,12 +63,12 @@ function simulate(currentRates, proposedRates) {
 const isAbout = (share, expected) => Math.abs(share - expected) < 0.02;
 
 test("an identical text ships in about 92 % or 87 % of the runs", () => {
-  assert.ok(isAbout(simulate(RATES, RATES).ships, 0.92));
-  assert.ok(isAbout(simulate(EARLIER_RATES, EARLIER_RATES).ships, 0.87));
+  assert.ok(isAbout(simulate(LIVE_TEXT_PASS_RATES, LIVE_TEXT_PASS_RATES).ships, 0.92));
+  assert.ok(isAbout(simulate(EARLIER_PASS_RATES, EARLIER_PASS_RATES).ships, 0.87));
 });
 
 test("a text that is 2 points worse ships in about 4 % of the runs", () => {
-  for (const rates of [RATES, EARLIER_RATES]) {
+  for (const rates of [LIVE_TEXT_PASS_RATES, EARLIER_PASS_RATES]) {
     const kept = 1 - (0.02 * TOTAL_CASES) / rates.reduce((sum, rate) => sum + rate, 0);
     const worse = rates.map((rate) => rate * kept);
     assert.ok(isAbout(simulate(rates, worse).ships, 0.04));
@@ -77,11 +76,19 @@ test("a text that is 2 points worse ships in about 4 % of the runs", () => {
 });
 
 test("a case that always passed and then loses half is caught in about 80 % of the runs", () => {
-  assert.ok(isAbout(simulate([1, ...RATES], [0.5, ...RATES]).firstCaseCaught, 0.8));
+  assert.ok(
+    isAbout(
+      simulate([1, ...LIVE_TEXT_PASS_RATES], [0.5, ...LIVE_TEXT_PASS_RATES]).firstCaseCaught,
+      0.8,
+    ),
+  );
 });
 
 test("a case that always passed and then always fails is always caught", () => {
-  const { ships: shipped, firstCaseCaught } = simulate([1, ...RATES], [0, ...RATES]);
+  const { ships: shipped, firstCaseCaught } = simulate(
+    [1, ...LIVE_TEXT_PASS_RATES],
+    [0, ...LIVE_TEXT_PASS_RATES],
+  );
   assert.equal(firstCaseCaught, 1);
   assert.equal(shipped, 0);
 });

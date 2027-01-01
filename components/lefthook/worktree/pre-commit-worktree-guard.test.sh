@@ -128,6 +128,8 @@ if command -v lefthook >/dev/null 2>&1; then
   out="$(cd "$WT_LH" && env -u CI -u GITHUB_ACTIONS lefthook run pre-commit --job standards-pre-commit-worktree-guard 2>&1)"
   rc=$?
   expect "end-to-end lefthook run passes in linked worktree" "0" "$rc"
+else
+  echo "SKIP: lefthook not installed" >&2
 fi
 
 echo "pre-commit-worktree-guard: $PASS passed, $FAIL failed"

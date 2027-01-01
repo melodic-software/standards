@@ -66,9 +66,22 @@ function sortedByKey(entries) {
   return Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-function buildRetired(sourceRoot, validated, targets, previous) {
+function isWorkflowRunCaller(sourceRoot, destination, versions, parseYaml) {
+  if (path.posix.dirname(destination) !== ".github/workflows") return false;
+  return versions.some((blob) => {
+    const text = execFileSync("git", ["cat-file", "blob", blob], {
+      cwd: sourceRoot,
+      encoding: "utf8",
+    });
+    const on = parseYaml(text)?.on;
+    return [on].flat().includes("workflow_run") || Object.hasOwn(Object(on), "workflow_run");
+  });
+}
+
+function buildRetired(sourceRoot, validated, targets, previous, parseYaml) {
   const retired = {};
   const versions = new Map();
+  const callers = new Set(previous.retiredWorkflowRunCallers);
   for (const target of validated.targetNames) {
     const owned = validated.localByTarget
       .get(target)
@@ -83,11 +96,24 @@ function buildRetired(sourceRoot, validated, targets, previous) {
     retired[target] = sortedByKey(left);
     for (const [destination, source] of left) {
       const isRecorded = previous.retired?.[target]?.[destination] === source;
-      if (!isRecorded) versions.set(source, everyVersion(sourceRoot, source));
-      else if (!versions.has(source)) versions.set(source, previous.retiredVersions[source]);
+      if (isRecorded) {
+        if (!versions.has(source)) versions.set(source, previous.retiredVersions[source]);
+        continue;
+      }
+      versions.set(source, everyVersion(sourceRoot, source));
+      if (isWorkflowRunCaller(sourceRoot, destination, versions.get(source), parseYaml)) {
+        callers.add(path.posix.basename(destination));
+      }
     }
   }
-  return { retired, retiredVersions: sortedByKey(versions) };
+  const delivered = new Set(Object.values(targets).flat());
+  const retiredWorkflowRunCallers = Object.values(retired)
+    .flatMap((left) => Object.keys(left))
+    .filter((destination) => !delivered.has(destination))
+    .map((destination) => path.posix.basename(destination))
+    .filter((name, index, names) => callers.has(name) && names.indexOf(name) === index)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { retired, retiredVersions: sortedByKey(versions), retiredWorkflowRunCallers };
 }
 
 export async function buildDestPathsIndex(
@@ -97,6 +123,7 @@ export async function buildDestPathsIndex(
   const { loadValidatedManifest, managedDestPaths, resolveManagedFiles } = await import(
     "./sync-manifest.mjs"
   );
+  const { parse: parseYaml } = await import("yaml");
   const validated = loadValidatedManifest({ sourceRoot });
   const targets = {};
   const sources = {};
@@ -112,7 +139,7 @@ export async function buildDestPathsIndex(
     sources[slug] = Object.fromEntries(mappings.map(([source, dest]) => [dest, source]));
   }
   const sourceModes = Object.fromEntries(validated.sourceModes);
-  const retired = buildRetired(sourceRoot, validated, targets, previous);
+  const retired = buildRetired(sourceRoot, validated, targets, previous, parseYaml);
   return { schemaVersion: 1, targets, sources, sourceModes, ...retired };
 }
 

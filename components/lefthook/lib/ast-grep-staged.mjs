@@ -11,7 +11,7 @@ import { refuseRisenFindings } from "./staged-ratchet.mjs";
 const DEFAULT_RULES = path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
 
 export function runAstGrepStaged(rulesConfig = DEFAULT_RULES) {
-  refuseRisenFindings("ast-grep", (files, cwd) => {
+  return refuseRisenFindings("ast-grep", (files, cwd) => {
     const { stdout } = runLinter({
       name: "ast-grep",
       cwd,
@@ -36,5 +36,5 @@ export function runAstGrepStaged(rulesConfig = DEFAULT_RULES) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  runAstGrepStaged();
+  await runAstGrepStaged();
 }

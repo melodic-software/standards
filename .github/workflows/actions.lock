@@ -44,18 +44,24 @@ workflows:
     '.github/workflows/maintenance-sync-standards.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-node@v7'
-        - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-ad-hoc-agent.yml': []
-    '.github/workflows/on-automation-event.yml': []
+    '.github/workflows/on-command-label.yml': []
+    '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-pull-request-review.yml': []
     '.github/workflows/on-telemetry-schedule.yml': []
     '.github/workflows/pr-automerge-dependabot-fleet.yml':
         - 'actions/checkout@v7'
         - 'actions/create-github-app-token@v3'
+        - 'actions/setup-node@v7'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-check-contract.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-require-checks.yml':
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/pr-review-rerun-refused.yml':
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
+        - 'actions/setup-node@v7'
     '.github/workflows/upstream-monitor-awaited-features.yml':
         - 'melodic-software/ci-workflows@main'
 dependencies:
@@ -116,7 +122,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-4017927258b7e091aaf5dbc3bb5b30356d01f377'
+        commit: 'sha1-e6f13b4e4c9a3231ba1b3302d1a5f1338457999c'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

@@ -18,7 +18,7 @@ node components/literal-ban-policy/check-literal-bans.mjs --root . --policy comp
 node components/markdown-existence/check-markdown-existence.mjs --root . --base-ref origin/main
 node components/max-file-lines/check-max-file-lines.mjs --root .
 node components/policy-ratchets/check-policy-ratchets.mjs --root .
-bash harness/shell/with-test-git-settings.sh node --test --test-concurrency=4 \
+node --test --config-file=harness/node-test.config.json \
   components/bidi-unicode/check-bidi-unicode.test.mjs \
   components/pr-convention-policy/contract-docs.test.mjs
 

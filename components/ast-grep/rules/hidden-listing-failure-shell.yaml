@@ -1,0 +1,20 @@
+id: hidden-listing-failure-shell
+language: Bash
+severity: error
+metadata: { gate: new-only }
+message: >-
+  `< <(git …)` and `< <(find …)` drop the exit status of the command inside, so its failure reads
+  as an empty or short list.
+  Fix: write the output to a temporary file, stop when the command fails, then read the file:
+  `git ls-files -z >"$list" || exit 1; mapfile -d '' -t files <"$list"`. Where a helper in the
+  repository does this already, such as `collect_paths`, call it. A status that is no failure,
+  such as 1 from `git config --get-regexp` without a match, needs its own branch.
+  Not a fix: a check for an empty list, `|| true`, `wait "$!"`, or an `ast-grep-ignore` comment.
+rule:
+  kind: process_substitution
+  regex: '^<\('
+  inside: { kind: file_redirect }
+  has:
+    stopBy: { any: [{ kind: command_substitution }, { kind: process_substitution }] }
+    kind: command
+    has: { field: name, regex: '^(\S*/)?(git|find)$' }
