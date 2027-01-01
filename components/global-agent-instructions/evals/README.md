@@ -50,12 +50,14 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 | `ships` | 0 | The proposed text passed the final test |
 | `does-not-ship` | 1 | It did not |
 | `partial` | 0 | `--cases` or `--tries` limited the run, so it decides nothing |
-| `unfinished` | 3 | A usage limit, the deadline or repeated errors stopped the run |
+| `unfinished` | 3 | A usage limit, the deadline or repeated errors stopped the run, or too much of a limit was used to start |
 
 `--agent`, `--command` and `--model` choose the tool that is tested, the command that starts it and its model. Only `claude-code` has an entry in [`agents.mjs`](agents.mjs) so far. Another tool needs an entry with its own way to load the rule text. `--grader-model` is separate, so every tool gets the same grader.
 
 <!-- literal-ban: allow model-version false-positive: a record of which model produced the stored results, not a choice of model -->
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
+
+A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` and `compare-graders.mjs` don't check the usage.
 
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 

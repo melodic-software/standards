@@ -25,6 +25,10 @@ on:
         description: Tries per case and text; only 5 gives a final test
         type: string
         default: "5"
+      max-usage-percent:
+        description: Highest used share of the 5-hour and the weekly limit in percent. Above it, compare-texts does not start, and a started one stops
+        type: string
+        default: "80"
       earlier-run-id:
         description: Earlier run of this workflow, to go on from its results or to judge its answers again
         type: string
@@ -91,12 +95,13 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
           CASES: ${{ inputs.cases }}
           TRIES: ${{ inputs.tries }}
+          MAX_USAGE_PERCENT: ${{ inputs.max-usage-percent }}
           OUT_DIR: ${{ runner.temp }}/rule-evals
         run: |
           rules=components/global-agent-instructions
           node "$rules/evals/run.mjs" --current ".texts/current/$rules/instructions.md" \
             --proposed ".texts/proposed/$rules/instructions.md" --cases "$CASES" --tries "$TRIES" \
-            --out "$OUT_DIR" --workers 6 --deadline-minutes 310
+            --out "$OUT_DIR" --workers 6 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
       - name: Check the grader on known answers
         if: ${{ inputs.task == 'check-grader' }}
         env:

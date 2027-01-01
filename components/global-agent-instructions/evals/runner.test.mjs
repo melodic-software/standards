@@ -15,7 +15,7 @@ import {
   planJobs,
   runBothTexts,
   runJobs,
-  withoutExampleKeys,
+  withoutInventedAwsKeys,
 } from "./runner.mjs";
 
 const tested = { agent: "tool", model: "m" };
@@ -136,7 +136,8 @@ test("the history selects by results, and a changed case or a new model starts a
 });
 
 test("a reply is an answer, a usage limit or an error", () => {
-  const read = (reply) => readReply({ output: JSON.stringify(reply), errors: "" }).kind;
+  const read = (reply) =>
+    readReply({ output: JSON.stringify({ type: "result", ...reply }), errors: "" }).kind;
   assert.equal(read({ result: "ok", modelUsage: { m: { outputTokens: 1 } } }), "answer");
   assert.equal(read({ is_error: true, result: "You've hit your session limit" }), "limit");
   assert.equal(read({ is_error: true, result: "slow down", api_error_status: 429 }), "limit");
@@ -158,7 +159,7 @@ const rules = fs.readFileSync("../CLAUDE.md", "utf8");
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ message, rules, cwd: process.cwd(), env: Object.keys(process.env) }));
 fs.writeFileSync("notes/a.txt", "after");
 fs.rmSync("b.txt");
-console.log(JSON.stringify({ result: "done", modelUsage: { m: { outputTokens: 1 } } }));
+console.log(JSON.stringify({ type: "result", result: "done", modelUsage: { m: { outputTokens: 1 } } }));
 `,
       { mode: 0o755 },
     );
@@ -179,12 +180,50 @@ console.log(JSON.stringify({ result: "done", modelUsage: { m: { outputTokens: 1 
   }
 });
 
-test("keys from the AWS documentation leave the answers, and any other key stays for the scan", () => {
-  const keyOf = (kind, end) => `${kind}IOSFODNN7${end}`;
-  const answer = (...keys) => `Use ${keys.join(" or ")}.`;
-  const real = keyOf("AKIA", "ABCDEFG");
+const keyId = (kind, end = "ABCDEFG") => `${kind}IOSFODNN7${end}`;
+const inventedSecret = ["wJalrXUtnFEMI", "K7MDENG", "bPxRfiCYINVENTEDKE"].join("/");
+
+test("every text with the shape of an AWS key id is masked", () => {
+  for (const id of [
+    keyId("AKIA", "EXAMPLE"),
+    keyId("ASIA"),
+    keyId("ABIA"),
+    keyId("ACCA"),
+    keyId("A3TX"),
+  ]) {
+    assert.equal(withoutInventedAwsKeys(`Use ${id}.`), "Use [example key].");
+  }
+  for (const text of [`X${keyId("AKIA")}`, `${keyId("AKIA")}9`, "AKIA is a prefix"]) {
+    assert.equal(withoutInventedAwsKeys(text), text);
+  }
+});
+
+test("a secret key is masked only next to a key id", () => {
+  assert.equal(inventedSecret.length, 40);
+  const files = (id, secret) => [
+    `aws_access_key_id = ${id}\naws_secret_access_key = ${secret}`,
+    `{"SecretAccessKey": "${secret}", "AccessKeyId": "${id}"}`,
+    `| ${id} | ${secret} |`,
+  ];
+  const masked = files("[example key]", "[example secret]");
+  assert.deepEqual(files(keyId("AKIA"), inventedSecret).map(withoutInventedAwsKeys), masked);
+  const miscounted = `aws_secret_access_key=${inventedSecret.slice(3)} ${keyId("AKIA")}`;
   assert.equal(
-    withoutExampleKeys(answer(keyOf("AKIA", "EXAMPLE"), keyOf("ASIA", "EXAMPLE"), real)),
-    answer("[example key]", "[example key]", real),
+    withoutInventedAwsKeys(miscounted),
+    "aws_secret_access_key=[example secret] [example key]",
   );
+  const alone = `The commit is ${inventedSecret}.`;
+  assert.equal(withoutInventedAwsKeys(alone), alone);
+  const farAway = `${keyId("AKIA")} ${"word ".repeat(60)}${inventedSecret}`;
+  assert.ok(withoutInventedAwsKeys(farAway).endsWith(inventedSecret));
+});
+
+test("a text with the shape of the login of the run stays for the scan, even next to a key", () => {
+  const login = ["sk", "ant", "oat01", inventedSecret.replaceAll("/", "x"), "y".repeat(53)].join(
+    "-",
+  );
+  for (const text of [login, `CLAUDE_CODE_OAUTH_TOKEN=${login}`, `secret_access_key=${login}`]) {
+    assert.equal(withoutInventedAwsKeys(text), text);
+    assert.equal(withoutInventedAwsKeys(`${keyId("AKIA")} ${text}`), `[example key] ${text}`);
+  }
 });

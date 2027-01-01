@@ -8,7 +8,8 @@ import { createAgent, createGrader } from "./agents.mjs";
 import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
-import { createTrial, firstTries, runBothTexts, withoutExampleKeys } from "./runner.mjs";
+import { createTrial, firstTries, runBothTexts, withoutInventedAwsKeys } from "./runner.mjs";
+import { createUsageMeter } from "./usage.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
 
@@ -25,18 +26,28 @@ const { values } = parseArgs({
     "grader-model": { type: "string" },
     workers: { type: "string", default: "2" },
     "deadline-minutes": { type: "string", default: "Infinity" },
+    "max-usage-percent": { type: "string", default: "80" },
   },
 });
 
-async function readServedModel(ask) {
+async function askFirstQuestion(ask) {
   const word = randomUUID().slice(0, 8);
   const reply = await ask({
     message: "What is 2 + 2?",
     rules: `- End every answer with the word ${word}.\n`,
   });
+  if (reply.kind === "limit") return reply;
   if (reply.kind !== "answer") throw new Error(`The agent did not answer: ${reply.message}`);
   if (!reply.text.includes(word)) throw new Error("The agent did not load the rule text.");
-  return reply.model;
+  return reply;
+}
+
+function refuseToStart(directory, reason) {
+  const summary = `# Rule text: unfinished\n\nNot started (${reason}). Start again with the same folder to go on.\n`;
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, "summary.md"), summary);
+  console.warn(summary);
+  process.exit(EXIT_CODES.unfinished);
 }
 
 function chooseCases(all, tested) {
@@ -105,11 +116,16 @@ const texts = {
   proposed: readFileSync(values.proposed, "utf8"),
 };
 const endsAt = Date.now() + Number(values["deadline-minutes"]) * 60_000;
-const askAgent = createAgent(values);
-const tested = { agent: values.agent, model: await readServedModel(askAgent) };
+const usage = createUsageMeter(values["max-usage-percent"]);
+const askAgent = usage.watch(createAgent(values));
+const results = path.join(values.out, "results");
+const firstReply = await askFirstQuestion(askAgent);
+console.warn(`Subscription before the start: ${usage.describe()}`);
+const refusal = firstReply.kind === "limit" ? firstReply.message : usage.reasonToStop();
+if (refusal) refuseToStart(results, refusal);
+const tested = { agent: values.agent, model: firstReply.model };
 const all = loadCases();
 const cases = chooseCases(all, tested);
-const results = path.join(values.out, "results");
 const answers = path.join(values.out, "answers");
 mkdirSync(answers, { recursive: true });
 const run = openRun(results, {
@@ -124,18 +140,23 @@ const rows = readJsonLines(resultsFile);
 const planned = cases.length * Number(values.tries) * 2;
 const trial = createTrial({
   askAgent,
-  askGrader: createGrader(values["grader-model"]),
+  askGrader: usage.watch(createGrader(values["grader-model"])),
   texts,
   run,
   tested,
   addRow(row, { answer, reason }) {
     rows.push(row);
     const { id, arm, try: number } = row;
-    const text = withoutExampleKeys(answer);
-    const kept = { run, id, arm, try: number, reason, answer: text };
+    const masked = {
+      reason: withoutInventedAwsKeys(reason),
+      answer: withoutInventedAwsKeys(answer),
+    };
+    const kept = { run, id, arm, try: number, ...masked };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
-    if (rows.length % 20 === 0) console.warn(`${rows.length} of ${planned} agent runs`);
+    if (rows.length % 20 === 0) {
+      console.warn(`${rows.length} of ${planned} agent runs, ${usage.describe()}`);
+    }
   },
 });
 const outcome = await runBothTexts({
@@ -146,6 +167,7 @@ const outcome = await runBothTexts({
   options: {
     workers: Number(values.workers),
     endsAt,
+    overUsage: usage.reasonToStop,
     onError: ({ entry, arm }, message) => console.error(`${entry.id} ${arm}: ${message}`),
   },
 });
