@@ -38,7 +38,7 @@ async function columnsReported(t, files, { repository = "owner/repo", recorded =
   return findings
     .filter(({ rule }) => rule.startsWith("run-graph"))
     .map(({ file, level, message, rule }) => {
-      assert.equal(level, "warning");
+      assert.equal(level, rule === "run-graph-columns" ? "error" : "warning");
       return `${rule} ${path.basename(file)} ${/(\d+) column/u.exec(message)[1]}`;
     });
 }
