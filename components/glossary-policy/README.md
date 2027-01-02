@@ -29,7 +29,7 @@ With `--ref`, the file list, glossaries, term uses and repository config come fr
 
 Configuration layers resolve in order: [`policy.json`](policy.json) (schema: [`policy.schema.json`](policy.schema.json)), optional `docs/conventions/domain-driven-design.yaml` (`glossary_file`, `glossary_map_file`), optional `.github/glossary-policy.json`, and explicit `--config`.
 
-- `forbidUnreferencedTerms` (`unreferenced-term`, on by default): requires every term to appear outside the glossaries and map, matching whole words case-insensitively and splitting `camelCase`, `PascalCase`, and `snake_case` (multiword terms match consecutive words in one file; `--files-stdin` searches the full tree for terms from in-scope glossaries).
+- `forbidUnreferencedTerms` (`unreferenced-term`, on by default): requires every term to appear outside the glossaries and map, matching whole words case-insensitively and splitting `camelCase`, `PascalCase`, and `snake_case` (multiword terms match consecutive words within a prose/identifier segment—preserving Markdown and code-comment soft wraps and verbatim punctuated terms—without joining identifiers across code syntax boundaries such as `play(session)`; `--files-stdin` searches the full tree for terms from in-scope glossaries).
 - `requireReadmePointer`: requires `README.md` (not `AGENTS.md`) to link the root glossary or glossary map when present.
 - `forbidAlsoCalledMarkers`, file discovery, heading-only term format, and `GLOSSARY-MAP.md` coverage live under `lib/`.
 
