@@ -12,12 +12,12 @@ Every command, script, agent session and app that uses a person's sign-in draws 
 
 ## Shared cross-process state
 
-TypeScript and Go tools share one daemonless cache and state directory at `${XDG_CACHE_HOME:-$HOME/.cache}/melodic-software/github-api/` (directory mode `0700`, atomic temp-file writes with mode `0600` and rename):
+TypeScript and Go tools using the same credential identity (the person's interactive sign-in by default) share one daemonless cache and state directory at `${XDG_CACHE_HOME:-$HOME/.cache}/melodic-software/github-api/` (directory mode `0700`, atomic temp-file writes with mode `0600` and rename). Tools running under a separate credential (such as a GitHub App installation token or `GITHUB_TOKEN`) must isolate their state in a separate directory (for example via a dedicated `XDG_CACHE_HOME` or per-installation non-secret namespace) so independent rate-limit buckets and cached response bodies never collide across identities:
 
-- `etag-cache/<sha256>.json`: conditional-request ETag cache keyed by `(GH_HOST || "github.com") + "\n" + normalizedPath` (`schemaVersion: 1`, `etag`, `body`, `storedAtMs`).
-- `backoff-window.json`: shared **rate-limit backoff window** (`schemaVersion: 1`, `scope` in `rest|graphql|all`, `untilMs`, `reason`, `recordedAtMs`). Every tool checks this file before sending a request and fails fast with `retryAt` while the window is active.
-- `headroom-snapshot.json`: passive per-resource rate-limit snapshot (`schemaVersion: 1`, `rest` and `graphql` entries with `remaining`, `resetsAt`, `capturedAtMs`) updated from response headers without extra probes.
-- `write-pacer.lock` and `write-pacer.json`: cross-process **write pacer** (`schemaVersion: 1`, `lastWriteMs`, with stale-lock recovery) serializing mutating requests at least one second apart across concurrent processes.
+- `etag-cache/<sha256>.json`: conditional-request ETag cache keyed by `(GH_HOST || "github.com") + "\n" + normalizedPath` within that identity's state root (`schemaVersion: 1`, `etag`, `body`, `storedAtMs`). A cached body may be returned only after an HTTP `304 Not Modified` response for the current credential—never on `401`, `403`, `404`, network errors, or an active backoff window. Enforce bounded size/entry eviction and never cache responses carrying credentials or signed download URLs.
+- `backoff-window.json` (and `backoff-windows/<sha256>.json` for non-default `GH_HOST`): shared **rate-limit backoff window** scoped to that host and credential identity (`schemaVersion: 1`, `scope` in `rest|graphql|search|all`, `untilMs`, `reason`, `recordedAtMs`). Every tool checks this file before sending a request and fails fast with `retryAt` while the window is active.
+- `headroom-snapshot.json`: passive per-resource rate-limit snapshot scoped to that credential identity (`schemaVersion: 1`, `rest` and `graphql` entries with `remaining`, `resetsAt`, `capturedAtMs`) updated from response headers without extra probes. Responses from the separate `search` limit must never overwrite the `rest` entry.
+- `write-pacer.lock` and `write-pacer.json`: cross-process **write pacer** (`schemaVersion: 1`, `lastWriteMs`, with stale-lock recovery) serializing mutating requests at least one second apart across concurrent processes sharing that credential.
 
 ## Wait for events
 
