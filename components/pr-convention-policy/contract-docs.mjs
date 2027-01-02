@@ -341,6 +341,24 @@ Delete a line or section whose content will never exist, or is missing while its
 state; whoever has the content later adds it back in the same place. Never write
 ${quotedChoice(refusedWords)}.
 
+## Pull request fields
+
+Who sets each field of a pull request, and what it is for. Fields that nobody sets stay empty.
+
+| Field of a pull request | Set by | Purpose |
+| --- | --- | --- |
+| Title, text | Author | Become the commit message |
+| Base | Author | \`main\` |
+| Draft | Author | Not ready |
+| Development | "Closes #1" in the text | Closes the issue |
+| Assignee | Review program | Waits for this person |
+| Review, threads | Review program | Findings at their lines |
+| Artifacts | Programs | Evidence |
+| Auto-merge | Author or program | Merge when ready |
+| Queue, status, branch deletion, subscriptions | GitHub | Automatic |
+| Branch name | Author | Free; programs keep their prefixes |
+| Reviewers, teams, projects, milestone, lock | Nobody | Empty |
+
 ## Pull request title
 
 Conventional Commits: \`<type>[(<scope>)]: <subject>\`, with \`!\` before the colon for a breaking
