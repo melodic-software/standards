@@ -231,19 +231,41 @@ jobs:
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (github.event_name != 'issues' || github.event.label.name == '${IMPLEMENT_LABEL}'
-      || github.event.action == 'closed')
+      (github.event.label.name == '${IMPLEMENT_LABEL}' || inputs['issue-number'])
     concurrency:
-      group: on-work-implement-\${{ inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number) || 'allocate' }}
+      group: on-work-implement-\${{ inputs['issue-number'] || github.event.issue.number }}
       cancel-in-progress: false
-      queue: \${{ (inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number)) && 'max' || 'single' }}
+      queue: max
     cache-mode: none
     permissions:
       contents: read
       id-token: write
     uses: ${ciUses(".github/workflows/implement-work-item.yml")}
     with:
-      issue-number: \${{ format('{0}', inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number) || '') }}
+      issue-number: \${{ format('{0}', inputs['issue-number'] || github.event.issue.number) }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  allocate-work-item:
+    name: Allocate Work Item${ONE_BOX_CALL}
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (github.event.action == 'closed' || github.event_name == 'workflow_run' ||
+      (github.event_name == 'workflow_dispatch' && !inputs['issue-number']))
+    concurrency:
+      group: on-work-implement-allocate
+      cancel-in-progress: false
+      queue: single
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: ${ciUses(".github/workflows/implement-work-item.yml")}
+    with:
+      issue-number: ""
       options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
