@@ -354,6 +354,13 @@ printf '{ "checks": { "gitHookBudgetMs": ' >"$overrides/automation.json"
 out="$(cd "$overrides" && budget_of pre-push 2>&1)"
 assert_exit 'an automation.json that does not parse is refused' 1 "$?"
 assert_contains 'an automation.json that does not parse is named with its fix' "$out" 'automation.json does not parse.'
+printf '{}' >"$overrides/automation.json"
+chmod a-r "$overrides/automation.json"
+if [[ ! -r "$overrides/automation.json" ]]; then
+  out="$(cd "$overrides" && budget_of pre-push 2>&1)"
+  assert_exit 'an automation.json without read permission is refused' 1 "$?"
+  assert_contains 'an automation.json without read permission is named with its fix' "$out" 'Fix: chmod u+r automation.json'
+fi
 
 jq_log="$work/jq-calls.log"
 printf '#!/bin/sh\necho call >>"%s"\nexec "%s" "$@"\n' "$jq_log" "$(real_tool::path jq)" >"$work/counted-jq"

@@ -7,6 +7,10 @@ read_git_hook_budget_ms() {
   local hook="$1" variable="$2" folder="${BASH_SOURCE[0]%/*}" text="" file=automation.json override status=0
   local key="checks.gitHookBudgetMs.$hook" AUTOMATION_CONVENTIONS_DIR="$folder/../lefthook/lib"
   [[ -f "$file" ]] || file=.github/automation.json
+  if [[ -e "$file" && ! -r "$file" ]]; then
+    printf '%s cannot be read, so the time budget of this Git hook is unknown. Fix: chmod u+r %s. Not a fix: a number in the script that asked for it.\n' "$file" "$file" >&2
+    return 1
+  fi
   if automation_conventions_contains "$file" '"gitHookBudgetMs"'; then
     override="$(automation_conventions_get_positive_integer - "$key" <"$file")" || status=$?
     case "$status" in
