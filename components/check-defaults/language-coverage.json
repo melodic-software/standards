@@ -202,6 +202,11 @@
       "repo": "melodic-software/asset-library",
       "globs": ["assets/*/versions/**"],
       "reason": "Stored versions of media and their source files never change, and no check here can read most of their types."
+    },
+    {
+      "repo": "melodic-software/dotfiles",
+      "globs": ["**/*.tmpl", ".chezmoitemplates/**"],
+      "reason": "A test of the repository renders every template with its parts, and refuses one whose output no check reads."
     }
   ],
   "binaries": {
