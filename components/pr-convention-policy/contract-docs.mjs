@@ -344,8 +344,8 @@ ${quotedChoice(refusedWords)}.
 ## Pull request fields
 
 Who sets each field of a pull request, and what it is for. Fields that nobody sets stay empty.
-More about labels: [Routing labels](#routing-labels); about artifacts: [Evidence](#evidence); about
-the queue: [Pull request lifecycle](#pull-request-lifecycle).
+More about [labels](#routing-labels), [artifacts](#evidence) and the
+[queue](#pull-request-lifecycle).
 
 | Field of a pull request | Set by | Purpose |
 | --- | --- | --- |
