@@ -26,7 +26,7 @@ import {
   useDirectory,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { CLONE_LIMIT_MS } from "./checkout-version-skew.mjs";
+import { REFRESH_LIMIT_MS } from "./checkout-version-skew.mjs";
 import manifest from "./manifest.json" with { type: "json" };
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -226,9 +226,9 @@ test("checks share one failed fetch, and a later check fetches again", async (t)
   assert.deepEqual(await check(t, consumer), { ...PASSED, fetched: REPOSITORIES });
 });
 
-test("a fetch without an answer ends before gh-preflight stops the check", () => {
+test("a refresh without an answer ends before gh-preflight stops the check", () => {
   for (const { id, timeoutSeconds } of manifest.providers) {
-    assert.ok(CLONE_LIMIT_MS < timeoutSeconds * 1000, id);
+    assert.ok(REFRESH_LIMIT_MS < timeoutSeconds * 1000, id);
   }
 });
 

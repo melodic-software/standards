@@ -90,7 +90,7 @@ Lefthook refreshes `standards-main` and `ci-workflows-main` each on its own cloc
 2. It runs the check once more, entirely from the new folder, and reports only that result.
 3. It marks both checkouts as due, so Lefthook refreshes them at the next hook.
 
-It never changes the files of a checkout, because another worktree may be reading them. Checks that fail at the same moment share one fetch, and for 14 seconds also a failed one. A check that passes or reports findings fetches nothing. Without a network the check fails, names the commit and date of each checkout, and says to run `lefthook install`, which refreshes both. A checkout that `PREFLIGHT_CI_WORKFLOWS_DIR` or `CI_WORKFLOWS_DIR` names is never refreshed. The next refresh deletes folders older than a day.
+It never changes the files of a checkout, because another worktree may be reading them. Checks that fail at the same moment share one fetch, and for 15 seconds also a failed one. A check that passes or reports findings fetches nothing. Without a network the check fails, names the commit and date of each checkout, and says to run `lefthook install`, which refreshes both. A checkout that `PREFLIGHT_CI_WORKFLOWS_DIR` or `CI_WORKFLOWS_DIR` names is never refreshed. The next refresh deletes folders older than a day.
 
 ## Validation
 

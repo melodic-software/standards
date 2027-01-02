@@ -25,10 +25,10 @@ const FETCH_ORDER = Object.freeze(["standards", "ci-workflows"]);
 const FETCHED_FOLDER = "fresh-checkouts";
 const COMPLETE_MARKER = "complete";
 const FAILURE = "failure";
-export const CLONE_LIMIT_MS = 7000;
-const ABANDONED_LOCK_MS = 2 * CLONE_LIMIT_MS + 1000;
+export const REFRESH_LIMIT_MS = 8000;
+const ABANDONED_LOCK_MS = REFRESH_LIMIT_MS + 1000;
 const SAME_MOMENT_MS = 60_000;
-const SAME_OUTAGE_MS = 2 * CLONE_LIMIT_MS;
+const SAME_OUTAGE_MS = 15_000;
 const UNUSED_MS = 24 * 60 * 60 * 1000;
 const WAIT_MS = 50;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -55,17 +55,20 @@ export function findCheckoutsDir(ciWorkflowsDir) {
   return isInUse ? checkoutsDir : "";
 }
 
-function git(...args) {
+function runGit(args, limitMs = REFRESH_LIMIT_MS) {
   const { error, status, stdout, stderr } = spawnSync("git", args, {
     encoding: "utf8",
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    timeout: CLONE_LIMIT_MS,
+    timeout: Math.max(1, limitMs),
   });
-  if (error?.code === "ETIMEDOUT") throw new Error(`no answer in ${CLONE_LIMIT_MS / 1000} seconds`);
+  if (error?.code === "ETIMEDOUT")
+    throw new Error(`no answer in ${REFRESH_LIMIT_MS / 1000} seconds`);
   if (error) throw error;
   if (status !== 0) throw new Error(stderr.trim().split(/\r?\n/u)[0]);
   return stdout.trim();
 }
+
+const git = (...args) => runGit(args);
 
 function describeCheckout(checkoutsDir, repository) {
   const name = checkoutName(repository);
@@ -106,12 +109,14 @@ function removeUnused(home) {
 
 function cloneBoth(checkoutsDir, home, commits) {
   const folder = mkdtempSync(path.join(home, `${commits}-`));
+  const deadline = Date.now() + REFRESH_LIMIT_MS;
   try {
     for (const repository of FETCH_ORDER) {
       const checkout = path.join(checkoutsDir, checkoutName(repository));
       const url = git("-C", checkout, "remote", "get-url", "origin");
       const shallow = ["--quiet", "--depth", "1", "--branch", BRANCH];
-      git("clone", ...shallow, "--", url, path.join(folder, repository));
+      const clone = ["clone", ...shallow, "--", url, path.join(folder, repository)];
+      runGit(clone, deadline - Date.now());
     }
   } catch (error) {
     rmSync(folder, { recursive: true, force: true });
