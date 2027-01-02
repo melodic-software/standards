@@ -12,9 +12,6 @@ skills = false
 hooks = false
 skills = false
 
-[compat.cursor]
-rules = false
-
 [managed_mcps]
 enabled = false
 gateway_tools_enabled = false
@@ -28,6 +25,9 @@ allowed_models = [
 
 [ui]
 permission_mode = "auto"
+
+[memory]
+enabled = false
 
 [memory_v2]
 enabled = false

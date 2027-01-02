@@ -87,8 +87,7 @@
           "rules": false,
           "skills": false
         },
-        "codex": { "hooks": false, "skills": false },
-        "cursor": { "rules": false }
+        "codex": { "hooks": false, "skills": false }
       },
       "managed_mcps": { "enabled": false, "gateway_tools_enabled": false },
       "models": { "allowed_models": ["grok-*", "cursor-grok-*", "composer-*"] },

@@ -28,6 +28,7 @@ const blockInstruction = ({ command, argument }) =>
 export function render({ memoryAcrossSessions, native, unreadableFiles, refusedCommands }) {
   const settings = {
     ...native["grok-build"],
+    memory: { enabled: memoryAcrossSessions },
     memory_v2: { enabled: memoryAcrossSessions },
     permission: {
       deny: [

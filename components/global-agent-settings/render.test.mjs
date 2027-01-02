@@ -86,6 +86,7 @@ test("Antigravity CLI gets no rule that could never match", () => {
 test("the Grok Build command line refuses the shared commands and files", () => {
   const settings = renderAll()["grok-build.toml"];
   for (const line of [
+    "[memory]\nenabled = false",
     "[memory_v2]\nenabled = false",
     '[ui]\npermission_mode = "auto"',
     '"Bash(gh *pr *merge *--admin*)"',
