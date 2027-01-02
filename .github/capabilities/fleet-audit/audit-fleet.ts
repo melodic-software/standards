@@ -4,6 +4,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import type { listExternalUses } from "#components/runner-policy/external-uses.mts";
+
 import { OWNER } from "../shared/github.ts";
 import { readSyncTargets } from "../shared/private-repositories.ts";
 import {
@@ -14,6 +16,7 @@ import {
   computeStandardsAuditHash,
   DEPENDABOT_CHECK,
   mergeAuditState,
+  NESTED_CHECK,
   PINS_CHECK,
   partitionBatches,
   type RepoAuditResult,
@@ -30,6 +33,7 @@ import {
   cloneRepository,
   resolveZizmorConfigPath,
   runDependabotPolicy,
+  runNestedActionCheck,
   runPinSweepForDir,
   runZizmorOnTarget,
 } from "./repo-checks.ts";
@@ -177,12 +181,13 @@ interface AuditTools {
   readonly zizmorBin: string;
   readonly cloneToken: string;
   readonly zizmorToken: string;
+  readonly listUses: typeof listExternalUses;
 }
 
 function auditClone(
   repo: RepoRecord,
   { dir, paths }: ReturnType<typeof cloneRepository>,
-  { zizmorBin, zizmorToken }: AuditTools,
+  { zizmorBin, cloneToken, zizmorToken, listUses }: AuditTools,
   record: (check: string, outcome: CheckOutcome) => void,
 ): void {
   if (paths.length > 0) {
@@ -190,6 +195,13 @@ function auditClone(
     record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
   }
   record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
+  record(
+    NESTED_CHECK,
+    runNestedActionCheck(() => listUses(dir), repo.repository, zizmorBin, {
+      publicToken: zizmorToken,
+      ownToken: cloneToken,
+    }),
+  );
   record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo));
 }
 
@@ -238,7 +250,10 @@ function writeBatchSummary(batchId: string, results: readonly RepoAuditResult[])
   );
 }
 
-function runBatch(): number {
+async function runBatch(): Promise<number> {
+  const { listExternalUses: listUses } = await import(
+    "#components/runner-policy/external-uses.mts"
+  );
   const batchId = process.env.BATCH_ID || "batch";
   const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
   const cloneToken = process.env.CLONE_TOKEN || process.env.PUBLIC_TOKEN || "";
@@ -246,6 +261,7 @@ function runBatch(): number {
     zizmorBin: process.env.ZIZMOR || "",
     cloneToken,
     zizmorToken: process.env.PUBLIC_TOKEN || cloneToken,
+    listUses,
   };
   const reportDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-reports");
   fs.mkdirSync(reportDir, { recursive: true });
@@ -362,7 +378,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2] ?? "";
   if (cmd === "collect") collectRepositories();
   else if (cmd === "resolve-zizmor-config") resolveZizmorConfig();
-  else if (cmd === "run-batch") process.exitCode = runBatch();
+  else if (cmd === "run-batch") process.exitCode = await runBatch();
   else if (cmd === "finalize") finalizeAudit();
   else if (cmd === "private") runPrivateAudit(import.meta.filename);
   else throw new Error(`Unknown audit-fleet subcommand '${cmd}'`);

@@ -43,7 +43,7 @@ for dir in "$@"; do
     continue
   }
   if [[ -z "$(find "$dir" -path "$dir/.git" -prune -o -type f \( \
-    -path "$dir/.github/workflows/*.yml" -o -path "$dir/.github/workflows/*.yaml" \
+    -path "$dir/*.github/workflows/*.yml" -o -path "$dir/*.github/workflows/*.yaml" \
     -o -name action.yml -o -name action.yaml \) -print -quit)" ]]; then
     printf 'NO-INPUTS: %s\n' "$repo"
     continue

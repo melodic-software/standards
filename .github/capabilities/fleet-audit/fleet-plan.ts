@@ -45,14 +45,17 @@ const AUDIT_CONFIG_FILES = [
   "components/dependabot-policy/policy.json",
   "components/dependabot-policy/policy.schema.json",
   "components/runner-policy/policy-input.mjs",
+  "components/runner-policy/external-uses.mts",
+  ".github/capabilities/fleet-audit/nested-actions.ts",
 ] as const;
 const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";
 const MERGE_CONFIG_SCRIPT = ".github/actions/resolve-zizmor-config/merge-config.mjs";
 
 export const ZIZMOR_CHECK = "Audit with zizmor";
 export const PINS_CHECK = "Check action pins";
+export const NESTED_CHECK = "Check nested actions";
 export const DEPENDABOT_CHECK = "Check Dependabot policy";
-const ISSUE_CHECKS: readonly string[] = [ZIZMOR_CHECK, PINS_CHECK, DEPENDABOT_CHECK];
+const ISSUE_CHECKS: readonly string[] = [ZIZMOR_CHECK, PINS_CHECK, NESTED_CHECK, DEPENDABOT_CHECK];
 const MAX_BATCHES = 2;
 const TARGET_REPOS_PER_BATCH = 5;
 

@@ -3,8 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+import type { ExternalUse } from "#components/runner-policy/external-uses.mts";
+
 import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 import { DEPENDABOT_ANALYZER, type RepoRecord, resolveMergeConfigScript } from "./fleet-plan.ts";
+import { fetchCalledActions, type ReadTokens } from "./nested-actions.ts";
 
 export type CheckOutcome = "pass" | "findings" | "error";
 
@@ -185,6 +188,38 @@ export function runPinSweepForDir(
   if (rc === 0) return { rc, outcome: "pass" };
   process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
   return { rc, outcome: "error" };
+}
+
+export function runNestedActionCheck(
+  listUses: () => ExternalUse[],
+  repository: string,
+  zizmorBin: string,
+  tokens: ReadTokens,
+): CheckOutcome {
+  const calledDir = path.join(process.env.RUNNER_TEMP || "/tmp", "called-actions", repository);
+  try {
+    const unread = fetchCalledActions(listUses(), calledDir, tokens);
+    for (const line of unread) {
+      process.stdout.write(
+        `::error::called action not read, so its nested actions are unchecked: ${line}\n`,
+      );
+    }
+    const { outcome } = runPinSweepForDir(calledDir, zizmorBin);
+    if (outcome === "findings") {
+      process.stdout.write(
+        "Fix: each UNPINNED line above names a called action, its file and line, and the nested action there. Move a third-party action to a release that pins its nested actions by full commit SHA; if none does, replace the action. Correct a melodic-software action in its own repository. Calling the same action by tag is not a fix.\n",
+      );
+      return outcome;
+    }
+    return unread.length > 0 ? "error" : outcome;
+  } catch (error) {
+    process.stdout.write(
+      `::error::nested actions are unchecked: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return "error";
+  } finally {
+    fs.rmSync(calledDir, { recursive: true, force: true });
+  }
 }
 
 function analyzeDependabot(root: string, repository: string) {
