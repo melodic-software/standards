@@ -87,7 +87,7 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 ## pr-review caller components
 
-`pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+`pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution. `pr-approving-review-caller` installs a variant at the same path and `.github/workflows/on-review-submitted.yml`, [only in `pr-pipeline-sandbox`](../components/pr-review/README.md#approving-reviews).
 
 ## delete-evidence callers
 

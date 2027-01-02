@@ -96,6 +96,11 @@ for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; do
 out="$(audit .)"
 rc=$?
 assert_exit 'the synced workflow_run callers audit clean with no repository overlay' 0 "$rc"
+cp components/pr-review/on-pull-request-review-approving-review.yml "$project/.github/workflows/on-pull-request-review.yml"
+cp components/pr-review/on-review-submitted.yml "$project/.github/workflows/"
+out="$(audit .)"
+rc=$?
+assert_exit 'the callers for approving reviews audit clean' 0 "$rc"
 cp "${callers[0]}" "$project/.github/workflows/on-other-event.yml"
 out="$(audit .)"
 rc=$?
