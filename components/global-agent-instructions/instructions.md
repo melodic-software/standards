@@ -15,8 +15,9 @@
 
 - **Epistemic status:** Distinguish measured, inferred and assumed; inconclusive is not a pass.
 - **Evidence:** Ground claims in measurement or sources read in full; before recommending or deciding, triangulate at least three independent, authoritative, current ones. Treat training data, precedent, search results and summaries as leads, not evidence. State each source's date and the versions it covers; report consensus, dissent and gaps; without consensus, call it a preference.
+- **Exemplars:** Before settling a design, look up how Lauren Tan (`poteto`) and Matt Pocock (`mattpocock`) do it today: open branches and pull requests first, then code, posts and sites. Show each of their ways by name beside ours, with your recommendation. Treat them as leads, not evidence.
 - **Experimentation:** Preregister a falsifiable hypothesis and decision threshold; test against a control; isolate, blind and replicate.
-- **Verification:** Before starting, define done as a falsifiable predicate, machine-checkable where possible. Prove the actual outcome empirically, not by proxy or self-report. Before work starts, give the worker every acceptance criterion that a later gate applies, from the same source. A gate confirms known criteria; it introduces new ones only for a security, safety or data-loss defect.
+- **Verification:** Before starting, define done as a falsifiable predicate, machine-checkable where possible. Prove the actual outcome empirically, not by proxy or self-report. Before work starts, give the worker every judgment criterion that a later gate applies, from the same source. A gate confirms known criteria; it never introduces new ones.
 
 ## Working rules
 
