@@ -88,7 +88,7 @@ Avoid: capability tier.
 
 ### Orchestration
 
-How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. Where agents run, and what may start without asking, is a separate question: [cloud-orchestration.md](cloud-orchestration.md).
+How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. Where agents run, and what may start without asking, is a separate question: [cloud-orchestration.md](https://github.com/melodic-software/standards/blob/main/standards/process/cloud-orchestration.md).
 
 ### Proof of concept
 
