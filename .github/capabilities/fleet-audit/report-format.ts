@@ -69,7 +69,7 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
             "",
             `${NOT_A_FIX}.`,
           ].join("\n"),
-          "expected-behavior": `The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
+          "expected-behavior": `The default branch passes the [fleet audit](${DOCS}/zizmor/README.md#fleet-sweep): zizmor, action pins, nested actions and the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
           "actual-behavior": [
             `[This run](${input.runUrl}) found findings in: ${input.failedChecks.join(", ")}. The public log of the run shows only counts, so the findings are here:`,
             "",
@@ -95,10 +95,11 @@ export function renderFleetAuditIssueBody(input: FleetAuditIssueInput): string {
             `${NOT_A_FIX}, because the next audit reopens it.`,
           ].join("\n"),
           "expected-behavior": [
-            `The default branch of \`${input.repository}\` passes all three checks with zero findings:`,
+            `The default branch of \`${input.repository}\` passes all four checks with zero findings:`,
             "",
             `- **Audit with zizmor**: the workflows and actions pass [zizmor](${DOCS}/zizmor/README.md).`,
             `- **Check action pins**: every \`uses:\` ref is pinned as the \`unpinned-uses\` rule of the [same policy](${DOCS}/zizmor/README.md) requires.`,
+            `- **Check nested actions**: every action that a called action uses is pinned by the same rule.`,
             `- **Check Dependabot policy**: \`.github/dependabot.yml\` meets the [Dependabot policy](${DOCS}/dependabot-policy/README.md).`,
           ].join("\n"),
           "actual-behavior": [

@@ -56,6 +56,28 @@ test("audit-fleet.ts rejects unknown subcommands with a diagnostic error", () =>
   assert.match(result.stderr, /Unknown audit-fleet subcommand 'nonexistent'/u);
 });
 
+test("audit-fleet.ts starts without npm packages, because the jobs that collect and file install none", () => {
+  const rejectPackages = `import { registerHooks } from "node:module";
+registerHooks({ resolve(specifier, context, next) {
+  if (/^(?![#.\\/]|node:|file:|data:)/u.test(specifier) && !specifier.startsWith("/")) throw new Error("npm package " + specifier);
+  return next(specifier, context);
+} });`;
+  const result = spawnSync(
+    process.execPath,
+    [
+      `--import=data:text/javascript,${encodeURIComponent(rejectPackages)}`,
+      SCRIPT,
+      "resolve-zizmor-config",
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: { ...process.env, TARGET_DIR: "", GITHUB_OUTPUT: "" },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test("audit-fleet.ts resolve-zizmor-config falls back to repo base config when target has no overlay", (t) => {
   const temp = makeTemp(t, "audit-fleet-test-");
   const { stderr, outputLine } = resolveZizmorConfig(temp, temp);
@@ -323,6 +345,7 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     "components/zizmor",
     "components/dependabot-policy",
     "components/runner-policy",
+    ".github/capabilities/fleet-audit",
   ]) {
     fs.cpSync(path.join(REPO_ROOT, source), path.join(root, source), {
       recursive: true,
@@ -340,6 +363,8 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     "components/dependabot-policy/dependabot-policy.schema.json",
     "components/dependabot-policy/dependabot-policy.mjs",
     "components/runner-policy/policy-input.mjs",
+    "components/runner-policy/external-uses.mts",
+    ".github/capabilities/fleet-audit/nested-actions.ts",
   ]) {
     fs.appendFileSync(path.join(root, input), "\n");
     const after = computeStandardsAuditHash(root);
