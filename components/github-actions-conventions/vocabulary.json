@@ -104,6 +104,10 @@
         "name": "delete-evidence",
         "purpose": "Delete the evidence of closed pull requests."
       },
+      {
+        "name": "delete-previews",
+        "purpose": "Delete the hosted previews of closed issues and pull requests."
+      },
       { "name": "discover-gh-extensions" },
       { "name": "file-recurring-issues" },
       { "name": "file-upstream-drift-issues" },
@@ -437,6 +441,7 @@
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,
+    "maintenance-delete-previews": 2,
     "maintenance-file-recurring-issues": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,
