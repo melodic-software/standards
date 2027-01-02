@@ -32,7 +32,7 @@ It needs Git and Node, and no packages.
 | Key | Meaning |
 | --- | --- |
 | `tool` | Only beside a copied `shared-files.mjs`: the tool that it starts. Without the starter, leave it out |
-| `repository` | Address of the home. A private home uses the login that Git or `gh` has; never put one here |
+| `repository` | Address of the home. A private home uses the credentials of Git or `gh`; never put one here |
 | `commit` | Full commit ID on the home's default branch |
 | `to` | Folder for the files. They keep the paths they have in the home |
 | `paths` | Files and folders to fetch. Links, submodules and tracked `node_modules` or `__pycache__` files are refused |
@@ -81,12 +81,12 @@ machine and in CI. Ways that do not work:
 | `gh` extension | Installed on each machine and runner, at one version for all repositories |
 | npm dependency from Git | Installs all of this repository, and stops at its `prepare` script |
 | `git archive --remote` | GitHub refuses it with HTTP 422 |
-| `gh api` in a script line | Needs a login for public files and a network on every run |
+| `gh api` in a script line | Needs credentials even for public files, and a network on every run |
 
-A dishonest tool can report its own commit as merged, and GitHub serves the commits of a fork under
-the address of the original repository. So the shared checks of `ci-workflows`
+A compromised tool can report its own commit as merged, and GitHub also serves
+[impostor commits](https://docs.zizmor.sh/audits/#impostor-commit). So the shared checks of `ci-workflows`
 (`download-shared-files`) run `check-commits` on every pull request with the tool from `main`. Do not
-run the pinned tool with a token on code from outsiders.
+run the pinned tool with a token on untrusted code.
 
 ## Ownership
 

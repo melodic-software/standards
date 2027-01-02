@@ -39,7 +39,7 @@ function describeWithoutReason({ config, setting, pattern, tool }) {
     : "";
   return unexplained(
     config,
-    `${setting} leaves files out with '${showControlCharacters(pattern)}' and gives no reason. Fix: delete the entry so that ${tool} reads the files. Only when a tool or owner outside the file forces it, write ${REASON_FORM} in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
+    `${setting} excludes files with '${showControlCharacters(pattern)}' and gives no reason. Fix: delete the entry so that ${tool} reads the files. Only when a tool or owner outside the file forces it, write ${REASON_FORM} in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
   );
 }
 
@@ -154,8 +154,8 @@ const splitGlobs = (value) => [value ?? []].flat().join(" ").split(/\s+/u).filte
 
 function describeWithoutPlace({ config, setting, pattern }) {
   const cause = pattern
-    ? `leaves Markdown files out with '${showControlCharacters(pattern)}'`
-    : "leaves Markdown out";
+    ? `excludes Markdown files with '${showControlCharacters(pattern)}'`
+    : "excludes Markdown files";
   return unexplained(
     config,
     `${setting} ${cause}, and no reason is possible there. Fix: correct the setting so that markdownlint reads the files. Only when a tool or owner outside the files forces it, name them in "ignores" of .markdownlint-cli2.jsonc instead, with ${REASON_FORM} in the comment directly above the entry. Not a fix: a reason that is not true.`,

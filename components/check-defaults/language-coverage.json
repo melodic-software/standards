@@ -12,7 +12,7 @@
     },
     {
       "globs": ["**/package-lock.json", "**/packages.lock.json"],
-      "reason": "npm or NuGet writes the file in its own layout, so nobody edits it by hand."
+      "reason": "Lockfile that npm or NuGet generates."
     },
     {
       "globs": ["**/.chezmoitemplates/**"],
@@ -117,27 +117,27 @@
     },
     {
       "globs": ["**/*.npmrc"],
-      "reason": "npm only warns about a key that it does not know."
+      "reason": "npm only warns about an unknown key."
     },
     {
       "globs": ["**/git/perf.inc", "**/git/worktree-root.inc"],
-      "reason": "Git settings: Git stops at wrong syntax but ignores a key that it does not know."
+      "reason": "Git settings: Git fails on a syntax error but ignores an unknown key."
     },
     {
       "globs": ["**/.sqruff", "**/sqruff.cfg"],
-      "reason": "sqruff stops at wrong syntax but ignores a key that it does not know."
+      "reason": "sqruff fails on a syntax error but ignores an unknown key."
     },
     {
       "globs": ["**/.shellcheckrc"],
-      "reason": "ShellCheck reports a key that it does not know, but not a misspelled check name."
+      "reason": "ShellCheck reports an unknown key, but not a misspelled check name."
     },
     {
       "globs": ["**/*.sources", "**/52unattended-upgrades-updates"],
-      "reason": "APT stops at wrong syntax but ignores a name that it does not know."
+      "reason": "APT fails on a syntax error but ignores an unknown option."
     },
     {
       "globs": ["**/sshd_config"],
-      "reason": "The SSH server refuses to start with a setting that it does not know, and no check runs before that."
+      "reason": "The SSH server refuses to start with an unknown setting, and no check runs before that."
     },
     {
       "globs": ["**/.chezmoiversion", "**/.node-version"],
@@ -462,10 +462,10 @@
       "projectGlob": "*.csproj",
       "noCommitHook": {
         "formatter": {
-          "dotnet-format": "Too slow for a commit hook."
+          "dotnet-format": "Too slow for a pre-commit hook."
         },
         "linter": {
-          "roslyn": "Needs a .NET build, too slow for a commit hook."
+          "roslyn": "Needs a .NET build, too slow for a pre-commit hook."
         }
       },
       "capabilities": {
@@ -481,10 +481,10 @@
       "projectGlob": "*.csproj",
       "noCommitHook": {
         "formatter": {
-          "dotnet-format": "Too slow for a commit hook."
+          "dotnet-format": "Too slow for a pre-commit hook."
         },
         "linter": {
-          "roslyn": "Needs a .NET build, too slow for a commit hook."
+          "roslyn": "Needs a .NET build, too slow for a pre-commit hook."
         }
       },
       "capabilities": {
@@ -522,7 +522,7 @@
       "filenames": ["Dockerfile"],
       "capabilities": {
         "formatter": {
-          "reason": "No formatter is chosen, so the layout is not checked."
+          "reason": "No formatter is chosen, so formatting is not checked."
         },
         "linter": "hadolint",
         "typecheck": {
@@ -538,7 +538,7 @@
       "extensions": [".jq"],
       "capabilities": {
         "formatter": {
-          "reason": "jqfmt deletes comments, so the layout is not checked (https://github.com/noperator/jqfmt/issues/19)."
+          "reason": "jqfmt deletes comments, so formatting is not checked (https://github.com/noperator/jqfmt/issues/19)."
         },
         "linter": "jq",
         "typecheck": {
@@ -569,7 +569,7 @@
           "reason": "The validator only notes unused objects, and the check leaves the notes out."
         },
         "suppressionRatchet": {
-          "reason": "The format has no comments, so no finding can be switched off in a model."
+          "reason": "The format has no comments, so none can suppress a finding."
         }
       }
     },
@@ -577,7 +577,7 @@
       "extensions": [".sql"],
       "capabilities": {
         "formatter": {
-          "reason": "The linter already enforces the layout, and sqruff fix corrects it."
+          "reason": "The linter already enforces the formatting, and sqruff fix corrects it."
         },
         "linter": "sqruff",
         "typecheck": {
@@ -593,7 +593,7 @@
       "extensions": [".awk"],
       "capabilities": {
         "formatter": {
-          "reason": "gawk --pretty-print changes the order of the code, so the layout is not checked."
+          "reason": "gawk --pretty-print changes the order of the code, so formatting is not checked."
         },
         "linter": "gawk",
         "typecheck": {
@@ -603,7 +603,7 @@
           "reason": "gawk --lint reports every library function that one program does not call, so unused functions are not checked."
         },
         "suppressionRatchet": {
-          "reason": "gawk has no comment that switches a finding off."
+          "reason": "gawk has no suppression comments."
         }
       }
     },
@@ -611,7 +611,7 @@
       "extensions": [".service", ".socket", ".timer"],
       "capabilities": {
         "formatter": {
-          "reason": "No formatter with a command line is chosen, so the layout is not checked."
+          "reason": "No formatter with a command line is chosen, so formatting is not checked."
         },
         "linter": "systemd-analyze",
         "typecheck": {
@@ -621,7 +621,7 @@
           "reason": "Unused parts have no meaning in this format."
         },
         "suppressionRatchet": {
-          "reason": "systemd-analyze has no comment that switches a finding off."
+          "reason": "systemd-analyze has no suppression comments."
         }
       }
     },
@@ -675,7 +675,7 @@
       "extensions": [".winget"],
       "capabilities": {
         "formatter": {
-          "reason": "Biome does not read this extension, so the layout is not checked."
+          "reason": "Biome does not read this extension, so formatting is not checked."
         },
         "linter": "yamllint",
         "typecheck": {
@@ -701,7 +701,7 @@
       "extensions": [".jsonl"],
       "capabilities": {
         "formatter": {
-          "reason": "Each record must stay on one line, so there is no layout to choose."
+          "reason": "Each record must stay on one line, so there is no formatting to choose."
         },
         "linter": "json-lines",
         "typecheck": {
@@ -711,7 +711,7 @@
           "reason": "Unused parts have no meaning in this format."
         },
         "suppressionRatchet": {
-          "reason": "The format has no comments, so no finding can be switched off."
+          "reason": "The format has no comments, so none can suppress a finding."
         }
       }
     },

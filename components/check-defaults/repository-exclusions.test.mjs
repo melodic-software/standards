@@ -55,7 +55,7 @@ test("an ignores entry without a reason fails once it leaves out a tracked Markd
   for (const pattern of ["**", "mail", "!mail/**"]) {
     const { rules, findings, stats } = await run([pattern], ["mail/a.md", "mail/b.md"]);
     assert.deepEqual(rules, [["unexplained-exclusion", CONFIG]], pattern);
-    assert.match(findings[0].message, /ignores leaves files out .*Fix:.*Not a fix:/u);
+    assert.match(findings[0].message, /ignores excludes files .*Fix:.*Not a fix:/u);
     assert.equal(stats.checked, 0);
   }
   const escaped = await runGate(t, {
@@ -102,7 +102,7 @@ test("a glob in automation.json that leaves Markdown out fails and names the pla
   for (const [settings, pattern] of [
     [{ markdownExtraGlobs: "!mail/**" }, "'!mail/\\*\\*'"],
     [{ markdownExtraGlobs: [".github/**/*.md", "#mail"] }, "'!mail'"],
-    [{ markdownGlobs: "*.md" }, "markdownGlobs leaves Markdown out"],
+    [{ markdownGlobs: "*.md" }, "markdownGlobs excludes Markdown files"],
   ]) {
     const { rules, findings } = await runGate(t, {
       files,
