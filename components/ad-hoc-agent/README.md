@@ -1,6 +1,6 @@
 # Ad hoc agent caller
 
-Sync-managed thin caller workflow (`.github/workflows/on-ad-hoc-agent.yml`) rendered from `renderAdHocAgent` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to opt-in repositories enrolled in parameterized ad hoc cloud agent execution.
+Sync-managed thin caller workflow (`.github/workflows/on-ad-hoc-agent.yml`) rendered from `renderAdHocAgent` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to every target that gives no reason against it there.
 
 ## Ownership and delivery
 

@@ -9,6 +9,7 @@ import {
   deleteEvidenceSource,
   OWN_DELETE_EVIDENCE_START_MINUTE,
 } from "../../distribution/render-workflow-callers.mjs";
+import { readManagedComponents } from "../../distribution/sync-manifest-overrides.mjs";
 import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import {
@@ -188,7 +189,7 @@ const RUNNER_ROLE_EXPRESSION = /^\$\{\{ vars\.(RUNNER_ROLE_[A-Z_]+) \|\| '([^']+
 
 function targetsManaging(component) {
   return Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .filter(([, definition]) => readManagedComponents(manifest, definition).includes(component))
     .map(([target]) => target);
 }
 
@@ -298,7 +299,7 @@ test("a trust root receives no job on a spillover runner", async () => {
       .map(({ variable }) => variable),
   );
   for (const target of TRUST_ROOTS) {
-    const { managed } = manifest.targets[target];
+    const managed = readManagedComponents(manifest, manifest.targets[target]);
     const sources = WORKFLOW_CALLERS.filter(({ component }) => managed.includes(component));
     assert.ok(sources.length > 0, target);
     for (const { source } of sources) {
@@ -307,6 +308,14 @@ test("a trust root receives no job on a spillover runner", async () => {
         assert.ok(!spilloverVariables.has(variable), `${target}: ${source}#${jobId}`);
       }
     }
+  }
+});
+
+test("the repair agent stays out of the repositories with the token broker and the admin key", () => {
+  const repaired = targetsManaging("pr-unblock-caller");
+  assert.ok(repaired.length > 0);
+  for (const target of ["melodic-software/azure-iac", "melodic-software/github-iac"]) {
+    assert.ok(!repaired.includes(target), target);
   }
 });
 
@@ -341,8 +350,9 @@ test("every online link-check caller is managed for exactly the repository it na
 test("every public target with an agent that can publish evidence gets a caller that deletes it", () => {
   const publishers = ["ad-hoc-agent-caller", "pr-unblock-caller", "work-implement-caller"];
   const targets = Object.entries(manifest.targets).filter(
-    ([target, { managed }]) =>
-      isPublicTarget(target) && managed.some((name) => publishers.includes(name)),
+    ([target, definition]) =>
+      isPublicTarget(target) &&
+      readManagedComponents(manifest, definition).some((name) => publishers.includes(name)),
   );
   assert.ok(targets.length > 0);
   for (const [target] of targets) {
@@ -394,7 +404,7 @@ test("every target carries the shared automation callers for its visibility", ()
   assert.ok(targets.length > 0, "expected at least one target");
   for (const [target, definition] of targets) {
     const referenced = [
-      ...(definition.managed ?? []),
+      ...readManagedComponents(manifest, definition),
       ...Object.keys(definition["locally-owned"] ?? {}),
     ];
     const automations = isPublicTarget(target) ? everyTarget : [...everyTarget, ...privateTarget];

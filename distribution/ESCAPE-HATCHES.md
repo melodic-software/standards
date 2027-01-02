@@ -13,7 +13,8 @@ the merged fix early may carry an exact byte- and mode-identical copy.
 To opt out or customize, open a PR here moving the component from `managed` to
 `locally-owned` in [`distribution/sync-manifest.yml`](sync-manifest.yml) with a
 `reason` (and end condition, if known); `sync-manifest.sh validate` rejects
-missing reasons. Once merged, sync never touches that file.
+missing reasons. A component with `every-target: true` stands in no `managed`
+list, so only add the `locally-owned` entry. Once merged, sync never touches that file.
 
 ## Scoping an engine run
 

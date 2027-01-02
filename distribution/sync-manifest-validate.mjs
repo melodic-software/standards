@@ -16,6 +16,7 @@ import {
 import {
   parseTargetDestOverrides,
   pathsOverlap,
+  resolveManagedComponents,
   validateTargetEffectiveDestinations,
 } from "./sync-manifest-overrides.mjs";
 import { assertSortedUnique, createYamlReader, validateRecordKeys } from "./sync-manifest-yaml.mjs";
@@ -137,6 +138,15 @@ function parseComponentRequires(component, node, keys, yaml, componentExists) {
   return dependencies;
 }
 
+function isForEveryTarget(component, node, keys, yaml) {
+  if (!keys.includes("every-target")) return false;
+  const mark = yaml.deref(yaml.findMapValue(node, "every-target"));
+  if (yaml.tagOf(mark) !== "!!bool" || yaml.rawScalarText(mark) !== "true") {
+    die(`component '${component}' every-target must be the literal true when present`);
+  }
+  return true;
+}
+
 function validateComponents(componentsNode, yaml) {
   const componentNames = yaml.mapKeyValues("component names", componentsNode);
   const componentExists = new Set();
@@ -151,11 +161,13 @@ function validateComponents(componentsNode, yaml) {
   const destinationOwner = new Map();
   const filesByComponent = new Map();
   const requiresByComponent = new Map();
+  const everyTarget = new Set();
 
   for (const item of componentsNode.items) {
     const component = yaml.deref(item.key).value;
     const { node, keys } = yaml.checkRecordShell("component", component, item.value);
-    validateRecordKeys(`component '${component}'`, "files", ["requires"], keys);
+    validateRecordKeys(`component '${component}'`, ["files"], ["every-target", "requires"], keys);
+    if (isForEveryTarget(component, node, keys, yaml)) everyTarget.add(component);
     const filesNode = yaml.deref(yaml.findMapValue(node, "files"));
     filesByComponent.set(
       component,
@@ -171,6 +183,7 @@ function validateComponents(componentsNode, yaml) {
     componentNames,
     componentExists,
     destinationOwner,
+    everyTarget,
     filesByComponent,
     requiresByComponent,
   };
@@ -241,24 +254,28 @@ function parseTargetAutomerge(target, node, keys, yaml) {
   return raw;
 }
 
-function collectSelectedComponents(target, managed, locallyOwned, componentExists) {
-  const selected = new Set();
-  for (const component of managed) {
+function selectManagedComponents(target, listed, locallyOwned, { componentExists, everyTarget }) {
+  for (const component of listed) {
     if (!componentExists.has(component)) {
       die(`target '${target}' manages unknown component '${component}'`);
     }
-    selected.add(component);
+    if (everyTarget.has(component)) {
+      die(
+        `target '${target}' lists '${component}' in managed, but every target gets it. Fix: delete it from that list.`,
+      );
+    }
   }
   for (const component of locallyOwned) {
     if (!componentExists.has(component)) {
       die(`target '${target}' locally owns unknown component '${component}'`);
     }
-    if (selected.has(component)) {
+    if (listed.includes(component)) {
       die(`target '${target}' lists '${component}' as both managed and locally-owned`);
     }
-    selected.add(component);
   }
-  return selected;
+  const managed = resolveManagedComponents({ listed, locallyOwned, everyTarget });
+  if (managed.length === 0) die(`target '${target}' manages no component`);
+  return managed;
 }
 
 function assertTargetDependenciesSelected(target, managed, selected, requiresByComponent) {
@@ -295,21 +312,24 @@ function validateTargets(targetsNode, yaml, catalog) {
     const { node, keys } = yaml.checkRecordShell("target", target, item.value);
     validateRecordKeys(
       `target '${target}'`,
-      "managed",
-      ["locally-owned", "automerge", "dest-overrides"],
+      [],
+      ["managed", "locally-owned", "automerge", "dest-overrides"],
       keys,
     );
-    const managed = yaml.stringSeq(
-      yaml.findMapValue(node, "managed"),
-      `target '${target}' managed must be a non-empty sequence`,
-      `target '${target}' managed entries`,
-      `target '${target}' managed components`,
-    );
+    const listed = keys.includes("managed")
+      ? yaml.stringSeq(
+          yaml.findMapValue(node, "managed"),
+          `target '${target}' managed must be a non-empty sequence`,
+          `target '${target}' managed entries`,
+          `target '${target}' managed components`,
+        )
+      : [];
     const locallyOwned = keys.includes("locally-owned")
       ? yaml.locallyOwnedComponents(target, yaml.findMapValue(node, "locally-owned"))
       : [];
     automergeByTarget.set(target, parseTargetAutomerge(target, node, keys, yaml));
-    const selected = collectSelectedComponents(target, managed, locallyOwned, componentExists);
+    const managed = selectManagedComponents(target, listed, locallyOwned, catalog);
+    const selected = new Set([...managed, ...locallyOwned]);
     managedByTarget.set(target, managed);
     localByTarget.set(target, locallyOwned);
 

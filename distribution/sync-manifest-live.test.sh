@@ -17,6 +17,10 @@ managing_targets() {
     "$actual_manifest"
 }
 
+count_managed() {
+  "$root/distribution/sync-manifest.sh" plan --targets "$1" | grep -c "^  managed $2:$"
+}
+
 assert_eq 'workflow-contracts is not a sync component' 'false' \
   "$(yq -r '.components | has("workflow-contracts")' "$actual_manifest")"
 assert_eq 'source Dependabot covers the workflow-contracts dependency root exactly once' '1' \
@@ -47,19 +51,13 @@ assert_eq 'every active target gets the shared lefthook.yml or records why not. 
   "$(yq -o=json -I=0 '[.targets | to_entries[] | select([.value.managed[] | select(. == "lefthook-config")] | length == 0) | select(.value."locally-owned" // {} | has("lefthook-config") | not) | .key] | sort' "$actual_manifest")"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/game-studio enrolls $enrolled" '1' \
-    "$(COMPONENT="$enrolled" yq -r \
-      '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
-      "$actual_manifest")"
+    "$(count_managed melodic-software/game-studio "$enrolled")"
 done
 assert_eq 'melodic-software/game-studio keeps work-implement-caller deferred' '0' \
-  "$(yq -r \
-    '[.targets."melodic-software/game-studio".managed[] | select(. == "work-implement-caller")] | length' \
-    "$actual_manifest")"
+  "$(count_managed melodic-software/game-studio work-implement-caller)"
 for enrolled in ad-hoc-agent-caller command-label-caller; do
   assert_eq "melodic-software/tools enrolls $enrolled" '1' \
-    "$(COMPONENT="$enrolled" yq -r \
-      '[.targets."melodic-software/tools".managed[] | select(. == strenv(COMPONENT))] | length' \
-      "$actual_manifest")"
+    "$(count_managed melodic-software/tools "$enrolled")"
 done
 
 for component in automation-event-caller agent-orientation engineering-standards filing-guide review-instructions \
