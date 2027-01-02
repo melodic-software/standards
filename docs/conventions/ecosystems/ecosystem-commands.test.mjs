@@ -257,7 +257,7 @@ function findOrgTestCmdProblems(file, record) {
   return record["test-cmd"] === null
     ? []
     : [
-        'sets test-cmd on an organization record outside Go, where shared CI runs no tests. Fix: set "test-cmd: null" here and put repository-specific test commands in <ecosystem>.yaml. Not a fix: leaving test-cmd unset.',
+        'does not hold "test-cmd: null", although shared CI runs no tests outside Go. Fix: set "test-cmd: null" here and put repository-specific test commands in <ecosystem>.yaml. Not a fix: leaving test-cmd unset.',
       ];
 }
 
@@ -591,7 +591,13 @@ const FAULTS = [
     name: "a non-null test-cmd outside Go",
     record: "python",
     change: ["test-cmd: null", 'test-cmd: "pytest"'],
-    problem: /sets test-cmd on an organization record outside Go.*Fix: /u,
+    problem: /does not hold "test-cmd: null".*Fix: /u,
+  },
+  {
+    name: "an omitted test-cmd outside Go",
+    record: "python",
+    change: ["test-cmd: null\n", ""],
+    problem: /does not hold "test-cmd: null".*Fix: /u,
   },
   {
     name: "a null test-cmd on Go",
