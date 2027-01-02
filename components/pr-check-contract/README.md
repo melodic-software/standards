@@ -21,7 +21,7 @@ Static inputs (`draft`, `exempt-authors`, `enforce-hold-label`, `options-json`) 
 
 ## Reusable-workflow thin-caller template
 
-When the caller moves to `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml`, it collapses to a single `jobs.<id>.uses` call so its `.github/workflows/actions.lock` entry becomes `[]` while preserving all `pull_request` activity types:
+When the caller moves to `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml`, it collapses to a single `jobs.<id>.uses` call while preserving all `pull_request` activity types:
 
 ```yaml
 jobs:

@@ -32,9 +32,9 @@ PERSONAL_FILE=code-tidying.local.yaml
 
 help() {
   cat <<'EOF'
-Read the code-tidying comment settings from the repository's file layers: the org
-baseline, the team file and the personal override, the personal override winning key
-by key. <home> is the bound convention home (reference/config.md), docs/conventions
+Read the code-tidying comment settings from the repository's file layers. Order of
+precedence for each key, highest first: the personal override, the team file, the org
+baseline. <home> is the bound convention home (reference/config.md), docs/conventions
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
@@ -54,7 +54,7 @@ and doc_scope (all < public < none) from the org value,
 never loosen it: a looser team value is named on stderr and the org value stands.
 In automation.json (conventions.commentPolicy), a repository may additionally opt
 comment_lint down to report (never off).
-For the other policy keys the team value wins.
+For the other policy keys the team value overrides the org value.
 A repository whose <home>/source-control.yaml sets
 standards_repository: <owner>/<repo> takes that repository's
 components/comment-policy/comment-policy.org.yaml as its org layer, named as <file> in the
@@ -71,8 +71,8 @@ the folder as a checkout, is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
-In automation.json at the repository root, a key under conventions.commentPolicy wins over
-<home>/comment-policy.yaml, conventions.standardsRepository over standards_repository, and
+In automation.json at the repository root, a key under conventions.commentPolicy overrides
+<home>/comment-policy.yaml, conventions.standardsRepository overrides standards_repository, and
 conventions.home sets <home>.
 standardsRepository is <owner>/<repo>, or none or false to name no organization policy: then
 standards_repository is not read.

@@ -12,7 +12,7 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names, plus the code of each repository that names `switches.json` in its `shared-files.json`.
 - **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback first moves those repositories off the file, then removes `components/configuration-switches/` and reverts the script references.
-- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`. Other repositories fetch `switches.json` at a recorded commit with [`shared-files`](../shared-files/README.md). Workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
+- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`. Other repositories fetch `switches.json` at a pinned commit with [`shared-files`](../shared-files/README.md). Workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
 - **Alternatives and overlap:** [`configuration-switch-naming.md`](../../standards/engineering/configuration-switch-naming.md) defines naming conventions; this component provides the machine-validated registry of active switches.
 - **Operational fit:** Zero-dependency Node ESM script (~20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.

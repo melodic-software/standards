@@ -69,7 +69,7 @@ co-located script (`code-quality.md` owns that bar) brings it under the componen
 - **Right dialect for the shebang**: a script using bash-only features
   (`[[ ]]`, arrays, `${var//}`) under a `#!/bin/sh` shebang breaks on dash or
   ash. ShellCheck takes the dialect from the shebang and reports them, but a
-  `# shellcheck shell=` directive above the first command wins over the shebang.
+  `# shellcheck shell=` directive above the first command overrides the shebang.
   A sourced file without a shebang needs that directive. Flag a `shell=bash`
   directive in a script that `sh` runs to its end: it hides the break.
   `cross-platform.md` owns shell portability. Important.

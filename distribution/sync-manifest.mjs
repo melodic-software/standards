@@ -147,7 +147,7 @@ function emitManagedMappings(validated, target) {
   const updated = process.env[UPDATED_FILES]?.split(",");
   if (updated?.includes(SHARED_FILES)) {
     const starter = updated.includes(STARTER) ? ` and refreshes \`${STARTER}\`` : "";
-    process.stdout.write(`\nAlso updates the recorded commits in \`${SHARED_FILES}\`${starter}.\n`);
+    process.stdout.write(`\nAlso updates the pinned commits in \`${SHARED_FILES}\`${starter}.\n`);
   }
   const removed = process.env[REMOVED_COPIES]?.split(",") ?? [];
   if (removed.length > 0) {
@@ -326,7 +326,7 @@ function updateSharedFiles(targetRoot, target) {
     }
   } catch {
     warn(
-      `could not update ${SHARED_FILES}. Check the root files, recorded commits and read access, then retry the sync.`,
+      `could not update ${SHARED_FILES}. Check the root files, pinned commits and read access, then retry the sync.`,
     );
     return;
   }

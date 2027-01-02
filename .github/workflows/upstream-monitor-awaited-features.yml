@@ -37,7 +37,7 @@ jobs:
           state="$(gh api "repos/$ISSUE" --jq '.state')"
           printf 'shipped=%s\n' "$([[ "$state" == closed ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Open an issue when it has shipped
-        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@v1
         with:
           key: Adopt ${{ matrix.feature }}
           marker: awaited-feature ${{ matrix.feature }}

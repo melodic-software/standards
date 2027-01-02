@@ -1,9 +1,10 @@
 # Commit convention
 
 The org commit-subject convention, as one file:
-[`commit-convention.yml`](commit-convention.yml). No other repository holds a copy. A repository's own
-`conventions.sourceControl.subjectPattern` in `automation.json` (canonical) or legacy
-`subject_pattern` in `docs/conventions/source-control.yaml` during migration wins over this file.
+[`commit-convention.yml`](commit-convention.yml). No other repository holds a copy. Order of
+precedence, highest first: a repository's own `conventions.sourceControl.subjectPattern` in
+`automation.json`, its legacy `subject_pattern` in `docs/conventions/source-control.yaml` during
+migration, this file.
 
 ## What reads it
 

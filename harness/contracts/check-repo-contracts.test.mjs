@@ -85,10 +85,6 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
         "permissions:\n  issues: write\n",
       );
     }
-    await writeFile(
-      path.join(wfDir, "maintenance-repin-actions-lock.yml"),
-      "permissions:\n  contents: read\n",
-    );
     assert.deepEqual(await checkMaintenanceWorkflowIssuePolicy(dir), []);
 
     await writeFile(
@@ -569,7 +565,7 @@ async function listLoadedFiles(programs) {
   return [...files];
 }
 
-test("a lane starts when a file changes that its shared hooks or its push checks load", async () => {
+test("a lane starts when a file changes that its pre-commit or pre-push hooks load", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
   const groups = Object.entries(readFilterGroups(detectStep.with.filters));

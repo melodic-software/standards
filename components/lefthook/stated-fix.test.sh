@@ -201,7 +201,7 @@ while read -r job; do
     pass "a test applies the fix that $job states"
   else
     fail "a test applies the fix that $job states" \
-      "components/lefthook/{pipeline,lua}.yaml: no test applies the fail_text of $job. Fix: in the test of its tool, plant a violation, do what \$(stated_text $job) says, and expect the job to pass. Not a fix: a test that only looks for words in the text"
+      "components/lefthook/{pipeline,lua}.yaml: no test applies the fail_text of $job. Fix: in the test of its tool, add an invalid test case, do what \$(stated_text $job) says, and expect the job to pass. Not a fix: a test that only looks for words in the text"
   fi
 done <<<"$jobs_with_text"
 

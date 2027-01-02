@@ -52,12 +52,12 @@ jobs:
       contents: read
     steps:
       - name: Check out the evals
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check out the current text
         if: ${{ inputs.task == 'compare-texts' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.current-ref }}
           path: .texts/current
@@ -66,7 +66,7 @@ jobs:
           persist-credentials: false
       - name: Check out the proposed text
         if: ${{ inputs.task == 'compare-texts' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.proposed-ref }}
           path: .texts/proposed
@@ -74,14 +74,14 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install Claude Code
-        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@v1
       - name: Check out the scanner
         if: ${{ inputs.task != 'check-grader' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -144,12 +144,12 @@ jobs:
       - name: Scan the results
         id: scan
         if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@v1
         with:
           path: ${{ runner.temp }}/rule-evals/results
       - name: Upload the results
         if: ${{ !cancelled() && steps.scan.outputs.clean == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rule-evals
           path: ${{ runner.temp }}/rule-evals/results
@@ -158,12 +158,12 @@ jobs:
       - name: Scan the answers
         id: scan-answers
         if: ${{ !cancelled() && steps.withhold.outcome == 'success' }}
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@v1
         with:
           path: ${{ runner.temp }}/rule-evals/answers
       - name: Upload the answers
         if: ${{ !cancelled() && steps.scan-answers.outputs.clean == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rule-eval-answers
           path: ${{ runner.temp }}/rule-evals/answers
