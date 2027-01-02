@@ -237,7 +237,8 @@ check_systemd_drop_ins() {
   write_unit units/api.service 'ExecStart=/bin/true'
   printf '%s\n' '[Socket]' 'ListenStream=/run/api.sock' >"$consumer/units/api.socket"
   printf '%s\n' '[Timer]' 'OnCalendar=daily' >"$consumer/units/api.timer"
-  for kind in 'service|Service|MemoryMax=1G' 'socket|Socket|Backlog=5' 'timer|Timer|AccuracySec=1s'; do
+  printf '%s\n' '[Slice]' 'MemoryHigh=1G' >"$consumer/units/api.slice"
+  for kind in 'service|Service|MemoryMax=1G' 'socket|Socket|Backlog=5' 'timer|Timer|AccuracySec=1s' 'slice|Slice|MemoryMax=1G'; do
     IFS='|' read -r kind section key <<<"$kind"
     for unit in units/api vendor/shipped; do
       drop_in="$unit.$kind.d/limits.conf"
@@ -278,19 +279,20 @@ check_systemd_drop_ins() {
 
 check_systemd_globs() {
   local staged
-  for staged in api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf service.d/a.conf units/service.d/a.conf; do
+  for staged in api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf units/api.slice.d/a.conf service.d/a.conf units/service.d/a.conf slice.d/a.conf; do
     write_drop_in "$staged" '[Unit]' 'Wrnog=1'
   done
+  printf '%s\n' '[Slice]' 'MemoryHigh=1G' >"$consumer/units/api.slice"
   cp "$root/components/lefthook/pipeline.yaml" "$consumer/pipeline.yaml"
   printf 'glob_matcher: doublestar\nextends: [pipeline.yaml]\n' >"$consumer/lefthook.yml"
   mkdir -p "$consumer/.lefthook/pre-commit"
   printf '#!/bin/sh\nprintf "checked %%s\\n" "$@"\n' >"$consumer/.lefthook/pre-commit/standards-lint-systemd.sh"
   git -C "$consumer" add -A
   out="$(cd "$consumer" && lefthook run pre-commit --job standards-lint-systemd --no-auto-install 2>&1)"
-  for staged in api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf service.d/a.conf units/service.d/a.conf; do
+  for staged in units/api.slice api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf units/api.slice.d/a.conf service.d/a.conf units/service.d/a.conf slice.d/a.conf; do
     assert_contains "a staged $staged starts standards-lint-systemd" "$out" "checked $staged"
   done
-  rm -r "$consumer"/{lefthook.yml,pipeline.yaml,.lefthook,units,service.d,api.service.d}
+  rm -r "$consumer"/{lefthook.yml,pipeline.yaml,.lefthook,units,service.d,slice.d,api.service.d}
 }
 if command -v lefthook >/dev/null 2>&1; then
   check_systemd_globs
@@ -319,6 +321,11 @@ check_lint_systemd() {
   assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
   write_unit worker@.service 'Type=oneshot'
   expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
+
+  printf '%s\n' '[Slice]' 'MemoryHigh=1G' >"$consumer/agent-interactive.slice"
+  expect_stated_fix_passes 'a valid slice unit' "$job" agent-interactive.slice
+  printf '%s\n' '[Slice]' 'MemoryHighX=1G' >"$consumer/agent-interactive.slice"
+  expect_job_fails 'an unknown setting in a slice unit' 'agent-interactive.slice:2: Unknown key' "$job" agent-interactive.slice
 
   check_systemd_drop_ins "$job"
 
