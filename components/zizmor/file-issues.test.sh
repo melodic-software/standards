@@ -168,7 +168,7 @@ assert_bug_body() {
   done
 
   local check
-  for check in "Audit with zizmor" "Check action pins" "Check Dependabot policy"; do
+  for check in "Audit with zizmor" "Check action pins" "Check nested actions" "Check Dependabot policy"; do
     assert_contains "$label names the check $check" "$body" "**$check**"
   done
   assert_contains "$label links the Dependabot policy" "$body" \

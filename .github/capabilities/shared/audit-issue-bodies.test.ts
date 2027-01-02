@@ -313,7 +313,12 @@ test("property: all four audit renderers stay contract-compliant across randomiz
   const rng = createPrng(0x2225cafe);
   const repos = ["standards", "ci-workflows", "secret-app", "plugin-hub", "ops-tools"] as const;
   const workflows = ["daily.yml", "release-check.yml", "audit_v2.yml", "sync.yml"] as const;
-  const checks = ["Audit with zizmor", "Check action pins", "Check Dependabot policy"] as const;
+  const checks = [
+    "Audit with zizmor",
+    "Check action pins",
+    "Check nested actions",
+    "Check Dependabot policy",
+  ] as const;
   const untrustedLines = [
     "## Severity",
     "### Severity justification",

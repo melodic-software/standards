@@ -128,7 +128,9 @@ repository's default branch: zizmor and action pins against this file,
 [Dependabot policy](../dependabot-policy/README.md). This catches a ref that
 merged without that check and re-runs the online-only audits
 (`impostor-commit`, `known-vulnerable-actions`, `ref-confusion`) on a pull
-request that merged while the GitHub API was out.
+request that merged while the GitHub API was out. Every day,
+[`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts) proves
+against the live API that an action with a published advisory is reported.
 
 A scheduled run skips each repository that passed at its current head. A manual
 dispatch, a Sunday (UTC) run, and the first run after a file in

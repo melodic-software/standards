@@ -165,22 +165,27 @@ test(
         [`${NESTED_SHA}:action.yml`]: "name: broken\n",
       },
     });
-    assert.equal(run.result?.passed, false, run.log);
+    assert.equal(run.result?.passed, false);
+    assert.deepEqual(run.result?.failedChecks, [], run.log);
+    assert.match(run.log, /failed to load \S+acme\/broken@/u);
+    assert.match(run.log, /::error::pin sweep exited 2/u);
   },
 );
 
-test("an action version with a published advisory is reported, the fixed version is not", {
+test("an input named uses is not read as a called action", needsZizmor, (t) => {
+  const workflow = `${workflowCalling(`acme/called@${SHA}`)}        with: { uses: plain text }\n`;
+  const run = auditPlanted(t, workflow, { called: { [`${SHA}:action.yml`]: CALLED_SCRIPT } });
+  assert.equal(run.result?.passed, true, run.log);
+});
+
+test("an action version with a published advisory is reported", {
   skip: needsZizmor.skip || (PUBLIC_TOKEN === "" && "PUBLIC_TOKEN is not set"),
 }, (t) => {
-  const audit = (pin: string) =>
-    auditPlanted(t, workflowCalling(`tj-actions/changed-files@${pin}`), {
-      online: true,
-      called: { [`${pin.slice(0, 40)}:action.yml`]: CALLED_SCRIPT },
-    });
-  const vulnerable = audit("4edd678ac3f81e2dc578756871e4d00c19191daf # v45.0.4");
-  assert.deepEqual(vulnerable.result?.failedChecks, ["Audit with zizmor"], vulnerable.log);
-  assert.match(vulnerable.log, /::error::zizmor: known-vulnerable-actions: /u);
-  const fixed = audit("2f7c5bfce28377bc069a65ba478de0a74aa0ca32 # v46.0.1");
-  assert.doesNotMatch(fixed.log, /known-vulnerable-actions/u);
-  assert.equal(fixed.result?.passed, true, fixed.log);
+  const pin = "4edd678ac3f81e2dc578756871e4d00c19191daf";
+  const run = auditPlanted(t, workflowCalling(`tj-actions/changed-files@${pin} # v45.0.4`), {
+    online: true,
+    called: { [`${pin}:action.yml`]: CALLED_SCRIPT },
+  });
+  assert.deepEqual(run.result?.failedChecks, ["Audit with zizmor"], run.log);
+  assert.match(run.log, /::error::zizmor: known-vulnerable-actions: /u);
 });

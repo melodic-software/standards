@@ -14,12 +14,22 @@ const EXTERNAL_USE =
   /^(?<owner>[\w-]+)\/(?<repo>[\w.-]+)(?:\/(?<path>(?!\.{1,2}(?:\/|@))[\w.-]+(?:\/(?!\.{1,2}(?:\/|@))[\w.-]+)*))?@(?<ref>\S+)$/u;
 const LOCAL_OR_IMAGE = /^(?:\.\/|\$\/|docker:\/\/)/u;
 
-function collectUses(value: unknown, found: Set<string>): void {
-  if (value === null || typeof value !== "object") return;
-  for (const [key, item] of Object.entries(value)) {
-    if (key === "uses" && typeof item === "string") found.add(item.trim());
-    else collectUses(item, found);
-  }
+interface Step {
+  readonly uses?: unknown;
+}
+
+interface WorkflowOrAction {
+  readonly jobs?: Readonly<Record<string, (Step & { readonly steps?: readonly Step[] }) | null>>;
+  readonly runs?: { readonly steps?: readonly Step[] };
+}
+
+function listUses(file: WorkflowOrAction | null): string[] {
+  const jobs = Object.values(file?.jobs ?? {});
+  const steps = [...jobs, file?.runs].flatMap((holder) => holder?.steps ?? []);
+  return [...jobs, ...steps]
+    .map((item) => item?.uses)
+    .filter((uses) => typeof uses === "string")
+    .map((uses) => uses.trim());
 }
 
 function parseExternalUse(text: string): ExternalUse {
@@ -47,7 +57,10 @@ export function listExternalUses(root: string): ExternalUse[] {
   const found = new Set<string>();
   for (const file of listWorkflowsAndActions(root)) {
     try {
-      collectUses(parse(fs.readFileSync(path.join(root, file), "utf8")), found);
+      const parsed = parse(
+        fs.readFileSync(path.join(root, file), "utf8"),
+      ) as WorkflowOrAction | null;
+      for (const uses of listUses(parsed)) found.add(uses);
     } catch (error) {
       throw new Error(`${file} is not valid YAML: ${String(error)}`, { cause: error });
     }
