@@ -611,19 +611,14 @@ test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection onl
         (finding) => finding.message,
       );
       assert.ok(
-        publicMessages.some(
-          (m) => m.includes("direct") && m.includes("public pull_request or pull_request_target"),
-        ),
+        publicMessages.some((m) => m.includes("direct") && m.includes("untrusted public trigger")),
+      );
+      assert.ok(
+        publicMessages.some((m) => m.includes("helper") && m.includes("untrusted public trigger")),
       );
       assert.ok(
         publicMessages.some(
-          (m) => m.includes("helper") && m.includes("public pull_request or pull_request_target"),
-        ),
-      );
-      assert.ok(
-        publicMessages.some(
-          (m) =>
-            m.includes("run-agent") && m.includes("public pull_request or pull_request_target"),
+          (m) => m.includes("run-agent") && m.includes("untrusted public trigger"),
         ),
       );
       assert.ok(
@@ -701,17 +696,107 @@ test("checkRunnerRoles blocks public pull_request/pull_request_target reachabili
           (m) => m.includes("call") && m.includes(".github/workflows/_self-hosted.yml"),
         ),
       );
+      assert.ok(messages.some((m) => m.includes("run") && m.includes("untrusted public trigger")));
       assert.ok(
-        messages.some(
-          (m) => m.includes("run") && m.includes("public pull_request or pull_request_target"),
-        ),
-      );
-      assert.ok(
-        messages.some(
-          (m) => m.includes("direct") && m.includes("public pull_request or pull_request_target"),
-        ),
+        messages.some((m) => m.includes("direct") && m.includes("untrusted public trigger")),
       );
       assert.ok(messages.some((m) => m.includes("missing") && m.includes("cannot be resolved")));
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "_self-hosted.yml": directSelfHostedHelper,
+      "pr-review-scalar.yml": [
+        "name: PR Review Scalar",
+        "on: pull_request_review",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  direct:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+      "pr-review-array.yml": [
+        "name: PR Review Array",
+        "on: [push, pull_request_review]",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  via-helper:",
+        "    uses: $/.github/workflows/_self-hosted.yml",
+      ].join("\n"),
+      "pr-review-map.yml": [
+        "name: PR Review Map",
+        "on:",
+        "  pull_request_review:",
+        "    types: [submitted]",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  direct-map:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+      "issue-comment.yml": [
+        "name: Issue Comment",
+        "on: issue_comment",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  comment-run:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+      "bad-gates.yml": [
+        "name: Bad Gates",
+        "on: pull_request_target",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  gate:",
+        "    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1",
+        "  foreign-gate:",
+        "    uses: evil-org/ci-workflows/.github/workflows/verify-trigger.yml@v1",
+        "  disjunction-bypass:",
+        "    needs: gate",
+        `    if: ${expr("github.event_name == 'pull_request_target' || needs.gate.outputs.proceed == 'true'")}`,
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  negated-bypass:",
+        "    needs: gate",
+        `    if: ${expr("!(needs.gate.outputs.proceed == 'true')")}`,
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  foreign-owner-bypass:",
+        "    needs: foreign-gate",
+        `    if: ${expr("needs.foreign-gate.outputs.proceed == 'true'")}`,
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+    },
+    (root) => {
+      const messages = checkRunnerRoles({ root, isPublic: true }).findings.map((f) => f.message);
+      for (const id of [
+        "direct",
+        "via-helper",
+        "direct-map",
+        "comment-run",
+        "disjunction-bypass",
+        "negated-bypass",
+        "foreign-owner-bypass",
+      ]) {
+        assert.ok(
+          messages.some((m) => m.includes(id) && m.includes("untrusted public trigger")),
+          `expected untrusted public trigger finding for ${id}, got ${JSON.stringify(messages)}`,
+        );
+      }
     },
   );
 
@@ -728,7 +813,7 @@ test("checkRunnerRoles blocks public pull_request/pull_request_target reachabili
         "    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1",
         "  run:",
         "    needs: gate",
-        `    if: ${expr("needs.gate.outputs.proceed == 'true'")}`,
+        `    if: ${expr("!cancelled() && needs.gate.outputs.proceed == 'true'")}`,
         "    uses: $/.github/workflows/_self-hosted.yml",
       ].join("\n"),
     },
@@ -776,9 +861,7 @@ test("checkRunnerRoles blocks public pull_request/pull_request_target reachabili
     (root) => {
       const messages = checkRunnerRoles({ root, isPublic: true }).findings.map((f) => f.message);
       assert.ok(
-        messages.some(
-          (m) => m.includes("agent") && m.includes("public pull_request or pull_request_target"),
-        ),
+        messages.some((m) => m.includes("agent") && m.includes("untrusted public trigger")),
       );
       for (const id of [
         "helper-fallback",
