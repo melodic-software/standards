@@ -234,6 +234,17 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
   assert.deepEqual(findings, []);
 });
 
+test("the settings files that the hooks and their documentation prescribe pass", (t) => {
+  const contents = {
+    ".sqruff": "[sqruff]\ndialect = postgres\n",
+    ".lycheeignore": "https://example.com/\n",
+    ".gitleaksignore": "abc:file:rule:1\n",
+  };
+  const root = createRepository(t, contents);
+  const { findings } = evaluateLanguageCoverage({ files: Object.keys(contents), root });
+  assert.deepEqual(findings, []);
+});
+
 test("a file that npm or NuGet locks counts as excluded, and other JSON as checked", () => {
   const files = ["package-lock.json", "src/packages.lock.json", "package.json"];
   const { findings, stats } = evaluateLanguageCoverage({ files });

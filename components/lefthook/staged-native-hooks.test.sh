@@ -79,11 +79,12 @@ check_lint_jq
 
 check_json_lines() {
   local job=standards-lint-jq record
-  for record in '{"id": 2' "{'id': 2}" '{"id": 2} {"id": 3}' ''; do
+  for record in '{"id": 2' "{'id': 2}" '{"id": 2} {"id": 3}' '' 01 '{"id": NaN}' '[1.]' '[-Infinity]'; do
     printf '{"id": 1}\n%s\n{"id": 4}\n' "$record" >"$consumer/records.jsonl"
     expect_job_fails "the broken record '$record'" 'records.jsonl:2: ' "$job" records.jsonl
   done
-  printf '{"id": 1}\n{"id": 2}\r\n["three"]' >"$consumer/records.jsonl"
+  printf '%s\n' '{"id": 1}' '{"id": "NaN, 01 and \" 1."}' '[-0.5e+3, true, null, {}]' >"$consumer/records.jsonl"
+  printf '{"id": 2}\r\n["three"]' >>"$consumer/records.jsonl"
   expect_stated_fix_passes 'one JSON value on each line' "$job" records.jsonl
   : >"$consumer/empty.jsonl"
   expect_stated_fix_passes 'a file without a record' "$job" empty.jsonl

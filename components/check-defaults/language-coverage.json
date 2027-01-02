@@ -71,7 +71,14 @@
       "reason": "Tables: no tool in use checks columns that are split by tabs."
     },
     {
-      "globs": ["**/*.csproj", "**/*.props", "**/*.slnx", "**/*.targets", "**/nuget.config"],
+      "globs": [
+        "**/*.csproj",
+        "**/*.props",
+        "**/*.slnx",
+        "**/*.targets",
+        "**/nuget.config",
+        "**/private_NuGet.Config"
+      ],
       "reason": "The .NET build stops at malformed XML but ignores a misspelled name."
     },
     {
@@ -91,11 +98,11 @@
       "reason": "npm only warns about a key that it does not know."
     },
     {
-      "globs": ["**/git/perf.inc"],
+      "globs": ["**/git/perf.inc", "**/git/worktree-root.inc"],
       "reason": "Git settings: Git stops at wrong syntax but ignores a key that it does not know."
     },
     {
-      "globs": ["**/sqruff.cfg"],
+      "globs": ["**/.sqruff", "**/sqruff.cfg"],
       "reason": "sqruff stops at wrong syntax but ignores a key that it does not know."
     },
     {
@@ -152,11 +159,11 @@
     },
     {
       "globs": [
-        "**/.dockerignore",
         "**/.git-blame-ignore-revs",
         "**/.gitattributes",
         "**/.gitignore",
         "**/.gitleaksignore",
+        "**/.lycheeignore",
         "**/.semgrepignore",
         "**/.worktreeinclude",
         "**/git/attributes",
@@ -173,7 +180,13 @@
       "reason": "License text: it stays as its author wrote it."
     },
     {
-      "globs": ["**/*.asc", "**/*.kbx.hex", "**/authorized_keys", "**/github_known_hosts"],
+      "globs": [
+        "**/*.asc",
+        "**/*.kbx.hex",
+        "**/authorized_keys",
+        "**/github_known_hosts",
+        "**/*known_hosts.fleet"
+      ],
       "reason": "Public keys: the program that uses them rejects a damaged one."
     },
     {
@@ -202,11 +215,6 @@
       "repo": "melodic-software/asset-library",
       "globs": ["assets/*/versions/**"],
       "reason": "Stored versions of media and their source files never change, and no check here can read most of their types."
-    },
-    {
-      "repo": "melodic-software/dotfiles",
-      "globs": ["**/*.tmpl", ".chezmoitemplates/**"],
-      "reason": "A test of the repository renders every template with its parts, and refuses one whose output no check reads."
     }
   ],
   "binaries": {

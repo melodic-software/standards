@@ -13,8 +13,14 @@ compile() {
 check_json_lines() {
   name=$1
   # shellcheck disable=SC2016 # false-positive: $line and $number are jq variables
-  errors=$(jq -nrR --arg file "$name" 'foreach inputs as $line (0; . + 1; . as $number
-    | $line | try (fromjson | empty) catch "\($file):\($number): \(split(" (while parsing")[0])")' <"$1" 2>&1) || errors="$name: $errors"
+  errors=$(jq -nrR --arg file "$name" '
+    def refuse_what_only_jq_reads:
+      gsub("\"(\\\\.|[^\"\\\\])*\""; "") | scan("[^][{}:,[:space:]]+")
+      | select(test("^(true|false|null|-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][-+]?[0-9]+)?)$") | not)
+      | error("\(.) is not valid in JSON");
+    foreach inputs as $line (0; . + 1; . as $number
+      | $line | try ((fromjson | empty), refuse_what_only_jq_reads)
+        catch "\($file):\($number): \(split(" (while parsing")[0])")' <"$1" 2>&1) || errors="$name: $errors"
   [ -n "$errors" ] || return 0
   printf '%s\n' "$errors" >&2
   return 1
