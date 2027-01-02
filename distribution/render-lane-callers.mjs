@@ -236,6 +236,7 @@ jobs:
     concurrency:
       group: on-work-implement-\${{ inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number) || 'allocate' }}
       cancel-in-progress: false
+      queue: \${{ (inputs['issue-number'] || (github.event.action != 'closed' && github.event.issue.number)) && 'max' || 'single' }}
     cache-mode: none
     permissions:
       contents: read
