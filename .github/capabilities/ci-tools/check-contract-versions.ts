@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
-import { listExternalUses } from "#components/runner-policy/external-uses.mts";
+import { listExternalUses } from "#components/workflow-contracts/external-uses.mts";
 
 import { OWNER } from "../shared/github.ts";
 import { type Caller, checkOutStandards, clonePublicRepositories, git } from "./check-callers.ts";
