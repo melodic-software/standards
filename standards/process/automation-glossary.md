@@ -14,6 +14,12 @@ One run of a **Cloud agent** on a task that is chosen when the run is started. O
 
 Avoid: on-demand run.
 
+### Admission control
+
+A stateless pre-dispatch policy check that decides whether a target repository, mode, and compute tier permit starting a run. Permanent policy denials are distinct from transient capacity refusals.
+
+Avoid: placement gate.
+
 ### Agent client
 
 The interface between a person and their agent sessions. What a person sends through it is a user message and can grant approval.
@@ -23,6 +29,14 @@ The interface between a person and their agent sessions. What a person sends thr
 The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
 
 Avoid: factory, software factory.
+
+### Backpressure
+
+A transient capacity or rate-limit signal instructing callers to pause until a returned deadline or active run finishes instead of retrying immediately or spilling work elsewhere.
+
+### Bulkhead
+
+An isolation boundary that caps the resources or work in progress one workload or **Lane** may consume so saturation cannot cascade to other work. Applies to per-lane CI limits and OS-level host limits alike.
 
 ### Capability
 
@@ -39,6 +53,12 @@ A coding agent that runs on remote infrastructure instead of a person's computer
 ### Codebase exploration
 
 Reading our own code, configuration and history to learn how something works and why it is so.
+
+### CONWIP
+
+Constant Work In Progress: a pull-based ceiling on open automated pull requests per **Lane** so excess work waits before creation rather than saturating human review bandwidth.
+
+Avoid: high water.
 
 ### Cross-session message
 
@@ -100,6 +120,12 @@ Avoid: spike.
 
 The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. Secret sources and issue trackers are outside this sense.
 
+### Rate-limit backoff window
+
+A shared, deadline-bounded wait period recorded from GitHub rate-limit response headers during which processes fail fast without sending further requests to the limited scope.
+
+Avoid: cooldown latch.
+
 ### Research
 
 Reading primary sources outside our own system. Reading our own code is **Codebase exploration**.
@@ -113,6 +139,16 @@ One configured step of automation work, with its own settings and its own result
 Running without a person present. Someone may read the result later.
 
 Avoid: AFK.
+
+### Workspace overlap
+
+Advisory detection of concurrent local or remote checkouts, claimed issues, recent branches, and open pull request path collisions targeting the same repository.
+
+Avoid: overlapping work.
+
+### Write pacer
+
+A cross-process guard that spaces mutating GitHub API requests at least one second apart to respect secondary rate limits.
 
 ## Named readers
 
