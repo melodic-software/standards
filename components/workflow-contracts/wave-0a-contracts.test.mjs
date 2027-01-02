@@ -294,6 +294,38 @@ test("recover-red-main.yml is strictly zero-LLM deterministic and enforces exact
   );
 });
 
+test("only explicit context staging omits model secrets and refuses credentials", async () => {
+  const call = {
+    name: "ad-hoc-agent.yml",
+    permissions: {
+      actions: "read",
+      contents: "read",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "read",
+    },
+  };
+  const credential = { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` };
+  for (const [mode, secrets, valid] of [
+    ["context-only", {}, true],
+    ["context-only", credential, false],
+    ["readonly", {}, false],
+    ["readonly", credential, true],
+    [undefined, {}, false],
+    [undefined, credential, true],
+    [`\${{ inputs.mode }}`, {}, false],
+    [`\${{ inputs.mode }}`, credential, true],
+  ]) {
+    const inputs = mode === undefined ? {} : { mode };
+    const findings = await auditCapabilityCaller({ ...call, inputs, secrets });
+    assert.equal(
+      findings.some(({ rule }) => rule === "reusable-workflow-contract"),
+      !valid,
+      JSON.stringify({ mode, secrets, findings }),
+    );
+  }
+});
+
 test("ad-hoc-agent.yml admits optional non-Claude provider secrets alongside automations OAuth and rejects mismatched mappings", async () => {
   const permissions = {
     actions: "read",
