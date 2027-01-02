@@ -4,6 +4,10 @@ import test from "node:test";
 
 import { parse } from "yaml";
 
+import {
+  DELETE_EVIDENCE_START_MINUTES,
+  deleteEvidenceSource,
+} from "../../distribution/render-workflow-callers.mjs";
 import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
 import {
@@ -331,6 +335,33 @@ test("every online link-check caller is managed for exactly the repository it na
       `melodic-software/${component.slice("lychee-online-".length)}`,
     ]);
   }
+});
+
+test("every public target with an agent that can publish evidence gets a caller that deletes it", () => {
+  const publishers = ["ad-hoc-agent-caller", "pr-unblock-caller", "work-implement-caller"];
+  const targets = Object.entries(manifest.targets).filter(
+    ([target, { managed }]) =>
+      isPublicTarget(target) && managed.some((name) => publishers.includes(name)),
+  );
+  assert.ok(targets.length > 0);
+  for (const [target] of targets) {
+    const repository = target.slice("melodic-software/".length);
+    assert.ok(Object.hasOwn(DELETE_EVIDENCE_START_MINUTES, repository), target);
+  }
+});
+
+test("each caller that deletes evidence goes only to its own repository and has its own start minute", () => {
+  for (const repository of Object.keys(DELETE_EVIDENCE_START_MINUTES)) {
+    const source = deleteEvidenceSource(repository);
+    const component = WORKFLOW_CALLERS.find((caller) => caller.source === source).component;
+    const target = `melodic-software/${repository}`;
+    assert.deepEqual(targetsManaging(component), [target]);
+    assert.deepEqual(manifest.targets[target]["dest-overrides"][component], {
+      [source]: ".github/workflows/maintenance-delete-evidence.yml",
+    });
+  }
+  const minutes = Object.values(DELETE_EVIDENCE_START_MINUTES);
+  assert.equal(new Set(minutes).size, minutes.length);
 });
 
 test("the code scan that needs no paid feature goes to every private target", () => {
