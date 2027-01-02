@@ -13,8 +13,9 @@ How labels, fields and triage work is the
 This guide is the organization default. For pull request CI validation, [`policy.json`](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json)
 is the single source of truth whenever `prContractPolicy` is configured (`gh-preflight` ignores
 repository pull request templates for required-section checks, unless the repository sets
-`prContract.requiredSections` in `.preflight.json` or `automation.json`, which replaces the list).
-Repository-local issue templates still override organization defaults on GitHub's authoring surface.
+`prContract.requiredSections` in `.preflight.json` or `checks.prContract.requiredSections` in
+`automation.json`, which replaces the list). Repository-local issue templates still override
+organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 
@@ -207,7 +208,7 @@ The sections, each defined once:
   - **Reproducibility:** Failure rate (e.g., 3/5, deterministic, intermittent). If it is missing: "Unknown".
 - `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. Not agreed: start with "Proposed". No proposal: "Undecided".
 - `Actual behavior` (required when filing; Bug): What happens instead. Observed or reported facts only.
-- `Attachments` (optional; Bug): Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (long logs: `gh issue artifact create <number> ./run.log`; images and videos: `gh issue artifact create <number> 'attachments.md#attachments' --attach ./image.png`).
+- `Attachments` (optional; Bug): Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`).
   - **Screenshot:**
   - **Recording:**
   - **Logs:**

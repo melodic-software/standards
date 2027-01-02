@@ -311,6 +311,13 @@ test("the patterns leave releases of other repositories and plain mentions alone
   }
 });
 
+test("issue attachments description agrees with policy issue artifact command", () => {
+  assert.ok(
+    contract.sections.evidence.description.includes(policy.evidence.places.issue.command),
+    "contract.json evidence.description must include policy.json evidence.places.issue.command",
+  );
+});
+
 test("check passes on the committed copies", async () => {
   assert.deepEqual(await diffOutputs(renderAll(policy, contract)), []);
 });

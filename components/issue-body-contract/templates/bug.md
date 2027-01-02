@@ -38,7 +38,7 @@ If the comment gives none, or the content will never come, delete the line or se
 
 ## Attachments
 
-<!-- Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (long logs: `gh issue artifact create <number> ./run.log`; images and videos: `gh issue artifact create <number> 'attachments.md#attachments' --attach ./image.png`). -->
+<!-- Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`). -->
 
 **Screenshot:**
 **Recording:**

@@ -333,8 +333,9 @@ How labels, fields and triage work is the
 This guide is the organization default. For pull request CI validation, [\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json)
 is the single source of truth whenever \`prContractPolicy\` is configured (\`gh-preflight\` ignores
 repository pull request templates for required-section checks, unless the repository sets
-\`prContract.requiredSections\` in \`.preflight.json\` or \`automation.json\`, which replaces the list).
-Repository-local issue templates still override organization defaults on GitHub's authoring surface.
+\`prContract.requiredSections\` in \`.preflight.json\` or \`checks.prContract.requiredSections\` in
+\`automation.json\`, which replaces the list). Repository-local issue templates still override
+organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 
