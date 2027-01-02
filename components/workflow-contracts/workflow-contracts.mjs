@@ -9,10 +9,10 @@ import { ConfigurationError, parseUniqueJson, readJson } from "./policy-input.mj
 import { actionCallFindings } from "./slices/action-calls.mjs";
 import { finding, utcDay } from "./slices/constants.mjs";
 import { auditWorkflowJob } from "./slices/job-auditor.mjs";
-import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
+import { parallelChangeFindings } from "./slices/maps-and-permissions.mjs";
 import { validatePolicy } from "./slices/policy-validation.mjs";
 import {
-  pinProvenanceFindings,
+  pinCommentFindings,
   repositoryActionIndex,
   repositoryWorkflowIndex,
 } from "./slices/workflow-io.mjs";
@@ -46,7 +46,9 @@ export async function auditRepository({
   const findings = [];
   const workflowIndex = await repositoryWorkflowIndex(resolvedRoot);
   const policyFile = path.relative(resolvedRoot, resolvedPolicy) || path.basename(resolvedPolicy);
-  findings.push(...switchoverFindings(policy.approvedReusableWorkflowContracts, today, policyFile));
+  findings.push(
+    ...parallelChangeFindings(policy.approvedReusableWorkflowContracts, today, policyFile),
+  );
 
   for (const record of workflowIndex.values()) {
     const { file, workflow, error } = record;
@@ -54,7 +56,7 @@ export async function auditRepository({
       findings.push(finding("workflow-parse", file, undefined, error));
       continue;
     }
-    findings.push(...pinProvenanceFindings(record));
+    findings.push(...pinCommentFindings(record));
     for (const [jobId, job] of Object.entries(workflow.jobs)) {
       findings.push(...auditWorkflowJob({ file, workflow, jobId, job, policy }));
     }

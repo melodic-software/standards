@@ -92,7 +92,7 @@ ${permissions}
   assert.ok(
     findings.some(
       (finding) =>
-        finding.rule === "runner-target-contract" &&
+        finding.rule === "reusable-workflow-contract" &&
         /reusable workflow caller permissions.*contents/u.test(finding.message),
     ),
     `expected a contents floor finding, got ${JSON.stringify(findings)}`,
@@ -121,7 +121,7 @@ ${permissions}
   const findings = await auditHistorical(reference, workflow("      contents: read"));
   assert.deepEqual(
     findings.map((finding) => finding.rule),
-    ["runner-target-contract"],
+    ["reusable-workflow-contract"],
   );
   assert.ok(
     findings.some(
@@ -215,7 +215,7 @@ test("every synced workflow caller audits clean at @v1 and rejects @main", async
     if (atMain !== text) {
       const findings = await auditRepository({ root: await consumer({ [fileName]: atMain }) });
       assert.ok(
-        findings.some((f) => f.rule === "runner-target-contract" && /@main/.test(f.message)),
+        findings.some((f) => f.rule === "reusable-workflow-contract" && /@main/.test(f.message)),
         `${source}: expected @main rejection, got ${JSON.stringify(findings)}`,
       );
     }

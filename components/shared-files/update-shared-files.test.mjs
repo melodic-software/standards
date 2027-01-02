@@ -9,9 +9,9 @@ import {
   commit,
   git,
   PARTS_FOLDER,
-  STARTER_PATH,
   setUp,
   TOOL_PATH,
+  WRAPPER_PATH,
   write,
 } from "./shared-files-fixture.mjs";
 
@@ -130,48 +130,48 @@ describe("update", () => {
     );
   });
 
-  test("updates a matching starter even when only the starter changed", (t) => {
+  test("updates a matching wrapper even when only the wrapper changed", (t) => {
     const it = setUp(t);
     const before = `${it.read("shared-files.json")}\n`;
-    const starter = 'throw new Error("do not run the new starter");\n';
-    const latest = commit(it.tools, { [STARTER_PATH]: starter });
+    const wrapper = 'throw new Error("do not run the new wrapper");\n';
+    const latest = commit(it.tools, { [WRAPPER_PATH]: wrapper });
     write(it.consumer, { "shared-files.json": before });
     assertSucceeds(it.run(["update"]));
     assert.equal(
       it.read("shared-files.json"),
       before.replace(JSON.parse(before).tool.commit, latest),
     );
-    assert.equal(it.read("shared-files.mjs"), starter);
+    assert.equal(it.read("shared-files.mjs"), wrapper);
   });
 
-  test("updates the tool without running it or overwriting a local starter edit", (t) => {
+  test("updates the tool without running it or overwriting a local wrapper edit", (t) => {
     const it = setUp(t);
-    const starter = `${it.read("shared-files.mjs")}\n`;
-    write(it.consumer, { "shared-files.mjs": starter });
+    const wrapper = `${it.read("shared-files.mjs")}\n`;
+    write(it.consumer, { "shared-files.mjs": wrapper });
     const latest = commit(it.tools, { [TOOL_PATH]: 'throw new Error("do not run");' });
     assertSucceeds(it.run(["update"]));
     assert.equal(JSON.parse(it.read("shared-files.json")).tool.commit, latest);
-    assert.equal(it.read("shared-files.mjs"), starter);
+    assert.equal(it.read("shared-files.mjs"), wrapper);
   });
 
-  test("leaves a locally edited starter alone when its original changes", (t) => {
+  test("leaves a locally edited wrapper alone when its original changes", (t) => {
     const it = setUp(t);
-    const starter = `${it.read("shared-files.mjs")}\n`;
-    write(it.consumer, { "shared-files.mjs": starter });
-    commit(it.tools, { [STARTER_PATH]: "new starter" });
+    const wrapper = `${it.read("shared-files.mjs")}\n`;
+    write(it.consumer, { "shared-files.mjs": wrapper });
+    commit(it.tools, { [WRAPPER_PATH]: "new wrapper" });
     assertSucceeds(it.run(["update"]));
-    assert.equal(it.read("shared-files.mjs"), starter);
+    assert.equal(it.read("shared-files.mjs"), wrapper);
   });
 
-  test("leaves the starter and list alone when a later home cannot be fetched", (t) => {
+  test("leaves the wrapper and list alone when a later home cannot be fetched", (t) => {
     const it = setUp(t);
-    const starter = it.read("shared-files.mjs");
-    commit(it.tools, { [STARTER_PATH]: "new starter" });
+    const wrapper = it.read("shared-files.mjs");
+    commit(it.tools, { [WRAPPER_PATH]: "new wrapper" });
     it.record({ commit: "0".repeat(40) });
     const before = it.read("shared-files.json");
     assertFails(it.run(["update"]), /could not fetch from .*parts/u);
     assert.equal(it.read("shared-files.json"), before);
-    assert.equal(it.read("shared-files.mjs"), starter);
+    assert.equal(it.read("shared-files.mjs"), wrapper);
     assert.equal(git(it.consumer, "ls-files", "--others", "--exclude-standard"), "");
   });
 
@@ -186,11 +186,11 @@ describe("update", () => {
     assert.equal(it.read("shared-files.json"), before);
   });
 
-  test("restores the starter if the manifest cannot be replaced", (t) => {
+  test("restores the wrapper if the manifest cannot be replaced", (t) => {
     const it = setUp(t);
-    const starter = it.read("shared-files.mjs");
+    const wrapper = it.read("shared-files.mjs");
     const before = it.read("shared-files.json");
-    commit(it.tools, { [STARTER_PATH]: "new starter" });
+    commit(it.tools, { [WRAPPER_PATH]: "new wrapper" });
     write(it.consumer, {
       "fail-write.mjs": `import fs from "node:fs";
 import path from "node:path";
@@ -206,6 +206,6 @@ fs.renameSync = (from, to) => {
     });
     assertFails(result, /cannot replace list/u);
     assert.equal(it.read("shared-files.json"), before);
-    assert.equal(it.read("shared-files.mjs"), starter);
+    assert.equal(it.read("shared-files.mjs"), wrapper);
   });
 });

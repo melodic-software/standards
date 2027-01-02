@@ -309,7 +309,7 @@ function judgeCoveredExtension({ file, ext, registry, isInProject }) {
   return !projectGlob || isInProject(path.posix.dirname(file), projectGlob)
     ? CHECKED
     : uncovered(
-        "uncovered-project-file",
+        "missing-project-file",
         { file, extension: ext },
         `no ${projectGlob} is in its folder or in a folder above it, so the formatter, the analyzers and the compiler that need a project do not read it. Fix: move the file into the folder of the project that compiles it, or add that project. Only a file that another program compiles belongs in exclude of standards/components/check-defaults/language-coverage.json, with that reason. Not a fix: a project file that nothing builds, or moving the file into fixtures/.`,
       );
@@ -439,11 +439,9 @@ function jobCovers(job, sample) {
   return !(job.exclude && matchesBasename(sample, job.exclude));
 }
 
-function claimedTools(capabilities) {
+function claimedTools(tools) {
   return HOOK_ROLES.flatMap((role) =>
-    typeof capabilities[role] === "string"
-      ? capabilities[role].split("+").map((tool) => ({ role, tool }))
-      : [],
+    typeof tools[role] === "string" ? tools[role].split("+").map((tool) => ({ role, tool })) : [],
   );
 }
 
@@ -460,7 +458,7 @@ function evaluateLanguageHooks(language, entry, hooks) {
   const findings = [];
   const unhooked = new Set();
   const samples = languageSamples(entry);
-  const claims = claimedTools(entry.capabilities);
+  const claims = claimedTools(entry.tools);
   const isHooked = ({ role, tool }, sample) =>
     hooks.some(({ job, tools }) => tools[role]?.includes(tool) && jobCovers(job, sample));
   const isLeftToOtherTool = ({ role }, sample) =>
@@ -473,20 +471,20 @@ function evaluateLanguageHooks(language, entry, hooks) {
     if (hasNoHook) {
       unhooked.add(`${role} ${tool}`);
     }
-    if (missed.length > 0 && !(hasNoHook && entry.noCommitHook?.[role]?.[tool])) {
+    if (missed.length > 0 && !(hasNoHook && entry.noPreCommitHook?.[role]?.[tool])) {
       findings.push({
         rule: "language-hook-missing",
-        message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noCommitHook.`,
+        message: `${language}: no pipeline.yaml job runs ${role} '${tool}' on ${missed.join(", ")}. Fix: add the job and its hookJobs entry, give the extensions that no hook checks their own language, or, when no hook runs the tool on the language, give the reason in noPreCommitHook.`,
       });
     }
   }
-  const reasons = Object.entries(entry.noCommitHook ?? {}).flatMap(([role, tools]) =>
+  const reasons = Object.entries(entry.noPreCommitHook ?? {}).flatMap(([role, tools]) =>
     Object.keys(tools).map((tool) => `${role} ${tool}`),
   );
   for (const reason of reasons.filter((name) => !unhooked.has(name))) {
     findings.push({
       rule: "language-hook-reason-stale",
-      message: `${language}: noCommitHook names '${reason}', which a hook runs or the language does not claim. Fix: delete the entry.`,
+      message: `${language}: noPreCommitHook names '${reason}', which a hook runs or the language does not claim. Fix: delete the entry.`,
     });
   }
   return findings;

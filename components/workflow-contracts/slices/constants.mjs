@@ -11,7 +11,7 @@ export const FULL_SHA = /^[0-9a-f]{40}$/i;
 export const MAIN_FLOAT_PREFIX = `${CI_WORKFLOWS_REPOSITORY}/`;
 export const EXACT_NAMED_SECRET_EXPRESSION = /^\$\{\{ secrets\.([A-Za-z_][A-Za-z0-9_]*) \}\}$/;
 
-export const SWITCHOVER_MAX_DAYS = 90;
+export const PARALLEL_CHANGE_MAX_DAYS = 90;
 const DAY_MILLISECONDS = 86_400_000;
 
 export function finding(rule, file, job, message) {

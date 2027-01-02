@@ -15,7 +15,7 @@ const pinnedStepWorkflow = (comment, uses = CHECKOUT) =>
 
 const driftFindings = async (workflows) =>
   (await audit(await repository({ workflows }))).filter(
-    ({ rule }) => rule === "pin-provenance-drift",
+    ({ rule }) => rule === "pin-comment-mismatch",
   );
 
 test("duplicate YAML keys fail closed", async () => {
@@ -60,7 +60,7 @@ test("a workflow nested too deeply to parse is a finding and the other files are
   assert.deepEqual(
     (await audit(root)).map(({ file, rule }) => [file, rule]),
     [
-      [".github/workflows/ci.yml", "pin-provenance-drift"],
+      [".github/workflows/ci.yml", "pin-comment-mismatch"],
       [".github/workflows/deep.yml", "workflow-parse"],
     ],
   );

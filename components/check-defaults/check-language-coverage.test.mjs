@@ -40,10 +40,10 @@ test("language-coverage.json conforms to language-coverage.schema.json with zero
 test("the schema refuses a missing check and an exclusion without a reason", () => {
   for (const spoil of [
     ({ coveredLanguages }) => {
-      coveredLanguages.yaml.capabilities.formatter = "none";
+      coveredLanguages.yaml.tools.formatter = "none";
     },
     ({ coveredLanguages }) => {
-      coveredLanguages.yaml.capabilities.formatter = { reason: " " };
+      coveredLanguages.yaml.tools.formatter = { reason: " " };
     },
     ({ exclude }) => {
       exclude.push({ globs: ["**/*.rs"] });
@@ -55,7 +55,7 @@ test("the schema refuses a missing check and an exclusion without a reason", () 
       registry.nonCodeExtensions = [".rs"];
     },
     ({ coveredLanguages }) => {
-      coveredLanguages.jq.capabilities.linter = { reason: "Planted." };
+      coveredLanguages.jq.tools.linter = { reason: "Planted." };
     },
   ]) {
     const registry = readJson(DEFAULT_REGISTRY_PATH);
@@ -332,7 +332,7 @@ test("a C# or Razor file counts as checked only with a project in its folder or 
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
     ["src/Loose.cs", "src/Other/Beside.razor", "Top.cs"].map((file) => [
-      "uncovered-project-file",
+      "missing-project-file",
       file,
     ]),
   );
@@ -600,7 +600,7 @@ test("CLI supports --files-stdin and --json with deterministic exit codes", asyn
   assert.equal(parsed.findings[0].extension, ".zig");
 });
 
-const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
+const hookFindings = ({ extensions = [".x"], noPreCommitHook, jobs, hookJobs }) =>
   evaluateHookCoverage({
     registry: {
       raw: {
@@ -608,8 +608,8 @@ const hookFindings = ({ extensions = [".x"], noCommitHook, jobs, hookJobs }) =>
         coveredLanguages: {
           x: {
             extensions,
-            noCommitHook,
-            capabilities: { formatter: { reason: "None." }, linter: "xlint" },
+            noPreCommitHook,
+            tools: { formatter: { reason: "None." }, linter: "xlint" },
           },
         },
       },
@@ -625,25 +625,25 @@ test("a linter with no hook and no reason fails", () => {
 
 test("a linter with no hook passes with a reason", () => {
   assert.deepEqual(
-    hookFindings({ jobs: [], hookJobs: {}, noCommitHook: { linter: { xlint: "Too slow." } } }),
+    hookFindings({ jobs: [], hookJobs: {}, noPreCommitHook: { linter: { xlint: "Too slow." } } }),
     [],
   );
 });
 
-test("a reason for a tool that a hook runs, or that no capability names, is stale", () => {
-  assert.deepEqual(hookFindings({ noCommitHook: { linter: { xlint: "Too slow." } } }), [
+test("a reason for a tool that a hook runs, or that the language does not name, is stale", () => {
+  assert.deepEqual(hookFindings({ noPreCommitHook: { linter: { xlint: "Too slow." } } }), [
     "language-hook-reason-stale",
   ]);
-  assert.deepEqual(hookFindings({ noCommitHook: { linter: { other: "Too slow." } } }), [
+  assert.deepEqual(hookFindings({ noPreCommitHook: { linter: { other: "Too slow." } } }), [
     "language-hook-reason-stale",
   ]);
 });
 
 test("a reason for the formatter does not excuse the same tool as a linter", () => {
-  const capabilities = { formatter: "xtool", linter: "xtool" };
-  const noCommitHook = { formatter: { xtool: "Lints only." } };
+  const tools = { formatter: "xtool", linter: "xtool" };
+  const noPreCommitHook = { formatter: { xtool: "Lints only." } };
   const registry = (hookJobs) => ({
-    raw: { hookJobs, coveredLanguages: { x: { extensions: [".x"], noCommitHook, capabilities } } },
+    raw: { hookJobs, coveredLanguages: { x: { extensions: [".x"], noPreCommitHook, tools } } },
   });
   const pipeline = { "pre-commit": { jobs: [{ name: "lint-x" }] } };
   const rules = (hookJobs) =>
@@ -656,7 +656,7 @@ test("the glob of a hook job must cover every extension of the language", () => 
   assert.deepEqual(hookFindings({}), []);
   assert.deepEqual(hookFindings({ extensions: [".x", ".y"] }), ["language-hook-missing"]);
   assert.deepEqual(
-    hookFindings({ extensions: [".x", ".y"], noCommitHook: { linter: { xlint: "Partly." } } }),
+    hookFindings({ extensions: [".x", ".y"], noPreCommitHook: { linter: { xlint: "Partly." } } }),
     ["language-hook-missing", "language-hook-reason-stale"],
   );
   assert.deepEqual(hookFindings({ jobs: [{ name: "lint-x", exclude: ["**/*.*"] }] }), [
@@ -692,7 +692,7 @@ test("a language with interpreters needs a hook job that takes files without an 
 });
 
 test("one linter is enough for files without an extension, but not for an extension", () => {
-  const findingsWith = (jobs, noCommitHook) =>
+  const findingsWith = (jobs, noPreCommitHook) =>
     evaluateHookCoverage({
       registry: {
         raw: {
@@ -701,8 +701,8 @@ test("one linter is enough for files without an extension, but not for an extens
             x: {
               extensions: [".x"],
               interpreters: ["x"],
-              noCommitHook,
-              capabilities: { linter: "whole+partial" },
+              noPreCommitHook,
+              tools: { linter: "whole+partial" },
             },
           },
         },
@@ -722,9 +722,9 @@ test("one linter is enough for files without an extension, but not for an extens
 });
 
 const PROGRAM = "vendor/tool/bin";
-const PACKED = "tests/fixtures/pack.txt";
-const PACKED_AT_TOP = "schema.graphql.gz";
-const packed = gzipSync("type Query");
+const ARCHIVE = "tests/fixtures/pack.txt";
+const ARCHIVE_AT_TOP = "schema.graphql.gz";
+const archive = gzipSync("type Query");
 const program = Buffer.concat([
   Buffer.from("7f454c4602010100", "hex"),
   Buffer.alloc(8),
@@ -742,8 +742,8 @@ function repositoryWithBinaries(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const contents = {
     [PROGRAM]: program,
-    [PACKED]: packed,
-    [PACKED_AT_TOP]: packed,
+    [ARCHIVE]: archive,
+    [ARCHIVE_AT_TOP]: archive,
     "vendor/tool/cache.pyc": Buffer.from("2b0e0d0a00000000", "hex"),
     "vendor/tool/index.js": "export {};\n",
     "tests/fixtures/nul.txt": "a\0b",
@@ -758,12 +758,12 @@ function repositoryWithBinaries(t) {
 
 const rulesByFile = ({ findings }) => findings.map(({ rule, file }) => [rule, file]);
 
-test("a program and a packed file fail in every folder, also under another name", (t) => {
+test("a program and an archive fail in every folder, also under another name", (t) => {
   const result = evaluateLanguageCoverage(repositoryWithBinaries(t));
   assert.deepEqual(rulesByFile(result), [
     ["committed-binary", PROGRAM],
-    ["committed-binary", PACKED],
-    ["committed-binary", PACKED_AT_TOP],
+    ["committed-binary", ARCHIVE],
+    ["committed-binary", ARCHIVE_AT_TOP],
     ["committed-binary", "vendor/tool/cache.pyc"],
   ]);
   for (const { message } of result.findings) {
@@ -771,17 +771,20 @@ test("a program and a packed file fail in every folder, also under another name"
   }
 });
 
-test("the registry lets a repository store packed and unknown files, but no program", (t) => {
+test("the registry lets a repository store archives and unknown files, but no program", (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-data-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", ["-C", root, ...args]);
   const [{ repo, globs, reason }] = readJson(DEFAULT_REGISTRY_PATH).repositoryExclusions;
   const inStore = (name) => globs[0].replace("**", name).replace("*", "a");
   const beside = "assets/scene.zip";
-  const data = { [inStore("scene.zip")]: packed, [inStore("scene.blend")]: Buffer.from([0, 1, 2]) };
-  const programs = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
+  const data = {
+    [inStore("scene.zip")]: archive,
+    [inStore("scene.blend")]: Buffer.from([0, 1, 2]),
+  };
+  const executables = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
   const record = inStore("scene.zip.provenance.json");
-  const contents = { ...data, ...programs, [beside]: packed, [record]: "{}\n" };
+  const contents = { ...data, ...executables, [beside]: archive, [record]: "{}\n" };
   mkdirSync(path.join(root, path.dirname(inStore("a"))), { recursive: true });
   for (const [file, content] of Object.entries(contents)) {
     writeFileSync(path.join(root, file), content);
@@ -795,7 +798,7 @@ test("the registry lets a repository store packed and unknown files, but no prog
   for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
     git("remote", "set-url", "origin", url);
     const result = run();
-    assert.deepEqual(rulesByFile(result), refuse([...Object.keys(programs), beside]));
+    assert.deepEqual(rulesByFile(result), refuse([...Object.keys(executables), beside]));
     assert.deepEqual(result.stats, { checked: 1, excluded: { [reason]: 2 } });
   }
 });
@@ -803,14 +806,14 @@ test("the registry lets a repository store packed and unknown files, but no prog
 test("a listed file passes with its checksum, and fails once it has another content", (t) => {
   const { root } = repositoryWithBinaries(t);
   const registry = loadLanguageCoverageRegistry();
-  const sha256 = createHash("sha256").update(packed).digest("hex");
+  const sha256 = createHash("sha256").update(archive).digest("hex");
   const reason = "Planted.";
-  registry.raw.binaries.exceptions = [{ file: PACKED_AT_TOP, sha256, reason }];
-  const judge = () => evaluateLanguageCoverage({ files: [PACKED_AT_TOP], root, registry });
+  registry.raw.binaries.exceptions = [{ file: ARCHIVE_AT_TOP, sha256, reason }];
+  const judge = () => evaluateLanguageCoverage({ files: [ARCHIVE_AT_TOP], root, registry });
   assert.deepEqual(judge(), { findings: [], stats: { checked: 0, excluded: { [reason]: 1 } } });
 
-  writeFileSync(path.join(root, PACKED_AT_TOP), gzipSync("type Mutation"));
-  assert.deepEqual(rulesByFile(judge()), [["changed-binary", PACKED_AT_TOP]]);
+  writeFileSync(path.join(root, ARCHIVE_AT_TOP), gzipSync("type Mutation"));
+  assert.deepEqual(rulesByFile(judge()), [["digest-mismatch", ARCHIVE_AT_TOP]]);
 });
 
 test("the schema refuses an exception without an address or with a short checksum", () => {

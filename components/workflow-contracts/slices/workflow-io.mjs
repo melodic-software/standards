@@ -77,14 +77,14 @@ function pinnedUsesEntries({ document, lineCounter, source, workflow }) {
   return entries;
 }
 
-export function pinProvenanceFindings(record) {
+export function pinCommentFindings(record) {
   const findings = [];
   for (const { comment, line, sha } of pinnedUsesEntries(record)) {
     for (const token of comment.match(COMMENT_HEX_TOKENS) ?? []) {
       if (isShaClaim(token) && !sha.toLowerCase().startsWith(token.toLowerCase())) {
         findings.push(
           finding(
-            "pin-provenance-drift",
+            "pin-comment-mismatch",
             record.file,
             undefined,
             `line ${line}: pin comment claims commit ${token}, but the ` +

@@ -53,22 +53,22 @@ function judgeListed(root, { file, sha256, reason }) {
   return actual === sha256
     ? { reason }
     : refuse(
-        "changed-binary",
+        "digest-mismatch",
         file,
         `its SHA-256 is ${actual}, but ${REGISTRY} lists ${sha256}. Fix: restore the listed file. For a new release, change url and sha256 there together, in melodic-software/standards. Not a fix: changing only the digest.`,
       );
 }
 
 export function createBinaryJudge({ mediaTypes, root, binaries, isKnownType, isData }) {
-  const programs = new Set(binaries.programs);
-  const packedFiles = new Set(binaries.packedFiles);
+  const executables = new Set(binaries.executables);
+  const archives = new Set(binaries.archives);
   const listed = new Map(binaries.exceptions.map((entry) => [entry.file, entry]));
   return (file) => {
     if (listed.has(file)) return judgeListed(root, listed.get(file));
     const { type, isBinary } = mediaTypes.get(file);
-    const isPackedOrUnknown =
-      packedFiles.has(type) || (type === UNKNOWN_BINARY && !isKnownType(file));
-    const isRefused = programs.has(type) || (isPackedOrUnknown && !isData(file));
+    const isArchiveOrUnknown =
+      archives.has(type) || (type === UNKNOWN_BINARY && !isKnownType(file));
+    const isRefused = executables.has(type) || (isArchiveOrUnknown && !isData(file));
     return isBinary && isRefused
       ? refuse(
           "committed-binary",

@@ -52,7 +52,7 @@ const withFixtureShas = (contracts) =>
     ]),
   );
 const TEST_TODAY = "2026-11-08";
-export const SWITCHOVER_UNTIL = "2026-12-08";
+export const PARALLEL_CHANGE_UNTIL = "2026-12-08";
 
 export function createTestHarness(test) {
   const temporaryRoots = [];

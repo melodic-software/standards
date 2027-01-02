@@ -393,7 +393,7 @@ test("a tightened workflow rule fails, and each caller keeps its own exemptions"
 });
 
 for (const [name, rule] of [
-  ["workflow-contracts", "runner-target-contract"],
+  ["workflow-contracts", "reusable-workflow-contract"],
   ["concurrency-policy", "concurrency-missing"],
 ]) {
   test(`${name} returns its blocking findings for a caller`, async () => {

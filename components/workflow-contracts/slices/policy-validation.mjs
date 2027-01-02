@@ -13,7 +13,7 @@ import { utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
   minimumPermissionShortfall,
-  switchoverDeadline,
+  parallelChangeDeadline,
   validateContractRoleAndSecrets,
 } from "./maps-and-permissions.mjs";
 
@@ -92,7 +92,7 @@ const freezeMaps = (entries) => Object.freeze(entries.map(({ map }) => Object.fr
 
 function buildReusableWorkflowContract(
   contract,
-  { callerPermissionMaps, secretMaps, switchovers },
+  { callerPermissionMaps, secretMaps, parallelChanges },
 ) {
   return {
     ...(contract.role ? { role: contract.role } : {}),
@@ -107,7 +107,7 @@ function buildReusableWorkflowContract(
       ? { minimumCallerPermissions: Object.freeze({ ...contract.minimumCallerPermissions }) }
       : {}),
     approvedShas: new Set(contract.approvedShas ?? []),
-    switchovers: Object.freeze(switchovers),
+    parallelChanges: Object.freeze(parallelChanges),
   };
 }
 
@@ -125,11 +125,11 @@ function parseReusableWorkflowContract(reference, contract, secretPresets) {
     resolveSecretPreset(contract.allowedSecrets, secretPresets, reference),
     `reusable workflow contract ${reference}.allowedSecrets`,
   );
-  const switchovers = [
-    switchoverDeadline(contract, reference, "allowedSecrets", secretMaps),
-    switchoverDeadline(contract, reference, "allowedCallerPermissions", callerPermissionMaps),
+  const parallelChanges = [
+    parallelChangeDeadline(contract, reference, "allowedSecrets", secretMaps),
+    parallelChangeDeadline(contract, reference, "allowedCallerPermissions", callerPermissionMaps),
     sunsetDeadline(contract, reference),
-  ].filter((switchover) => switchover !== undefined);
+  ].filter((parallelChange) => parallelChange !== undefined);
   for (const { map: permissions, location } of callerPermissionMaps) {
     if (!Object.values(permissions).includes("write")) {
       throw new ConfigurationError(`${location} must include at least one write permission`);
@@ -137,7 +137,11 @@ function parseReusableWorkflowContract(reference, contract, secretPresets) {
   }
   validateContractRoleAndSecrets(contract, reference, secretMaps);
   validateMinimumCallerPermissions(contract, reference, callerPermissionMaps);
-  return buildReusableWorkflowContract(contract, { callerPermissionMaps, secretMaps, switchovers });
+  return buildReusableWorkflowContract(contract, {
+    callerPermissionMaps,
+    secretMaps,
+    parallelChanges,
+  });
 }
 
 export function validatePolicy(value) {

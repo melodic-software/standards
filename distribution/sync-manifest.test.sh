@@ -231,7 +231,7 @@ assert_file_absent 'locally-owned component support file is not copied' "$target
 home_repo="$tmp_root/home"
 make_repo "$home_repo"
 printf 'throw new Error("do not run the pinned tool");\n' >"$home_repo/tool.mjs"
-printf 'throw new Error("do not run the starter");\n' >"$home_repo/shared-files.mjs"
+printf 'throw new Error("do not run the wrapper");\n' >"$home_repo/shared-files.mjs"
 printf 'first\n' >"$home_repo/button"
 git -C "$home_repo" add .
 git -C "$home_repo" commit -qm first
@@ -240,7 +240,7 @@ target_repo="$tmp_root/target-shared"
 make_target "$target_repo" beta/two
 cp "$home_repo/shared-files.mjs" "$target_repo/"
 printf 'second\n' >"$home_repo/button"
-printf 'new starter\n' >"$home_repo/shared-files.mjs"
+printf 'new wrapper\n' >"$home_repo/shared-files.mjs"
 git -C "$home_repo" commit -qam second
 latest="$(git -C "$home_repo" rev-parse HEAD)"
 org=https://github.com/melodic-software
@@ -277,14 +277,14 @@ assert_contains 'the update names the reviewed home that is behind' "$out" 'home
 assert_not_contains 'public logs omit target addresses' "$out" "$home_repo"
 assert_eq 'only allowlisted entries move' "$latest $latest $latest $first $first $first" \
   "$(node -p 'const {tool, homes} = require(process.argv[1]); [tool,...homes].map(x => x.commit).join(" ")' "$list")"
-assert_eq 'the starter moves with the tool' 'new starter' "$(<"$target_repo/shared-files.mjs")"
+assert_eq 'the wrapper moves with the tool' 'new wrapper' "$(<"$target_repo/shared-files.mjs")"
 git -C "$target_repo" add -A
 assert_eq 'the prepared tree includes both root files and no nested list' \
   $'shared-files.json\nshared-files.mjs' "$(git -C "$target_repo" diff --cached --name-only)"
 sync_files="$(<"$tmp_root/sync-env")"
 out="$(STANDARDS_SYNC_SHARED_FILES="${sync_files#STANDARDS_SYNC_SHARED_FILES=}" run_engine "$source_repo" mappings --target beta/two)"
 assert_contains 'the pull request names the updated manifest' "$out" 'shared-files.json'
-assert_contains 'the pull request names the updated starter' "$out" 'shared-files.mjs'
+assert_contains 'the pull request names the updated wrapper' "$out" 'shared-files.mjs'
 
 sed "s|$org/standards|file://$home_repo|" "$target_repo/review/shared-files.json" >"$list"
 : >"$tmp_root/sync-env"

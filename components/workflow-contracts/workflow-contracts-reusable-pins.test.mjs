@@ -32,7 +32,7 @@ test("a first-party reusable call matches its path contract at @v1 or an approve
   });
   assert.deepEqual(
     (await audit(mainRoot)).map(({ rule }) => rule),
-    ["runner-target-contract"],
+    ["reusable-workflow-contract"],
   );
 });
 
@@ -44,7 +44,7 @@ test("a full commit SHA the contract does not list is refused", async () => {
   const findings = await audit(root);
   assert.deepEqual(
     findings.map(({ rule }) => rule),
-    ["runner-target-contract"],
+    ["reusable-workflow-contract"],
   );
   assert.equal(
     findings[0].message,
@@ -69,8 +69,8 @@ test("the live policy floats first-party ci-workflows contracts on @v1 only with
     `permissions:\n  contents: read\njobs:\n  scan:\n    uses: ${workflow}@${ref}\n`;
   for (const [ref, expected] of [
     ["v1", []],
-    ["main", ["runner-target-contract"]],
-    [SHA, ["runner-target-contract"]],
+    ["main", ["reusable-workflow-contract"]],
+    [SHA, ["reusable-workflow-contract"]],
   ]) {
     const root = await repository({ workflows: { "ci.yml": caller(ref) } });
     assert.deepEqual(
@@ -107,7 +107,7 @@ test("the live run-checks contract admits detect-changes and options-json and re
   const legacy = runChecksCaller("      comment-lint: false\n");
   assert.deepEqual(
     (await auditLive(legacy)).map(({ rule }) => rule),
-    ["runner-target-contract"],
+    ["reusable-workflow-contract"],
   );
 });
 
@@ -125,7 +125,7 @@ test("a reusable call at another tag or branch is not approved", async () => {
     const findings = await audit(root);
     assert.deepEqual(
       findings.map(({ rule }) => rule),
-      ["runner-target-contract"],
+      ["reusable-workflow-contract"],
       ref,
     );
     assert.equal(
@@ -183,7 +183,7 @@ test("a reusable path without a contract is refused, and both fixes the finding 
     (await audit(await repository({ workflows }))).map(({ rule, message }) => ({ rule, message })),
     [
       {
-        rule: "runner-target-contract",
+        rule: "reusable-workflow-contract",
         message:
           "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/workflow-contracts/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
       },
@@ -215,7 +215,7 @@ test("a reusable call without an @ref is refused, and the ref the finding names 
       (await audit(missing)).map(({ rule, message }) => ({ rule, message })),
       [
         {
-          rule: "runner-target-contract",
+          rule: "reusable-workflow-contract",
           message:
             "the reusable workflow call has no @ref. Fix: add @v1 to a melodic-software/ci-workflows/ workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository",
         },
@@ -265,7 +265,7 @@ test("a call outside its reviewed contract is refused", async () => {
     const findings = await audit(root);
     assert.deepEqual(
       findings.map(({ rule }) => rule),
-      expected ? ["runner-target-contract"] : [],
+      expected ? ["reusable-workflow-contract"] : [],
       `${uses} ${body}`,
     );
     if (expected) {

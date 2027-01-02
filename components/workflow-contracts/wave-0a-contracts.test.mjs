@@ -161,7 +161,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
     secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
   });
   assert.ok(
-    retiredStageFindings.some(({ rule }) => rule === "runner-target-contract"),
+    retiredStageFindings.some(({ rule }) => rule === "reusable-workflow-contract"),
     "retired run-agent-stage.yml must fail closed for callers",
   );
 
@@ -205,7 +205,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
     inputs: {},
     secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
   });
-  assert.ok(leakedSecret.some(({ rule }) => rule === "runner-target-contract"));
+  assert.ok(leakedSecret.some(({ rule }) => rule === "reusable-workflow-contract"));
 });
 
 test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT_CREDENTIAL or LLM secrets", async () => {
@@ -248,7 +248,7 @@ test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT
       secrets,
     });
     assert.ok(
-      findings.some(({ rule }) => rule === "runner-target-contract"),
+      findings.some(({ rule }) => rule === "reusable-workflow-contract"),
       `analyze-telemetry.yml must reject secrets ${JSON.stringify(secrets)}`,
     );
   }
@@ -289,7 +289,7 @@ test("recover-red-main.yml is strictly zero-LLM deterministic and enforces exact
     secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
   });
   assert.ok(
-    withSecret.some(({ rule }) => rule === "runner-target-contract"),
+    withSecret.some(({ rule }) => rule === "reusable-workflow-contract"),
     "recover-red-main.yml must reject LLM secrets",
   );
 });
@@ -329,7 +329,7 @@ test("ad-hoc-agent.yml admits optional non-Claude provider secrets alongside aut
     },
   });
   assert.ok(
-    wrongMapping.some(({ rule }) => rule === "runner-target-contract"),
+    wrongMapping.some(({ rule }) => rule === "reusable-workflow-contract"),
     "ad-hoc-agent.yml must reject mismatched secret expressions",
   );
 });

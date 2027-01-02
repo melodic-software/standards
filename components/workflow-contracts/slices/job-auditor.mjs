@@ -19,5 +19,5 @@ export function auditWorkflowJob({ file, workflow, jobId, job, policy }) {
     });
   }
   const error = isLocalCall(job.uses) ? undefined : externalCallError(job, policy, workflow);
-  return error === undefined ? [] : [finding("runner-target-contract", file, jobId, error)];
+  return error === undefined ? [] : [finding("reusable-workflow-contract", file, jobId, error)];
 }
