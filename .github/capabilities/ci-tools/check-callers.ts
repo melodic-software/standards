@@ -399,7 +399,7 @@ function listPublicRepositories(owner: string): string[] {
   return names.split("\n").filter(Boolean).sort();
 }
 
-export interface Caller {
+interface Caller {
   readonly repository: string;
   readonly clone: string;
 }
@@ -409,7 +409,7 @@ function isCaller({ clone }: Caller): boolean {
   return spawnSync("git", args, { cwd: clone }).status === 0;
 }
 
-export function clonePublicRepositories(directory: string): Caller[] {
+function cloneCallers(directory: string): Caller[] {
   return listPublicRepositories(process.env.GITHUB_REPOSITORY_OWNER ?? "")
     .filter((repository) => repository !== process.env.GITHUB_REPOSITORY)
     .map((repository) => {
@@ -417,7 +417,8 @@ export function clonePublicRepositories(directory: string): Caller[] {
       const url = `https://github.com/${repository}.git`;
       git(".", "clone", "--quiet", "--depth", "1", "--no-tags", "--", url, clone);
       return { repository, clone };
-    });
+    })
+    .filter(isCaller);
 }
 
 export function checkOutStandards(commit: string, directory: string): string {
@@ -544,7 +545,7 @@ async function main(): Promise<void> {
       base: checkOutStandards(base, path.join(work, "base")),
       changed: checkOutStandards("HEAD", path.join(work, "changed")),
     };
-    const callers = clonePublicRepositories(path.join(work, "clones")).filter(isCaller);
+    const callers = cloneCallers(path.join(work, "clones"));
     for (const check of checks) {
       const worsened = await listWorsenedCallers(check, versions, callers);
       if (worsened.length === 0) continue;
