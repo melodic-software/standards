@@ -164,6 +164,12 @@
   "evidence": {
     "guidance": "Images, videos, reports and long logs belong in {place}, added after filing: `{command}`. A single image may also be attached to the text itself: `{imageCommand}`.",
     "exampleGuidance": "A link or path that is only an example goes into a fenced code block.",
+    "hostedPreview": {
+      "rule": "Attach what GitHub shows as intended. That includes an HTML page that works under `Preview` of its artifact. Anything else gets a hosted preview, such as an interactive page that does not work there or a playable build. Its link is attached, and the page itself stays attached as the source.",
+      "command": "gh workflow run on-hosted-preview.yml -f target-kind=<pr|issue> -f target-number=<number> -f artifact-number=<number>",
+      "availability": "The repository needs the workflow `on-hosted-preview.yml` for it.",
+      "lifetime": "A hosted preview is temporary: `previews.retentionDaysAfterClose` in `automation.json` sets how many days it stays after its issue or pull request closes."
+    },
     "places": {
       "pullRequest": {
         "section": "Verification",

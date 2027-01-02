@@ -175,7 +175,7 @@ const quotedChoice = (words) =>
 
 const EVIDENCE_LINK = "Where evidence goes: [Evidence](#evidence).";
 
-function renderEvidenceSection({ places, wrongPlaces, exampleGuidance }) {
+function renderEvidenceSection({ places, wrongPlaces, exampleGuidance, hostedPreview }) {
   const rows = Object.values(places).map(
     ({ subject, place, command, imageCommand }) =>
       `| ${subject} | ${place} | \`${command}\` | \`${imageCommand}\` |`,
@@ -191,6 +191,11 @@ It has one place:
 | For | Place | Command | A single image in the text itself |
 |---|---|---|---|
 ${rows.join("\n")}
+
+${hostedPreview.rule}
+This publishes an attached HTML page and attaches the link: \`${hostedPreview.command}\`.
+${hostedPreview.availability}
+${hostedPreview.lifetime}
 
 Never use another place:
 
