@@ -10,7 +10,7 @@ A self-contained, tested quality or governance unit in this repository that owns
 
 ### Contract
 
-A machine-validated schema or wire shape (such as required sections, fields, or payload structure) that producers and validators must satisfy verbatim. Distinct from a configurable **Policy**.
+A machine-validated schema or wire shape (such as required sections, fields, or payload structure) that producers and validators must satisfy verbatim. Distinct from a configurable **Policy**, though a **Policy** file may also hold the **Contract** it configures.
 
 ### Guidance
 

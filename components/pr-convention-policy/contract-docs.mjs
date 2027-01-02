@@ -332,8 +332,9 @@ How labels, fields and triage work is the
 
 This guide is the organization default. For pull request CI validation, [\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json)
 is the single source of truth whenever \`prContractPolicy\` is configured (\`gh-preflight\` ignores
-repository pull request templates for required-section checks). Repository-local issue templates
-still override organization defaults on GitHub's authoring surface.
+repository pull request templates for required-section checks, unless the repository sets
+\`prContract.requiredSections\` in \`.preflight.json\` or \`automation.json\`, which replaces the list).
+Repository-local issue templates still override organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 
@@ -391,8 +392,9 @@ in backticks (the gate ignores code spans):
 - Never write a disclaimer such as "does not close #12": GitHub closes the issue anyway, and the
   gate reports it.
 
-A miss fails the check \`PR Check Contract\`. Draft from the repository's PR template, else the
-\`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
+A miss fails the check \`PR Check Contract\`. Draft with \`gh preflight pr scaffold\`, or from the
+\`melodic-software/.github\` template; a repository's own template may add sections but must keep the
+required ones (\`gh pr create --body\` skips the template).
 ${renderLifecycleSection(policy)}
 ${renderEvidenceSection(evidence)}
 ## Issues

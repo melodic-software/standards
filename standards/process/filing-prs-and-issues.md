@@ -12,8 +12,9 @@ How labels, fields and triage work is the
 
 This guide is the organization default. For pull request CI validation, [`policy.json`](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json)
 is the single source of truth whenever `prContractPolicy` is configured (`gh-preflight` ignores
-repository pull request templates for required-section checks). Repository-local issue templates
-still override organization defaults on GitHub's authoring surface.
+repository pull request templates for required-section checks, unless the repository sets
+`prContract.requiredSections` in `.preflight.json` or `automation.json`, which replaces the list).
+Repository-local issue templates still override organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 
@@ -120,8 +121,9 @@ in backticks (the gate ignores code spans):
 - Never write a disclaimer such as "does not close #12": GitHub closes the issue anyway, and the
   gate reports it.
 
-A miss fails the check `PR Check Contract`. Draft from the repository's PR template, else the
-`melodic-software/.github` default; `gh pr create --body` skips the template.
+A miss fails the check `PR Check Contract`. Draft with `gh preflight pr scaffold`, or from the
+`melodic-software/.github` template; a repository's own template may add sections but must keep the
+required ones (`gh pr create --body` skips the template).
 
 ## Pull request lifecycle
 
@@ -205,7 +207,7 @@ The sections, each defined once:
   - **Reproducibility:** Failure rate (e.g., 3/5, deterministic, intermittent). If it is missing: "Unknown".
 - `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. Not agreed: start with "Proposed". No proposal: "Undecided".
 - `Actual behavior` (required when filing; Bug): What happens instead. Observed or reported facts only.
-- `Attachments` (optional; Bug): Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'attachments.md#attachments' --attach ./file`).
+- `Attachments` (optional; Bug): Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (long logs: `gh issue artifact create <number> ./run.log`; images and videos: `gh issue artifact create <number> 'attachments.md#attachments' --attach ./image.png`).
   - **Screenshot:**
   - **Recording:**
   - **Logs:**

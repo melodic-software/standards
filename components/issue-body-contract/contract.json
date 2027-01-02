@@ -97,7 +97,7 @@
     "evidence": {
       "heading": "Attachments",
       "requiredFrom": "never",
-      "description": "Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'attachments.md#attachments' --attach ./file`).",
+      "description": "Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (long logs: `gh issue artifact create <number> ./run.log`; images and videos: `gh issue artifact create <number> 'attachments.md#attachments' --attach ./image.png`).",
       "lines": [
         {
           "id": "screenshot",
