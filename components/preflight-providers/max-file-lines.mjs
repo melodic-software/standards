@@ -12,7 +12,7 @@ import {
 import { TOO_LARGE } from "../max-file-lines/judge-size.mjs";
 import { isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
 import { makeDiagnostic } from "./diagnostic.mjs";
-import { findBase } from "./git-base.mjs";
+import { findBase, isFullRun } from "./git-base.mjs";
 
 const CHECK_ID = "max-file-lines";
 const DEFAULT_MODE = "enforcing";
@@ -70,19 +70,30 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
   const mode = resolveMode(automation);
   const severity = mode === ADVISORY_MODE ? "warning" : "error";
 
-  const result = await scanRepository({
-    root: repoRoot,
-    policy,
-    config,
-    configText,
-    repo: repository || null,
-    baseRef: base || null,
-    configRel: DEFAULT_CONFIG_REL,
-  });
+  const scan = async (against) => {
+    const { findings } = await scanRepository({
+      root: repoRoot,
+      policy,
+      config,
+      configText,
+      repo: repository || null,
+      baseRef: against,
+      configRel: DEFAULT_CONFIG_REL,
+    });
+    return findings;
+  };
+  const introduced = await scan(base || null);
+  const introducedIn = new Set(introduced.map(({ file }) => file));
+  const old = isFullRun({ baseRef, env })
+    ? (await scan(null)).filter(({ file }) => !introducedIn.has(file))
+    : [];
+  const findings = [
+    ...introduced.map((item) => ({ ...item, severity })),
+    ...old.map((item) => ({ ...item, severity: "warning" })),
+  ];
 
   const matchedSet = Array.isArray(files) ? new Set(files) : null;
   const configChanged = matchedSet?.has(DEFAULT_CONFIG_REL) ?? false;
-  const findings = result.findings ?? [];
 
   return findings
     .filter(
@@ -92,7 +103,7 @@ export async function runMaxFileLines({ repoRoot, files, baseRef, env }) {
       makeDiagnostic({
         checkId: CHECK_ID,
         rule: item.rule || CHECK_ID,
-        severity,
+        severity: item.severity,
         file: item.file,
         message: item.message,
         remediation: item.rule === TOO_LARGE ? undefined : REMEDIATION,
