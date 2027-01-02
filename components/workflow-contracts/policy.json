@@ -275,26 +275,15 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         }
       ],
-      "allowedCallerPermissions": [
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "write"
-        },
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "write",
-          "statuses": "read"
-        }
-      ],
-      "allowedCallerPermissionsUntil": "2027-01-15"
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "write",
+        "statuses": "read"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "allowedInputs": [
