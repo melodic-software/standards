@@ -83,6 +83,8 @@ export const DELETE_EVIDENCE_START_MINUTES = {
   tools: 59,
 };
 
+export const OWN_DELETE_EVIDENCE_START_MINUTE = 45;
+
 export const deleteEvidenceSource = (repository) =>
   `components/delete-evidence/targets/${repository.replace(/^\./u, "")}.yml`;
 
@@ -421,6 +423,9 @@ export function renderAllCallers() {
     ".github/workflows/on-command-label.yml": commandLabel,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
     ".github/workflows/on-issue-triage.yml": issueTriage,
+    ".github/workflows/maintenance-delete-evidence.yml": renderDeleteEvidence(
+      OWN_DELETE_EVIDENCE_START_MINUTE,
+    ),
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     "components/pr-check-contract/pr-check-contract-hosted.yml":
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),

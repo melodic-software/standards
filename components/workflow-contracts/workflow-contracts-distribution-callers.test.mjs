@@ -7,6 +7,7 @@ import { parse } from "yaml";
 import {
   DELETE_EVIDENCE_START_MINUTES,
   deleteEvidenceSource,
+  OWN_DELETE_EVIDENCE_START_MINUTE,
 } from "../../distribution/render-workflow-callers.mjs";
 import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
@@ -360,7 +361,10 @@ test("each caller that deletes evidence goes only to its own repository and has 
       [source]: ".github/workflows/maintenance-delete-evidence.yml",
     });
   }
-  const minutes = Object.values(DELETE_EVIDENCE_START_MINUTES);
+  const minutes = [
+    ...Object.values(DELETE_EVIDENCE_START_MINUTES),
+    OWN_DELETE_EVIDENCE_START_MINUTE,
+  ];
   assert.equal(new Set(minutes).size, minutes.length);
 });
 
