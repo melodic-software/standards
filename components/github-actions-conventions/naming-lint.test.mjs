@@ -685,10 +685,13 @@ test("a job may carry the name of the private workflow that it calls", async () 
       },
     });
     const findings = await enforce(root);
-    return findings.filter(({ rule }) => rule === "job-id-verb-first").length;
+    return findings.filter(({ rule }) => rule.startsWith("job-id-")).length;
   };
   assert.equal(await findingsOf("ci", "./.github/workflows/_ci.yml"), 0);
   assert.equal(await findingsOf("ci", "$/.github/workflows/_ci.yml"), 0);
+  const phase = "pr-language-checks";
+  assert.equal(await findingsOf(phase, `./.github/workflows/_${phase}.yml`), 0);
+  assert.equal(await findingsOf(phase, "./.github/workflows/_tests.yml"), 1);
   assert.equal(await findingsOf("ci", "./.github/workflows/_tests.yml"), 1);
   assert.equal(await findingsOf("ci", "other/repo/.github/workflows/_ci.yml@v1"), 1);
 });
