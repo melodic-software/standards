@@ -38,7 +38,7 @@
             }
           },
           "content": {
-            "description": "What the content must be, or the name does not count as excluded. empty: size 0. binary: the program file calls it binary or a PDF, or it is a Git LFS pointer. template: the type that the template renders is checked, or excluded itself.",
+            "description": "What the content must be, or the name does not count as excluded. empty: size 0. binary: the program file calls it binary, or a PDF under the name .pdf, or it is a Git LFS pointer. template: the type that the template renders is checked, or excluded itself.",
             "enum": ["empty", "binary", "template"]
           },
           "reason": {

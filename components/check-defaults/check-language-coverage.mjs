@@ -157,7 +157,8 @@ function uncovered(rule, { file, extension = "" }, problem, shown = file) {
 }
 
 const PDF = "application/pdf";
-const isBinaryOrPdf = ({ type, isBinary }) => isBinary || type === PDF;
+const isBinaryOrPdf = (file, { type, isBinary }) =>
+  isBinary || (type === PDF && /\.pdf$/iu.test(file));
 
 const CONTENT_CONDITIONS = {
   empty: {
@@ -167,7 +168,8 @@ const CONTENT_CONDITIONS = {
   },
   binary: {
     isMet: ({ root, file, mediaTypes }) =>
-      isBinaryOrPdf(mediaTypes.get(file)) || LFS_POINTER_RE.test(readHead(path.join(root, file))),
+      isBinaryOrPdf(file, mediaTypes.get(file)) ||
+      LFS_POINTER_RE.test(readHead(path.join(root, file))),
     problem:
       "its extension is excluded only for binary content or a Git LFS pointer, and it holds text, which no check reads. Fix: restore the binary file, or give the file the extension of its content.",
   },

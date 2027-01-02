@@ -527,6 +527,7 @@ test("a name for empty files and a binary type are excluded only with such conte
     "large.png": pointer,
     "plain.pdf": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n",
     "notes.pdf": "print(1)\n",
+    "pdf.png": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n",
     "app.py.png": "print(1)\n",
     "app.py.png.tmpl": "print(1)\n",
     "longer.png": `${pointer}print(1)\n`,
@@ -534,14 +535,20 @@ test("a name for empty files and a binary type are excluded only with such conte
   });
   symlinkSync("icon.png", path.join(root, "link.png"));
   const files = ["a/.gitkeep", "b/.gitkeep", "icon.png", "large.png", "link.png", "app.py.png"];
-  files.push("app.py.png.tmpl", "longer.png", "plain.pdf", "notes.pdf", "tests/fixtures/text.png");
+  files.push(
+    "app.py.png.tmpl",
+    "longer.png",
+    "plain.pdf",
+    "notes.pdf",
+    "pdf.png",
+    "tests/fixtures/text.png",
+  );
   const { findings } = evaluateLanguageCoverage({ files, root });
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
-    ["b/.gitkeep", "app.py.png", "app.py.png.tmpl", "longer.png", "notes.pdf"].map((file) => [
-      "unexpected-content",
-      file,
-    ]),
+    ["b/.gitkeep", "app.py.png", "app.py.png.tmpl", "longer.png", "notes.pdf", "pdf.png"].map(
+      (file) => ["unexpected-content", file],
+    ),
   );
   for (const { message } of findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
