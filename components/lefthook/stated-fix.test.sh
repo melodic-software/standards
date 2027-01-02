@@ -148,7 +148,9 @@ check_lint_js() {
   printf 'export const View = () => (\n  <div>\n    <img src="a.png" />\n  </div>\n);\n' >"$consumer/View.tsx"
   expect_biome_exception_passes View.tsx 3 a11y/useAltText '{/* ... */}' 'between JSX tags'
   printf '<main>\n  <img src="a.png">\n</main>\n' >"$consumer/page.html"
-  expect_biome_exception_passes page.html 2 a11y/useAltText '<!-- ... -->' 'between HTML tags'
+  expect_biome_exception_passes page.html 2 a11y/useAltText '<!-- ... -->' 'between HTML or SVG tags'
+  printf '<svg xmlns="http://www.w3.org/2000/svg">\n  <path d="M0 0h1v1z" />\n</svg>\n' >"$consumer/icon.svg"
+  expect_biome_exception_passes icon.svg 1 a11y/noSvgWithoutTitle '<!-- ... -->' 'between HTML or SVG tags'
 
   assert_contains "$job offers no comment for plain .json" "$text" 'plain .json allows none'
   printf '%b' "$duplicate_key" >"$consumer/data.json"
