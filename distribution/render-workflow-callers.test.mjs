@@ -6,6 +6,8 @@ import { test } from "node:test";
 
 import { parse, stringify } from "yaml";
 
+import { loadVocabulary } from "../components/github-actions-conventions/naming-lint.mjs";
+import { checkJobId } from "../components/github-actions-conventions/naming-rules.mjs";
 import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
 import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 import { evaluateExpression, formatExpression } from "./workflow-expression.mjs";
@@ -210,7 +212,7 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
-    ["allocate-work-item", claudeSecrets],
+    ["select-work-item", claudeSecrets],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -234,7 +236,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["analyze-telemetry", ["id-token", "issues"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
-    ["allocate-work-item", ["id-token"]],
+    ["select-work-item", ["id-token"]],
     ["maintenance-delete-evidence", ["actions"]],
     ["pr-check-contract", ["pull-requests"]],
     ["report-review-status", ["id-token"]],
@@ -596,7 +598,7 @@ test("a closed issue starts the next item of the queue and never the closed one"
   const {
     "verify-trigger": verify,
     "implement-work-item": implement,
-    "allocate-work-item": allocate,
+    "select-work-item": select,
   } = jobsOf("components/work-implement/on-work-implement.yml");
   const startOf = (name, event, inputs = {}) => {
     const contexts = {
@@ -607,12 +609,9 @@ test("a closed issue starts the next item of the queue and never the closed one"
     };
     const trusted = evaluateWorkflowValue(verify.with["options-json"], contexts);
     const runsImplement = Boolean(evaluateExpression(implement.if, contexts));
-    const runsAllocate = Boolean(evaluateExpression(allocate.if, contexts));
-    assert.ok(
-      !(runsImplement && runsAllocate),
-      "implement and allocate must be mutually exclusive",
-    );
-    const active = runsImplement ? implement : runsAllocate ? allocate : undefined;
+    const runsSelect = Boolean(evaluateExpression(select.if, contexts));
+    assert.ok(!(runsImplement && runsSelect), "implement and select must be mutually exclusive");
+    const active = runsImplement ? implement : runsSelect ? select : undefined;
     const rawIssue = active ? active.with["issue-number"] : "";
     return {
       starts: Boolean(active),
@@ -682,7 +681,7 @@ test("an implementation without an issue number waits in the allocation group, o
   const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
   const groupFor = (event, inputs = {}) =>
     evaluateGroup(jobs["implement-work-item"].concurrency.group, { github: { event }, inputs });
-  assert.equal(jobs["allocate-work-item"].concurrency.group, "on-work-implement-allocate");
+  assert.equal(jobs["select-work-item"].concurrency.group, "on-work-implement-allocate");
   assert.equal(groupFor({ issue: { number: 7 } }), "on-work-implement-7");
   assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
 });
@@ -690,7 +689,7 @@ test("an implementation without an issue number waits in the allocation group, o
 test("a start for an issue uses static queue max and starts without a number use static queue single", () => {
   const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
   assert.equal(jobs["implement-work-item"].concurrency.queue, "max");
-  assert.equal(jobs["allocate-work-item"].concurrency.queue, "single");
+  assert.equal(jobs["select-work-item"].concurrency.queue, "single");
 });
 
 test("every caller concurrency.queue is a static vendor.github-workflows enum value", () => {
@@ -703,6 +702,14 @@ test("every caller concurrency.queue is a static vendor.github-workflows enum va
   assert.deepEqual(invalid, []);
 });
 
+test("every distributed caller job id satisfies the workflow naming vocabulary", async () => {
+  const vocabulary = await loadVocabulary();
+  const findings = callerJobs
+    .map(({ source, id, job }) => checkJobId(source, id, 1, vocabulary, job.uses))
+    .filter((item) => item !== undefined);
+  assert.deepEqual(findings, []);
+});
+
 test("an implementation starts only when verify-trigger answers that it may proceed", () => {
   const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
   const startsImplement = (proceed) =>
@@ -713,9 +720,9 @@ test("an implementation starts only when verify-trigger answers that it may proc
         needs: { "verify-trigger": { outputs: { proceed } } },
       }),
     );
-  const startsAllocate = (proceed) =>
+  const startsSelect = (proceed) =>
     Boolean(
-      evaluateExpression(jobs["allocate-work-item"].if, {
+      evaluateExpression(jobs["select-work-item"].if, {
         github: { event_name: "workflow_run", event: { action: "completed" } },
         inputs: {},
         needs: { "verify-trigger": { outputs: { proceed } } },
@@ -723,8 +730,8 @@ test("an implementation starts only when verify-trigger answers that it may proc
     );
   assert.equal(startsImplement("true"), true);
   assert.equal(startsImplement("false"), false);
-  assert.equal(startsAllocate("true"), true);
-  assert.equal(startsAllocate("false"), false);
+  assert.equal(startsSelect("true"), true);
+  assert.equal(startsSelect("false"), false);
 });
 
 test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {

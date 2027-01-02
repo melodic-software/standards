@@ -248,8 +248,8 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  allocate-work-item:
-    name: Allocate Work Item${ONE_BOX_CALL}
+  select-work-item:
+    name: Select Work Item${ONE_BOX_CALL}
     needs: [verify-trigger]
     if: >-
       needs.verify-trigger.outputs.proceed == 'true' &&

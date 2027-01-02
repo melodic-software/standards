@@ -61,8 +61,8 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  allocate-work-item:
-    name: Allocate Work Item
+  select-work-item:
+    name: Select Work Item
     strategy:
       matrix:
         group: [""]
