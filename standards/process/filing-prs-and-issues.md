@@ -10,9 +10,12 @@ and [`contract.json`](https://github.com/melodic-software/standards/blob/main/co
 How labels, fields and triage work is the
 [issue-tracker playbook](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md)'s.
 
-This guide is the organization default. Where a repository's own PR template, issue templates or
-`AGENTS.md` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own templates over the organization's.
+This guide is the organization default. For pull request CI validation, [`policy.json`](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json)
+is the single source of truth whenever `prContractPolicy` is configured (`gh-preflight` ignores
+repository pull request templates for required-section checks, unless the repository sets
+`prContract.requiredSections` in `.preflight.json` or `checks.prContract.requiredSections` in
+`automation.json`, which replaces the list). Repository-local issue templates still override
+organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 
@@ -83,11 +86,11 @@ guidance is the org PR template's:
 
 - **What changed:** In a few sentences.
 - **Why:**
-- Change explainer: the smallest view that makes the change clear to someone who won't read the code. Choose the form that shows it best. Larger than one screen: publish it as a pull request artifact and link it.
+- Diagram or before/after showing the change clearly to someone who won't read the code. Larger than one screen: publish it as a PR artifact and link it.
 
 ### Verification
 
-- One table row per acceptance criterion: Criterion, Result (Met, Not met or Unverified), Evidence (link into the pull request artifact). Nothing checked at all: only "Unverified". GitHub shows its own checks; do not list them.
+- One table row per acceptance criterion: Criterion, Result (Met, Not met or Unverified), Evidence (link into the PR artifact). Nothing checked at all: only "Unverified". GitHub shows its own checks; do not list them.
 - **Unverified:** Anything else that nobody checked, and why.
 
 Where evidence goes: [Evidence](#evidence).
@@ -97,14 +100,14 @@ These sections are optional. Delete one that does not apply, with its heading:
 ### Risk
 
 - No known risk: replace the three lines with "None known".
-- **Reversibility:** Two-way door and how to roll back, or one-way door and why.
+- **Reversibility:** Two-way door (rollback: how to revert), or one-way door (roll-forward only: why and mitigation).
 - **Blast radius:** What might go wrong, and how far it would reach.
 - **Loosened checks:** Tests, rules or limits that become weaker.
 
 ### Scope
 
 - **In scope:**
-- **Out of scope:** Deliberate exclusions that a reader could expect here.
+- **Out of scope:** Non-goals: deliberate exclusions a reader could expect here.
 
 ### Alternatives considered
 
@@ -119,8 +122,9 @@ in backticks (the gate ignores code spans):
 - Never write a disclaimer such as "does not close #12": GitHub closes the issue anyway, and the
   gate reports it.
 
-A miss fails the check `PR Check Contract`. Draft from the repository's PR template, else the
-`melodic-software/.github` default; `gh pr create --body` skips the template.
+A miss fails the check `PR Check Contract`. Draft with `gh preflight pr scaffold`, or from the
+`melodic-software/.github` template; a repository's own template may add sections but must keep the
+required ones (`gh pr create --body` skips the template).
 
 ## Pull request lifecycle
 
@@ -134,15 +138,15 @@ A miss fails the check `PR Check Contract`. Draft from the repository's PR templ
 
 ## Evidence
 
-Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
-It has one place:
+Verification evidence proves that acceptance criteria are met (on bug reports, raw defect files go under `Attachments`).
+Storage uses qualified GitHub **Artifacts** — **PR artifact** (`gh pr-artifact`) or **Issue artifact** (`gh issue artifact`), distinct from an ephemeral GitHub Actions **Workflow artifact**:
 
 | For | Place | Command | A single image in the text itself |
 |---|---|---|---|
-| Pull request | a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
-| Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
+| Pull request | a PR artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded, distinct from an ephemeral Workflow artifact) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
+| Issue without a pull request | an Issue artifact (distinct from an ephemeral Workflow artifact) | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
 
-Attach what GitHub shows as intended. That includes an HTML page that works under `Preview` of its artifact. Anything else gets a hosted preview, such as an interactive page that does not work there or a playable build. Its link is attached, and the page itself stays attached as the source.
+Attach what GitHub shows as intended. That includes an HTML page that works under `Preview` of its PR artifact or Issue artifact. Anything else gets a hosted preview, such as an interactive page that does not work there or a playable build. Its link is attached, and the page itself stays attached as the source.
 This publishes an attached HTML page and attaches the link: `gh workflow run on-hosted-preview.yml -f target-kind=<pr|issue> -f target-number=<number> -f artifact-number=<number>`.
 The repository needs the workflow `on-hosted-preview.yml` for it.
 A hosted preview is temporary: `previews.retentionDaysAfterClose` in `automation.json` sets how many days it stays after its issue or pull request closes.
@@ -200,11 +204,11 @@ The sections, each defined once:
   - **Operating system:** With the browser or runtime, if one was involved. If it is missing: "Unknown".
 - `Reproduction` (required when filing; Bug):
   - **Steps:** Minimal steps to reproduce. Nobody has reproduced them: start with "Unverified". No steps: "Unknown".
-  - **Trigger:** The one condition that sets it off.
-  - **Frequency:** How often it fails, out of how many tries. If it is missing: "Unknown".
+  - **Trigger condition:** The single condition that triggers the failure.
+  - **Reproducibility:** Failure rate (e.g., 3/5, deterministic, intermittent). If it is missing: "Unknown".
 - `Expected behavior` (required when filing; Bug): What should happen, with a link to where it was agreed. Not agreed: start with "Proposed". No proposal: "Undecided".
 - `Actual behavior` (required when filing; Bug): What happens instead. Observed or reported facts only.
-- `Evidence` (optional; Bug): What shows the failure without running it. Long logs go into an issue artifact.
+- `Attachments` (optional; Bug): Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`).
   - **Screenshot:**
   - **Recording:**
   - **Logs:**
@@ -213,8 +217,8 @@ The sections, each defined once:
   - Bug: Names and contracts that the fix touches. No file paths.
   - Feature: Names and contracts that the change touches. No file paths.
   - Task: Names and contracts that the change touches. No file paths.
-- `Constraints` (optional; Feature, Task): Limits on how it is built that the repository does not already state. Name each step that cannot be undone.
-- `Out of scope` (optional; every type): Deliberate exclusions that a reader could expect here.
+- `Constraints` (optional; Feature, Task): Limits on how it is built that the repository does not already state. Name all irreversible steps.
+- `Out of scope` (optional; every type): Non-goals: deliberate exclusions a reader could expect here.
 - `Diagnosis` (required when filing; Bug):
   - **Root cause:** Only when proven. If it is missing: "Unknown".
   - **Hypotheses:** Possible causes, until one is proven.

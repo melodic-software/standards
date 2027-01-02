@@ -6,7 +6,11 @@ Repository-level terms for `melodic-software/standards`, following [glossaries](
 
 ### Component
 
-A self-contained, tested quality or governance unit in this repository that owns a declarative contract, validator, or synced file set for one concern.
+A self-contained, tested quality or governance unit in this repository that owns a declarative **Contract**, **Policy**, validator, or synced file set for one concern.
+
+### Contract
+
+A machine-validated schema or wire shape (such as required sections, fields, or payload structure) that producers and validators must satisfy verbatim. Distinct from a configurable **Policy**, though a **Policy** file may also hold the **Contract** it configures.
 
 ### Guidance
 
@@ -25,6 +29,10 @@ A **Component** whose files a **Target** repository maintains itself instead of 
 ### Managed
 
 A **Component** whose files are delivered byte-for-byte from this repository to a **Target** repository through distribution sync.
+
+### Policy
+
+A configurable organization rule set (such as severity levels, allowlists, exclusions, or lifecycle rules) enforced across repositories. Distinct from a fixed structural **Contract**.
 
 ### Standard
 

@@ -73,13 +73,13 @@
         },
         {
           "id": "trigger",
-          "label": "Trigger",
-          "description": "The one condition that sets it off."
+          "label": "Trigger condition",
+          "description": "The single condition that triggers the failure."
         },
         {
           "id": "frequency",
-          "label": "Frequency",
-          "description": "How often it fails, out of how many tries.",
+          "label": "Reproducibility",
+          "description": "Failure rate (e.g., 3/5, deterministic, intermittent).",
           "missing": "Unknown"
         }
       ]
@@ -95,9 +95,9 @@
       "description": "What happens instead. Observed or reported facts only."
     },
     "evidence": {
-      "heading": "Evidence",
+      "heading": "Attachments",
       "requiredFrom": "never",
-      "description": "What shows the failure without running it. Long logs go into an issue artifact.",
+      "description": "Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`).",
       "lines": [
         {
           "id": "screenshot",
@@ -131,12 +131,12 @@
     "constraints": {
       "heading": "Constraints",
       "requiredFrom": "never",
-      "description": "Limits on how it is built that the repository does not already state. Name each step that cannot be undone."
+      "description": "Limits on how it is built that the repository does not already state. Name all irreversible steps."
     },
     "out-of-scope": {
       "heading": "Out of scope",
       "requiredFrom": "never",
-      "description": "Deliberate exclusions that a reader could expect here."
+      "description": "Non-goals: deliberate exclusions a reader could expect here."
     },
     "diagnosis": {
       "heading": "Diagnosis",

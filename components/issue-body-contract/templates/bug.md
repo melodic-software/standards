@@ -25,8 +25,8 @@ If the comment gives none, or the content will never come, delete the line or se
 ## Reproduction
 
 **Steps:** <!-- Minimal steps to reproduce. Nobody has reproduced them: start with "Unverified". No steps: "Unknown". -->
-**Trigger:** <!-- The one condition that sets it off. -->
-**Frequency:** <!-- How often it fails, out of how many tries. "Unknown" -->
+**Trigger condition:** <!-- The single condition that triggers the failure. -->
+**Reproducibility:** <!-- Failure rate (e.g., 3/5, deterministic, intermittent). "Unknown" -->
 
 ## Expected behavior
 
@@ -36,9 +36,9 @@ If the comment gives none, or the content will never come, delete the line or se
 
 <!-- What happens instead. Observed or reported facts only. -->
 
-## Evidence
+## Attachments
 
-<!-- What shows the failure without running it. Long logs go into an issue artifact. -->
+<!-- Screenshots, recordings, and logs showing the failure without running it. Large files go into an Issue artifact (`gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm`). -->
 
 **Screenshot:**
 **Recording:**
@@ -54,7 +54,7 @@ If the comment gives none, or the content will never come, delete the line or se
 
 ## Out of scope
 
-<!-- Deliberate exclusions that a reader could expect here. -->
+<!-- Non-goals: deliberate exclusions a reader could expect here. -->
 
 ## Diagnosis
 

@@ -114,7 +114,7 @@ test("renderContractIssueBody emits sections and lines in contract order with op
   );
   assert.equal(
     parseBodySections(body)[2]?.content,
-    "**Steps:**\n\n1. Open the latest run.\n2. Read its log.\n\n**Frequency:** 2 of 2",
+    "**Steps:**\n\n1. Open the latest run.\n2. Read its log.\n\n**Reproducibility:** 2 of 2",
   );
   assert.deepEqual(validateIssueBody(body, { type: "bug" }), []);
 });
