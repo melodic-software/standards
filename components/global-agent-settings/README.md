@@ -13,21 +13,13 @@
 | `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
 | `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
 | `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
-| `refusedCommands` | Deny rules, also with options between the words, and with a path before a program whose name ends in `.exe` | [`prefix_rule` entries](https://learn.chatgpt.com/docs/agent-configuration/rules) in `codex.rules`, only for a [command of one word](#commands-that-codex-does-not-refuse) | Deny rules that match only the first words. A command refused by another argument than an option is left out |
+| `refusedCommands` | Deny rules, also with options between the words | Not translated: [its rules](https://learn.chatgpt.com/docs/agent-configuration/rules) compare only the first words, so they would miss calls | Deny rules that match only the first words. A command refused by another argument than an option is left out |
 
 **Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
-**Only workflows make releases**, so Claude Code and Antigravity CLI refuse `gh release create`, its alias `gh release new`, and `gh release upload`. Pushing a new version tag starts such a workflow, so [auto mode](https://code.claude.com/docs/en/auto-mode-config) of Claude Code allows it in this organization's repositories when the tagged commit is on main and its checks passed. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
+**Only workflows make releases.** Pushing a new version tag starts such a workflow, so [auto mode](https://code.claude.com/docs/en/auto-mode-config) of Claude Code allows it in this organization's repositories when the tagged commit is on main and its checks passed. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
 
 **Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
-
-**Agents open web pages with `playwright-cli`, and show the owner a page with `xdg-open`.** `dotfiles` makes `xdg-open` open the default browser of Windows. Claude Code refuses `msedge.exe` and `chrome.exe`, also after a path with `/` and through `Start-Process`, `powershell.exe` or `cmd.exe`. A command that only mentions a path to one of these programs is refused too: pass such text in a file. Codex and Antigravity CLI refuse only a direct start of the browser. The optional `reason` of a refused command says what to do instead. Codex shows it with the refusal; the other tools have no place for it.
-
-## Commands that Codex does not refuse
-
-Codex compares only the first words of a command with a rule, and its documentation calls rules experimental. An `argument` can stand anywhere, and options can stand before the second word, as in `gh -R acme/demo release create`. A rule for such a command would miss calls, so the adapter writes none and lists the command in [`codex-not-enforced.json`](rendered/codex-not-enforced.json).
-
-No tool loads `codex.rules` from here: placing it in `~/.codex/rules/` belongs in `dotfiles`.
 
 ## What belongs elsewhere
 

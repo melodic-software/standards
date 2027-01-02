@@ -40,56 +40,7 @@
       "argument": "mergePullRequest"
     },
     {
-      "command": ["gh", "release", "create"]
-    },
-    {
-      "command": ["gh", "release", "new"]
-    },
-    {
-      "command": ["gh", "release", "upload"]
-    },
-    {
       "command": ["git", "credential", "fill"]
-    },
-    {
-      "command": ["msedge.exe"],
-      "reason": "To show the owner a page, use xdg-open with the file or address. For your own work, use playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome."
-    },
-    {
-      "command": ["chrome.exe"],
-      "reason": "To show the owner a page, use xdg-open with the file or address. For your own work, use playwright-cli open; only when asked to use a site where the owner is signed in, use playwright-cli attach --extension=chrome."
-    },
-    {
-      "command": ["powershell.exe"],
-      "argument": "Start-Process*msedge"
-    },
-    {
-      "command": ["powershell.exe"],
-      "argument": "Start-Process*chrome"
-    },
-    {
-      "command": ["powershell.exe"],
-      "argument": "start *msedge"
-    },
-    {
-      "command": ["powershell.exe"],
-      "argument": "start *chrome"
-    },
-    {
-      "command": ["Start-Process"],
-      "argument": "msedge"
-    },
-    {
-      "command": ["Start-Process"],
-      "argument": "chrome"
-    },
-    {
-      "command": ["cmd.exe"],
-      "argument": "start*msedge"
-    },
-    {
-      "command": ["cmd.exe"],
-      "argument": "start*chrome"
     }
   ],
   "native": {
