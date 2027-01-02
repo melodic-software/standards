@@ -2,28 +2,18 @@
 # shellcheck source=../../components/lefthook/lib/shared-hook.sh
 . "${0%[\\/].lefthook[\\/]*}/components/lefthook/lib/shared-hook.sh" || exit 1
 [ "$#" -gt 0 ] || exit 0
-checks_require_tool jq 'sudo apt-get install jq, brew install jq, winget install jqlang.jq, or https://jqlang.org/download/' 'the jq syntax check'
+for file in "$@"; do
+  case "$file" in
+    *.jsonl) continue ;;
+    *) checks_require_tool jq 'sudo apt-get install jq, brew install jq, winget install jqlang.jq, or https://jqlang.org/download/' 'the jq syntax check' ;;
+  esac
+  break
+done
 # shellcheck source=../../components/lefthook/lib/tool-scope.sh
 . "$standards_root/components/lefthook/lib/tool-scope.sh" || exit 1
 select_files_in_scope jq "$@"
 compile() {
   jq "$@" </dev/null 2>&1 >/dev/null
-}
-
-check_json_lines() {
-  name=$1
-  # shellcheck disable=SC2016 # false-positive: $line and $number are jq variables
-  errors=$(jq -nrR --arg file "$name" '
-    def refuse_what_only_jq_reads:
-      gsub("\"(\\\\.|[^\"\\\\])*\""; "") | scan("[^][{}:,[:space:]]+")
-      | select(test("^(true|false|null|-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][-+]?[0-9]+)?)$") | not)
-      | error("\(.) is not valid in JSON");
-    foreach inputs as $line (0; . + 1; . as $number
-      | $line | try ((fromjson | empty), refuse_what_only_jq_reads)
-        catch "\($file):\($number): \(split(" (while parsing")[0])")' <"$1" 2>&1) || errors="$name: $errors"
-  [ -n "$errors" ] || return 0
-  printf '%s\n' "$errors" >&2
-  return 1
 }
 
 status=0
@@ -34,7 +24,7 @@ while IFS= read -r file; do
   [ -f "$file" ] || continue
   case "$file" in
     *.jsonl)
-      check_json_lines "$file" || status=1
+      node "$standards_root/components/lefthook/lib/json-lines.mjs" "$file" || status=1
       continue
       ;;
     *) ;;

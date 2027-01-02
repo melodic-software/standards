@@ -364,7 +364,7 @@
       "linter": ["hadolint"]
     },
     "standards-lint-jq": {
-      "linter": ["jq"]
+      "linter": ["jq", "json-lines"]
     },
     "standards-lint-awk": {
       "linter": ["gawk"]
@@ -703,7 +703,7 @@
         "formatter": {
           "reason": "Each record must stay on one line, so there is no layout to choose."
         },
-        "linter": "jq",
+        "linter": "json-lines",
         "typecheck": {
           "reason": "No check in use compares the records with a schema."
         },
