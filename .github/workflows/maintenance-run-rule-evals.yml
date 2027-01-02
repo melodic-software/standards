@@ -117,14 +117,14 @@ jobs:
           node "$rules/evals/run.mjs" --current ".texts/current/$rules/instructions.md" \
             --proposed ".texts/proposed/$rules/instructions.md" --cases "$CASES" --tries "$TRIES" \
             --changed-topics "$CHANGED_TOPICS" \
-            --out "$OUT_DIR" --workers 6 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
+            --out "$OUT_DIR" --workers 24 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
       - name: Check the grader on known answers
         if: ${{ inputs.task == 'check-grader' }}
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
           CASES: ${{ inputs.cases }}
           OUT_DIR: ${{ runner.temp }}/rule-evals
-        run: node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" --workers 6
+        run: node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" --workers 24
       - name: Compare the grader with a second one
         if: ${{ inputs.task == 'compare-graders' }}
         env:
@@ -133,7 +133,7 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/rule-evals
         run: |
           node components/global-agent-instructions/evals/compare-graders.mjs \
-            --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 6
+            --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 24
       - name: Leave out the answers that the scanner refuses
         id: withhold
         if: ${{ !cancelled() && inputs.task != 'check-grader' }}
