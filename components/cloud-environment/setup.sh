@@ -569,7 +569,7 @@ install_hooks_in_checkouts() {
 GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b|linux-arm64|803ec91eeba9b2ac38827e299a79830fe75ca7284f0c28d60e6a2704bb34ed13'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126|linux-arm64|f4baf31594981adeaeb0e0dabeb606382feb15697ee1dbe72c29ea3105227d21'
-  'melodic-software/gh-preflight|0.20.0|linux-amd64|fc64ced0d1fa5c350f92f3cc4fe14c354d9e65c776f3301553e749eedaabf963|linux-arm64|7db57bca53d4e41f0499fe7cb1b3fc7843b209e912d9812618ae74335543875e'
+  'melodic-software/gh-preflight|0.21.0|linux-amd64|42be72f420ea85122cb7d8b1dc96ab58cfb892dea92f7b0825b0d4b5571d68d1|linux-arm64|d8b2f1f15ec986f0c887874a47f0fe0875d83cc6d31ec0cb6da21e37b7297a0a'
 )
 install_pinned_gh_extensions() {
   local only="${1:-}" spec ext_repo ext_ver ext_assets ext_asset ext_sha ext_tmp
