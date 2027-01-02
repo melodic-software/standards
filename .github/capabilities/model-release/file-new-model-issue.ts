@@ -64,7 +64,9 @@ function renderBody(
     type: "task",
     marker: MARKER,
     sections: {
-      goal: `The global agent rules fit ${nameAll(current)}. They were tuned on an earlier model, and a rule that a model follows without being told only costs context.`,
+      summary: `The global agent rules are re-tested on ${nameAll(current)}.`,
+      motivation:
+        "They were tuned on an earlier model, and a rule that a model follows without being told only costs context.",
       "acceptance-criteria": [
         "In this order, for each new model below. Nothing starts by itself.",
         "",
