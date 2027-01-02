@@ -55,7 +55,7 @@ while IFS= read -r hook; do
       exit 1
       ;;
   esac
-  node "$here/compare-times.mjs" --trees "$trees" --budget gitHookBudgetMs --prepare "$prepare" "$command" || failed=1
+  node "$here/compare-times.mjs" --trees "$trees" --hook "$hook" --prepare "$prepare" "$command" || failed=1
 done < <(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).commandTiming.gitHooks.join("\n")' \
   "$here/../check-defaults/check-defaults.json")
 for side in base change; do

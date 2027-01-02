@@ -65,6 +65,16 @@ test("a changed section description changes every template that uses the section
   }
 });
 
+test("a section description takes the heading of a comment that it names", () => {
+  const changed = clone();
+  changed.comments.actionRequired.heading = "Needs a person";
+  changed.sections.goal.description = "See {actionRequired}, then {actionRequired}.";
+  assert.deepEqual(validateContract(changed), []);
+  const text = renderTemplate(changed, changed.types.task);
+  assert.ok(text.includes("<!-- See Needs a person, then Needs a person. -->"), text);
+  assert.ok(text.includes('the pinned comment "Needs a person". -->'), text);
+});
+
 test("a template shows its comment, each missing state in quotes, and a folded section without a heading", () => {
   const sections = {
     a: { heading: "A", requiredFrom: "ready", description: "First.", missing: "Undecided" },
@@ -85,7 +95,12 @@ test("a template shows its comment, each missing state in quotes, and a folded s
     d: { heading: "D", requiredFrom: "never", description: "Last.", folded: true },
   };
   const text = renderTemplate(
-    { headingLevels: [2, 3], templateComment: "Read\nthis.", sections },
+    {
+      headingLevels: [2, 3],
+      templateComment: "Read\nthis.",
+      sections,
+      comments: contract.comments,
+    },
     { name: "N", about: "About.", nativeType: "Task", sections: ["a", "b", "c", "d"] },
   );
   assert.ok(
@@ -145,6 +160,31 @@ test("an invalid section or type is rejected with its place", () => {
     "types.feature needs at least one section",
   ]) {
     assert.ok(errors.includes(error), `${error}\n${errors.join("\n")}`);
+  }
+});
+
+test("a missing or invalid comment, and a description that names no comment, are rejected", () => {
+  const changed = clone();
+  Object.assign(changed.comments.actionRequired, {
+    heading: " ",
+    description: undefined,
+    lines: [{ id: "Step", label: "Step" }],
+  });
+  changed.sections.goal.description = "See {actionNeeded} and {actionRequired}.";
+  assert.deepEqual(validateContract(changed), [
+    "comments.actionRequired.heading is required",
+    "comments.actionRequired.description is required",
+    "comments.actionRequired.lines[0].id must be lower-case words joined by hyphens",
+    "comments.actionRequired.lines has no line decision",
+    "comments.actionRequired.lines has no line manual-step",
+    "sections.goal.description names {actionNeeded}, which is not a comment",
+  ]);
+  for (const comments of [undefined, {}]) {
+    assert.ok(
+      validateContract({ ...clone(), comments }).includes(
+        "comments.actionRequired must be an object",
+      ),
+    );
   }
 });
 

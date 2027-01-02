@@ -71,7 +71,7 @@ function main() {
     options: {
       trees: { type: "string", default: "." },
       prepare: { type: "string" },
-      budget: { type: "string" },
+      hook: { type: "string" },
     },
   });
   const [command] = positionals;
@@ -84,9 +84,11 @@ function main() {
   process.stdout.write(
     `${command}: base ${base.toFixed(2)} s, change ${change.toFixed(2)} s, median difference of ${limits.pairs} pairs ${seconds.toFixed(3)} s (${percent.toFixed(1)} %). Limit: ${limits.maxSlowdownSeconds} s and ${limits.maxSlowdownPercent} %.\n`,
   );
-  const budget = defaults[values.budget] / MS_PER_SECOND;
+  const budget = defaults.gitHookBudgetMs[values.hook] / MS_PER_SECOND;
   if (change > budget)
-    process.stdout.write(`NOTICE: this computer needs more than the ${budget} s budget.\n`);
+    process.stdout.write(
+      `NOTICE: this computer needs more than the ${budget} s budget of ${values.hook}.\n`,
+    );
   if (!isSlower) return;
   process.stderr.write(
     `${command}: this change makes it slower. Fix: find the step that got slower and make it faster. Not a fix: a higher limit in check-defaults.json or leaving a check out.\n`,

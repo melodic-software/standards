@@ -12,9 +12,14 @@
   "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs", "commandTiming"],
   "properties": {
     "gitHookBudgetMs": {
-      "description": "Longest time in milliseconds that all jobs of one Git hook may take together, in every repository.",
-      "type": "integer",
-      "minimum": 1
+      "description": "Longest time in milliseconds that all jobs of a Git hook may take together, for each hook, in every repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pre-commit", "pre-push"],
+      "properties": {
+        "pre-commit": { "type": "integer", "minimum": 1 },
+        "pre-push": { "type": "integer", "minimum": 1 }
+      }
     },
     "commandTiming": {
       "description": "How a command is timed before and after a change, and which slowdown fails. Both limits must be passed.",

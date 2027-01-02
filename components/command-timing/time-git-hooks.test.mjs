@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -54,6 +54,18 @@ function makeShallowRepository() {
   return { shallow, base, change };
 }
 
+function copyScriptWithBudgets(gitHookBudgetMs) {
+  const components = path.join(temp, "components");
+  for (const component of ["check-defaults", "command-timing"])
+    cpSync(new URL(`../${component}`, import.meta.url), path.join(components, component), {
+      recursive: true,
+    });
+  const defaultsFile = path.join(components, "check-defaults", "check-defaults.json");
+  const defaults = JSON.parse(readFileSync(defaultsFile, "utf8"));
+  writeFileSync(defaultsFile, JSON.stringify({ ...defaults, gitHookBudgetMs }));
+  return path.join(components, "command-timing", "time-git-hooks.sh");
+}
+
 function stubTimes(times) {
   const results = Object.entries(times).map(([side, median]) => ({
     parameters: { side: { value: side } },
@@ -68,8 +80,9 @@ function stubTimes(times) {
   );
 }
 
+const { shallow, base, change } = makeShallowRepository();
+
 test("times origin/main of the repository and a commit that no branch of it holds", () => {
-  const { shallow, base, change } = makeShallowRepository();
   for (const [name, times, expected] of [
     ["equal", { base: 1, change: 1 }, 0],
     ["slower", { base: 1, change: 9 }, 1],
@@ -91,3 +104,20 @@ test("times origin/main of the repository and a commit that no branch of it hold
     );
   }
 });
+
+for (const [slowHook, budgets] of [
+  ["pre-commit", { "pre-commit": 1000, "pre-push": 3000 }],
+  ["pre-push", { "pre-commit": 3000, "pre-push": 1000 }],
+]) {
+  test(`only the budget of ${slowHook} decides on the notice for ${slowHook}`, () => {
+    stubTimes({ base: 2, change: 2 });
+    const script = copyScriptWithBudgets(budgets);
+    const trees = path.join(temp, `slow-${slowHook}`);
+    const { status, stdout, stderr } = run("bash", script, trees, shallow, "origin/main", change);
+    assert.equal(status, 0, stdout + stderr);
+    assert.deepEqual(
+      stdout.split("\n").filter((line) => line.startsWith("NOTICE")),
+      [`NOTICE: this computer needs more than the 1 s budget of ${slowHook}.`],
+    );
+  });
+}

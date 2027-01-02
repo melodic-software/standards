@@ -198,10 +198,20 @@ The sections, each defined once:
 
 ### Action required
 
-What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
-its text. The comment has one item for each decision or step, and each item has one person, who is
-mentioned in it and assigned to the issue. Afterwards the answer goes into the section
-`Decision log`, and the comment is unpinned.
+What a person must decide or do stands in one pinned comment on the issue, not in its text:
+
+- `Action required`: Only what a person must do: a decision or a manual step. One item each, with one person.
+  - **Decision:**
+  - **Manual step:**
+
+One item looks like this:
+
+```markdown
+- [ ] @person **Decision:** question. Recommended: answer.
+```
+
+The person is mentioned in the item and assigned to the issue. Afterwards the answer goes into the
+section `Decision log`, and the comment is unpinned.
 
 ## Routing labels
 
