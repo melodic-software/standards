@@ -1,7 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
+
+import { readWorktreeSettings } from "../lefthook/lib/check-settings.mjs";
 
 const DEFAULTS = new URL("../check-defaults/check-defaults.json", import.meta.url);
 const MS_PER_SECOND = 1000;
@@ -65,6 +68,18 @@ function measure(timing, pairs) {
   );
 }
 
+function readBudgetMs(hook, repository, defaults) {
+  if (hook === undefined) return Number.POSITIVE_INFINITY;
+  const settings = readWorktreeSettings(repository);
+  const { gitHookBudgetMs: overrides = {} } = settings?.checks ?? {};
+  const budget = overrides?.constructor === Object ? overrides[hook] : null;
+  if (budget === undefined) return defaults[hook];
+  if (Number.isInteger(budget) && budget > 0) return budget;
+  throw new Error(
+    `${path.join(repository, settings.file)}: checks.gitHookBudgetMs["${hook}"] must be a whole number above 0, so the time budget of this Git hook is unknown. Fix: below checks, write "gitHookBudgetMs": { "${hook}": <milliseconds> }, or remove the key to use the default. Not a fix: a number in the script that asked for it.`,
+  );
+}
+
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -76,7 +91,9 @@ function main() {
   });
   const [command] = positionals;
   const defaults = JSON.parse(readFileSync(DEFAULTS, "utf8"));
-  const limits = defaults.commandTiming;
+  const limits = defaults.performanceRegression;
+  const repository = path.join(values.trees, "change");
+  const budget = readBudgetMs(values.hook, repository, defaults.gitHookBudgetMs) / MS_PER_SECOND;
   const { base, change, seconds, percent, isSlower } = judge(
     measure({ command, ...values }, limits.pairs),
     limits,
@@ -84,7 +101,6 @@ function main() {
   process.stdout.write(
     `${command}: base ${base.toFixed(2)} s, change ${change.toFixed(2)} s, median difference of ${limits.pairs} pairs ${seconds.toFixed(3)} s (${percent.toFixed(1)} %). Limit: ${limits.maxSlowdownSeconds} s and ${limits.maxSlowdownPercent} %.\n`,
   );
-  const budget = defaults.gitHookBudgetMs[values.hook] / MS_PER_SECOND;
   if (change > budget)
     process.stdout.write(
       `NOTICE: this computer needs more than the ${budget} s budget of ${values.hook}.\n`,

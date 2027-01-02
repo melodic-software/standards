@@ -1,4 +1,4 @@
-# Command timing
+# Performance regression
 
 Compares the time that a command takes before and after a change, and fails when the change makes it slower. [hyperfine](https://github.com/sharkdp/hyperfine) 2 does the timing.
 
@@ -18,7 +18,7 @@ Compares the time that a command takes before and after a change, and fails when
 
 ## Verdict
 
-A change fails when the median difference of all pairs is above both limits. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `commandTiming`:
+A change fails when the median difference of all pairs is above both limits. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `performanceRegression`:
 
 | Key | Meaning |
 | --- | --- |
@@ -27,7 +27,7 @@ A change fails when the median difference of all pairs is above both limits. The
 | `maxSlowdownPercent` | Limit in percent of the time before the change |
 | `gitHooks` | The Git hooks that `time-git-hooks.sh` times |
 
-A time above the [budget of the timed hook](../check-defaults/README.md#git-hook-budget) prints a notice and does not fail, because a CI runner is not a developer computer. The budget has to be checked where people commit.
+A time above the [budget of the timed hook](../check-defaults/README.md#git-hook-budget) prints a notice and does not fail, because a CI runner is not a developer computer. An override in the `automation.json` of `change` replaces the default. The budget has to be checked where people commit.
 
 ## What is ours, and why
 

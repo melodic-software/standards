@@ -125,6 +125,7 @@ targets:
           This automation is not switched on here. A session fixes a failed check on main.
   melodic-software/asset-library:
     managed:
+      - ad-hoc-agent-caller
       - dependabot-github-actions
       - editorconfig
       - lefthook-config
@@ -133,22 +134,21 @@ targets:
     locally-owned:
       pr-review-caller:
         reason: >-
-          It holds media and their records, no code. Its checks cover only facts about files, so no
-          agent runs there.
+          It holds media and their records, no code. Its checks cover only facts about files. Agents
+          start there only by hand.
       pr-unblock-caller:
         reason: >-
-          No agent runs there, and it is no client of the token broker, so auto-fix cannot push. A
-          session fixes a failed check.
+          Agents start there only by hand. A session fixes a failed check.
       red-main-recovery-caller:
         reason: >-
-          No agent runs there. A session fixes a failed check on main.
+          Agents start there only by hand. A session fixes a failed check on main.
       repository-text:
         reason: >-
           Its .gitattributes stores media in Git LFS and keeps stored versions byte for byte. The
           canonical copy would drop those rules.
       telemetry-schedule-caller:
         reason: >-
-          No agent runs there, so there is no telemetry to analyze.
+          Agents start there only by hand, so no schedule analyzes their telemetry.
   melodic-software/automation-console:
     managed:
       - ad-hoc-agent-caller

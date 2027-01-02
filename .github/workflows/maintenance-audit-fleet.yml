@@ -22,12 +22,10 @@ jobs:
       deployment: false
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
-    cache-mode: read
+    cache-mode: none
     outputs:
       batches: ${{ steps.collect.outputs.batches }}
       batch-count: ${{ steps.collect.outputs.batch-count }}
-      repositories: ${{ steps.collect.outputs.repositories }}
-      standards-config-sha: ${{ steps.collect.outputs.standards-config-sha }}
       unlisted-private: ${{ steps.collect.outputs.unlisted-private }}
     env:
       HAS_APP_CREDENTIAL: >-
@@ -52,36 +50,17 @@ jobs:
           owner: melodic-software
           permission-metadata: read
 
-      - name: Restore prior audit state
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
-
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
         run: |
           echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so private repositories cannot be checked."
           exit 1
 
-      - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: melodic-software/ci-workflows
-          ref: main
-          path: .work/ci-workflows
-          sparse-checkout: .github/actions/resolve-zizmor-config
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Collect installation repositories and build delta batches
+      - name: Collect installation repositories and build batches
         id: collect
         env:
-          EVENT_NAME: ${{ github.event_name }}
           PUBLIC_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
         run: node .github/capabilities/fleet-audit/audit-fleet.ts collect
 
   audit:
@@ -109,12 +88,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool
@@ -174,12 +153,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool
@@ -225,6 +204,12 @@ jobs:
           ZIZMOR: ${{ steps.zizmor_tool.outputs.zizmor-path }}
         run: node .github/capabilities/fleet-audit/audit-fleet.ts private
 
+      - name: Prove that the audit reports a published advisory
+        if: ${{ !cancelled() }}
+        env:
+          PUBLIC_TOKEN: ${{ github.token }}
+        run: node --test --config-file=harness/node-test.config.json .github/capabilities/fleet-audit/published-advisory.test.ts
+
   file-issues:
     name: File Issues
     needs: [collect-repositories, audit]
@@ -248,29 +233,12 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Restore prior audit state
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
-
-      - name: Finalize audit state and select flagged repositories
+      - name: Select flagged repositories
         id: flagged
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORIES: ${{ needs.collect-repositories.outputs.repositories }}
-          STANDARDS_CONFIG_SHA: ${{ needs.collect-repositories.outputs.standards-config-sha }}
           BATCH_COUNT: ${{ needs.collect-repositories.outputs.batch-count }}
-          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
-          STATE_OUTPUT_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
         run: node .github/capabilities/fleet-audit/audit-fleet.ts finalize
-
-      - name: Save updated audit state
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token

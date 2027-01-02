@@ -11,7 +11,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `runner-roles` | [`check-runner-roles.mjs`](../runner-roles/check-runner-roles.mjs) |
 | `vars-registry` | [`check-vars-registry.mjs`](../configuration-switches/check-vars-registry.mjs) |
 | `policy-ratchets` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
-| `workflow-policies` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
+| `workflow-policies` | [`workflow-contracts.mjs`](../workflow-contracts/workflow-contracts.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
 | `naming-lint` | [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) |
 | `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths-index.mjs`](../../distribution/dest-paths-index.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `glossary-policy` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
@@ -73,6 +73,11 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 
 - **Visibility:** set `CI_REPOSITORY_VISIBILITY` or pass `--visibility`. Without it, `runner-roles` reports platform labels that only a public repository may use as a `warning`.
 - **Base ref:** `preflight.provider.v1` has no base-ref token, so every check that compares with a base uses the default branch. Without one, it uses the base of `gh preflight check`, except in the checks that run the `static-analysis` engine. For a stacked branch, run each check through `provider.mjs` with `--base <ref>`. A check that compares fails when it finds no base, and `comment-lint` and `pre-commit-content` also fail when it holds no merge base, as a shallow clone may; the message gives a fetch or rebase command when one is likely to help, and always the command that leaves the check out, with the note that every other check that reports `no-merge-base` belongs in the same `--skip`.
+- **Full run or changed files:** `gh preflight check --changed` sets `GH_PREFLIGHT_BASE_REF`, and a full run does not. A run with neither that variable nor `--base` is a full run.
+  - `biome`, `knip`, `gltf` and `static-analysis` then give their tools the whole repository and no base. A tool in enforcing mode fails on every finding, old or new. Findings of a rule that blocks only new ones, and of a tool in `auto` mode without a ceiling, are warnings, also when they are new: only a run over changed files can tell, and fails on them.
+  - `max-file-lines` fails on what the branch adds and warns about every other file over the cap.
+  - `comment-lint` (except its hygiene scan), `pre-commit-content` and the rules of `policy-ratchets` that compare with a base judge only the difference with that base, in a full run too.
+  - `gh preflight check --base <ref>` without `--changed` lists every file but sets the variable too, so these checks take it for a run over changed files. Leave out `--base` in a full run.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
 - **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `biome`, `knip`, `gltf` and `static-analysis` run its code. `ty` installs pinned packages with its code. The shared [`lefthook.yml`](../../lefthook.yml) lists it under `remotes` beside this repository, so Lefthook keeps `.git/info/lefthook-remotes/ci-workflows-main` and updates it once a day at the next hook; without a network the last state stays. A branch of `ci-workflows` is judged by its own files. `PREFLIGHT_CI_WORKFLOWS_DIR` names another checkout, for example to check against a change of the same day. Where Lefthook has fetched none, a clone beside this repository is read as it is; without any, all of them except `ty` fail. `biome`, `knip`, `gltf` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
 
@@ -80,7 +85,7 @@ A check that a changed file needs fails when its tool is missing, and says how t
 
 `ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them: as errors when `uv` or the `ci-workflows` checkout is missing, and as warnings after a failed download. It still fails on every other type error.
 
-In a worktree without `node_modules`, `knip` and `biome` install the packages of the lockfile once and keep them in `static-analysis-packages` in the Git folder that all worktrees share. An install after a changed lockfile removes what no check used for seven days.
+In a worktree without `node_modules`, `knip`, and in a run over changed files also `biome`, install the packages of the lockfile once and keep them in `static-analysis-packages` in the Git folder that all worktrees share. An install after a changed lockfile removes what no check used for seven days.
 
 ## Validation
 

@@ -56,7 +56,7 @@
     },
     {
       "id": "workflow-policies",
-      "summary": "Runs standards runner-policy and concurrency-policy workflow audits",
+      "summary": "Runs standards workflow-contracts and concurrency-policy workflow audits",
       "surfaces": ["workflows"],
       "profile": "fast",
       "matchGlobs": [

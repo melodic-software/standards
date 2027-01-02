@@ -27,8 +27,8 @@ if [[ -d "$repo_root/node_modules" ]]; then
   npm run lint:repo-contracts
   npm run lint:dest-paths
   npm run lint:concurrency-policy
-  npm run lint:runner-policy
+  npm run lint:workflow-contracts
   npm run lint:md
 else
-  echo "pre-pr-check: skipped node_modules-backed checks (test:repo-contracts, lint:repo-contracts, lint:dest-paths, lint:concurrency-policy, lint:runner-policy, lint:md); run 'npm ci --ignore-scripts' locally to include them" >&2
+  echo "pre-pr-check: skipped node_modules-backed checks (test:repo-contracts, lint:repo-contracts, lint:dest-paths, lint:concurrency-policy, lint:workflow-contracts, lint:md); run 'npm ci --ignore-scripts' locally to include them" >&2
 fi

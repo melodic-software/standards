@@ -14,7 +14,7 @@ Write the hypothesis, the threshold and the stop rule down before the first run,
 
 ## Final test
 
-- Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
+- Both texts run side by side, on [the cases that are known to tell texts apart and all cases of the changed rules](#which-cases-run), 5 tries each.
 - A text ships only when the lower one-sided 95 % bound of the difference is above -6 passed cases. The limit is a number of cases and not a share, because a share would let more through with every added case.
 - A single case that falls by 2 or more of 5 gets 30 new tries for each text. A fall of 10 or more counts as a loss, and the text does not ship.
 
@@ -34,7 +34,7 @@ So `ships` does not rule out that a single case got somewhat worse.
 In the cloud, on the subscription of the evals. The text of a branch runs against the text on `main`, or on the branch given as `current-ref`:
 
 ```sh
-gh workflow run maintenance-run-rule-evals.yml -f proposed-ref=my-branch
+gh workflow run maintenance-run-rule-evals.yml -f proposed-ref=my-branch -f changed-topics=naming,evidence
 ```
 
 The input `task` also starts `check-grader.mjs` or `compare-graders.mjs` there.
@@ -42,7 +42,7 @@ The input `task` also starts `check-grader.mjs` or `compare-graders.mjs` there.
 On a computer, with the login of Claude Code:
 
 ```sh
-node components/global-agent-instructions/evals/run.mjs --current current.md --proposed proposed.md --out .work/rule-evals
+node components/global-agent-instructions/evals/run.mjs --current current.md --proposed proposed.md --changed-topics naming,evidence --out .work/rule-evals
 ```
 
 | Result | Exit code | Meaning |
@@ -73,15 +73,17 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 
 ## Which cases run
 
-[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case that always passed or always failed in at least 28 tries cannot tell texts apart, so the final test skips it. A changed case, another tool or a new model has no history and runs until it has one.
+[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case tells texts apart when at least two of its tries passed and two failed. The final test runs these cases and every case of the changed rules.
+
+`--changed-topics` names the changed rules by their case files. One rule can have files with different names, such as `cutover` and `transition`: name all of them, and those with new or reworded cases. The result lists the topics of all cases that did not run.
+
+Run every case with `--cases all` once for each new model and each other tool, and when a rule is removed, because a case that did not run can hide that loss. The final test does not start while more than half of the cases never ran on the model.
 
 Add a finished run, and never edit the file by hand:
 
 ```sh
 node components/global-agent-instructions/evals/history.mjs .work/rule-evals/results/results.jsonl
 ```
-
-A skipped case can still hide a loss when a rule that it depends on is removed. Run every case with `--cases all` for such a change.
 
 ## Tests of the tests
 

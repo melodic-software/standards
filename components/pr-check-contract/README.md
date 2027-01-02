@@ -11,7 +11,7 @@ Rendered from [`distribution/render-workflow-callers.mjs`](../../distribution/re
 | `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` |
 | `pr-check-contract-hosted-caller` | `pr-check-contract-hosted.yml` | `.github/workflows/pr-check-contract.yml`, mapped with `dest-overrides` |
 
-- The hosted caller differs only in its runner role, `HOSTED_LIGHT` instead of `LIGHT`. It is for the trust roots (`azure-iac`, `github-iac`, `provisioning`), which the spillover runner App cannot reach. A repository gets one of the two. [`runner-policy-distribution-callers.test.mjs`](../runner-policy/runner-policy-distribution-callers.test.mjs) fails when a trust root receives a job on a spillover role.
+- The hosted caller differs only in its runner role, `HOSTED_LIGHT` instead of `LIGHT`. It is for the trust roots (`azure-iac`, `github-iac`, `provisioning`), which the spillover runner App cannot reach. A repository gets one of the two. [`workflow-contracts-distribution-callers.test.mjs`](../workflow-contracts/workflow-contracts-distribution-callers.test.mjs) fails when a trust root receives a job on a spillover role.
 - `melodic-software/standards` carries the byte-exact copy at the same destination.
 - The `locally-owned` entries for `pr-check-contract-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 

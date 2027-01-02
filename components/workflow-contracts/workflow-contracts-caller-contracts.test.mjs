@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import {
   BASE_POLICY,
   createTestHarness,
@@ -11,6 +10,7 @@ import {
   SYNC_RUNNER_INPUT_CONTRACT,
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
+import { auditRepository, ConfigurationError } from "./workflow-contracts.mjs";
 
 const { audit, auditRules, consumer, repository } = createTestHarness(test);
 

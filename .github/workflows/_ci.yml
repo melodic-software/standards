@@ -138,7 +138,6 @@ jobs:
               .github/capabilities/ci-tools/install-tool.ts
               components/cloud-environment/install-git-hook-tools.sh
               components/cloud-environment/setup.sh
-              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/go-analysis/**
@@ -146,6 +145,7 @@ jobs:
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
+              components/performance-regression/**
               components/policy-ratchets/**
               components/preflight-providers/**
               components/psscriptanalyzer/**
@@ -228,12 +228,12 @@ jobs:
               .github/capabilities/ci-tools/install-tool.ts
               components/cloud-environment/install-git-hook-tools.sh
               components/cloud-environment/setup.sh
-              components/command-timing/**
               components/comment-policy/**
               components/gitleaks/**
               components/literal-ban-policy/**
               components/markdown-existence/**
               components/max-file-lines/**
+              components/performance-regression/**
               components/policy-ratchets/lib/**
               components/policy-ratchets/**
               components/psscriptanalyzer/**

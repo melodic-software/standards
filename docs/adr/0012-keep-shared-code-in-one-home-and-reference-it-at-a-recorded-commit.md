@@ -1,6 +1,6 @@
 # Keep shared code in one home, and reference it at a recorded commit
 
-Synced copies drift, hide the canonical file, and turn one change into a PR per consumer. Each shared file lives in one home ([Ownership boundaries](../../README.md#ownership-boundaries)); apply the first option that fits: (1) a platform feature, (2) a same-repo module, (3) a recorded default-branch commit fetched into a Git-ignored directory (failing closed on fetch errors, because [a commit ID can name unreviewed work](../../components/runner-policy/THREAT-MODEL.md#threats-controls-and-evidence)), or (4) a copy.
+Synced copies drift, hide the canonical file, and turn one change into a PR per consumer. Each shared file lives in one home ([Ownership boundaries](../../README.md#ownership-boundaries)); apply the first option that fits: (1) a platform feature, (2) a same-repo module, (3) a recorded default-branch commit fetched into a Git-ignored directory (failing closed on fetch errors, because [a commit ID can name unreviewed work](../../components/workflow-contracts/THREAT-MODEL.md#threats-controls-and-evidence)), or (4) a copy.
 
 Copies cover only files a tool, editor, host, or GitHub reads before any fetch—plus narrow exemptions in [`distribution/copied-files.mjs`](../../distribution/copied-files.mjs). Coincidental lookalikes ([consolidation tests](../../standards/engineering/reference-dont-duplicate.md#consolidation-doctrine-key-tests)) and 1–2 sentence safety rules are exempt.
 
