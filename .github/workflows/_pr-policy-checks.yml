@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -51,7 +51,7 @@ jobs:
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -61,7 +61,7 @@ jobs:
             distribution/package-lock.json
       - name: Check out the ci-workflows actions
         if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -79,7 +79,7 @@ jobs:
         run: node .github/capabilities/ci-tools/run-policies.ts install-deps
       - name: Install gitleaks
         if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@v1
         with:
           install-only: "true"
       - name: Install gh-preflight
@@ -143,7 +143,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -151,7 +151,7 @@ jobs:
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -183,7 +183,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -191,7 +191,7 @@ jobs:
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -201,7 +201,7 @@ jobs:
             distribution/package-lock.json
       - name: Check out the ci-workflows actions
         if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -220,12 +220,12 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts install-deps
           - name: Install actionlint
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+            uses: melodic-software/ci-workflows/.github/actions/actionlint@v1
             with:
               options-json: '{"paths":"components/actionlint/fixtures/good/fleet-runner-labels.yml"}'
           - name: Install zizmor
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+            uses: melodic-software/ci-workflows/.github/actions/zizmor@v1
             with:
               paths: .github/workflows/pr-automerge-dependabot-fleet.yml
               options-json: '{"config":".github/zizmor.yaml"}'
@@ -253,13 +253,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -269,7 +269,7 @@ jobs:
             distribution/package-lock.json
       - name: Check out the ci-workflows actions
         if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -292,7 +292,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Set up Go for golangci caller checks
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-go == 'true' }}
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache: false
@@ -304,12 +304,12 @@ jobs:
         run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
       - name: Install verified zizmor for caller checks
         if: ${{ !cancelled() && steps.caller-tools.outputs.needs-zizmor == 'true' }}
-        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@v1
         with:
           install-only: "true"
       - name: Install gitleaks
         if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@v1
         with:
           install-only: "true"
       - name: Compare the findings in the public callers with the base rules
@@ -336,20 +336,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Give the tests user Git settings that cannot sign
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
       - name: Check out the hadolint installer of ci-workflows
         if: ${{ !cancelled() }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -382,22 +382,22 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts markdown-and-links
           - name: Install editorconfig-checker
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
+            uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@v1
             with:
               install-only: "true"
           - name: Install gitleaks
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@v1
             with:
               install-only: "true"
           - name: Install typos
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/typos@main
+            uses: melodic-software/ci-workflows/.github/actions/typos@v1
             with:
               options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
           - name: Lint and format-check JS/TS
             if: ${{ !cancelled() && inputs.run-biome }}
-            uses: melodic-software/ci-workflows/.github/actions/biome@main
+            uses: melodic-software/ci-workflows/.github/actions/biome@v1
             with:
               config: biome.jsonc
           - name: Run TypeScript and Biome contract matrix
@@ -427,11 +427,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false

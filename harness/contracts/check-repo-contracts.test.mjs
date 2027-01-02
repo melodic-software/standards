@@ -85,10 +85,6 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
         "permissions:\n  issues: write\n",
       );
     }
-    await writeFile(
-      path.join(wfDir, "maintenance-repin-actions-lock.yml"),
-      "permissions:\n  contents: read\n",
-    );
     assert.deepEqual(await checkMaintenanceWorkflowIssuePolicy(dir), []);
 
     await writeFile(

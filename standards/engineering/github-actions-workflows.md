@@ -41,7 +41,6 @@ Cross-repository reusable workflow calls (`jobs.<job_id>.uses`) do not create st
 
 - **Call reusable workflows from `ci-workflows` at `@v1`.** The tag advances only after a trusted canary run passes ([`ci-workflows` ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)). `require-sha-pins` and `runner-policy` reject `@main` on reusable workflow callers ([ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md)).
 - **Reusable wrappers:** Prefer calling `ci-workflows`'s `workflow_call` wrappers (`pr-check-contract-reusable.yml`, `pr-review-resolve-trigger.yml`) at job level over step-level composite action calls, while preserving every required `pull_request` activity type (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`) on thin callers.
-- **Self-relock for `standards`:** Because `melodic-software/standards` is the sync source rather than a sync target, `.github/workflows/maintenance-repin-actions-lock.yml` runs weekly on Mondays UTC with `advance-own: true` so `standards/.github/workflows/actions.lock` never freezes stale.
 
 ## Same-repository references (`uses: $/...`)
 

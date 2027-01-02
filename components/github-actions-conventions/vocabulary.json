@@ -112,10 +112,6 @@
         "purpose": "Reconcile private CI budget spillover tiers and support isolated repository canary drills."
       },
       { "name": "reconcile-pr-creation-policy" },
-      {
-        "name": "repin-actions-lock",
-        "purpose": "Advance .github/workflows/actions.lock on a weekly schedule so pinned first-party and official action commits do not freeze stale."
-      },
       { "name": "run-review-evals" },
       {
         "name": "run-rule-evals",
