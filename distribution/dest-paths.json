@@ -142,7 +142,6 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/maintenance-check-links-online.yml",
-      ".github/workflows/maintenance-delete-evidence.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -402,7 +401,6 @@
     "melodic-software/game-studio": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
-      ".github/workflows/maintenance-delete-evidence.yml": "components/delete-evidence/targets/game-studio.yml",
       ".editorconfig": ".editorconfig",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/game-studio.yml",
@@ -528,7 +526,6 @@
     "components/delete-evidence/targets/agent-prompts.yml": "100644",
     "components/delete-evidence/targets/automation-console.yml": "100644",
     "components/delete-evidence/targets/claude-code-account-rotation.yml": "100644",
-    "components/delete-evidence/targets/game-studio.yml": "100644",
     "components/delete-evidence/targets/gh-preflight.yml": "100644",
     "components/delete-evidence/targets/github.yml": "100644",
     "components/delete-evidence/targets/pr-pipeline-sandbox.yml": "100644",
@@ -618,6 +615,7 @@
       "ruff.toml": "ruff.toml"
     },
     "melodic-software/game-studio": {
+      ".github/workflows/maintenance-delete-evidence.yml": "components/delete-evidence/targets/game-studio.yml",
       ".github/workflows/on-preview-deploy.yml": "components/preview-deploy/on-preview-deploy.yml"
     },
     "melodic-software/gh-preflight": {
@@ -704,6 +702,9 @@
       "f0e376597e56aa017bf6643f9826674e7a3f3ad7",
       "d857419e38721f5e3c276afa1b7267d1b9b0f68e",
       "e713dec5f7c85b80a66ec3348ee1ed78ffb0e043"
+    ],
+    "components/delete-evidence/targets/game-studio.yml": [
+      "5b8cc443b6fd61714d5888e07034256b98ddc04f"
     ],
     "components/gardening-schedule/on-gardening-schedule.yml": [
       "2cf258b2149f1f3c22f0bf10f55df7d42ac44a0f",
