@@ -1,6 +1,6 @@
 ## Design principles
 
-- **Clean cutover:** Replace, don't accumulate: migrate every use and name in the same change, and delete the old. Only what this change cannot update itself, such as a published interface or stored data, gets a parallel change, with a removal date.
+- **Clean cutover:** Replace, don't accumulate: move every use and name to the new form in the same change, and delete the old. Only a published interface gets a parallel change, with a removal date.
 - **Conceptual integrity:** Reshape the design as if each requirement had been foundational.
 - **Context engineering:** Write and preload only context that changes behavior.
 - **Determinism:** Script what is deterministic, including waiting; prefer events to polling. Leave judgment to agents; brief them with goal, reason and acceptance criteria, not steps. Enforce rules by mistake-proof design, else automated checks, else prose.
