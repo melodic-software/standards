@@ -52,7 +52,7 @@ Update all coupled sites in the same rollout:
 3. **Synced files:** Change the destination in `distribution/sync-manifest.yml` and run `node distribution/dest-paths.mjs write`; the sync deletes the old path.
 4. **`workflow_run` triggers:** Update `workflows:` when a triggering workflow's `name:` changes.
 5. **Ghost runs:** Delete old deleted-workflow runs after no open branch/PR references the old file.
-6. **Action paths:** Update `ci-workflows` `@main` action callers in the same rollout.
+6. **Action paths:** Update the callers of `ci-workflows` actions in the same rollout.
 
 ## Lane configuration, GitHub Apps, and exemptions
 
@@ -64,7 +64,7 @@ Update all coupled sites in the same rollout:
 
 | Rule | Owner |
 | --- | --- |
-| Workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
+| Action pins, `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
 | Runner role of a job | [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection) |
 | Reusable workflow approval by path | [workflow-contracts](../workflow-contracts/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |

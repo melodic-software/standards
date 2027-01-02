@@ -536,10 +536,6 @@
         "reason"
       ]
     },
-    "melodic-software/ci-workflows/.github/actions/repin-actions-lock": {
-      "allowedInputs": ["advance-own", "official-policy", "path", "token"],
-      "allowedOutputs": ["changed"]
-    },
     "melodic-software/ci-workflows/.github/actions/report-api-budget": {
       "allowedInputs": ["tokens"]
     },

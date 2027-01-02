@@ -22,13 +22,8 @@ repositories. It sets five rules:
 These rules only relax or repeat zizmor's defaults, so reading this file cannot add a
 finding to a repository.
 
-`zizmor` recognizes `.github/workflows/actions.lock`
-([workflow lockfiles](https://docs.zizmor.sh/usage/#workflow-lockfiles)) and `parallel:` step blocks
-([parallel steps](https://docs.zizmor.sh/usage/#parallel-step))
-under this config with no additional overrides. A tag that the lockfile covers is no
-`unpinned-uses` finding in a workflow. In a composite action (`action.yml`) it stays one, because
-[a lockfile does not cover those](https://docs.zizmor.sh/usage/#workflow-lockfiles). Org-wide lockfile adoption and
-workflow authoring conventions live in
+`zizmor` reads [`parallel:` step blocks](https://docs.zizmor.sh/usage/#parallel-step)
+under this config with no additional overrides. Workflow authoring conventions live in
 [`standards/engineering/github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md).
 
 ## Ignored callers
@@ -194,10 +189,9 @@ and `fixtures/`. A first-party reusable and a first-party composite action on `@
 GitHub action and a third-party action pinned to a commit, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
 synced ignored callers, while the same trigger in another file fails. A vendor or third-party
-tag (`fixtures/bad/`) fails unless `actions.lock` covers it, and inside a composite action it fails
-even then. A 3-day cooldown fails too. A configless control run
-flags the first-party refs and these four callers; it fails once
-zizmor's defaults change, which is the trigger to recheck this policy.
+tag (`fixtures/bad/`) fails, and so does one inside a composite action. A 3-day
+cooldown fails too. A configless control run flags the first-party refs and these four callers; it
+fails once zizmor's defaults change, which is the trigger to recheck this policy.
 
 [`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts)
 plants a called action with a nested tag. The audit reports it, and no longer once the tag is

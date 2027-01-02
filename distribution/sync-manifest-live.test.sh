@@ -67,7 +67,7 @@ for component in automation-event-caller agent-orientation engineering-standards
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
   silent-revert-canary-fleet-caller silent-revert-canary-main-caller \
-  comment-policy commit-convention policy-ratchets-engine actions-lock-engine runner-roles-engine \
+  comment-policy commit-convention policy-ratchets-engine runner-roles-engine \
   api-rate-guard github-api-client dependabot-policy-runtime trusted-actors-runtime work-admission-caller; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
