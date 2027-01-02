@@ -436,7 +436,6 @@
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,
-    "maintenance-delete-evidence": 2,
     "maintenance-file-recurring-issues": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,
