@@ -238,6 +238,7 @@ ${RESOLVE_JOB}
       id-token: write
       issues: write
       pull-requests: write
+      statuses: read
     uses: ${ciUses(".github/workflows/review-pull-request.yml")}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
