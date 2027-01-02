@@ -27,7 +27,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 
 GitHub displays checks as `<caller job name or id> / <called job name or id>`:
 
-- Caller job id = full slot name (`pr-review`); called job id = engine/unit (`claude`, `check-linux`).
+- Caller job id = full slot name (`pr-review`), a verb-first name (`check-languages`), or the name of the private workflow it calls without its prefix (`ci` calls `_ci.yml`); called job id = engine/unit (`claude`, `check-linux`).
 - Other job ids and activity names: kebab-case, verb-first, not starting with a lifecycle phase (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
 - Job `name:`: Title Case honoring `displayWords` (expressions stay intact).
 - Step `name:`: sentence case honoring `properNouns`, acronyms, mixed-case names, and leading lowercase tool/identifier names (backticks and `${{ }}` skipped).
@@ -52,7 +52,7 @@ Update all coupled sites in the same rollout:
 3. **Synced files:** Change the destination in `distribution/sync-manifest.yml` and run `node distribution/dest-paths.mjs write`; the sync deletes the old path.
 4. **`workflow_run` triggers:** Update `workflows:` when a triggering workflow's `name:` changes.
 5. **Ghost runs:** Delete old deleted-workflow runs after no open branch/PR references the old file.
-6. **Action paths:** Update `ci-workflows` `@main` action callers in the same rollout.
+6. **Action paths:** Update the callers of `ci-workflows` actions in the same rollout.
 
 ## Lane configuration, GitHub Apps, and exemptions
 
@@ -64,7 +64,7 @@ Update all coupled sites in the same rollout:
 
 | Rule | Owner |
 | --- | --- |
-| Workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
+| Action pins, `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
 | Runner role of a job | [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection) |
 | Reusable workflow approval by path | [workflow-contracts](../workflow-contracts/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
@@ -114,8 +114,8 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `run-graph-columns` | error | The run graph of a workflow that starts on its own has more than three columns, or more than four where an exemption records a reason. See [Readable run graphs](../../standards/engineering/github-actions-workflows.md#readable-run-graphs). |
 | `run-graph-record` | warning | Only in `ci-workflows`: a public reusable workflow has another number of columns than [`calledWorkflowColumns`](vocabulary.json) says. Its callers are checked with that number. |
 | `job-id-kebab` | error | Non-kebab-case job id |
-| `job-id-lifecycle-phase` | warning | Job id starts with a lifecycle phase but is not a known slot |
-| `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |
+| `job-id-lifecycle-phase` | warning | Job id starts with a lifecycle phase but is neither a known slot nor the name of the private workflow it calls |
+| `job-id-verb-first` | warning | Job id is not verb-first, a listed tool/engine/reserved id, a known slot, or the name of the private workflow it calls |
 | `job-name` | `displayNameLevel` | Missing/non-Title-Case job `name:` or `ci-status` not named `CI Status` |
 | `step-name` | `displayNameLevel` | Non-sentence-case step name (including inside `parallel:` blocks) |
 | `test-matrix-partition` | `partitionNamingLevel` | `test` / `test-*` job uses overloaded `matrix.leg` / `matrix.shard`, non-slug/numeric `matrix.partition`, or omits `matrix.partition` from `name:` |

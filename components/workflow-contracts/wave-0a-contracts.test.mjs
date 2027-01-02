@@ -175,6 +175,7 @@ test("capability contracts govern AGENT_CREDENTIAL and options-json for callers 
         "id-token": "write",
         issues: "write",
         "pull-requests": "write",
+        statuses: "read",
       },
       inputs: { "pr-number": "42" },
       secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },

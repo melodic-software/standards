@@ -117,12 +117,16 @@ function describePlace(finding: ZizmorFinding): string {
   return line === undefined ? ` (${file})` : ` (${file}:${String(line)})`;
 }
 
-export function runZizmorOnTarget(
+function disarmLogCommands(text: string): string {
+  return text.replaceAll("##[", "## [").replaceAll(/^([\s\x85]*)::/gmu, "$1: :");
+}
+
+function runOnlineZizmor(
   zizmorBin: string,
   configPath: string,
-  paths: string[],
+  args: readonly string[],
   token: string,
-): CheckOutcome {
+): { exit: string; findings: ZizmorFinding[] } | undefined {
   const res = spawnSync(
     zizmorBin,
     [
@@ -130,11 +134,11 @@ export function runZizmorOnTarget(
       ...["--config", configPath],
       ...["--format", "json-v1"],
       ...["--persona", "regular"],
-      ...paths,
+      ...args,
     ],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GH_TOKEN: token } },
   );
-  if (res.stderr) process.stderr.write(res.stderr);
+  process.stderr.write(disarmLogCommands(res.stderr ?? ""));
   const exit = String(res.status);
   let findings: ZizmorFinding[];
   try {
@@ -147,28 +151,61 @@ export function runZizmorOnTarget(
     findings = report;
   } catch {
     process.stdout.write(`::error::zizmor emitted unparsable output (exit ${exit})\n`);
-    return "error";
+    return undefined;
   }
+  if (findings.length === 0 && res.status !== 0) {
+    process.stdout.write(`::error::zizmor exited ${exit} without reporting a finding\n`);
+    return undefined;
+  }
+  return { exit, findings };
+}
+
+export function runZizmorOnTarget(
+  zizmorBin: string,
+  configPath: string,
+  paths: string[],
+  token: string,
+): CheckOutcome {
+  const run = runOnlineZizmor(zizmorBin, configPath, paths, token);
+  if (run === undefined) return "error";
+  const { exit, findings } = run;
+  if (findings.length === 0) return "pass";
   for (const item of findings) {
     process.stdout.write(
       `::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}${describePlace(item)}\n`,
     );
   }
-  if (findings.length > 0) {
-    process.stdout.write(
-      `::error::zizmor reported ${String(findings.length)} finding(s) (exit ${exit})\n`,
-    );
-    return "findings";
-  }
-  if (res.status !== 0) {
-    process.stdout.write(`::error::zizmor exited ${exit} without reporting a finding\n`);
-    return "error";
-  }
-  return "pass";
+  process.stdout.write(
+    `::error::zizmor reported ${String(findings.length)} finding(s) (exit ${exit})\n`,
+  );
+  return "findings";
 }
 
-function disarmLogCommands(text: string): string {
-  return text.replaceAll("##[", "## [").replaceAll(/^([\s\x85]*)::/gmu, "$1: :");
+function hasCalledYaml(dir: string): boolean {
+  return fs.readdirSync(dir, { recursive: true }).some((file) => /\.ya?ml$/u.test(String(file)));
+}
+
+function runNestedAdvisoryCheck(
+  calledDir: string,
+  repository: string,
+  zizmorBin: string,
+  token: string,
+): CheckOutcome {
+  if (!hasCalledYaml(calledDir)) return "pass";
+  const run = runOnlineZizmor(zizmorBin, ".github/zizmor.yaml", ["--no-ignores", calledDir], token);
+  if (run === undefined) return "error";
+  const vulnerable = run.findings.filter(({ ident }) => ident === "known-vulnerable-actions");
+  for (const finding of vulnerable) {
+    const { file = "", line } = findPlace(finding);
+    const primary = finding.locations?.find(({ symbolic }) => symbolic?.kind === "Primary");
+    const text = `${path.relative(calledDir, file)}:${String(line)}: ${primary?.concrete?.feature ?? ""} (${primary?.symbolic?.annotation ?? ""})`;
+    process.stdout.write(`::error::VULNERABLE: ${repository}: ${disarmLogCommands(text)}\n`);
+  }
+  if (vulnerable.length === 0) return "pass";
+  process.stdout.write(
+    "Fix: each VULNERABLE line above names a called action, its file and line, the nested action there and its advisory. Move a third-party action to a release that calls a patched version; if none does, replace the action. Correct a melodic-software action in its own repository. Calling the same release by tag is not a fix.\n",
+  );
+  return "findings";
 }
 
 export function runPinSweepForDir(
@@ -208,14 +245,16 @@ export function runNestedActionCheck(
         `::error::called action not read, so its nested actions are unchecked: ${disarmLogCommands(line)}\n`,
       );
     }
-    const { outcome } = runPinSweepForDir(calledDir, zizmorBin);
-    if (outcome === "findings") {
+    const advisories = runNestedAdvisoryCheck(calledDir, repository, zizmorBin, tokens.publicToken);
+    const { outcome: pins } = runPinSweepForDir(calledDir, zizmorBin);
+    if (pins === "findings") {
       process.stdout.write(
         "Fix: each UNPINNED line above names a called action, its file and line, and the nested action there. Move a third-party action to a release that pins its nested actions by full commit SHA; if none does, replace the action. Correct a melodic-software action in its own repository. Calling the same action by tag is not a fix.\n",
       );
-      return outcome;
     }
-    return unread.length > 0 ? "error" : outcome;
+    const outcomes = [advisories, pins];
+    if (outcomes.includes("findings")) return "findings";
+    return unread.length > 0 || outcomes.includes("error") ? "error" : "pass";
   } catch (error) {
     process.stdout.write(
       `::error::nested actions are unchecked: ${disarmLogCommands(String(error))}\n`,

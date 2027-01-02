@@ -100,6 +100,10 @@
         "purpose": "Check every Markdown link with the network on."
       },
       { "name": "check-upstream-drift" },
+      {
+        "name": "delete-evidence",
+        "purpose": "Delete the evidence of closed pull requests."
+      },
       { "name": "discover-gh-extensions" },
       { "name": "file-recurring-issues" },
       { "name": "file-upstream-drift-issues" },
@@ -225,6 +229,7 @@
     "aggregate",
     "analyze",
     "apply",
+    "approve",
     "assess",
     "attest",
     "audit",
@@ -286,6 +291,7 @@
     "research",
     "resolve",
     "respond",
+    "return",
     "review",
     "run",
     "scan",
@@ -294,6 +300,7 @@
     "setup",
     "sign",
     "simplify",
+    "stage",
     "sweep",
     "sync",
     "tag",
@@ -428,7 +435,7 @@
   "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "calledWorkflowColumns": {
-    "ad-hoc-agent": 9,
+    "ad-hoc-agent": 10,
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,

@@ -56,32 +56,6 @@ tools:
         path: { regex: '^  - `github/gh-stack` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
         template: "{version}"
 
-  gh-actions-lock:
-    class: third-party
-    trustTier: platform
-    group: cloud-environment-gh
-    line: major
-    cooldownDays: 1
-    file: components/cloud-environment/setup.sh
-    version:
-      regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|[0-9a-f]{64}''$'
-    source: { type: github-release, repo: github/gh-actions-lock, tagPrefix: v }
-    verify:
-      attestation:
-        repo: github/gh-actions-lock
-        signerWorkflow: github/gh-actions-lock/.github/workflows/release.yml
-        assets: [linux-amd64, linux-arm64]
-    fields:
-      - path:
-          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})\|linux-arm64\|[0-9a-f]{64}''$'
-        digest: { assetFile: linux-amd64 }
-      - path:
-          regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|[0-9a-f]{64}\|linux-arm64\|([0-9a-f]{64})''$'
-        digest: { assetFile: linux-arm64 }
-      - file: components/cloud-environment/README.md
-        path: { regex: '^  - `github/gh-actions-lock` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*' }
-        template: "{version}"
-
   gh-pr-artifact:
     class: third-party
     trustTier: platform

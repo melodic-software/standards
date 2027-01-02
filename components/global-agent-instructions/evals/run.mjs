@@ -19,6 +19,7 @@ const { values } = parseArgs({
     proposed: { type: "string" },
     out: { type: "string" },
     cases: { type: "string", default: "" },
+    "changed-topics": { type: "string", default: "" },
     tries: { type: "string", default: String(FIRST_TRIES) },
     agent: { type: "string", default: "claude-code" },
     command: { type: "string" },
@@ -51,8 +52,9 @@ function refuseToStart(directory, reason) {
 }
 
 function chooseCases(all, tested) {
-  if (!values.cases) return selectCases(all, readHistory(), tested);
-  return pickCases(all, values.cases);
+  if (values.cases) return pickCases(all, values.cases);
+  const changedTopics = values["changed-topics"].split(",").filter(Boolean);
+  return selectCases(all, readHistory(), { ...tested, changedTopics });
 }
 
 function openRun(directory, inputs) {
@@ -80,7 +82,7 @@ function decide({ stopped, first, fell, retests }, { cases }) {
 function describe(
   { verdict, difference, lowerBound },
   { stopped, first, retests },
-  { cases, total, tested, rows },
+  { cases, total, tested, rows, skipped },
 ) {
   const list = (counts) =>
     counts.map(({ entry, current, proposed }) => {
@@ -96,6 +98,7 @@ function describe(
       : []),
     `- Difference in passed cases, of ${total}: ${difference.toFixed(2)}, lower bound ${lowerBound.toFixed(2)}`,
     `- Cases that ran: ${first.length} of ${cases.length} chosen`,
+    `- Cases not run, by topic: ${skipped || "none"}`,
     `- Agent runs: ${rows.length}, agent: ${tested.agent}, model: ${tested.model}`,
     `- Cases with a loss that a retest confirmed: ${retests.filter(isLoss).length} of ${retests.length} retested`,
     "",
@@ -126,6 +129,11 @@ if (refusal) refuseToStart(results, refusal);
 const tested = { agent: values.agent, model: firstReply.model };
 const all = loadCases();
 const cases = chooseCases(all, tested);
+const left = all.filter((entry) => !cases.includes(entry));
+const skipped = Object.entries(Object.groupBy(left, ({ topic }) => topic))
+  .map(([topic, { length }]) => `${topic} (${length})`)
+  .join(", ");
+console.warn(`Cases not run, by topic: ${skipped || "none"}`);
 const answers = path.join(values.out, "answers");
 mkdirSync(answers, { recursive: true });
 const run = openRun(results, {
@@ -168,7 +176,7 @@ const outcome = await runBothTexts({
   },
 });
 const decision = decide(outcome, { cases });
-const summary = describe(decision, outcome, { cases, total: all.length, tested, rows });
+const summary = describe(decision, outcome, { cases, total: all.length, tested, rows, skipped });
 writeFileSync(path.join(results, "summary.md"), summary);
 console.warn(summary);
 process.exitCode = EXIT_CODES[decision.verdict];

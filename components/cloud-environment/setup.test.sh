@@ -299,7 +299,7 @@ assert_eq 'an extension without a file for the machine is reported' \
     checked_on riscv64 2>/dev/null
     cat "$ext_tmp/riscv64.missing"
   )"
-for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
+for ext_pin in 'github/gh-stack' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
 done

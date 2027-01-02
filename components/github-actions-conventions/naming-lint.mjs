@@ -198,16 +198,17 @@ const jobIdOf = (pair) => String(pair.key?.value ?? pair.key);
 function jobFindings(pair, workflow) {
   const { file, lineCounter, repository, vocabulary } = workflow;
   const id = jobIdOf(pair);
-  const idFinding = checkJobId(file, id, lineOf(lineCounter, pair.key), vocabulary);
   const job = isMap(pair.value) ? pair.value : undefined;
   const usesNode = job?.get("uses", true);
+  const uses = scalarText(usesNode);
+  const idFinding = checkJobId(file, id, lineOf(lineCounter, pair.key), vocabulary, uses);
   const usesLine = lineOf(lineCounter, usesNode ?? pair.key);
   const jobNameNode = job?.get("name", true);
   const jobName = scalarText(jobNameNode);
   const steps = job?.get("steps", true);
   return [
     ...(idFinding === undefined ? [] : [idFinding]),
-    ...privateCallFindings(id, scalarText(usesNode), usesLine, workflow),
+    ...privateCallFindings(id, uses, usesLine, workflow),
     ...jobNameFindings(id, jobName, lineOf(lineCounter, jobNameNode ?? pair.key), workflow),
     ...testMatrixPartitionFindings({
       file,
