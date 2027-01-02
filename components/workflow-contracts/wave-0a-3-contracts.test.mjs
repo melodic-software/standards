@@ -181,6 +181,7 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
       "id-token": "write",
       issues: "write",
       "pull-requests": "write",
+      statuses: "read",
     },
     inputs: {
       "pr-number": "42",
