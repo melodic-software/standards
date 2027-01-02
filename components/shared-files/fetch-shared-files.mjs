@@ -46,7 +46,7 @@ const FETCHED_HEAD = "FETCH_HEAD";
 const SNAPSHOTS = "--depth=1";
 const HISTORY_ONLY = "--filter=tree:0";
 const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
-const NO_CHANGES = "No recorded commit changes.";
+const NO_CHANGES = "No pinned commit changes.";
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/u;
 const STRING_FIELD = new RegExp(
   `(${JSON_STRING.source})(?:(\\s*:\\s*)${JSON_STRING.source})?`,
@@ -56,10 +56,10 @@ const STRING_FIELD = new RegExp(
 const USAGE = `Usage: ${START_COMMAND} [fetch | check-commits | changes <ref> | update]
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
-  check-commits  for CI; fails when a recorded commit is not on its home's default branch,
+  check-commits  for CI; fails when a pinned commit is not on its home's default branch,
                  or when ${STARTER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
-  update         records the newest default branch commit where the listed files differ;
+  update         pins the newest default branch commit where the listed files differ;
                  only reports a home with a digest, because its files need a review
 
 Exit codes: 0 all is right, 1 something is wrong, 2 wrong arguments.
@@ -113,7 +113,7 @@ function fetchFromHome(
     } catch (error) {
       if (attempt === FETCH_ATTEMPTS) {
         const answer = String(error.stderr ?? "").trim() || error.message;
-        throw new Error(`Git could not fetch from ${repository}. Check the network and the recorded
+        throw new Error(`Git could not fetch from ${repository}. Check the network and the pinned
 commit, and for a private home your login (gh auth status). Git said:
 ${answer}`);
       }
@@ -480,10 +480,10 @@ function checkCommits(root, repository, sources, earlier) {
     const unmerged = [...commits].filter((commit) => !merged.has(commit));
     if (unmerged.length > 0) {
       throw new Error(`Not on the default branch of ${repository}: ${unmerged.join(", ")}
-Merge the change there, then record the commit that the merge made.`);
+Merge the change there, then pin the commit that the merge made.`);
     }
     refuseOlderCommits(store, repository, sources, earlier);
-    return `${repository}: every recorded commit is on the default branch`;
+    return `${repository}: every pinned commit is on the default branch`;
   });
 }
 
@@ -587,7 +587,7 @@ function requireKnownHosts(ref, sources, proposed) {
   const known = new Set([...sources.values()].map(hostOf));
   for (const source of proposed.values()) {
     if (known.has(hostOf(source))) continue;
-    throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your list does not
+    throw new Error(`${ref}: ${MANIFEST} names ${source.repository}, on a host that your manifest does not
 name, so nothing was fetched. Look at that repository yourself. To compare it here, first add it to
 your own ${MANIFEST}.`);
   }
@@ -690,7 +690,7 @@ const behind = (to, source, latest) => ({
   to,
   state: "is behind its home and needs a review",
   detail: `Behind, not updated: ${sourceHeading(source, latest)}
-Review the changed files, then record the commit and the new digest in ${MANIFEST}.`,
+Review the changed files, then update the commit and the digest in ${MANIFEST}.`,
 });
 
 function reviewNotices(folder, reviewed, deadline) {

@@ -335,7 +335,7 @@ check_layered_biome_config() {
   assert_exit "$label: the repository file overrides an org rule" 0 "$?"
   printf 'import { load } from "./loader.ts";\n\nload();\n' >"$dir/floating.ts"
   hook_out="$(run_biome_job "$dir" standards-lint-js)"
-  assert_exit "$label: the commit hook leaves a rule that follows imports to the push check" 0 "$?"
+  assert_exit "$label: the pre-commit hook leaves a rule that follows imports to the pre-push hook" 0 "$?"
   hook_out="$(cd "$dir" && sh "$root/components/biome/biome.sh" lint floating.ts 2>&1)"
   assert_exit "$label: biome.sh applies a rule that follows imports" 1 "$?"
   assert_contains "$label: the rule that follows imports is named" "$hook_out" 'lint/nursery/noFloatingPromises'

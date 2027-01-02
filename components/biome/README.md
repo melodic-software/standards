@@ -110,9 +110,9 @@ a matching `overrides` entry rather than at the top level of its `biome.json`.
 arrays and uninitialized `let` bindings so their types do not silently evolve.
 
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
-(`check-static-analysis` in ci-workflows) need no `extends`: they load
-`biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
-`biome-complexity.json`. The later file wins, so the repository's own file needs
+(`check-static-analysis` in ci-workflows) need no `extends`. Order of precedence,
+highest first: `biome-complexity.json`, the repository's own `biome.json` or
+`biome.jsonc`, `biome.json`. So the repository's own file needs
 only its scope and the rules it changes. A repository with more than one
 Biome file in its root is refused, because Biome reads only the first. Without Node, the
 commit hooks cannot see that. The hooks, `biome.sh`,
@@ -183,7 +183,7 @@ whole repository: one file then takes 2 to 3 seconds of processor time instead o
 
 So `standards-lint-js` leaves out every rule of both domains at a commit, also one that
 the repository itself turns on, together with the report of an unused `biome-ignore`. They
-stay on in the push check, `biome.sh`, `gh preflight check` and CI.
+stay on in the pre-push hook, `biome.sh`, `gh preflight check` and CI.
 
 `CROSS_FILE_RULES` in [`biome-layers.mjs`](../lefthook/lib/biome-layers.mjs) lists those
 that the shared files turn on, because Biome reads the repository for them even when a
@@ -194,8 +194,8 @@ another one gets slower commits until the list names it.
 
 A repository that has layers states them in its own `biome.json` with
 [`noRestrictedImports`](https://biomejs.dev/linter/rules/no-restricted-imports/). The
-hooks, `gh preflight check` and CI read them from there, so no repository needs an own
-test that parses imports:
+hooks, `gh preflight check` and CI read them from there, so no repository needs its
+own architecture test:
 
 ```json
 {

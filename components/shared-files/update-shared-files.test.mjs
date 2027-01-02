@@ -16,14 +16,14 @@ import {
 } from "./shared-files-fixture.mjs";
 
 describe("update", () => {
-  test("keeps the recorded commit when the listed files change and change back", (t) => {
+  test("keeps the pinned commit when the listed files change and change back", (t) => {
     const it = setUp(t);
     const before = it.read("shared-files.json");
     commit(it.parts, { "ui/button.js": "second" });
     commit(it.parts, { "ui/button.js": "first\r\n" });
     const result = it.run(["update"]);
     assertSucceeds(result);
-    assert.equal(result.stdout, "No recorded commit changes.\n");
+    assert.equal(result.stdout, "No pinned commit changes.\n");
     assert.equal(it.read("shared-files.json"), before);
   });
 
@@ -63,7 +63,7 @@ describe("update", () => {
     it.record({ digest: `sha256:${"0".repeat(64)}` });
     const before = it.read("shared-files.json");
     commit(it.parts, { elsewhere: "unlisted" });
-    assert.equal(it.run(["update"]).stdout, "No recorded commit changes.\n");
+    assert.equal(it.run(["update"]).stdout, "No pinned commit changes.\n");
     const latest = commit(it.parts, { "ui/button.js": "second" });
     const result = it.run(["update"]);
     assertSucceeds(result);
@@ -94,7 +94,7 @@ describe("update", () => {
     );
   });
 
-  test("records no commit that lost a listed path", (t) => {
+  test("pins no commit that lost a listed path", (t) => {
     const it = setUp(t);
     const before = it.read("shared-files.json");
     git(it.parts, "rm", "-r", "--quiet", "ui");

@@ -45,7 +45,7 @@ test suite of a change runs is [one separate rule](https://github.com/melodic-so
    environment variable that skips formatter and lint entries installed by a Claude Code plugin.
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
-9. **Every blocking check records a reason and proves an allowed case.** See
+9. **Every blocking check records a reason and has a valid test case.** See
    [Justifying a blocking check](#justifying-a-blocking-check) below.
 
 ## Justifying a blocking check
@@ -57,12 +57,12 @@ component or a check that one repository writes for itself.
    an authoritative source (vendor documentation or specification), an architecture decision
    record, or an incident or issue. Without a recorded reason, an unresearched ban looks the same
    as an explicit owner decision.
-2. **Test an allowed case.** Next to the test for inputs the check must refuse, add an automated
-   test for a valid input it must allow. When a rule targets a tool's files or commands, take the
-   allowed case from that tool's official documentation.
+2. **Add a valid test case.** Next to the invalid test cases, which the check must refuse, add an
+   automated one that it must allow. When a rule targets a tool's files or commands, take it from
+   that tool's official documentation.
 
 This requirement is enforced through code review by default rather than a new mechanical check,
-because verifying that a linked source supports a rule and that an allowed case reflects real usage
+because verifying that a linked source supports a rule and that a valid test case reflects real usage
 requires reviewer judgment.
 
 ## What a failing check says
@@ -71,5 +71,5 @@ A finding gives, in this order: the location (path and line); what is wrong; a r
 makes this check pass; and, only if one exists, the exception with the condition that allows it. Add
 a list of what is not a fix only where people really use a false fix, such as a raised limit.
 
-Test the stated fix, not the words of the message: plant the violation, do what the message says,
+Test the stated fix, not the words of the message: take an invalid test case, do what the message says,
 and see the check pass.

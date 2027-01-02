@@ -12,7 +12,7 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_TESTS_DISABLED`, `PR_REVIEW_DISABLED`, `PR_REVIEW_STATUS_DISABLED`,
-  `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
+  `SECURITY_REVIEW_DISABLED`), the kill switch for GitHub
   Actions (`WORKFLOWS_DISABLED`) and per-provider kill
   switches (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
@@ -47,11 +47,11 @@ owns names in general; this file owns only on/off switches.
   use it in place of the organization's value. Repository enrollment
   (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
-- **A repository's own value wins for stage opt-outs, provider kill switches,
-  and capability opt-ins that declare `overrideScopes`.**
-  `overrideScopes` names the other scope that may also define the switch. Where
-  both define it, GitHub uses the repository's value, so a switch set at the
-  organization doesn't reach a repository that has its own. Repositories may set
+- **A repository's own value overrides the organization's for stage opt-outs,
+  provider kill switches, and capability opt-ins that declare `overrideScopes`.**
+  `overrideScopes` names the other scope that may also define the switch. A
+  switch set at the organization doesn't reach a repository that has its own.
+  Repositories may set
   `*_PROVIDER_DISABLED` kill switches locally for a provider they don't need,
   or opt a single repository into or out of an organization-scoped capability
   opt-in such as `MERGE_QUEUE_SELECTIVE_CI_ENABLED`.
