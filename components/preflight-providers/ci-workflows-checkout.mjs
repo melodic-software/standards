@@ -5,6 +5,7 @@ import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
 import { configuredStandardsRoot } from "./configured-checkout.mjs";
+import { CopiesDoNotMatchError, findCopiesDir } from "./hook-copies.mjs";
 
 const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
 export const CI_WORKFLOWS_REMEDIATION =
@@ -65,14 +66,27 @@ function refreshedCiWorkflowsDir(repoRoot) {
   return askGit(repoRoot, "rev-parse", absolute, "--git-path", CI_WORKFLOWS_HOOK_CHECKOUT);
 }
 
-export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
-  const configured = CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
+const configuredCiWorkflowsDirs = (env) =>
+  CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
-  return (
-    [...configured, refreshedCiWorkflowsDir(repoRoot), ...siblingCiWorkflowsDirs(env)]
-      .filter(Boolean)
-      .map((dir) => path.join(dir, relPath))
-      .find(isRegularFile) ?? ""
-  );
+
+export function stopIfCopiesDoNotMatch(reason, env, repoRoot) {
+  if (configuredCiWorkflowsDirs(env).length > 0) return;
+  const ciWorkflows = refreshedCiWorkflowsDir(repoRoot);
+  const copiesDir = ciWorkflows && findCopiesDir(ciWorkflows);
+  if (copiesDir) throw new CopiesDoNotMatchError(reason, copiesDir);
+}
+
+export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
+  const found = [
+    ...configuredCiWorkflowsDirs(env),
+    refreshedCiWorkflowsDir(repoRoot),
+    ...siblingCiWorkflowsDirs(env),
+  ]
+    .filter(Boolean)
+    .map((dir) => path.join(dir, relPath))
+    .find(isRegularFile);
+  if (!found) stopIfCopiesDoNotMatch(`ci-workflows holds no ${relPath}.`, env, repoRoot);
+  return found ?? "";
 }

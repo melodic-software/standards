@@ -18,6 +18,7 @@ import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { findBase } from "./git-base.mjs";
 import { runGoTest } from "./go-test.mjs";
+import { CopiesDoNotMatchError, runWithMatchingCopies } from "./hook-copies.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
@@ -454,7 +455,7 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     files = parseFilesInput([stdinText, ...values.file].join("\n"), repoRoot);
   }
 
-  const diagnostics = await runCheck({
+  const request = {
     checkId: values.check,
     repoRoot,
     files,
@@ -462,7 +463,20 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     visibility: values.visibility,
     env,
     onNote: (note) => stderr.write(`${values.check}: ${note}\n`),
-  });
+  };
+  let diagnostics;
+  try {
+    diagnostics = await runCheck(request);
+  } catch (error) {
+    if (!(error instanceof CopiesDoNotMatchError)) throw error;
+    const { refusal, run } = await runWithMatchingCopies(error, request);
+    if (run) {
+      stdout.write(run.stdout);
+      stderr.write(run.stderr);
+      return run.status ?? 2;
+    }
+    diagnostics = [refusal];
+  }
 
   stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
   return diagnostics.some((item) => item.severity === "error") ? 1 : 0;

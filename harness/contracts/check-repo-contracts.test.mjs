@@ -501,6 +501,7 @@ test("the platform tests run at the same time, and each one also when the other 
   assert.deepEqual(conditions, [
     [
       ["Test the shared files tool", "!cancelled()", undefined],
+      ["Test the refresh of the cached hook copies", "!cancelled()", undefined],
       [
         "Test the worktree reaper against Windows processes",
         "!cancelled() && runner.os == 'Windows'",
