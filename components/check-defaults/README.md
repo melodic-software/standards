@@ -4,7 +4,7 @@
 
 ## Precedence
 
-The first place that sets a value wins:
+Highest first:
 
 1. `options-json` in the calling workflow
 2. the repository's `automation.json`

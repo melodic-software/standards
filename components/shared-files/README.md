@@ -1,6 +1,6 @@
 # Shared files
 
-Fetches files from their home repository at a recorded commit, into a folder that Git ignores, for
+Fetches files from their home repository at a pinned commit, into a folder that Git ignores, for
 [ADR 0012](https://github.com/melodic-software/standards/blob/main/docs/adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md).
 It needs Git and Node, and no packages.
 
@@ -8,7 +8,7 @@ It needs Git and Node, and no packages.
 
 1. Write `shared-files.json` with the `homes`.
 2. Decide [who brings the tool](#how-a-repository-gets-the-tool). Only for the copied starter: add
-   `tool` to the list, and copy [`shared-files.mjs`](shared-files.mjs) beside it.
+   `tool` to the manifest, and copy [`shared-files.mjs`](shared-files.mjs) beside it.
 3. Add `/.shared-files/` to the `.gitignore` beside it.
 
 ```json
@@ -44,8 +44,8 @@ It needs Git and Node, and no packages.
 | --- | --- |
 | `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there. Several can start at once |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
-| `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working list and the list at `<ref>` |
-| `node shared-files.mjs update` | Records the latest default branch commit only where listed files changed and updates an unedited starter with the tool. A home with a `digest` stays as it is. When it is behind, the command says so: review its files, then record both by hand |
+| `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working manifest and the one at `<ref>` |
+| `node shared-files.mjs update` | Pins the latest default branch commit only where listed files changed and updates an unedited starter with the tool. A home with a `digest` stays as it is. When it is behind, the command says so: review its files, then update both by hand |
 
 Reviewers run `changes` on `main` so the trusted tool shows changes to the tool itself.
 
@@ -63,16 +63,16 @@ After `update`, run `node shared-files.mjs` to fetch the files. In CI, a private
 ## How a repository gets the tool
 
 Prefer the way that copies nothing. A repository that takes its Git hooks from this repository has
-the tool in the checkout that Lefthook keeps. Run it in the folder of the list:
+the tool in the checkout that Lefthook keeps. Run it in the folder of the manifest:
 
 ```bash
 node "${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/shared-files/fetch-shared-files.mjs"
 ```
 
 In a workflow, use the action `melodic-software/ci-workflows/.github/actions/download-shared-files`.
-Both take the tool from `main`; the files still come from the recorded commit.
+Both take the tool from `main`; the files still come from the pinned commit.
 
-Where neither exists, copy the starter. `shared-files.mjs` reads the tool from Git at the recorded
+Where neither exists, copy the starter. `shared-files.mjs` reads the tool from Git at the pinned
 commit, so each repository chooses when to take a new version, and the same command works on every
 machine and in CI. Ways that do not work:
 
@@ -86,10 +86,10 @@ machine and in CI. Ways that do not work:
 A dishonest tool can report its own commit as merged, and GitHub serves the commits of a fork under
 the address of the original repository. So the shared checks of `ci-workflows`
 (`download-shared-files`) run `check-commits` on every pull request with the tool from `main`. Do not
-run the recorded tool with a token on code from outsiders.
+run the pinned tool with a token on code from outsiders.
 
 ## Ownership
 
 Owner: the standards maintainers. Existing fetchers move to this tool one repository at a time. To
-undo a change, revert it in the home: the next daily sync records that commit. A pull request of the
-sync cannot record an earlier commit.
+undo a change, revert it in the home: the next daily sync pins that commit. A pull request of the
+sync cannot pin an earlier commit.

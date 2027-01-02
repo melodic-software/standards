@@ -63,7 +63,7 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Master switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. No AI review starts; the status Pull Request Review then says that the change was not reviewed and does not block the merge. Unset leaves every workflow on."
+      "description": "Kill switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. No AI review starts; the status Pull Request Review then says that the change was not reviewed and does not block the merge. Unset leaves every workflow on."
     },
     {
       "name": "PR_TESTS_DISABLED",

@@ -127,7 +127,7 @@ function collectUnusedVarFindings({
       file: repoVarsRel,
       line: 1,
       name: declared,
-      message: `Dead repository variable \`${declared}\` declared in ${repoVarsRel} is never referenced in workflows or actions. Fix: delete the unused entry from ${repoVarsRel}. Not a fix: leaving dead configuration switches declared.`,
+      message: `Repository variable \`${declared}\` declared in ${repoVarsRel} is unused in workflows and actions. Fix: delete it from ${repoVarsRel}. Not a fix: leaving unused switches declared.`,
     });
   }
   if (!checkUnusedOrg) return findings;
@@ -139,7 +139,7 @@ function collectUnusedVarFindings({
       file: switchesRel,
       line: 1,
       name: declared,
-      message: `Org switch \`${declared}\` declared in switches.json is not referenced in any scanned workflow or action. Fix: remove the retired switch from switches.json or verify estate coverage. Not a fix: leaving dead switches registered.`,
+      message: `Org switch \`${declared}\` declared in switches.json is unused in the scanned workflows and actions. Fix: remove it from switches.json or verify estate coverage. Not a fix: leaving unused switches registered.`,
     });
   }
   return findings;

@@ -18,7 +18,7 @@ and commit-signature guard at pre-push, and a commit subject check at commit-msg
   `automation.json` under `conventions.sourceControl.contentScanExempt`
   (canonical), or in legacy `docs/conventions/guardrails-content-exempt.tsv`
   as `<path><TAB><reason>` during migration. The scan reads that list from the
-  default branch (`automation.json` wins when present), and it never exempts a
+  default branch (`automation.json` overrides the legacy file), and it never exempts a
   secret.
 
 ## What the scan leaves out
@@ -62,7 +62,7 @@ an agent tool. The repository stores none of these texts.
 
 Edit the rule in [`gitleaks-content.toml`](gitleaks-content.toml), the only list of secret patterns:
 the regex, the description and the lowercase `keywords`. Gitleaks tries the regex only on text that
-holds a keyword. Add a planted value for each form to `pre-commit-content-kinds.test.sh`.
+holds a keyword. Add an invalid test case for each form to `pre-commit-content-kinds.test.sh`.
 
 The scan needs Gitleaks. Without it, the hook stops and names the fix.
 
@@ -72,12 +72,12 @@ Each script looks for its siblings beside itself first, then in `../lib/`. The e
 
 ## Commit subject pattern
 
-The repository's own `conventions.sourceControl.subjectPattern` in
-`automation.json` (canonical) wins, falling back to legacy `subject_pattern` in
-`docs/conventions/source-control.yaml` during migration. With none, the hook
-uses the organization's
+Order of precedence, highest first: the repository's own
+`conventions.sourceControl.subjectPattern` in `automation.json`, its legacy
+`subject_pattern` in `docs/conventions/source-control.yaml` during migration, the
+organization's
 [`commit-convention.yml`](../../commit-convention/commit-convention.yml). A
-personal `docs/conventions/source-control.local.yaml` changes neither.
+personal `docs/conventions/source-control.local.yaml` changes none.
 
 ## Author identity and commit signature
 

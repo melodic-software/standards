@@ -56,7 +56,7 @@ A review that crashes or runs into its time limit counts as failed, not as down.
 
 ### Turning all AI reviews off
 
-Set the variable `PR_REVIEW_DISABLED` to `true`, for the organization (`gh variable set PR_REVIEW_DISABLED --org melodic-software --visibility all --body true`) or for one repository (`gh variable set PR_REVIEW_DISABLED --repo melodic-software/<name> --body true`, which wins over the organization). Set it to `false` to turn them on again. A pull request that already waits gets its new status with its next commit, or when `On Pull Request Review` is started by hand for it.
+Set the variable `PR_REVIEW_DISABLED` to `true`, for the organization (`gh variable set PR_REVIEW_DISABLED --org melodic-software --visibility all --body true`) or for one repository (`gh variable set PR_REVIEW_DISABLED --repo melodic-software/<name> --body true`, which overrides the organization's). Set it to `false` to turn them on again. A pull request that already waits gets its new status with its next commit, or when `On Pull Request Review` is started by hand for it.
 
 ## Starting reviews and checks again
 
