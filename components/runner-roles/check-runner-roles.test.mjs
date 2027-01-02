@@ -10,6 +10,7 @@ import {
   checkRunnerRoles,
   DEFAULT_RUNNER_ROLES_PATH,
   loadRunnerRolesCatalog,
+  STAGE_FLAGS_AGENT_ROLE_EXPRESSION,
 } from "./check-runner-roles.mjs";
 
 const expr = (body) => `\${{ ${body} }}`;
@@ -489,17 +490,24 @@ test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection onl
     "      runner-role:",
     "        type: string",
     '        default: ""',
+    "      stage-flags:",
+    "        type: string",
+    '        default: ""',
     "permissions:",
     "  contents: read",
     "jobs:",
     "  primary:",
     "    uses: $/.github/workflows/_execute-agent.yml",
     "    with:",
-    `      runner-role: ${expr("inputs.runner-role || 'SELF_HOSTED_AGENT'")}`,
+    `      runner-role: ${STAGE_FLAGS_AGENT_ROLE_EXPRESSION}`,
     "  fallback:",
     "    uses: $/.github/workflows/_execute-agent.yml",
     "    with:",
-    `      runner-role: ${expr("needs.plan.outputs.fallback-runner-role")}`,
+    `      runner-role: ${expr("needs.plan.outputs.fallback-runner-role || 'AGENT'")}`,
+    "  explicit-fallback:",
+    "    uses: $/.github/workflows/_execute-agent.yml",
+    "    with:",
+    `      runner-role: ${expr("inputs.runner-role || 'SELF_HOSTED_AGENT'")}`,
   ].join("\n");
 
   withTempWorkflows(
@@ -570,6 +578,7 @@ test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection onl
 
   withTempWorkflows(
     {
+      "_execute-agent.yml": validAgentHelper,
       "public-pr.yml": [
         "name: Public PR",
         "on: pull_request",
@@ -601,15 +610,20 @@ test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection onl
       const publicMessages = checkRunnerRoles({ root, isPublic: true }).findings.map(
         (finding) => finding.message,
       );
-      assert.equal(publicMessages.length, 3);
       assert.ok(
         publicMessages.some(
-          (m) => m.includes("direct") && m.includes("public pull_request workflow"),
+          (m) => m.includes("direct") && m.includes("public pull_request or pull_request_target"),
         ),
       );
       assert.ok(
         publicMessages.some(
-          (m) => m.includes("helper") && m.includes("public pull_request workflow"),
+          (m) => m.includes("helper") && m.includes("public pull_request or pull_request_target"),
+        ),
+      );
+      assert.ok(
+        publicMessages.some(
+          (m) =>
+            m.includes("run-agent") && m.includes("public pull_request or pull_request_target"),
         ),
       );
       assert.ok(
@@ -630,6 +644,208 @@ test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection onl
         privateMessages[0],
         /passes runner role 'SELF_HOSTED_AGENT' to a shared workflow/u,
       );
+    },
+  );
+});
+
+test("checkRunnerRoles blocks public pull_request/pull_request_target reachability, unallowlisted expressions, and allows verify-trigger gating", () => {
+  const directSelfHostedHelper = [
+    "name: Self-Hosted Helper",
+    "on: workflow_call",
+    "permissions:",
+    "  contents: read",
+    "jobs:",
+    "  run:",
+    `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n");
+
+  withTempWorkflows(
+    {
+      "_self-hosted.yml": directSelfHostedHelper,
+      "pr-calls-helper.yml": [
+        "name: PR Calls Helper",
+        "on: [push, pull_request]",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  call:",
+        "    uses: $/.github/workflows/_self-hosted.yml",
+      ].join("\n"),
+      "pr-target-unguarded.yml": [
+        "name: PR Target Unguarded",
+        "on: pull_request_target",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  direct:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+      "pr-calls-missing.yml": [
+        "name: PR Calls Missing",
+        "on: pull_request",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  missing:",
+        "    uses: ./.github/workflows/_missing.yml",
+      ].join("\n"),
+    },
+    (root) => {
+      const messages = checkRunnerRoles({ root, isPublic: true }).findings.map((f) => f.message);
+      assert.ok(
+        messages.some(
+          (m) => m.includes("call") && m.includes(".github/workflows/_self-hosted.yml"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("run") && m.includes("public pull_request or pull_request_target"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("direct") && m.includes("public pull_request or pull_request_target"),
+        ),
+      );
+      assert.ok(messages.some((m) => m.includes("missing") && m.includes("cannot be resolved")));
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "_self-hosted.yml": directSelfHostedHelper,
+      "pr-target-gated.yml": [
+        "name: PR Target Gated",
+        "on: pull_request_target",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  gate:",
+        "    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1",
+        "  run:",
+        "    needs: gate",
+        `    if: ${expr("needs.gate.outputs.proceed == 'true'")}`,
+        "    uses: $/.github/workflows/_self-hosted.yml",
+      ].join("\n"),
+    },
+    (root) => {
+      assert.deepEqual(checkRunnerRoles({ root, isPublic: true }).findings, []);
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "map-pr-and-call.yml": [
+        "name: Map PR and Call",
+        "on:",
+        "  pull_request: {}",
+        "  workflow_call:",
+        "    inputs:",
+        "      runner-role:",
+        "        type: string",
+        '        default: ""',
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  agent:",
+        `    runs-on: ${AGENT_ROLE_EXPRESSION}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  helper-fallback:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("inputs.runner-role || 'SELF_HOSTED_AGENT'")}`,
+        "  helper-head-ref:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("github.head_ref")}`,
+        "  helper-lowercase:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("'self_hosted_agent'")}`,
+        "  helper-arbitrary-output:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("needs.plan.outputs.role")}`,
+      ].join("\n"),
+    },
+    (root) => {
+      const messages = checkRunnerRoles({ root, isPublic: true }).findings.map((f) => f.message);
+      assert.ok(
+        messages.some(
+          (m) => m.includes("agent") && m.includes("public pull_request or pull_request_target"),
+        ),
+      );
+      for (const id of [
+        "helper-fallback",
+        "helper-head-ref",
+        "helper-lowercase",
+        "helper-arbitrary-output",
+      ]) {
+        assert.ok(
+          messages.some((m) => m.includes(id) && m.includes("passes dynamic runner-role")),
+          `expected dynamic runner-role finding for ${id}, got ${JSON.stringify(messages)}`,
+        );
+      }
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "bad-expressions.yml": [
+        "name: Bad Expressions",
+        "on:",
+        "  workflow_call:",
+        "    inputs:",
+        "      runner-role:",
+        "        type: string",
+        '        default: ""',
+        "      machine:",
+        "        type: string",
+        '        default: ""',
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  typo:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("inputs.runner-role || 'SELFHOSTED_AGENT'")}`,
+        "  nonexistent-literal:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("'NONEXISTENT'")}`,
+        "  unrelated-input:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("inputs.machine")}`,
+        "  github-context:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("github.head_ref")}`,
+        "  bad-needs-output:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("needs.plan.outputs.role")}`,
+        "  bad-needs-fallback:",
+        "    uses: $/.github/workflows/_agent.yml",
+        "    with:",
+        `      runner-role: ${expr("needs.plan.outputs.fallback-runner-role || 'TYPO'")}`,
+      ].join("\n"),
+    },
+    (root) => {
+      const { findings } = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      });
+      assert.equal(findings.length, 6);
+      for (const finding of findings) {
+        assert.match(finding.message, /passes unknown runner role/u);
+      }
     },
   );
 });

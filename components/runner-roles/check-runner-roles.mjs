@@ -46,9 +46,14 @@ const CHOSEN_ROLE_PREFIX =
 const GITHUB_UBUNTU_LABEL = /^ubuntu-(?:slim|\d+\.\d+(?:-arm)?)$/u;
 const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows\/|\$\/|\.\/)/iu;
 const INTERNAL_HELPER_WORKFLOW = /^(?:\$\/|\.\/)\.github\/workflows\/_[^/@]+\.ya?ml$/u;
+const LOCAL_WORKFLOW_CALL = /^(?:\$\/|\.\/)(\.github\/workflows\/[^/@]+\.ya?ml)$/u;
+const VERIFY_TRIGGER_WORKFLOW = /(?:^|\/)verify-trigger\.ya?ml(?:@|$)/u;
+const PULL_REQUEST_TRIGGERS = new Set(["pull_request", "pull_request_target"]);
 const FORWARDED_RUNNER_ROLE = /^\$\{\{ inputs\.runner-role \}\}$/u;
-const WORKFLOW_EXPRESSION = /^\$\{\{[\s\S]+\}\}$/u;
-const REFERENCES_RUNNER_ROLE_INPUT = /\binputs\.runner-role\b/u;
+const FORWARDED_RUNNER_ROLE_FALLBACK = /^\$\{\{ inputs\.runner-role \|\| '([A-Za-z_]+)' \}\}$/u;
+const NEEDS_RUNNER_ROLE_OUTPUT =
+  /^\$\{\{ needs\.[A-Za-z_][\w-]*\.outputs\.(?:[A-Za-z0-9_-]*-)?runner-role(?: \|\| '([A-Za-z_]+)')? \}\}$/u;
+export const STAGE_FLAGS_AGENT_ROLE_EXPRESSION = `\${{ inputs.runner-role == 'SELF_HOSTED_AGENT' && 'SELF_HOSTED_AGENT' || (contains(format(';{0};', inputs.stage-flags), ';provider=google;') && !contains(format(';{0};', inputs.stage-flags), ';metered=true;') && 'SELF_HOSTED_AGENT' || 'AGENT') }}`;
 const MATRIX_LABEL = /^\$\{\{ matrix\.([\w-]+) \}\}$/u;
 const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/gu;
 const STRING_LITERAL = /'[^']*'/gu;
@@ -225,36 +230,92 @@ function declaresSafeAgentRoleInput(workflow) {
   return fallback === undefined || fallback === "" || fallback === "AGENT";
 }
 
-function triggersPublicPullRequest(workflow, isPublic) {
-  if (!isPublic) {
-    return false;
-  }
+function triggersPullRequestEvent(workflow) {
   const trigger = workflow?.on;
   if (typeof trigger === "string") {
-    return trigger === "pull_request";
+    return PULL_REQUEST_TRIGGERS.has(trigger);
   }
   if (Array.isArray(trigger)) {
-    return trigger.includes("pull_request");
+    return trigger.some((name) => PULL_REQUEST_TRIGGERS.has(name));
   }
-  return isMap(trigger) && Object.hasOwn(trigger, "pull_request");
+  return isMap(trigger) && Object.keys(trigger).some((name) => PULL_REQUEST_TRIGGERS.has(name));
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function directNeeds(job) {
+  if (typeof job?.needs === "string") {
+    return [job.needs];
+  }
+  return Array.isArray(job?.needs) ? job.needs.filter((item) => typeof item === "string") : [];
+}
+
+function transitiveNeeds(jobs, startId) {
+  const visited = new Set();
+  const queue = [...directNeeds(jobs[startId])];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (visited.has(id)) {
+      continue;
+    }
+    visited.add(id);
+    if (isMap(jobs[id])) {
+      queue.push(...directNeeds(jobs[id]));
+    }
+  }
+  return visited;
+}
+
+function isVerifyTriggerGated(workflow, jobId, job) {
+  if (!isMap(workflow?.jobs)) {
+    return false;
+  }
+  const condition = String(job?.if ?? "");
+  for (const upstreamId of transitiveNeeds(workflow.jobs, jobId)) {
+    const upstreamUses = String(workflow.jobs[upstreamId]?.uses ?? "");
+    if (!VERIFY_TRIGGER_WORKFLOW.test(upstreamUses)) {
+      continue;
+    }
+    const proceedCheck = new RegExp(
+      `\\bneeds\\.${escapeRegExp(upstreamId)}\\.outputs\\.proceed\\s*==\\s*'true'`,
+      "u",
+    );
+    if (proceedCheck.test(condition)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveLocalCallee(uses) {
+  return LOCAL_WORKFLOW_CALL.exec(String(uses ?? ""))?.[1] ?? null;
+}
+
+function isPublicPrJobUnguarded({ file, workflow, jobId, job, isPublic, publicPrReachable }) {
+  if (!isPublic || !publicPrReachable.has(file)) {
+    return false;
+  }
+  return !(triggersPullRequestEvent(workflow) && isVerifyTriggerGated(workflow, jobId, job));
 }
 
 const PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM =
-  "uses SELF_HOSTED_AGENT in a public pull_request workflow, which runs untrusted fork code on an owner-managed self-hosted runner; gate execution behind verify-trigger and workflow_call or use AGENT";
+  "uses SELF_HOSTED_AGENT in a workflow reachable from a public pull_request or pull_request_target trigger, which runs untrusted fork code on an owner-managed self-hosted runner; gate execution behind verify-trigger and workflow_call or use AGENT";
 
-function readAgentRoleOverride(workflow, isPublic, catalog, referencedRoles) {
+function readAgentRoleOverride(workflow, { isPublicPrJob, catalog, referencedRoles }) {
   if (!declaresSafeAgentRoleInput(workflow)) {
     return null;
   }
   referencedRoles.add("SELF_HOSTED_AGENT");
-  if (triggersPublicPullRequest(workflow, isPublic)) {
+  if (isPublicPrJob) {
     return { problem: PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM };
   }
   const traits = catalog.roles.get("AGENT");
   return traits ? { role: { label: "AGENT", traits } } : null;
 }
 
-function readNamedRole(named, { workflow, isPublic, catalog, referencedRoles }) {
+function readNamedRole(named, { isPublicPrJob, catalog, referencedRoles }) {
   const [, label, fallback] = named;
   const traits = catalog.roles.get(label);
   if (!traits) {
@@ -266,19 +327,20 @@ function readNamedRole(named, { workflow, isPublic, catalog, referencedRoles }) 
   if (!traits.acceptedFallbacks.has(fallback)) {
     return { problem: `falls back to '${fallback}'; ${label} falls back to '${traits.fallback}'` };
   }
-  if (traits.dedicatedSelfHosted && triggersPublicPullRequest(workflow, isPublic)) {
+  if (traits.dedicatedSelfHosted && isPublicPrJob) {
     return { problem: PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM };
   }
   return { role: { label, traits } };
 }
 
-function readRole(workflow, job, isPublic, catalog, referencedRoles) {
+function readRole(context) {
+  const { workflow, job, isPublic } = context;
   const text = typeof job["runs-on"] === "string" ? job["runs-on"] : "";
   if (CHOSEN_ROLE_EXPRESSIONS.has(text)) {
     return { role: CALLER_CHOICE };
   }
   if (text === AGENT_ROLE_EXPRESSION) {
-    const agentRole = readAgentRoleOverride(workflow, isPublic, catalog, referencedRoles);
+    const agentRole = readAgentRoleOverride(workflow, context);
     if (agentRole !== null) {
       return agentRole;
     }
@@ -292,7 +354,7 @@ function readRole(workflow, job, isPublic, catalog, referencedRoles) {
   }
   const named = NAMED_ROLE.exec(text);
   if (named) {
-    return readNamedRole(named, { workflow, isPublic, catalog, referencedRoles });
+    return readNamedRole(named, context);
   }
   if (isPlatformCheck(job, text, isPublic)) {
     return { role: null };
@@ -378,21 +440,56 @@ function forwardsDeclaredRole(workflow, job, role) {
   );
 }
 
-function passesInternalHelperRoleExpression(workflow, job, role) {
+function isAllowedInternalHelperRoleExpression(workflow, job, role, catalog) {
   const text = String(role ?? "");
   if (
     !INTERNAL_HELPER_WORKFLOW.test(String(job.uses ?? "")) ||
-    !isMap(workflow?.on?.workflow_call) ||
-    !WORKFLOW_EXPRESSION.test(text)
+    !isMap(workflow?.on?.workflow_call)
   ) {
     return false;
   }
+  const fallbackMatch = FORWARDED_RUNNER_ROLE_FALLBACK.exec(text);
+  if (fallbackMatch) {
+    return (
+      declaresWorkflowCallInput(workflow, "runner-role") && catalog.roles.has(fallbackMatch[1])
+    );
+  }
+  const needsMatch = NEEDS_RUNNER_ROLE_OUTPUT.exec(text);
+  if (needsMatch) {
+    return needsMatch[1] === undefined || catalog.roles.has(needsMatch[1]);
+  }
   return (
-    !REFERENCES_RUNNER_ROLE_INPUT.test(text) || declaresWorkflowCallInput(workflow, "runner-role")
+    text === STAGE_FLAGS_AGENT_ROLE_EXPRESSION &&
+    declaresWorkflowCallInput(workflow, "runner-role") &&
+    declaresWorkflowCallInput(workflow, "stage-flags")
   );
 }
 
-function knownCallRoleProblems(role, traits, { workflow, job, isPublic, referencedRoles }) {
+function localCalleeSelfHostedProblems(
+  job,
+  { isPublicPrJob, parsedWorkflows, selfHostedReaching },
+) {
+  if (!isPublicPrJob) {
+    return [];
+  }
+  const callee = resolveLocalCallee(job.uses);
+  if (!callee) {
+    return [];
+  }
+  if (!parsedWorkflows.has(callee)) {
+    return [
+      `calls local workflow '${callee}', which cannot be resolved to verify it avoids SELF_HOSTED_AGENT from a public pull_request or pull_request_target trigger`,
+    ];
+  }
+  if (selfHostedReaching.has(callee)) {
+    return [
+      `calls '${callee}', which can run SELF_HOSTED_AGENT from a public pull_request or pull_request_target trigger; gate execution behind verify-trigger or use AGENT`,
+    ];
+  }
+  return [];
+}
+
+function knownCallRoleProblems(role, traits, { job, isPublicPrJob, referencedRoles }) {
   referencedRoles.add(role);
   if (!traits.dedicatedSelfHosted) {
     return [];
@@ -402,34 +499,51 @@ function knownCallRoleProblems(role, traits, { workflow, job, isPublic, referenc
       `passes runner role '${role}' to a shared workflow whose chosen-role expression falls back to '${STANDARD_FALLBACK}'; name ${role} directly in runs-on or pass it only to an internal helper workflow`,
     ];
   }
-  return triggersPublicPullRequest(workflow, isPublic)
-    ? [PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM]
-    : [];
+  return isPublicPrJob ? [PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM] : [];
 }
 
-function dynamicCallRoleProblems(role, { workflow, job, isPublic, referencedRoles }) {
+function isSafePublicPrRoleForward(role, { workflow, job, parsedWorkflows, selfHostedReaching }) {
+  if (triggersPullRequestEvent(workflow) || !forwardsDeclaredRole(workflow, job, role)) {
+    return false;
+  }
+  const callee = resolveLocalCallee(job.uses);
+  return Boolean(callee && parsedWorkflows.has(callee) && !selfHostedReaching.has(callee));
+}
+
+function dynamicCallRoleProblems(role, context) {
+  const { workflow, job, isPublicPrJob, catalog, referencedRoles } = context;
+  const text = String(role ?? "");
   const allowed =
     forwardsDeclaredRole(workflow, job, role) ||
-    passesInternalHelperRoleExpression(workflow, job, role);
+    isAllowedInternalHelperRoleExpression(workflow, job, role, catalog);
   if (!allowed) {
-    return null;
+    return isPublicPrJob && text.startsWith("${{")
+      ? [
+          `passes dynamic runner-role '${role}' in a workflow reachable from a public pull_request or pull_request_target trigger; use a literal non-self-hosted role or gate execution behind verify-trigger`,
+        ]
+      : null;
   }
-  if (String(role).includes("SELF_HOSTED_AGENT")) {
+  if (isPublicPrJob && !isSafePublicPrRoleForward(role, context)) {
+    return [
+      `passes dynamic runner-role '${role}' in a workflow reachable from a public pull_request or pull_request_target trigger; use a literal non-self-hosted role or gate execution behind verify-trigger`,
+    ];
+  }
+  if (text.toUpperCase().includes("SELF_HOSTED_AGENT")) {
     referencedRoles.add("SELF_HOSTED_AGENT");
-    if (triggersPublicPullRequest(workflow, isPublic)) {
-      return [PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM];
-    }
   }
   return [];
 }
 
 function callRoleProblems(role, context) {
   if (role === undefined) {
-    return [];
+    return localCalleeSelfHostedProblems(context.job, context);
   }
   const traits = context.catalog.roles.get(role);
   if (traits) {
-    return knownCallRoleProblems(role, traits, context);
+    return [
+      ...knownCallRoleProblems(role, traits, context),
+      ...localCalleeSelfHostedProblems(context.job, context),
+    ];
   }
   const dynamicProblems = dynamicCallRoleProblems(role, context);
   if (dynamicProblems !== null) {
@@ -439,29 +553,30 @@ function callRoleProblems(role, context) {
   return [`passes unknown runner role '${role}'; use one of ${roleNames.join(", ")}`];
 }
 
-function callProblems(workflow, job, isPublic, catalog, referencedRoles) {
+function callProblems(context) {
+  const { job } = context;
   const passed = isMap(job.with) ? job.with : {};
   const [role] = valuesNamed(passed, "runner-role");
   const retired = SHARED_WORKFLOW.test(job.uses)
     ? RETIRED_INPUTS.filter((name) => valuesNamed(passed, name).length > 0)
     : [];
   return [
-    ...callRoleProblems(role, { workflow, job, isPublic, catalog, referencedRoles }),
+    ...callRoleProblems(role, context),
     ...retired.map(
       (name) => `passes '${name}'; the shared job names its own role, so delete that line`,
     ),
   ];
 }
 
-function jobProblems(workflow, job, isPublic, catalog, referencedRoles) {
-  if (typeof job.uses === "string") {
-    return callProblems(workflow, job, isPublic, catalog, referencedRoles);
+function jobProblems(context) {
+  if (typeof context.job.uses === "string") {
+    return callProblems(context);
   }
-  const { problem, role } = readRole(workflow, job, isPublic, catalog, referencedRoles);
+  const { problem, role } = readRole(context);
   if (problem) {
     return [problem];
   }
-  return role === null ? [] : roleProblems(workflow, job, role, catalog);
+  return role === null ? [] : roleProblems(context.workflow, context.job, role, context.catalog);
 }
 
 function variableProblems(variables, catalog, referencedRoles) {
@@ -489,22 +604,117 @@ function variableProblems(variables, catalog, referencedRoles) {
   });
 }
 
-function workflowFindings(root, file, isPublic, catalog, referencedRoles) {
+function parseWorkflowEntry(root, file) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
-  let workflow;
   try {
-    workflow = parseWorkflowDocument(source);
+    return { workflow: parseWorkflowDocument(source), jobLines: readJobLines(source) };
   } catch (error) {
-    return [{ file, message: `Could not be parsed: ${error.message}` }];
+    return { parseError: error.message };
   }
-  const jobLines = readJobLines(source);
-  return Object.entries(workflow?.jobs ?? {}).flatMap(([jobId, job]) =>
-    jobProblems(workflow, job, isPublic, catalog, referencedRoles).map((problem) => ({
+}
+
+function unguardedLocalCallees(workflow) {
+  const directPr = triggersPullRequestEvent(workflow);
+  const callees = [];
+  for (const [jobId, job] of Object.entries(workflow?.jobs ?? {})) {
+    if (directPr && isVerifyTriggerGated(workflow, jobId, job)) {
+      continue;
+    }
+    const callee = resolveLocalCallee(job?.uses);
+    if (callee) {
+      callees.push(callee);
+    }
+  }
+  return callees;
+}
+
+function collectPublicPrReachable(parsedWorkflows) {
+  const reachable = new Set();
+  const queue = [];
+  for (const [file, entry] of parsedWorkflows) {
+    if (entry.workflow && triggersPullRequestEvent(entry.workflow)) {
+      reachable.add(file);
+      queue.push(file);
+    }
+  }
+  while (queue.length > 0) {
+    const workflow = parsedWorkflows.get(queue.shift())?.workflow;
+    for (const callee of unguardedLocalCallees(workflow)) {
+      if (!reachable.has(callee)) {
+        reachable.add(callee);
+        queue.push(callee);
+      }
+    }
+  }
+  return reachable;
+}
+
+function jobDirectlyReachesSelfHosted(job, catalog) {
+  if (typeof job?.uses === "string") {
+    const passed = isMap(job.with) ? job.with : {};
+    const [role] = valuesNamed(passed, "runner-role");
+    if (role === undefined) {
+      return false;
+    }
+    const upper = String(role).toUpperCase();
+    return (
+      Boolean(catalog.roles.get(upper)?.dedicatedSelfHosted) || upper.includes("SELF_HOSTED_AGENT")
+    );
+  }
+  const text = typeof job?.["runs-on"] === "string" ? job["runs-on"] : "";
+  if (text === AGENT_ROLE_EXPRESSION) {
+    return true;
+  }
+  const named = NAMED_ROLE.exec(text);
+  return Boolean(named && catalog.roles.get(named[1])?.dedicatedSelfHosted);
+}
+
+function workflowCallsAny(workflow, targets) {
+  return Object.values(workflow?.jobs ?? {}).some((job) => {
+    const callee = resolveLocalCallee(job?.uses);
+    return Boolean(callee && targets.has(callee));
+  });
+}
+
+function collectSelfHostedReaching(parsedWorkflows, catalog) {
+  const reaching = new Set();
+  for (const [file, entry] of parsedWorkflows) {
+    const jobs = Object.values(entry.workflow?.jobs ?? {});
+    if (entry.parseError || jobs.some((job) => jobDirectlyReachesSelfHosted(job, catalog))) {
+      reaching.add(file);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [file, entry] of parsedWorkflows) {
+      if (!reaching.has(file) && workflowCallsAny(entry.workflow, reaching)) {
+        reaching.add(file);
+        changed = true;
+      }
+    }
+  }
+  return reaching;
+}
+
+function workflowFindings(file, entry, sharedContext) {
+  if (entry.parseError) {
+    return [{ file, message: `Could not be parsed: ${entry.parseError}` }];
+  }
+  const { workflow, jobLines } = entry;
+  return Object.entries(workflow?.jobs ?? {}).flatMap(([jobId, job]) => {
+    const isPublicPrJob = isPublicPrJobUnguarded({
       file,
-      line: jobLines.get(jobId),
-      message: `Job '${jobId}' ${problem}.`,
-    })),
-  );
+      workflow,
+      jobId,
+      job,
+      isPublic: sharedContext.isPublic,
+      publicPrReachable: sharedContext.publicPrReachable,
+    });
+    return jobProblems({ ...sharedContext, file, workflow, jobId, job, isPublicPrJob }).map(
+      (problem) => ({ file, line: jobLines.get(jobId), message: `Job '${jobId}' ${problem}.` }),
+    );
+  });
 }
 
 function resolveTargetWorkflows(root, explicitFiles) {
@@ -542,10 +752,29 @@ export function checkRunnerRoles({
 }) {
   const catalog = loadRunnerRolesCatalog({ standardsRoot, runnerRolesPath, strict });
   const targetFiles = resolveTargetWorkflows(root, files);
+  const allWorkflowFiles = isPublic ? resolveTargetWorkflows(root, null) : targetFiles;
+  const parsedWorkflows = new Map(
+    [...new Set([...allWorkflowFiles, ...targetFiles])].map((file) => [
+      file,
+      parseWorkflowEntry(root, file),
+    ]),
+  );
+  const publicPrReachable = isPublic ? collectPublicPrReachable(parsedWorkflows) : new Set();
+  const selfHostedReaching = isPublic
+    ? collectSelfHostedReaching(parsedWorkflows, catalog)
+    : new Set();
   const shouldCheckVars = !isPublic && checkVariables;
   const referencedRoles = new Set();
+  const sharedContext = {
+    isPublic,
+    catalog,
+    referencedRoles,
+    parsedWorkflows,
+    publicPrReachable,
+    selfHostedReaching,
+  };
   const fileFindings = targetFiles.flatMap((file) =>
-    workflowFindings(root, file, isPublic, catalog, referencedRoles),
+    workflowFindings(file, parsedWorkflows.get(file), sharedContext),
   );
   const findings = [
     ...(shouldCheckVars ? variableProblems(variables, catalog, referencedRoles) : []).map(
