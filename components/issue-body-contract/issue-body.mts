@@ -18,6 +18,7 @@ export interface IssueSectionDefinition {
   readonly heading: string;
   readonly requiredFrom: RequirementStage;
   readonly description?: string;
+  readonly descriptions?: Readonly<Record<string, string>>;
   readonly missing?: string;
   readonly lines?: readonly IssueLineDefinition[];
   readonly folded?: boolean;
@@ -157,6 +158,23 @@ function validateLines(
   }
 }
 
+function validateDescriptions(
+  { description, descriptions }: Record<string, unknown>,
+  at: string,
+  errors: string[],
+): void {
+  if (description !== undefined) {
+    errors.push(`${at} must not have both description and descriptions`);
+  }
+  if (!isRecord(descriptions)) {
+    errors.push(`${at}.descriptions must be an object`);
+    return;
+  }
+  for (const [type, text] of Object.entries(descriptions)) {
+    validateCommentText(text, `${at}.descriptions.${type}`, errors);
+  }
+}
+
 function validateSectionDefinition(
   section: unknown,
   at: string,
@@ -171,10 +189,13 @@ function validateSectionDefinition(
     errors.push(`${at}.heading is required`);
   }
   validateGuidance(section, at, allowedMissing, errors);
+  if (section.descriptions !== undefined) {
+    validateDescriptions(section, at, errors);
+  }
   if (section.lines !== undefined) {
     validateLines(section.lines, `${at}.lines`, allowedMissing, errors);
-  } else if (section.description === undefined) {
-    errors.push(`${at} needs a description or lines`);
+  } else if (section.description === undefined && section.descriptions === undefined) {
+    errors.push(`${at} needs a description, descriptions or lines`);
   }
   if (typeof section.requiredFrom !== "string" || !REQUIREMENT_STAGES.has(section.requiredFrom)) {
     errors.push(`${at}.requiredFrom must be one of filing, ready, never`);
@@ -269,6 +290,15 @@ function validateActionRequired(
   }
 }
 
+function describedTexts(section: Record<string, unknown>): [string, string][] {
+  const { description, descriptions } = section;
+  const texts: [string, unknown][] = [["description", description]];
+  for (const [type, text] of Object.entries(isRecord(descriptions) ? descriptions : {})) {
+    texts.push([`descriptions.${type}`, text]);
+  }
+  return texts.filter((entry): entry is [string, string] => typeof entry[1] === "string");
+}
+
 function validateCommentNames(
   sections: Readonly<Record<string, unknown>>,
   comments: unknown,
@@ -276,11 +306,34 @@ function validateCommentNames(
 ): void {
   const known = new Set(isRecord(comments) ? Object.keys(comments).map((key) => `{${key}}`) : []);
   for (const [key, section] of Object.entries(sections)) {
-    if (!isRecord(section) || typeof section.description !== "string") continue;
-    for (const name of placeholdersIn(section.description)) {
-      if (!known.has(name)) {
-        errors.push(`sections.${key}.description names ${name}, which is not a comment`);
+    if (!isRecord(section)) continue;
+    for (const [field, text] of describedTexts(section)) {
+      for (const name of placeholdersIn(text).filter((found) => !known.has(found))) {
+        errors.push(`sections.${key}.${field} names ${name}, which is not a comment`);
       }
+    }
+  }
+}
+
+function validateDescribedTypes(
+  sections: Readonly<Record<string, unknown>>,
+  types: unknown,
+  errors: string[],
+): void {
+  if (!isRecord(types)) return;
+  for (const [key, section] of Object.entries(sections)) {
+    if (!isRecord(section) || !isRecord(section.descriptions)) continue;
+    const described = Object.keys(section.descriptions);
+    const users = Object.entries(types)
+      .filter(
+        ([, type]) => isRecord(type) && Array.isArray(type.sections) && type.sections.includes(key),
+      )
+      .map(([type]) => type);
+    for (const type of users.filter((user) => !described.includes(user))) {
+      errors.push(`sections.${key}.descriptions has no text for the type ${type}`);
+    }
+    for (const type of described.filter((name) => !users.includes(name))) {
+      errors.push(`sections.${key}.descriptions names ${type}, which does not use the section`);
     }
   }
 }
@@ -345,6 +398,7 @@ export function validateContract(
   const rawSections = validateContractSections(contract.sections, allowedMissing, errors);
   validateCommentNames(rawSections, contract.comments, errors);
   validateContractTypes(contract.types, rawSections, errors);
+  validateDescribedTypes(rawSections, contract.types, errors);
   return errors;
 }
 
@@ -396,17 +450,19 @@ export function sectionHeading(
   return section.heading;
 }
 
-export function withCommentNames(
-  section: IssueSectionDefinition,
+export function sectionDescription(
+  section: Pick<IssueSectionDefinition, "description" | "descriptions">,
   { comments }: Pick<IssueBodyContract, "comments">,
-): IssueSectionDefinition {
-  if (section.description === undefined) {
-    return section;
-  }
+  type?: string,
+): string | undefined {
+  const text =
+    type === undefined
+      ? section.description
+      : (lookupOwn(section.descriptions ?? {}, type) ?? section.description);
   const headings = Object.fromEntries(
     Object.entries(comments).map(([key, { heading }]) => [key, heading]),
   );
-  return { ...section, description: fillPlaceholders(section.description, headings) };
+  return text === undefined ? undefined : fillPlaceholders(text, headings);
 }
 
 function assertValidSectionInputs(

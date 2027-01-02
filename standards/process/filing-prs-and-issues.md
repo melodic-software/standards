@@ -186,8 +186,12 @@ The canonical `Work status` values (SSOT: [`fields.json`](https://github.com/mel
 
 The sections, each defined once:
 
-- `Goal` (required when filing; Feature, Task): The result and why it matters, in one to three sentences. No solution. Only the owner changes this.
-- `Summary` (required when filing; Bug): What fails, where and for whom, in one or two sentences.
+- `Summary` (required when filing; every type):
+  - Bug: What fails, where and for whom, in one or two sentences.
+  - Feature: What becomes possible, and for whom, in one or two sentences.
+  - Task: What is different afterwards, in one or two sentences.
+- `Motivation` (required when filing; Feature, Task): Why it is worth doing: what is missing or costs something today.
+- `Proposal` (required when filing; Feature): What should happen, with a link to where it was agreed. If it is missing: "Undecided".
 - `Environment` (required when filing; Bug):
   - **Version:** The version that showed the failure. If it is missing: "Unknown".
   - **Commit:** If that version is not a release.
@@ -203,8 +207,11 @@ The sections, each defined once:
   - **Recording:**
   - **Logs:**
 - `Acceptance criteria` (required before work starts; every type): One testable result per item, with its verification method. If it is missing: "Undecided". Where evidence goes: [Evidence](#evidence).
-- `Constraints` (optional; Feature, Task): Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone.
-- `Key interfaces` (optional; Bug): Names and contracts that the fix touches. No file paths.
+- `Key interfaces` (optional; every type):
+  - Bug: Names and contracts that the fix touches. No file paths.
+  - Feature: Names and contracts that the change touches. No file paths.
+  - Task: Names and contracts that the change touches. No file paths.
+- `Constraints` (optional; Feature, Task): Limits on how it is built that the repository does not already state. Name each step that cannot be undone.
 - `Out of scope` (optional; every type): Deliberate exclusions that a reader could expect here.
 - `Diagnosis` (required when filing; Bug):
   - **Root cause:** Only when proven. If it is missing: "Unknown".
@@ -212,6 +219,9 @@ The sections, each defined once:
 - `Open questions` (optional; every type): What research or a test can still answer. Decisions go into the pinned comment "Action required".
 - `Context` (optional; every type): Checked facts about the status quo that fit nowhere else. Related and blocking issues go into GitHub's field "Relationships".
 - `Original report` (optional; Bug): The first message about the bug, if someone else sent it.
+  - **Quote:** Verbatim, with who wrote it. If it is missing: "Unknown".
+  - **Source:** Permalink to the message.
+- `Original request` (optional; Feature, Task): The first message about it, if someone else sent it.
   - **Quote:** Verbatim, with who wrote it. If it is missing: "Unknown".
   - **Source:** Permalink to the message.
 - `Decision log` (optional; every type; a `<details>` block with this name as its `<summary>`, without a heading): Each decision, with who, when and why.

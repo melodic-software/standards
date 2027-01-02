@@ -9,8 +9,8 @@ import { stringify } from "yaml";
 import {
   CONTRACT_PATH,
   formatContractSection,
+  sectionDescription,
   validateContract,
-  withCommentNames,
 } from "./issue-body.mts";
 import { renderLines, renderTemplateComment, sectionLines } from "./template-lines.mjs";
 
@@ -21,17 +21,19 @@ export const TEMPLATES_DIR = path.join(HERE, "templates");
 const HEADER =
   "# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.";
 
-export function renderTemplate(contract, type) {
+export function renderTemplate(contract, typeKey) {
+  const type = contract.types[typeKey];
   const matter = stringify(
     { name: type.name, about: type.about, title: "", type: type.nativeType },
     { lineWidth: 0 },
   );
   const sections = type.sections.map((key) => {
-    const section = withCommentNames(contract.sections[key], contract);
+    const section = contract.sections[key];
+    const description = sectionDescription(section, contract, typeKey);
     return formatContractSection(
       section,
       contract.headingLevels[0],
-      renderLines(sectionLines(section)),
+      renderLines(sectionLines({ ...section, description })),
     );
   });
   const body = [renderTemplateComment(contract.templateComment), ...sections].join("\n\n");
@@ -40,7 +42,10 @@ export function renderTemplate(contract, type) {
 
 export function renderAll(contract) {
   return Object.fromEntries(
-    Object.values(contract.types).map((type) => [type.template, renderTemplate(contract, type)]),
+    Object.entries(contract.types).map(([key, { template }]) => [
+      template,
+      renderTemplate(contract, key),
+    ]),
   );
 }
 

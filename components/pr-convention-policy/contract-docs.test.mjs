@@ -162,6 +162,11 @@ test("the guide defines a section once and names the types that use it", () => {
     comments: contract.comments,
     sections: {
       shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
+      split: {
+        heading: "Split",
+        requiredFrom: "never",
+        descriptions: { a: "See {actionRequired}.", b: "Other." },
+      },
       one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
       two: {
         heading: "Two",
@@ -171,17 +176,28 @@ test("the guide defines a section once and names the types that use it", () => {
       "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
     },
     types: {
-      a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
+      a: {
+        name: "A",
+        about: "First.",
+        template: "a.md",
+        nativeType: "Bug",
+        sections: ["shared", "split"],
+      },
       b: {
         name: "B",
         about: "Second.",
         template: "b.md",
         nativeType: "Task",
-        sections: ["shared", "one", "two"],
+        sections: ["shared", "split", "one", "two"],
       },
     },
   });
   assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
+  assert.ok(
+    text.includes(
+      `- \`Split\` (optional; every type):\n  - A: See ${contract.comments.actionRequired.heading}.\n  - B: Other.\n`,
+    ),
+  );
   assert.match(text, /- `One` \(optional; B; a `<details>` block .*\): Single\./u);
   assert.ok(
     text.includes(

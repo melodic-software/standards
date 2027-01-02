@@ -323,7 +323,7 @@ test("property: all four audit renderers stay contract-compliant across randomiz
     "## Severity",
     "### Severity justification",
     "## Fix",
-    "### Goal",
+    "### Motivation",
     "_No response_",
     "~~~sh",
     "'''text",
