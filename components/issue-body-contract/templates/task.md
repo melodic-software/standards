@@ -30,11 +30,11 @@ If the comment gives none, or the content will never come, delete the line or se
 
 ## Constraints
 
-<!-- Limits on how it is built that the repository does not already state. Name each step that cannot be undone. -->
+<!-- Limits on how it is built that the repository does not already state. Name all irreversible steps. -->
 
 ## Out of scope
 
-<!-- Deliberate exclusions that a reader could expect here. -->
+<!-- Non-goals: deliberate exclusions a reader could expect here. -->
 
 ## Open questions
 

@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sectionDescription, sectionHeading } from "../issue-body-contract/issue-body.mts";
 import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
 import { validateEvidence } from "./evidence.mjs";
+import { fillPlaceholders } from "./placeholders.mts";
 import { missingTexts, POLICY_PATH } from "./states.mts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -147,9 +148,18 @@ export function validateInputs(policy, contract) {
 }
 
 export function renderTemplate(policy, contract) {
-  const sections = Object.entries(policy.body.sectionLines).map(
-    ([name, lines]) => `## ${name}\n\n${renderLines(lines)}`,
-  );
+  const prEvidence = policy.evidence?.places?.pullRequest;
+  const prEvidenceHint =
+    prEvidence && policy.evidence?.guidance
+      ? fillPlaceholders(policy.evidence.guidance, prEvidence)
+      : undefined;
+  const sections = Object.entries(policy.body.sectionLines).map(([name, lines]) => {
+    const withEvidence =
+      prEvidenceHint && name === prEvidence.section
+        ? [...lines, { description: prEvidenceHint }]
+        : lines;
+    return `## ${name}\n\n${renderLines(withEvidence)}`;
+  });
   const closing = renderLines([{ description: policy.body.closingGuidance }]);
   return `${[renderTemplateComment(contract.templateComment), ...sections, closing].join("\n\n")}\n`;
 }
@@ -185,8 +195,8 @@ function renderEvidenceSection({ places, wrongPlaces, exampleGuidance, hostedPre
   );
   return `## Evidence
 
-Evidence lets others see for themselves that a result is true: images, videos, reports and long logs.
-It has one place:
+Verification evidence proves that acceptance criteria are met (on bug reports, raw defect files go under \`Attachments\`).
+Storage uses qualified GitHub **Artifacts** — **PR artifact** (\`gh pr-artifact\`) or **Issue artifact** (\`gh issue artifact\`), distinct from an ephemeral GitHub Actions **Workflow artifact**:
 
 | For | Place | Command | A single image in the text itself |
 |---|---|---|---|
@@ -320,9 +330,10 @@ and [\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contrac
 How labels, fields and triage work is the
 [issue-tracker playbook](${ISSUE_TRACKER})'s.
 
-This guide is the organization default. Where a repository's own PR template, issue templates or
-\`AGENTS.md\` differ from it, the repository's own wins, as GitHub already prefers a repository's
-own templates over the organization's.
+This guide is the organization default. For pull request CI validation, [\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json)
+is the single source of truth whenever \`prContractPolicy\` is configured (\`gh-preflight\` ignores
+repository pull request templates for required-section checks). Repository-local issue templates
+still override organization defaults on GitHub's authoring surface.
 
 ## Missing or open content
 

@@ -117,6 +117,13 @@ test("the template shows the lines of each section between its comment and the c
       '## Notes\n\n<!-- More. "Unknown" -->\n\n' +
       "<!-- Closes #N, for each issue. -->\n",
   );
+  const full = renderTemplate(policy, contract);
+  const verificationBlock = full.slice(
+    full.indexOf("## Verification\n"),
+    full.indexOf("## Risk\n"),
+  );
+  assert.ok(verificationBlock.includes("gh pr-artifact publish"), verificationBlock);
+  assert.ok(verificationBlock.includes("gh pr edit <number> --attach"), verificationBlock);
 });
 
 test("the guide separates required from optional sections and names each missing state", () => {
