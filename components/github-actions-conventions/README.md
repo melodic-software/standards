@@ -115,7 +115,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `run-graph-record` | warning | Only in `ci-workflows`: a public reusable workflow has another number of columns than [`calledWorkflowColumns`](vocabulary.json) says. Its callers are checked with that number. |
 | `job-id-kebab` | error | Non-kebab-case job id |
 | `job-id-lifecycle-phase` | warning | Job id starts with a lifecycle phase but is not a known slot |
-| `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |
+| `job-id-verb-first` | warning | Job id is not verb-first, a listed tool/engine/reserved id, a known slot, or the name of the private workflow it calls |
 | `job-name` | `displayNameLevel` | Missing/non-Title-Case job `name:` or `ci-status` not named `CI Status` |
 | `step-name` | `displayNameLevel` | Non-sentence-case step name (including inside `parallel:` blocks) |
 | `test-matrix-partition` | `partitionNamingLevel` | `test` / `test-*` job uses overloaded `matrix.leg` / `matrix.shard`, non-slug/numeric `matrix.partition`, or omits `matrix.partition` from `name:` |
