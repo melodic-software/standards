@@ -48,6 +48,8 @@
       "Read(//**/.env.staging)",
       "Read(//**/.env.test)",
       "Read(//**/.envrc)",
+      "Read(//**/.grok/auth.json)",
+      "Read(//**/.grok/mcp_credentials.json)",
       "Read(//**/.pulumi/credentials.json)",
       "Read(//**/.ssh/**)",
       "Read(//**/*.key)",

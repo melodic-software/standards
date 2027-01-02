@@ -1,0 +1,10 @@
+{
+  "autoRun": {
+    "block_instructions": [
+      "Block `gh pr merge` with `--admin`, whatever other arguments it has.",
+      "Block `gh api` with `pulls/*/merge`, whatever other arguments it has.",
+      "Block `gh api` with `mergePullRequest`, whatever other arguments it has.",
+      "Block `git credential fill`, whatever other arguments it has."
+    ]
+  }
+}

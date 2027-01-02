@@ -17,6 +17,8 @@
     ".env.staging",
     ".env.test",
     ".envrc",
+    ".grok/auth.json",
+    ".grok/mcp_credentials.json",
     ".pulumi/credentials.json",
     ".ssh/**",
     "*.key",
@@ -74,6 +76,22 @@
       "switchModelsOnFlag": false,
       "syncClaudeAiPlugins": false,
       "syncClaudeAiSkills": false
+    },
+    "grok-build": {
+      "claude_compat": { "imported": true },
+      "compat": {
+        "claude": {
+          "agents": false,
+          "hooks": false,
+          "mcps": false,
+          "rules": false,
+          "skills": false
+        },
+        "codex": { "hooks": false, "skills": false }
+      },
+      "managed_mcps": { "enabled": false, "gateway_tools_enabled": false },
+      "models": { "allowed_models": ["grok-*", "cursor-grok-*", "composer-*"] },
+      "ui": { "permission_mode": "auto" }
     }
   }
 }
