@@ -168,7 +168,7 @@ export function runZizmorOnTarget(
 }
 
 function disarmLogCommands(text: string): string {
-  return text.replaceAll("##[", "## [").replaceAll(/^(\s*)::/gmu, "$1: :");
+  return text.replaceAll("##[", "## [").replaceAll(/^([\s\x85]*)::/gmu, "$1: :");
 }
 
 export function runPinSweepForDir(
@@ -205,7 +205,7 @@ export function runNestedActionCheck(
     const unread = fetchCalledActions(listUses(), calledDir, tokens);
     for (const line of unread) {
       process.stdout.write(
-        `::error::called action not read, so its nested actions are unchecked: ${line}\n`,
+        `::error::called action not read, so its nested actions are unchecked: ${disarmLogCommands(line)}\n`,
       );
     }
     const { outcome } = runPinSweepForDir(calledDir, zizmorBin);
@@ -218,7 +218,7 @@ export function runNestedActionCheck(
     return unread.length > 0 ? "error" : outcome;
   } catch (error) {
     process.stdout.write(
-      `::error::nested actions are unchecked: ${error instanceof Error ? error.message : String(error)}\n`,
+      `::error::nested actions are unchecked: ${disarmLogCommands(String(error))}\n`,
     );
     return "error";
   } finally {

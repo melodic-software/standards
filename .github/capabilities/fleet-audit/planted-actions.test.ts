@@ -103,12 +103,15 @@ test(
 test("a nested reference cannot give the runner a log command", needsZizmor, (t) => {
   const nested = compositeCalling('"acme/nested@##[add-mask]v4"');
   const broken = `${nested}"::stop-commands::planted": [\n`;
-  for (const text of [nested, broken]) {
-    const run = auditPlanted(t, workflowCalling(`acme/called@${SHA}`), {
-      called: { [`${SHA}:action.yml`]: text },
-    });
+  const called = `acme/called@${SHA}`;
+  for (const [uses, text] of [
+    [called, nested],
+    [called, broken],
+    ['"planted\\n\\x85::stop-commands::planted"', ""],
+  ] as const) {
+    const run = auditPlanted(t, workflowCalling(uses), { called: { [`${SHA}:action.yml`]: text } });
     assert.equal(run.result?.passed, false, run.log);
-    assert.doesNotMatch(run.log, /##\[|^\s*::(?!error::|group::|endgroup::)/mu);
+    assert.doesNotMatch(run.log, /##\[|^[\s\x85]*::(?!error::|group::|endgroup::)/mu);
   }
 });
 
