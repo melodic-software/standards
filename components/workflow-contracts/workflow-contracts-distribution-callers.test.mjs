@@ -350,8 +350,9 @@ test("every online link-check caller is managed for exactly the repository it na
 test("every public target with an agent that can publish evidence gets a caller that deletes it", () => {
   const publishers = ["ad-hoc-agent-caller", "pr-unblock-caller", "work-implement-caller"];
   const targets = Object.entries(manifest.targets).filter(
-    ([target, { managed }]) =>
-      isPublicTarget(target) && managed.some((name) => publishers.includes(name)),
+    ([target, definition]) =>
+      isPublicTarget(target) &&
+      readManagedComponents(manifest, definition).some((name) => publishers.includes(name)),
   );
   assert.ok(targets.length > 0);
   for (const [target] of targets) {
