@@ -22,13 +22,8 @@ repositories. It sets five rules:
 These rules only relax or repeat zizmor's defaults, so reading this file cannot add a
 finding to a repository.
 
-`zizmor` recognizes `.github/workflows/actions.lock`
-([workflow lockfiles](https://docs.zizmor.sh/usage/#workflow-lockfiles)) and `parallel:` step blocks
-([parallel steps](https://docs.zizmor.sh/usage/#parallel-step))
-under this config with no additional overrides. A tag that the lockfile covers is no
-`unpinned-uses` finding in a workflow. In a composite action (`action.yml`) it stays one, because
-[a lockfile does not cover those](https://docs.zizmor.sh/usage/#workflow-lockfiles). Org-wide lockfile adoption and
-workflow authoring conventions live in
+`zizmor` reads [`parallel:` step blocks](https://docs.zizmor.sh/usage/#parallel-step)
+under this config with no additional overrides. Workflow authoring conventions live in
 [`standards/engineering/github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md).
 
 ## Ignored callers
@@ -116,7 +111,10 @@ The local check-cmd takes this file from origin's default branch, as last fetche
 in the standards clone (`STANDARDS_DIR`, else
 `<ghq root>/github.com/melodic-software/standards`). Without `--config`, zizmor
 finds no config in a repository that keeps no copy and audits under its own
-defaults, which flag every first-party `@main` ref.
+defaults, which flag every first-party `@v1` ref.
+
+`ref-pin` accepts any tag or branch, so zizmor cannot tell `@v1` from `@main`. The
+[`require-sha-pins`](../policy-ratchets/README.md#rules) ratchet refuses `@main`.
 
 ## Fleet sweep
 
@@ -190,14 +188,13 @@ action or workflow.
 ## Verification
 
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
-and `fixtures/`. A first-party reusable and a first-party composite action on `@main` and `@v1`, a
+and `fixtures/`. A first-party reusable and a first-party composite action on `@v1`, a
 GitHub action and a third-party action pinned to a commit, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
 synced ignored callers, while the same trigger in another file fails. A vendor or third-party
-tag (`fixtures/bad/`) fails unless `actions.lock` covers it, and inside a composite action it fails
-even then. A 3-day cooldown fails too. A configless control run
-flags the first-party refs and these four callers; it fails once
-zizmor's defaults change, which is the trigger to recheck this policy.
+tag (`fixtures/bad/`) fails, and so does one inside a composite action. A 3-day
+cooldown fails too. A configless control run flags the first-party refs and these four callers; it
+fails once zizmor's defaults change, which is the trigger to recheck this policy.
 
 [`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts)
 plants a called action with a nested tag. The audit reports it, and no longer once the tag is

@@ -58,20 +58,13 @@
       "sourceStandard": "components/issue-body-contract/README.md"
     },
     {
-      "id": "actions-lock-narrow",
-      "target": "content",
-      "analyzer": "actions-lock-narrow",
-      "pathGlobs": [
-        ".github/workflows/*.yml",
-        ".github/workflows/*.yaml",
-        ".github/actions/**/action.yml",
-        ".github/actions/**/action.yaml",
-        "scripts/**",
-        ".github/scripts/**"
-      ],
-      "message": "`gh actions-lock` invoked without `--no-narrow`.",
-      "fixGuidance": "Run `gh actions-lock --no-narrow --no-interactive` so vendor major tags stay readable in workflow YAML per standards/engineering/github-actions-workflows.md in melodic-software/standards.",
-      "notAFix": "a hand edit of the lock file, or an exception.",
+      "id": "workflow-lockfile",
+      "target": "path",
+      "pattern": "^\\.github/workflows/actions\\.lock$",
+      "pathGlobs": [".github/workflows/**"],
+      "message": "A workflow lockfile makes zizmor accept every tag it lists.",
+      "fixGuidance": "Delete `.github/workflows/actions.lock` and pin each action of another publisher by commit per standards/engineering/github-actions-workflows.md in melodic-software/standards.",
+      "notAFix": "another path for the lockfile, or an exception.",
       "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {

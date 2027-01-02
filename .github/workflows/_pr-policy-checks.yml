@@ -242,7 +242,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/planted-actions.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/refused-reviews/rerun-reviews.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
+            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/ci-tools/check-contract-versions.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/planted-actions.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/model-release/file-new-model-issue.test.ts .github/capabilities/refused-reviews/rerun-reviews.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
@@ -327,6 +327,12 @@ jobs:
         run: |
           npm ci --prefix "$CI_WORKFLOWS_DIR" --ignore-scripts --no-audit --no-fund
           node .github/capabilities/ci-tools/check-caller-tests.ts
+      - name: Run the contract check in every version in use with the rules of this change
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/capabilities/ci-tools/check-contract-versions.ts
 
   check-core-languages:
     name: Check Core Languages
@@ -439,6 +445,9 @@ jobs:
           - name: Test the shared files tool
             if: ${{ !cancelled() }}
             run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
+          - name: Test the handling of version skew between the checkouts
+            if: ${{ !cancelled() }}
+            run: node --test --config-file=harness/node-test.config.json --test-skip-pattern='Lefthook refreshes' components/preflight-providers/checkout-version-skew.test.mjs
           - name: Test the worktree reaper against Windows processes
             if: ${{ !cancelled() && runner.os == 'Windows' }}
             run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh

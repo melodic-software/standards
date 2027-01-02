@@ -10,17 +10,6 @@ const INLINE_LABEL_RE = new RegExp(
   "u",
 );
 
-function matchesActionsLock(text) {
-  const command = /\bgh\s+actions-lock\b(?!\\?`)/gu;
-  const optionOrEnd = /--no-narrow|$/gmu;
-  while (command.test(text)) {
-    optionOrEnd.lastIndex = command.lastIndex;
-    if (optionOrEnd.exec(text)[0] === "") return true;
-    command.lastIndex = optionOrEnd.lastIndex;
-  }
-  return false;
-}
-
 function matchesFloatingRunner(text) {
   if (!LATEST_LABEL_RE.test(text)) return false;
   const runsOn = /\bruns-on:/gu;
@@ -34,7 +23,6 @@ function matchesFloatingRunner(text) {
 }
 
 export const STATEMENT_ANALYZERS = Object.freeze({
-  "actions-lock-narrow": { mention: /actions-lock/u, matches: matchesActionsLock },
   "floating-runner-latest": { mention: LATEST_LABEL_RE, matches: matchesFloatingRunner },
   "known-account-id": {
     mention: KNOWN_ACCOUNT_ID_RE,

@@ -281,7 +281,7 @@ const REVIEW_CONCURRENCY = `    concurrency:
       cancel-in-progress: true
 `;
 const VERIFY_TRIGGER_JOB = `  verify-trigger:
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 `;
 
 function reviewWorkflow(
@@ -294,10 +294,10 @@ function reviewWorkflow(
   workflow_dispatch:
 jobs:
   resolve-review-trigger:${legacy ? "\n    needs: [verify-trigger]" : ""}
-    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1
   ${job}:
     needs: ${needs}
-${concurrencyYaml}    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+${concurrencyYaml}    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1
 ${legacy ? VERIFY_TRIGGER_JOB : ""}`;
 }
 

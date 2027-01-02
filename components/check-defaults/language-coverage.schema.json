@@ -37,6 +37,10 @@
               "minLength": 1
             }
           },
+          "content": {
+            "description": "What the content must be, or the name does not count as excluded. empty: size 0. binary: the program file calls it binary, or it is a Git LFS pointer. template: the type that the template renders is checked, or excluded itself.",
+            "enum": ["empty", "binary", "template"]
+          },
           "reason": {
             "$ref": "#/$defs/reason"
           }
@@ -164,6 +168,11 @@
               "pattern": "^[a-z][a-z0-9._-]*$"
             }
           },
+          "projectGlob": {
+            "description": "The project file that the tools need. A file counts as checked only with such a file in its folder or in a folder above it.",
+            "type": "string",
+            "pattern": "^[^/]+$"
+          },
           "noCommitHook": {
             "type": "object",
             "additionalProperties": false,
@@ -178,6 +187,12 @@
             }
           },
           "capabilities": {
+            "description": "A language without a formatter, a linter and a type check is not checked: it belongs in exclude.",
+            "anyOf": [
+              { "properties": { "formatter": { "type": "string" } } },
+              { "properties": { "linter": { "type": "string" } } },
+              { "properties": { "typecheck": { "type": "string" } } }
+            ],
             "type": "object",
             "additionalProperties": false,
             "required": ["formatter", "linter", "typecheck", "deadCode", "suppressionRatchet"],

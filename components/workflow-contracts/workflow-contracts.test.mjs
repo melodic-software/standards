@@ -81,8 +81,8 @@ test("auditRepository admits ubuntu-slim role fallbacks while enforcing action c
   const lightRoleExpr = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
   const hostedLightRoleExpr = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
   const jobs = [
-    `  light-role:\n    runs-on: ${lightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/typos@main`,
-    `  hosted-light-role:\n    runs-on: ${hostedLightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/shellcheck@main`,
+    `  light-role:\n    runs-on: ${lightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/typos@v1`,
+    `  hosted-light-role:\n    runs-on: ${hostedLightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/shellcheck@v1`,
   ].join("\n");
   const cleanRoot = await consumer({ "ci.yml": `jobs:\n${jobs}\n` });
   assert.deepEqual(await auditRepository({ root: cleanRoot }), []);
@@ -93,7 +93,7 @@ test("auditRepository admits ubuntu-slim role fallbacks while enforcing action c
       "  light-role:",
       `    runs-on: ${lightRoleExpr}`,
       "    steps:",
-      "      - uses: melodic-software/ci-workflows/.github/actions/unlisted-action@main",
+      "      - uses: melodic-software/ci-workflows/.github/actions/unlisted-action@v1",
       "",
     ].join("\n"),
   });

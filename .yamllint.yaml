@@ -1,5 +1,6 @@
 rules:
-  anchors: enable
+  anchors:
+    forbid-unused-anchors: true
   comments:
     level: warning
     min-spaces-from-content: 1

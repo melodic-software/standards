@@ -4,7 +4,6 @@ import test from "node:test";
 import { automation, runCommand, usePullRequest, workflowOf } from "./test-repository.mjs";
 
 const CONFIG = "ci/settings.json";
-const MUTATION_REPORT = "reports/mutation.json";
 const SAMPLE = ".github/workflows/a.yml";
 const LINE_LIMIT = 2;
 
@@ -17,7 +16,6 @@ function runOnPullRequest(t, { base = {}, head = {}, options = {} }) {
     "--root": rootDir,
     "--config": CONFIG,
     "--base-ref": "main",
-    "--mutation-report": MUTATION_REPORT,
     ...options,
   }).flat();
   const run = runCommand("--json", ...args);
@@ -41,11 +39,9 @@ test("a clean change exits 0 with a report that is ok", (t) => {
     mode: "enforcing",
     blockingFindings: [],
     advisoryFindings: [],
-    mutationReport: report.mutationReport,
     configSource: `refs/remotes/origin/main:${CONFIG}`,
     filesScanned: 2,
   });
-  assert.equal(report.mutationReport.status, "skip");
 });
 
 test("a violation exits 1 with a report that is not ok", (t) => {
@@ -67,17 +63,6 @@ test("--mode advisory exits 0 and moves the violation to the advisory findings",
   assert.equal(report.mode, "advisory");
   assert.deepEqual(report.blockingFindings, []);
   assert.deepEqual(rulesAndFiles(report.advisoryFindings), FINDING);
-});
-
-test("--mutation-report adds its surviving mutants to the report", (t) => {
-  const mutants = [{ file: SAMPLE, line: 1, status: "Survived" }];
-  const { status, stderr, report } = runOnPullRequest(t, {
-    head: { [SAMPLE]: workflowOf(1), [MUTATION_REPORT]: JSON.stringify({ mutants }) },
-  });
-  assert.equal(status, 0, stderr);
-  assert.equal(report.mutationReport.status, "reported");
-  assert.equal(report.mutationReport.survived, 1);
-  assert.deepEqual(rulesAndFiles(report.advisoryFindings), [["diff-surviving-mutants", SAMPLE, 1]]);
 });
 
 test("settings that are invalid only at the base give configWarning and the shipped defaults", (t) => {

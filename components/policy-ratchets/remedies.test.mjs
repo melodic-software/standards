@@ -154,6 +154,18 @@ const REMEDIES = [
   },
   {
     rule: "require-sha-pins",
+    name: "shared action @main require-sha-pins",
+    violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
+    fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
+  },
+  {
+    rule: "require-sha-pins",
+    name: "other own action @main require-sha-pins",
+    violation: workflow("      - uses: melodic-software/tools/.github/actions/setup@main"),
+    fixed: workflow(`      - uses: melodic-software/tools/.github/actions/setup@${SHA} # v1.2.3`),
+  },
+  {
+    rule: "require-sha-pins",
     name: "vendor action require-sha-pins",
     violation: workflow("      - uses: actions/checkout@main"),
     fixed: workflow(`      - uses: actions/checkout@${SHA} # v7.0.1`),
@@ -426,10 +438,12 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     `actions/checkout@${SHA.slice(0, 7)}`,
     "actions/checkout@develop",
     "melodic-software/ci-workflows/.github/actions/setup@develop",
+    "melodic-software/ci-workflows/.github/actions/setup@main",
     "melodic-software/ci-workflows/.github/actions/setup@v2",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v2",
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1.0.0",
+    "melodic-software/standards/.github/actions/sync@main",
     "melodic-software/standards/.github/workflows/run-checks.yml@v1",
     "third-party/action@v1",
   ];
@@ -438,18 +452,7 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     assert.equal(finding?.rule, "require-sha-pins");
     assert.match(
       finding.message,
-      /Not a fix: a short SHA, @main on a reusable workflow, another branch, or any other tag of a shared or third-party action or workflow\.$/u,
+      /or with @v1 for melodic-software\/ci-workflows actions and reusable workflows\. Not a fix: a short SHA, @main, another branch, or any other tag of a shared or third-party action or workflow\.$/u,
     );
   }
-});
-
-test("following the surviving mutant message clears the finding", () => {
-  const reportFor = (status) =>
-    evaluatePolicyRatchets({
-      files: [],
-      mutationReport: { mutants: [{ file: "src/total.js", line: 3, status }] },
-    }).advisoryFindings;
-  const [survivor] = reportFor("Survived");
-  assert.match(survivor.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
-  assert.deepEqual(reportFor("Killed"), []);
 });

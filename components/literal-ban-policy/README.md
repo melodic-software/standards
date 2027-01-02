@@ -38,7 +38,7 @@ For a rule of `policy.json`:
 - In a workflow or action file, which may hold no comments: an entry in `checks.ratchets.bannedLiteralExceptions` of `automation.json`, described in the [`policy-ratchets` README](../policy-ratchets/README.md#rules). This command reads it too: from the commit of `--base`, or from the working tree without `--base`.
 - In any other file: that entry, or `literal-ban: allow <rule-id> <category>: <why>` on the line or directly above it. The [`no-suppression-growth`](../policy-ratchets/README.md#rules) ratchet blocks a new one without a category and a reason.
 
-`internal-version-qualifier` judges the file name, so only an entry can except it.
+A rule with `target: path` (`internal-version-qualifier`, `workflow-lockfile`) judges the file name, so only an entry can except it.
 
 An entry that the `policy-ratchets` refuse, such as one without a category or a link, is an error here too; at the commit of `--base` it excepts nothing, and the other entries still count.
 
@@ -61,7 +61,7 @@ Machine-specific paths have no rule here, because the [home folder rule](../left
 - **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`.
-- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
+- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
 - **Operational fit:** Read-only, with no network calls.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
