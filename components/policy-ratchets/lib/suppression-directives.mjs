@@ -92,7 +92,7 @@ export const DIRECTIVES = [
     wholeFile: /nocheck/u,
     reasonHome: "anywhere",
   }),
-  directive("biome", ["js", "css", "html"], "biome-ignore(?:-all|-start)?", {
+  directive("biome", ["js", "css", "html", "yaml"], "biome-ignore(?:-all|-start)?", {
     rules: String.raw`\s+(?<rules>[\w/-]+(?:\([^)]*\))?(?:\s+[\w/-]+(?:\([^)]*\))?)*)(?=\s*:)`,
     wholeFile: /^biome-ignore-/u,
     reasonHome: "anywhere",

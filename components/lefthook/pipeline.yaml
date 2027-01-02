@@ -106,7 +106,7 @@ pre-commit:
             glob:
               - "*.awk"
               - "**/*.awk"
-            fail_text: "Correct the Awk syntax at each file:line above, or install the missing tool. Not a fix: renaming the .awk file."
+            fail_text: "Correct the Awk syntax at each file:line above, correct the name of each function that no tracked .awk file defines or stage the .awk file that defines it, or install the missing tool. Not a fix: renaming the .awk file, or an empty function of that name."
           - name: standards-lint-systemd
             tags:
               - lint
@@ -117,7 +117,11 @@ pre-commit:
             glob:
               - "*.{service,socket,timer}"
               - "**/*.{service,socket,timer}"
-            fail_text: "Correct the setting or section that systemd-analyze names above, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
+              - "{service,socket,timer}.d/*.conf"
+              - "**/{service,socket,timer}.d/*.conf"
+              - "*.{service,socket,timer}.d/*.conf"
+              - "**/*.{service,socket,timer}.d/*.conf"
+            fail_text: "Correct the setting or section that systemd-analyze names above, in the unit or in its drop-in file, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
     - name: standards-pipeline
       group:
         piped: true
