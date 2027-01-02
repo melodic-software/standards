@@ -1,13 +1,5 @@
 {
   "permissions": {
-    "deny": [
-      "command(gh pr merge --admin)",
-      "command(gh release create)",
-      "command(gh release new)",
-      "command(gh release upload)",
-      "command(git credential fill)",
-      "command(msedge.exe)",
-      "command(chrome.exe)"
-    ]
+    "deny": ["command(gh pr merge --admin)", "command(git credential fill)"]
   }
 }
