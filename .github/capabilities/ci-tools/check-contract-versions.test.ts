@@ -244,6 +244,42 @@ test("a version that gives no verdict with the rules before is not blamed on thi
   assert.match(errors[0] ?? "", /says nothing about the rules\. Fix: re-run this job/u);
 });
 
+const TOO_STRICT: Rules = {
+  ...RULES_OF_2446,
+  requiredSections: [...RULES_OF_2446.requiredSections, "Fix"],
+};
+
+test("a change that repairs rules which refused every finished text passes", () => {
+  const { status, stdout, stderr } = check(TOO_STRICT, writeRules(RULES_OF_2446), {
+    repositories: "current",
+  });
+  assert.equal(status, 0, stdout + stderr);
+});
+
+test("a text that was refused before this change is not blamed on it", () => {
+  const template = RULES_OF_2446.template.replace("In a few sentences.", "In two sentences.");
+  const { status, stdout, stderr } = check(
+    TOO_STRICT,
+    { [TEMPLATE]: template },
+    { repositories: "current" },
+  );
+  assert.equal(status, 1, stderr);
+  assert.match(
+    stdout,
+    /^::error .*It already refused a finished text with the rules before this change, so this change is not the cause\./mu,
+  );
+});
+
+test("a change of the manifest that leads to the rules runs every version", () => {
+  const { status, stdout, stderr } = check(
+    RULES_OF_2446,
+    { "components/preflight-providers/manifest.json": "{}" },
+    { repositories: "current" },
+  );
+  assert.equal(status, 0, stdout + stderr);
+  assert.match(stdout, /^the untouched template, .*: fail, expected fail$/mu);
+});
+
 test("rules that a version cannot read fail as a fault of this change", () => {
   const policy = { schemaVersion: 3, body: { requiredSections: RULES_OF_2446.requiredSections } };
   const { status, stdout, stderr } = check(

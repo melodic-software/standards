@@ -64,7 +64,8 @@ and aggregates into the required `CI Status` check
   PRs changing `components/`, `distribution/`, or `harness/` fail if a
   `ci-workflows` test that passes on base regresses.
 - **Contract versions ([`check-contract-versions.ts`](.github/capabilities/ci-tools/check-contract-versions.ts)):**
-  PRs changing `policy.json` or the pull request template run `PR Check Contract`
+  PRs changing `policy.json`, the pull request template or the
+  `preflight-providers` manifest that leads to them run `PR Check Contract`
   in every version that a public repository calls or locks. A finished text in
   the new form and one in the form before this change must pass, and the
   untouched template must fail, both before and after the template syncs. The

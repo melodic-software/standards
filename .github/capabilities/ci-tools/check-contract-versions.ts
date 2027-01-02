@@ -15,6 +15,7 @@ import { type Caller, checkOutStandards, clonePublicRepositories, git } from "./
 const THIS_CHECK = ".github/capabilities/ci-tools/check-contract-versions.ts";
 const POLICY = "components/pr-convention-policy/policy.json";
 const TEMPLATE = "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md";
+const MANIFEST = "components/preflight-providers/manifest.json";
 const CI_WORKFLOWS = `${OWNER}/ci-workflows`;
 const CONTRACT_CHECK = ".github/actions/pr-require-checks/check-contract/run.sh";
 const CALLED_CHECK =
@@ -38,11 +39,13 @@ interface Rules {
   readonly commit: string;
 }
 
+type Verdict = "pass" | "fail";
+
 interface ContractCase {
   readonly name: string;
   readonly body: string;
   readonly template: string;
-  readonly expected: "pass" | "fail";
+  readonly expected: Verdict;
 }
 
 interface ActionsLock {
@@ -195,17 +198,21 @@ function findVersions(directory: string, synced: Caller): Version[] | undefined 
   }
 }
 
-function canRun(version: Version, baseCase: ContractCase, baseRules: Rules): boolean {
-  const { result, log } = runContractCheck(version, baseCase, baseRules);
-  if (result === "pass" || result === "fail") return true;
+function runBefore(version: Version, baseCase: ContractCase, rules: Rules): Verdict | undefined {
+  const { result, log } = runContractCheck(version, baseCase, rules);
+  if (result === "pass" || result === "fail") return result;
   process.exitCode = 1;
   process.stdout.write(
     `${quoteLog(log)}\n::error title=Callers::PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${version.repositories.join(", ")}, gives no verdict (${result}) even with the rules before this change, as shown above. So this says nothing about the rules. Fix: re-run this job, because a download may have failed. If it fails again, move those repositories to a version that works. Not a fix: removing this check.\n`,
   );
-  return false;
+  return undefined;
 }
 
-function reportVersion(version: Version, cases: readonly ContractCase[], rules: Rules): void {
+function reportVersion(
+  version: Version,
+  cases: readonly ContractCase[],
+  { rules, before }: { readonly rules: Rules; readonly before: Verdict },
+): void {
   const users = version.repositories.join(", ");
   const wrong: string[] = [];
   for (const contractCase of cases) {
@@ -218,8 +225,12 @@ function reportVersion(version: Version, cases: readonly ContractCase[], rules: 
   }
   if (wrong.length === 0) return;
   process.exitCode = 1;
+  const advice =
+    before === "pass"
+      ? "Fix: keep what that version reads, or first move those repositories to a version that accepts both forms."
+      : "It already refused a finished text with the rules before this change, so this change is not the cause. Fix: restore what that version reads, or move those repositories to a version that works.";
   process.stdout.write(
-    `::error title=Callers::With the rules of this change, PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${users}, gives the wrong result for ${wrong.join("; ")}, as shown above. Fix: keep what that version reads, or first move those repositories to a version that accepts both forms. Not a fix: removing this check.\n`,
+    `::error title=Callers::With the rules of this change, PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${users}, gives the wrong result for ${wrong.join("; ")}, as shown above. ${advice} Not a fix: removing this check.\n`,
   );
 }
 
@@ -227,7 +238,7 @@ function main(): void {
   const branch = (process.env.BASE_REF ?? "").replace(/^refs\/heads\//u, "");
   if (!branch) return;
   const base = git(".", "merge-base", `origin/${branch}`, "HEAD").trim();
-  const scope = [POLICY, TEMPLATE, THIS_CHECK];
+  const scope = [POLICY, TEMPLATE, MANIFEST, THIS_CHECK];
   if (git(".", "diff", "--name-only", base, "HEAD", "--", ...scope) === "") return;
 
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "contract-"));
@@ -260,9 +271,8 @@ function main(): void {
       process.stdout.write(
         `PR Check Contract ${version.commit}, used in ${version.repositories.join(", ")}\n`,
       );
-      if (canRun(version, baseCase, { standards, commit: base })) {
-        reportVersion(version, cases, { standards, commit });
-      }
+      const verdict = runBefore(version, baseCase, { standards, commit: base });
+      if (verdict) reportVersion(version, cases, { rules: { standards, commit }, before: verdict });
     }
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
