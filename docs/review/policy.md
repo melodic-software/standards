@@ -1,6 +1,6 @@
 # Review policy
 
-Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
+Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, Dependabot tiers, trusted-actor lists, and workflow contracts). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
 
 ## Risk
 
@@ -10,7 +10,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 ## Architecture
 
 - **Federated ownership boundaries:** Keep org policy choices and git hooks and scripts that need no agent tool here ([Ownership boundaries](../../README.md#ownership-boundaries)); keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); add only the synced copies that [ADR 0012](../adr/0012-keep-shared-code-in-one-home-and-reference-it-at-a-recorded-commit.md) allows, and keep each synced component either byte-for-byte managed or wholly locally owned, never patched.
-- **Cohesive component slices:** Each capability under `components/<capability>/` owns its docs, schemas, fixtures, and contract tests. All workflow-caller, destination-path, repo-contract, runner-policy, markdown, and context-budget tests must pass.
+- **Cohesive component slices:** Each capability under `components/<capability>/` owns its docs, schemas, fixtures, and contract tests. All workflow-caller, destination-path, repo-contract, workflow-contracts, markdown, and context-budget tests must pass.
 
 ## Decisions
 

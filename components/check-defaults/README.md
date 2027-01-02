@@ -20,9 +20,9 @@ So a repository states only what differs. In a pull request the stricter of the 
 
 A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
-## Command timing
+## Performance regression
 
-`commandTiming` holds the numbers of [command timing](../command-timing/README.md#verdict): how often a command is timed before and after a change, and which slowdown fails.
+`performanceRegression` holds the numbers of the [performance regression](../performance-regression/README.md#verdict) check: how often a command is timed before and after a change, and which slowdown fails.
 
 ## What is not here
 

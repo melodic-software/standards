@@ -48,7 +48,7 @@ Set top-level `concurrency` and `defaults.run.shell` in the workflow that owns t
 Update all coupled sites in the same rollout:
 
 1. **Required checks:** Renaming a required check blocks merges with `mergeStateStatus: BLOCKED`. Keep `CI Status` as the sole required check; renaming it requires dual-reporting, switching the `github-iac` ruleset, then removing the alias.
-2. **Runner policy:** Add the new reusable path contract in `components/runner-policy/policy.json` before consumers switch.
+2. **Workflow contracts:** Add the new reusable path contract in `components/workflow-contracts/policy.json` before consumers switch.
 3. **Synced files:** Change the destination in `distribution/sync-manifest.yml` and run `node distribution/dest-paths.mjs write`; the sync deletes the old path.
 4. **`workflow_run` triggers:** Update `workflows:` when a triggering workflow's `name:` changes.
 5. **Ghost runs:** Delete old deleted-workflow runs after no open branch/PR references the old file.
@@ -66,7 +66,7 @@ Update all coupled sites in the same rollout:
 | --- | --- |
 | Workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
 | Runner role of a job | [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection) |
-| Reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
+| Reusable workflow approval by path | [workflow-contracts](../workflow-contracts/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
 | Dependabot configuration for Actions and package roots | [dependabot-policy](../dependabot-policy/README.md) |
 | Blocking hand edits to sync-managed files | [managed-files-guard](../managed-files-guard/README.md) |

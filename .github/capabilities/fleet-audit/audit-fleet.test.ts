@@ -322,7 +322,7 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     ".github/zizmor.yaml",
     "components/zizmor",
     "components/dependabot-policy",
-    "components/runner-policy",
+    "components/workflow-contracts",
   ]) {
     fs.cpSync(path.join(REPO_ROOT, source), path.join(root, source), {
       recursive: true,
@@ -339,7 +339,7 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     "components/dependabot-policy/policy.schema.json",
     "components/dependabot-policy/dependabot-policy.schema.json",
     "components/dependabot-policy/dependabot-policy.mjs",
-    "components/runner-policy/policy-input.mjs",
+    "components/workflow-contracts/policy-input.mjs",
   ]) {
     fs.appendFileSync(path.join(root, input), "\n");
     const after = computeStandardsAuditHash(root);

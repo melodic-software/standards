@@ -109,12 +109,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool
@@ -174,12 +174,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool

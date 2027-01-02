@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import { MAIN_FLOAT_PREFIX } from "./slices/constants.mjs";
 import {
   BASE_POLICY,
@@ -13,6 +12,7 @@ import {
   SECRET_REUSABLE_REFERENCE,
   SHA,
 } from "./test-helpers.mjs";
+import { auditRepository, ConfigurationError } from "./workflow-contracts.mjs";
 
 const { audit, repository } = createTestHarness(test);
 
@@ -185,7 +185,7 @@ test("a reusable path without a contract is refused, and both fixes the finding 
       {
         rule: "runner-target-contract",
         message:
-          "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/runner-policy/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
+          "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/workflow-contracts/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
       },
     ],
   );

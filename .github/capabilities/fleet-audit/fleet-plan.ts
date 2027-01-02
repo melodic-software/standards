@@ -44,7 +44,7 @@ const AUDIT_CONFIG_FILES = [
   "components/dependabot-policy/dependabot-policy.schema.json",
   "components/dependabot-policy/policy.json",
   "components/dependabot-policy/policy.schema.json",
-  "components/runner-policy/policy-input.mjs",
+  "components/workflow-contracts/policy-input.mjs",
 ] as const;
 const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";
 const MERGE_CONFIG_SCRIPT = ".github/actions/resolve-zizmor-config/merge-config.mjs";

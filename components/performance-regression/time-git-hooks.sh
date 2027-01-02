@@ -51,12 +51,12 @@ while IFS= read -r hook; do
       command="git -C {side} push -q --dry-run origin HEAD:refs/heads/hook-timing"
       ;;
     *)
-      echo "check-defaults.json: commandTiming.gitHooks names $hook, but only pre-commit and pre-push can be timed. Fix: remove it there or add its command here. Not a fix: leaving the hook untimed." >&2
+      echo "check-defaults.json: performanceRegression.gitHooks names $hook, but only pre-commit and pre-push can be timed. Fix: remove it there or add its command here. Not a fix: leaving the hook untimed." >&2
       exit 1
       ;;
   esac
   node "$here/compare-times.mjs" --trees "$trees" --hook "$hook" --prepare "$prepare" "$command" || failed=1
-done < <(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).commandTiming.gitHooks.join("\n")' \
+done < <(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).performanceRegression.gitHooks.join("\n")' \
   "$here/../check-defaults/check-defaults.json")
 for side in base change; do
   [[ "$hooks_from" == --hooks-from-tree ]] || break

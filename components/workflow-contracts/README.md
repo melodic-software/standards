@@ -1,4 +1,4 @@
-# GitHub Actions runner policy
+# Workflow contracts
 
 Checks what a workflow passes to a reusable workflow (inputs, secrets, permissions and the ref it pins) and which inputs and outputs of the shared `ci-workflows` actions it uses. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`).
 
@@ -11,8 +11,8 @@ Which machine a job may name is a separate rule with a separate owner: `check-ru
 ## Usage
 
 ```sh
-npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
-node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .
+npm ci --prefix "$STANDARDS_PATH/components/workflow-contracts"
+node "$STANDARDS_PATH/components/workflow-contracts/workflow-contracts.mjs" --root .
 ```
 
 `--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy.

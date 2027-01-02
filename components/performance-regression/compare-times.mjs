@@ -76,7 +76,7 @@ function main() {
   });
   const [command] = positionals;
   const defaults = JSON.parse(readFileSync(DEFAULTS, "utf8"));
-  const limits = defaults.commandTiming;
+  const limits = defaults.performanceRegression;
   const { base, change, seconds, percent, isSlower } = judge(
     measure({ command, ...values }, limits.pairs),
     limits,
