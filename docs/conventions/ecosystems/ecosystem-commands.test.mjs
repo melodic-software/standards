@@ -278,6 +278,22 @@ function findRequiresOverrideProblems(record, sharedRecord, sharedFile) {
     );
 }
 
+function findDriftedRequiresProbeProblems(record, sharedRecord, sharedFile) {
+  const sharedRequires = sharedRecord.requires ?? {};
+  const ownRequires = record.requires ?? {};
+  return COMMAND_KEYS.filter(
+    (key) => Array.isArray(ownRequires[key]) && Array.isArray(sharedRequires[key]),
+  ).flatMap((key) => {
+    const sharedByName = new Map(sharedRequires[key].map(({ name, probe }) => [name, probe]));
+    return ownRequires[key]
+      .filter(({ name, probe }) => sharedByName.has(name) && sharedByName.get(name) !== probe)
+      .map(
+        ({ name }) =>
+          `requires.${key} probe "${name}" differs from ${sharedFile}. Fix: copy the exact probe string from ${sharedFile}, or give a different probe its own name. Not a fix: letting a copied probe drift.`,
+      );
+  });
+}
+
 const SHARED_START = `rc=0; clone="\${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; `;
 const OWN_START = 'rc=0; merged="$(mktemp -d)"; ';
 const SHARED_END = ' rm -rf -- "$merged"; test "$rc" -eq 0';
@@ -342,6 +358,7 @@ function findTeamProblems(file, text) {
     ...findUnreadPaths(text),
     ...findUnsharedReads(record, OWN_START),
     ...findRequiresOverrideProblems(record, shared.record, sharedFile),
+    ...findDriftedRequiresProbeProblems(record, shared.record, sharedFile),
     ...findOwnerProblems({ ...shared.record, ...record }, findTeamPaths),
     ...findVersionProblems(record, text),
   ]);
@@ -671,6 +688,13 @@ const OWN_FAULTS = [
     change: ["requires:\n  check-cmd: null\n", ""],
     problem:
       /overrides check-cmd, which docs\/conventions\/ecosystems\/typescript\.org\.yaml lists under requires.*Fix: /u,
+  },
+  {
+    name: "a copied requires probe that drifted from the org record",
+    record: "yaml",
+    change: ['cat-file -e "refs/remotes/origin/HEAD:', 'cat-file -t "refs/remotes/origin/HEAD:'],
+    problem:
+      /requires\.check-cmd probe "a melodic-software\/ci-workflows checkout" differs from docs\/conventions\/ecosystems\/yaml\.org\.yaml\. Fix: /u,
   },
 ];
 

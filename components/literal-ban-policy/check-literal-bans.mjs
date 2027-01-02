@@ -13,7 +13,7 @@ import { ALLOW_MARKER_RE, DEFAULT_POLICY_PATH, findExceptionProblems } from "./l
 import { CONFIG_PROBE_ORDER, isWorkflowOrAction } from "./lib/repository-paths.mjs";
 import { STATEMENT_ANALYZERS } from "./lib/statement-analyzers.mjs";
 
-const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+export const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*(?:[\s/]|$))/;
 
 const isText = (value) => typeof value === "string" && /\S/u.test(value);
