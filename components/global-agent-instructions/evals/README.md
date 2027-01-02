@@ -8,7 +8,7 @@ They answer one question: is a proposed text of [`instructions.md`](../instructi
 2. If agents already do it without the rule, don't add it.
 3. Test with and without the rule, then repeat on new tasks.
 4. Run the whole text through the final test.
-5. Repeat for each new model.
+5. Repeat for each new model. [`on-claude-model-release.yml`](../../../.github/workflows/on-claude-model-release.yml) opens an issue when a Claude model is released.
 
 Write the hypothesis, the threshold and the stop rule down before the first run, and never change them after seeing results.
 
