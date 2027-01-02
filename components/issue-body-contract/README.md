@@ -2,12 +2,14 @@
 
 [`contract.json`](contract.json) is the one record of what an org issue body holds. It defines each
 section once: heading, when it is required, description, and `lines`, each with an `id` and a `label`.
+A section whose instruction depends on the type has `descriptions` instead of `description`, with one
+text for each type that uses it.
 `missing` is the text of the state to write while the content of a section or line is missing; the
 states stand in [`policy.json`](../pr-convention-policy/README.md#the-standard). Per issue type (bug,
 feature, task), it lists the sections, the template and the native issue type. `templateComment` is
 the comment at the top of every template, also of the pull request template.
 `comments.actionRequired` is the pinned comment for what a person must do: its heading, its
-description and the label of each kind of item. The `description` of a section names that comment as
+description and the label of each kind of item. An instruction of a section names that comment as
 `{actionRequired}`, and the generators put the heading there. Everything that writes or checks an
 issue body reads the contract:
 

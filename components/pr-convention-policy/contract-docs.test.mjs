@@ -165,12 +165,24 @@ test("the guide links to the rules for orders and awaited persons and reads no i
   for (const part of ["Work status", "fields.json"]) assert.ok(!guide.includes(part), part);
 });
 
+test("the guide leaves the purpose of a feature or a task to the owner", () => {
+  assert.match(
+    renderGuide(policy, contract).replaceAll("\n", " "),
+    /only the owner changes `Summary` and `Motivation` of a feature or a task\./u,
+  );
+});
+
 test("the guide defines a section once and names the types that use it", () => {
   const text = renderGuide(policy, {
     headingLevels: [2],
     comments: contract.comments,
     sections: {
       shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
+      split: {
+        heading: "Split",
+        requiredFrom: "never",
+        descriptions: { a: "See {actionRequired}.", b: "Other." },
+      },
       one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
       two: {
         heading: "Two",
@@ -178,19 +190,32 @@ test("the guide defines a section once and names the types that use it", () => {
         lines: [{ id: "version", label: "Version", description: "Number.", missing: "Unknown" }],
       },
       "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
+      summary: { heading: "Result", requiredFrom: "never", description: "What." },
+      motivation: { heading: "Reason", requiredFrom: "never", description: "Why." },
     },
     types: {
-      a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
+      a: {
+        name: "A",
+        about: "First.",
+        template: "a.md",
+        nativeType: "Bug",
+        sections: ["shared", "split"],
+      },
       b: {
         name: "B",
         about: "Second.",
         template: "b.md",
         nativeType: "Task",
-        sections: ["shared", "one", "two"],
+        sections: ["shared", "split", "one", "two"],
       },
     },
   });
   assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
+  assert.ok(
+    text.includes(
+      `- \`Split\` (optional; every type):\n  - A: See ${contract.comments.actionRequired.heading}.\n  - B: Other.\n`,
+    ),
+  );
   assert.match(text, /- `One` \(optional; B; a `<details>` block .*\): Single\./u);
   assert.ok(
     text.includes(

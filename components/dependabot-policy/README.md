@@ -13,8 +13,6 @@ Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `s
 - `ci-workflows` `pr-automerge-dependabot-fleet.yml`: reads `trustTiers`, `autoMerge.ecosystems` and `autoMerge.reviewOnly` to decide what merges.
 - `ci-workflows` `review-pull-request.yml`: reads the same keys to decide which Dependabot pull requests skip AI review.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
-- `ci-workflows` `repin-actions-lock`, which `sync-standards.yml` runs: reads `autoMerge.publishers`, `cooldownDays` and `fastTrack` to decide which official action releases a lockfile takes, and when.
-- `ci-workflows` `check-managed-files`: passes it to the same lockfile code to check the lock changes of a standards sync pull request.
 
 This analyzer runs only from this repository: `lint:dependabot-policy` checks `standards` itself in CI, and [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml) checks the default branch of every active repository. No other repository runs it on a pull request.
 
@@ -32,7 +30,7 @@ Each `updates` entry in `.github/dependabot.yml` must:
 
 Each `autoMerge.reviewOnly` entry of the repository that `--repository` names must be in a directory that an `updates` entry covers (`review-only-directory-unused`).
 
-Action pinning rules follow [ADR-0014](../../docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md) (enforced by [zizmor `unpinned-uses`](../zizmor/README.md)). Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
+Action pinning rules follow [ADR-0014](../../docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md) (enforced by [zizmor `unpinned-uses`](../zizmor/README.md)).
 
 ### Cooldown by change class
 
@@ -42,10 +40,7 @@ The 7 days are for updates that merge without a person. [zizmor](https://docs.zi
 
 ### Fast track
 
-`fastTrack` exempts specific updates from cooldown soak (repos list them in `cooldown.exclude`), while keeping all merge-tier rules, `CI Status`, and `reviewOnly` gates intact:
-
-- `github-actions`: `anthropics/*`
-- `own`: `melodic-software/*` in any ecosystem
+A zero-cooldown tier (`own`, `platform`) takes no soak: repos list its patterns in `cooldown.exclude`. All merge-tier rules, `CI Status`, and `reviewOnly` gates still apply.
 
 Tools Dependabot cannot update (CLIs, `gh` extensions, WinGet and mise packages) move through `ci-workflows` `bump-versions`. There the fast track is every CLI or app its official vendor publishes: GitHub (`gh`, `github/*` extensions), Microsoft (Azure CLI, PowerShell, VS Code, WSL and other Microsoft-published WinGet packages), Docker (Docker Desktop), Anthropic and OpenAI. A consumer gives each such tool a 1-day cooldown in its bump policy, and the bump merges automatically once the AI review lanes and `CI Status` pass. Verification stays mandatory: the bump checks the release's published checksum, signature or attestation, and a failed check, a changed installer manifest, or a missing attestation the pinned release carried holds the pull request for review. Every other tool keeps its cooldown class (7 days by default, unless its bump policy sets its own `cooldownDays`); only a GitHub-reviewed global security advisory covering the pinned version skips the cooldown, never an unreviewed or repository-only advisory.
 
@@ -58,7 +53,7 @@ Every Dependabot PR is routed automatically across four semantic `trustTiers` in
 - **`ecosystem`** (`autoMergeUpdates: ["patch", "minor"]`, `nonMajorGate: "ai-review"`, `majorGate: "ai-review"`, `skipAiReview: true`): major infrastructure, toolchain, and foundation packages across `github-actions`, `npm`, `nuget`, `pip`, `uv`, and `gomod`.
 - **`community`** (`autoMergeUpdates: []`, `nonMajorGate: "ai-review"`, `majorGate: "ai-review"`, `skipAiReview: false`): default fallback tier for every dependency outside `own`, `platform`, and `ecosystem`.
 
-A tier's `cooldownDays: 0` lets `cooldown.exclude` list its patterns. A tier without it takes the [change-class soak](#cooldown-by-change-class). The merge gates read no release age: the wait is what `dependabot.yml` sets.
+A tier without `cooldownDays: 0` takes the [change-class soak](#cooldown-by-change-class). The merge gates read no release age: the wait is what `dependabot.yml` sets.
 
 Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`, `docker`):
 

@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { sectionHeading, withCommentNames } from "../issue-body-contract/issue-body.mts";
+import { sectionDescription, sectionHeading } from "../issue-body-contract/issue-body.mts";
 import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
 import { validateEvidence } from "./evidence.mjs";
 import { missingTexts, POLICY_PATH } from "./states.mts";
@@ -201,16 +201,22 @@ How large a file in Git may be: [Large files](${STANDARDS_BLOB}/components/max-f
 `;
 }
 
-function renderIssueSection([key, section], types, evidenceKey) {
-  const users = types.filter((type) => type.sections.includes(key));
+function renderIssueSection([key, section], contract, evidenceKey) {
+  const types = Object.entries(contract.types);
+  const users = types.filter(([, type]) => type.sections.includes(key));
   const usedBy =
-    users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
+    users.length === types.length ? "every type" : users.map(([, { name }]) => name).join(", ");
   const folded = section.folded
     ? "; a `<details>` block with this name as its `<summary>`, without a heading"
     : "";
   const evidence = key === evidenceKey ? ` ${EVIDENCE_LINK}` : "";
-  const text = renderGuideLine(section);
-  const lines = (section.lines ?? []).map((line) => `\n  - ${renderGuideLine(line)}`).join("");
+  const text = renderGuideLine({ ...section, description: sectionDescription(section, contract) });
+  const typeTexts = section.descriptions
+    ? users.map(([type, { name }]) => `${name}: ${sectionDescription(section, contract, type)}`)
+    : [];
+  const lines = [...typeTexts, ...(section.lines ?? []).map(renderGuideLine)]
+    .map((line) => `\n  - ${line}`)
+    .join("");
   return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}):${text && ` ${text}`}${evidence}${lines}`;
 }
 
@@ -277,13 +283,7 @@ export function renderGuide(policy, contract) {
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const issueSections = Object.entries(contract.sections)
-    .map(([key, section]) =>
-      renderIssueSection(
-        [key, withCommentNames(section, contract)],
-        types,
-        evidence.places.issue.section,
-      ),
-    )
+    .map((entry) => renderIssueSection(entry, contract, evidence.places.issue.section))
     .join("\n");
   const renderSections = (names) =>
     names
@@ -384,6 +384,8 @@ To file an issue:
 
 Filing an issue does not order its build. Who orders it, and how:
 [Order a build](${ISSUE_TRACKER}#order-a-build).
+After filing, only the owner changes \`${sectionHeading("summary", contract)}\` and \`${sectionHeading("motivation", contract)}\` of a
+feature or a task.
 
 The sections, each defined once:
 

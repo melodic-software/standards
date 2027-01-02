@@ -61,7 +61,7 @@ Machine-specific paths have no rule here, because the [home folder rule](../left
 - **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`.
-- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
+- **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
 - **Operational fit:** Read-only, with no network calls.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
