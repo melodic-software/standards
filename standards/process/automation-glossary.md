@@ -10,7 +10,7 @@ One unit of work in a process, such as **Research** or **Diagnosis**. A step is 
 
 ### Ad hoc run
 
-One run of a **Cloud agent** on a task that whoever starts it writes. A run of a **Lane** does the lane's own job instead.
+One run of a **Cloud agent** on a task that whoever starts it writes. Other **Lanes** do a job that is fixed in advance.
 
 Avoid: on-demand run.
 
@@ -88,7 +88,7 @@ Avoid: capability tier.
 
 ### Orchestration
 
-How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. What starts a run, and when, is its trigger.
+How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. Where agents run, and what may start without asking, is a separate question: [cloud-orchestration.md](cloud-orchestration.md).
 
 ### Proof of concept
 
