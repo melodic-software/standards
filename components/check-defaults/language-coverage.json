@@ -92,7 +92,6 @@
         "**/.shellcheckrc",
         "**/.sqruff",
         "**/52unattended-upgrades-updates",
-        "**/CODEOWNERS",
         "**/dot_minttyrc",
         "**/sshd_config",
         "**/wslconfig"
