@@ -8,6 +8,12 @@ The language of one context: organization automation. A word is here only when t
 
 One unit of work in a process, such as **Research** or **Diagnosis**. A step is something else: a part of a job in GitHub Actions.
 
+### Ad hoc run
+
+One run of a **Cloud agent** on a task that whoever starts it writes. A run of a **Lane** does the lane's own job instead.
+
+Avoid: on-demand run.
+
 ### Automation
 
 The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
@@ -79,6 +85,10 @@ Avoid: credential attempt.
 How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. Each level stands for a model, so a new model release changes one setting.
 
 Avoid: capability tier.
+
+### Orchestration
+
+How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. What starts a run, and when, is its trigger.
 
 ### Proof of concept
 
