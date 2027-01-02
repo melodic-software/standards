@@ -8,6 +8,16 @@ The language of one context: organization automation. A word is here only when t
 
 One unit of work in a process, such as **Research** or **Diagnosis**. A step is something else: a part of a job in GitHub Actions.
 
+### Ad hoc run
+
+One run of a **Cloud agent** on a task that is chosen when the run is started. Other **Lanes** do a job that is fixed in advance.
+
+Avoid: on-demand run.
+
+### Agent client
+
+The interface between a person and their agent sessions. What a person sends through it is a user message and can grant approval.
+
 ### Automation
 
 The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
@@ -29,6 +39,10 @@ A coding agent that runs on remote infrastructure instead of a person's computer
 ### Codebase exploration
 
 Reading our own code, configuration and history to learn how something works and why it is so.
+
+### Cross-session message
+
+A message that one agent session sends to another. It never grants approval.
 
 ### Diagnosis
 
@@ -79,6 +93,10 @@ Avoid: credential attempt.
 How much intelligence a task gets for its time and money: `fast`, `balanced`, `strong` or `frontier`, from least to most. Each level stands for a model, so a new model release changes one setting.
 
 Avoid: capability tier.
+
+### Orchestration
+
+How one task is split over one or more agents: a single agent, subagents or a workflow of many agents. Where agents run, and what may start without asking, is a separate question: [cloud-orchestration.md](https://github.com/melodic-software/standards/blob/main/standards/process/cloud-orchestration.md).
 
 ### Proof of concept
 

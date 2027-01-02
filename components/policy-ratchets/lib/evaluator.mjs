@@ -5,7 +5,6 @@ import {
   evaluateCantFailTests,
   evaluateContextBudgets,
   evaluateDeepParentTraversals,
-  evaluateDiffMutationReport,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
@@ -288,10 +287,6 @@ export function evaluatePolicyRatchets(input) {
 function evaluateRules(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
-  const mutationReport = evaluateDiffMutationReport({
-    mutationReport: input.mutationReport,
-    changedFiles: input.changedFiles,
-  });
   const buckets = { blockingFindings: [], advisoryFindings: [] };
   const baseFiles = Array.isArray(input.baseFiles) ? input.baseFiles : null;
   const bidiFiles = input.bidiFiles ?? input.files;
@@ -339,7 +334,6 @@ function evaluateRules(input) {
       buckets,
     });
   }
-  buckets.advisoryFindings.push(...mutationReport.findings);
   const gdtoolkitTargets = input.trackedPaths
     ? input.trackedPaths.map((filePath) => ({ path: filePath }))
     : [...input.files, ...(input.fixtureFiles ?? [])];
@@ -352,7 +346,6 @@ function evaluateRules(input) {
     mode,
     blockingFindings: buckets.blockingFindings,
     advisoryFindings: buckets.advisoryFindings,
-    mutationReport,
   };
 }
 

@@ -213,17 +213,19 @@ async function selectRepositories({
   }
 }
 
-test("every sync target receives review and unblock or owns a caller with a reason", () => {
+test("every sync target receives the ad hoc agent, review and unblock or owns a caller with a reason", () => {
   const manifest = loadValidatedManifest({ sourceRoot: ROOT });
+  const callers = {
+    "ad-hoc-agent-caller": ".github/workflows/on-ad-hoc-agent.yml",
+    "pr-review-caller": ".github/workflows/on-pull-request-review.yml",
+    "pr-unblock-caller": ".github/workflows/on-pull-request-unblock.yml",
+  };
   const missing = [];
   for (const slug of manifest.targetNames) {
     const paths = managedDestPaths(manifest, slug);
-    for (const lane of ["review", "unblock"]) {
-      const caller = `pr-${lane}-caller`;
+    for (const [caller, destination] of Object.entries(callers)) {
       if (manifest.localByTarget.get(slug).includes(caller)) continue;
-      if (!paths.includes(`.github/workflows/on-pull-request-${lane}.yml`)) {
-        missing.push(`${slug} needs ${caller}`);
-      }
+      if (!paths.includes(destination)) missing.push(`${slug} needs ${caller}`);
     }
   }
   assert.deepEqual(missing, []);

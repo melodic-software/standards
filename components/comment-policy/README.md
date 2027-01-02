@@ -24,7 +24,7 @@ accurate](https://arxiv.org/abs/2601.23059).
 The comment lint's resolver,
 [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), reads it as the `org` layer, below the repository's own
 `automation.json` (`conventions.commentPolicy.*`, canonical) and legacy
-`docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step take their posture and lint level from that
+`docs/conventions/comment-policy.yaml` (fallback during migration). The comment-lint hook and CI step take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. List keys are the union of both files, org entries first; legacy YAML files may
 tighten `comment_lint`, `comment_posture` or `doc_scope`, never
 loosen them. Through `automation.json` (`conventions.commentPolicy`), a repository
@@ -44,7 +44,7 @@ A repository takes this policy in `automation.json` (canonical config home):
 }
 ```
 
-Legacy `docs/conventions/source-control.yaml` (`standards_repository: melodic-software/standards`) remains supported as a fallback during migration (`automation.json` wins when set).
+Legacy `docs/conventions/source-control.yaml` (`standards_repository: melodic-software/standards`) remains supported as a fallback during migration.
 
 The [lint in this repository](../lefthook/comment-lint/comment-lint.sh) then reads the org file from
 this folder as its `org` layer and prints

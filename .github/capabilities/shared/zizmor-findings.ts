@@ -4,8 +4,8 @@ export interface ZizmorFinding {
   ignored?: boolean;
   determinations?: { severity?: string };
   locations?: {
-    symbolic?: { kind?: string; key?: { Local?: { verbatim_path?: string } } };
-    concrete?: { location?: { start_point?: { row?: number } } };
+    symbolic?: { kind?: string; annotation?: string; key?: { Local?: { verbatim_path?: string } } };
+    concrete?: { feature?: string; location?: { start_point?: { row?: number } } };
   }[];
 }
 

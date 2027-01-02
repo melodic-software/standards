@@ -8,13 +8,13 @@ They answer one question: is a proposed text of [`instructions.md`](../instructi
 2. If agents already do it without the rule, don't add it.
 3. Test with and without the rule, then repeat on new tasks.
 4. Run the whole text through the final test.
-5. Repeat for each new model.
+5. Repeat for each new model. [`on-claude-model-release.yml`](../../../.github/workflows/on-claude-model-release.yml) opens an issue when a Claude model is released.
 
 Write the hypothesis, the threshold and the stop rule down before the first run, and never change them after seeing results.
 
 ## Final test
 
-- Both texts run side by side, on the cases that can tell texts apart, 5 tries each.
+- Both texts run side by side, on [the cases that are known to tell texts apart and all cases of the changed rules](#which-cases-run), 5 tries each.
 - A text ships only when the lower one-sided 95 % bound of the difference is above -6 passed cases. The limit is a number of cases and not a share, because a share would let more through with every added case.
 - A single case that falls by 2 or more of 5 gets 30 new tries for each text. A fall of 10 or more counts as a loss, and the text does not ship.
 
@@ -34,7 +34,7 @@ So `ships` does not rule out that a single case got somewhat worse.
 In the cloud, on the subscription of the evals. The text of a branch runs against the text on `main`, or on the branch given as `current-ref`:
 
 ```sh
-gh workflow run maintenance-run-rule-evals.yml -f proposed-ref=my-branch
+gh workflow run maintenance-run-rule-evals.yml -f proposed-ref=my-branch -f changed-topics=naming,evidence
 ```
 
 The input `task` also starts `check-grader.mjs` or `compare-graders.mjs` there.
@@ -42,7 +42,7 @@ The input `task` also starts `check-grader.mjs` or `compare-graders.mjs` there.
 On a computer, with the login of Claude Code:
 
 ```sh
-node components/global-agent-instructions/evals/run.mjs --current current.md --proposed proposed.md --out .work/rule-evals
+node components/global-agent-instructions/evals/run.mjs --current current.md --proposed proposed.md --changed-topics naming,evidence --out .work/rule-evals
 ```
 
 | Result | Exit code | Meaning |
@@ -59,6 +59,10 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 
 A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` and `compare-graders.mjs` don't check the usage.
 
+At the start, `run.mjs` logs the planned agent runs, the workers and the expected duration, and after every 20 agent runs the elapsed time, the speed and the expected end; retests add to the plan once they are known. A GitHub warning appears once when the measured speed misses the deadline, but not before each worker had five runs on average, because the speed looks too low until then.
+
+The expected duration assumes 20 s for each agent run with its grading, divided by the number of workers: [5,120 agent runs took 69 minutes](https://github.com/melodic-software/standards/actions/runs/53263779086) with 24 workers on 2027-01-02.
+
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 
 Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs`](withhold-refused.mjs) therefore asks the scanner of the action `scan-upload` about each answer, together with the grader's reason, before the upload. An answer that the scanner refuses is left out and not masked, and its verdict stays in `results.jsonl`. The summary and `results/left-out.jsonl` name the case, text, try and rule. The action then scans what is left, and nothing is uploaded when it refuses anything or when the scanner fails.
@@ -73,15 +77,17 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 
 ## Which cases run
 
-[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case that always passed or always failed in at least 28 tries cannot tell texts apart, so the final test skips it. A changed case, another tool or a new model has no history and runs until it has one.
+[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case tells texts apart when at least two of its tries passed and two failed. The final test runs these cases and every case of the changed rules.
+
+`--changed-topics` names the changed rules by their case files. One rule can have files with different names, such as `cutover` and `transition`: name all of them, and those with new or reworded cases. The result lists the topics of all cases that did not run.
+
+Run every case with `--cases all` once for each new model and each other tool, and when a rule is removed, because a case that did not run can hide that loss. The final test does not start while more than half of the cases never ran on the model.
 
 Add a finished run, and never edit the file by hand:
 
 ```sh
 node components/global-agent-instructions/evals/history.mjs .work/rule-evals/results/results.jsonl
 ```
-
-A skipped case can still hide a loss when a rule that it depends on is removed. Run every case with `--cases all` for such a change.
 
 ## Tests of the tests
 

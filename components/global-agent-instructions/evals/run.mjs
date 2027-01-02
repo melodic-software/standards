@@ -8,7 +8,8 @@ import { createAgent, createGrader } from "./agents.mjs";
 import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
-import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
+import { createProgress, describePlan } from "./progress.mjs";
+import { createTrial, firstTries, openJobs, runBothTexts } from "./runner.mjs";
 import { createUsageMeter } from "./usage.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
@@ -19,6 +20,7 @@ const { values } = parseArgs({
     proposed: { type: "string" },
     out: { type: "string" },
     cases: { type: "string", default: "" },
+    "changed-topics": { type: "string", default: "" },
     tries: { type: "string", default: String(FIRST_TRIES) },
     agent: { type: "string", default: "claude-code" },
     command: { type: "string" },
@@ -51,8 +53,9 @@ function refuseToStart(directory, reason) {
 }
 
 function chooseCases(all, tested) {
-  if (!values.cases) return selectCases(all, readHistory(), tested);
-  return pickCases(all, values.cases);
+  if (values.cases) return pickCases(all, values.cases);
+  const changedTopics = values["changed-topics"].split(",").filter(Boolean);
+  return selectCases(all, readHistory(), { ...tested, changedTopics });
 }
 
 function openRun(directory, inputs) {
@@ -68,6 +71,12 @@ function openRun(directory, inputs) {
   return run;
 }
 
+function announce(plan) {
+  console.warn(plan);
+  const { GITHUB_STEP_SUMMARY: stepSummary } = process.env;
+  if (stepSummary) appendFileSync(stepSummary, `${plan}\n\n`);
+}
+
 function decide({ stopped, first, fell, retests }, { cases }) {
   const result = compare(first);
   if (stopped || first.length < cases.length || (isFinalTest && retests.length < fell.length)) {
@@ -80,7 +89,7 @@ function decide({ stopped, first, fell, retests }, { cases }) {
 function describe(
   { verdict, difference, lowerBound },
   { stopped, first, retests },
-  { cases, total, tested, rows },
+  { cases, total, tested, rows, skipped },
 ) {
   const list = (counts) =>
     counts.map(({ entry, current, proposed }) => {
@@ -96,6 +105,7 @@ function describe(
       : []),
     `- Difference in passed cases, of ${total}: ${difference.toFixed(2)}, lower bound ${lowerBound.toFixed(2)}`,
     `- Cases that ran: ${first.length} of ${cases.length} chosen`,
+    `- Cases not run, by topic: ${skipped || "none"}`,
     `- Agent runs: ${rows.length}, agent: ${tested.agent}, model: ${tested.model}`,
     `- Cases with a loss that a retest confirmed: ${retests.filter(isLoss).length} of ${retests.length} retested`,
     "",
@@ -126,6 +136,11 @@ if (refusal) refuseToStart(results, refusal);
 const tested = { agent: values.agent, model: firstReply.model };
 const all = loadCases();
 const cases = chooseCases(all, tested);
+const left = all.filter((entry) => !cases.includes(entry));
+const skipped = Object.entries(Object.groupBy(left, ({ topic }) => topic))
+  .map(([topic, { length }]) => `${topic} (${length})`)
+  .join(", ");
+console.warn(`Cases not run, by topic: ${skipped || "none"}`);
 const answers = path.join(values.out, "answers");
 mkdirSync(answers, { recursive: true });
 const run = openRun(results, {
@@ -137,7 +152,16 @@ const run = openRun(results, {
 });
 const resultsFile = path.join(results, "results.jsonl");
 const rows = readJsonLines(resultsFile);
-const planned = cases.length * Number(values.tries) * 2;
+const tries = firstTries(Number(values.tries));
+const workers = Number(values.workers);
+const plan = { runs: openJobs(cases, tries, rows).length, earlier: rows.length, workers };
+announce(describePlan(plan));
+const progress = createProgress({
+  ...plan,
+  endsAt,
+  describeUsage: usage.describe,
+  log: console.warn,
+});
 const trial = createTrial({
   askAgent,
   askGrader: usage.watch(createGrader(values["grader-model"])),
@@ -150,25 +174,24 @@ const trial = createTrial({
     const kept = { run, id, arm, try: number, reason, answer };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
-    if (rows.length % 20 === 0) {
-      console.warn(`${rows.length} of ${planned} agent runs, ${usage.describe()}`);
-    }
+    progress.finishRun();
   },
 });
 const outcome = await runBothTexts({
   cases,
-  tries: firstTries(Number(values.tries)),
+  tries,
   rows,
   trial,
   options: {
-    workers: Number(values.workers),
+    workers,
     endsAt,
     overUsage: usage.reasonToStop,
+    onRetests: progress.addRetests,
     onError: ({ entry, arm }, message) => console.error(`${entry.id} ${arm}: ${message}`),
   },
 });
 const decision = decide(outcome, { cases });
-const summary = describe(decision, outcome, { cases, total: all.length, tested, rows });
+const summary = describe(decision, outcome, { cases, total: all.length, tested, rows, skipped });
 writeFileSync(path.join(results, "summary.md"), summary);
 console.warn(summary);
 process.exitCode = EXIT_CODES[decision.verdict];

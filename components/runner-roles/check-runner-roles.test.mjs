@@ -160,7 +160,7 @@ test("checkRunnerRoles flags bad roles, fallbacks, secrets, permissions, environ
         "    steps:",
         "      - run: echo bad",
         "  caller:",
-        "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
+        "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1",
         "    with:",
         "      runner-role: NONEXISTENT",
         "      runner: ubuntu-24.04",

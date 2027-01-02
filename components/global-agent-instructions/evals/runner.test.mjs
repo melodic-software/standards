@@ -80,9 +80,11 @@ test("a case that falls gets 30 new tries of each text", async () => {
     failing = request.message === "b" && request.rules === "PROPOSED";
     return answered("ok");
   });
-  options.workers = 1;
+  const announced = [];
+  Object.assign(options, { workers: 1, onRetests: (count) => announced.push(count) });
   const { fell, retests } = await start();
-  options.workers = 2;
+  Object.assign(options, { workers: 2, onRetests: undefined });
+  assert.deepEqual(announced, [60]);
   assert.deepEqual(
     fell.map(({ id }) => id),
     ["b"],
@@ -113,6 +115,38 @@ test("both texts of a try run next to each other", () => {
   assert.deepEqual(countTries(cases, firstTries(), []), []);
 });
 
+test("the final test runs the cases known to tell texts apart and all of the changed rules", async () => {
+  const { fingerprint } = await import("./cases.mjs");
+  const [mixed, steady, changed, other] = ["a", "b", "c", "d"].map((id) => ({
+    ...entry(id),
+    topic: id === "c" ? "naming" : "reuse",
+  }));
+  const rows = (one, verdicts) =>
+    verdicts.map((verdict) => ({
+      ...tested,
+      run: "r",
+      id: one.id,
+      case: fingerprint(one),
+      verdict,
+    }));
+  const list = [mixed, steady, changed, other];
+  const passes = Array.from({ length: 28 }, () => "pass");
+  const history = addResults(
+    list,
+    [],
+    [...rows(mixed, [...passes, "fail", "fail"]), ...rows(steady, [...passes, "fail"])],
+  );
+  const select = (...changedTopics) => selectCases(list, history, { ...tested, changedTopics });
+  assert.deepEqual(select("naming"), [mixed, changed]);
+  const newModel = { ...tested, model: "another model", changedTopics: ["naming"] };
+  assert.throws(
+    () => selectCases(list, history, newModel),
+    /4 of 4 cases never ran on .* another model/u,
+  );
+  assert.throws(() => select(), /No topic was named/u);
+  assert.throws(() => select("naming", "typo"), /No case file has the name typo/u);
+});
+
 const rowsOf = (count, verdict, { print, run = "r1" }) =>
   Array.from({ length: count }, () => ({ ...tested, run, id: "a", case: print, verdict }));
 
@@ -121,12 +155,11 @@ test("the history selects by results, and a changed case or a new model starts a
   const print = fingerprint(cases[0]);
   const history = addResults(cases, [], rowsOf(28, "pass", { print }));
   const stateOfFirst = (list, other) => statesOf(list, history, { ...tested, ...other }).get("a");
-  assert.equal(stateOfFirst(cases), "always-passes");
-  assert.equal(stateOfFirst(cases, { model: "another model" }), "unmeasured");
-  assert.equal(stateOfFirst(cases, { agent: "another tool" }), "unmeasured");
-  assert.equal(stateOfFirst([{ ...cases[0], prompt: "changed" }]), "unmeasured");
-  assert.ok(!selectCases(cases, history, tested).some(({ id }) => id === "a"));
-  const more = addResults(cases, history, rowsOf(1, "fail", { print, run: "r2" }));
+  assert.equal(stateOfFirst(cases), "steady");
+  assert.equal(stateOfFirst(cases, { model: "another model" }), "never-ran");
+  assert.equal(stateOfFirst(cases, { agent: "another tool" }), "never-ran");
+  assert.equal(stateOfFirst([{ ...cases[0], prompt: "changed" }]), "never-ran");
+  const more = addResults(cases, history, rowsOf(2, "fail", { print, run: "r2" }));
   assert.equal(statesOf(cases, more, tested).get("a"), "tells-apart");
   assert.throws(
     () => addResults(cases, more, rowsOf(1, "fail", { print })),

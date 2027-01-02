@@ -4,6 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
+import { findCheckoutsDir, VersionSkewError } from "./checkout-version-skew.mjs";
 import { configuredStandardsRoot } from "./configured-checkout.mjs";
 
 const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
@@ -65,14 +66,27 @@ function refreshedCiWorkflowsDir(repoRoot) {
   return askGit(repoRoot, "rev-parse", absolute, "--git-path", CI_WORKFLOWS_HOOK_CHECKOUT);
 }
 
-export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
-  const configured = CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
+const configuredCiWorkflowsDirs = (env) =>
+  CI_WORKFLOWS_ENV_KEYS.map((key) => String(env?.[key] ?? "").trim())
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
-  return (
-    [...configured, refreshedCiWorkflowsDir(repoRoot), ...siblingCiWorkflowsDirs(env)]
-      .filter(Boolean)
-      .map((dir) => path.join(dir, relPath))
-      .find(isRegularFile) ?? ""
-  );
+
+export function throwOnVersionSkew(reason, env, repoRoot) {
+  if (configuredCiWorkflowsDirs(env).length > 0) return;
+  const ciWorkflows = refreshedCiWorkflowsDir(repoRoot);
+  const checkoutsDir = ciWorkflows && findCheckoutsDir(ciWorkflows);
+  if (checkoutsDir) throw new VersionSkewError(reason, checkoutsDir);
+}
+
+export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
+  const found = [
+    ...configuredCiWorkflowsDirs(env),
+    refreshedCiWorkflowsDir(repoRoot),
+    ...siblingCiWorkflowsDirs(env),
+  ]
+    .filter(Boolean)
+    .map((dir) => path.join(dir, relPath))
+    .find(isRegularFile);
+  if (!found) throwOnVersionSkew(`ci-workflows holds no ${relPath}.`, env, repoRoot);
+  return found ?? "";
 }

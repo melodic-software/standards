@@ -28,7 +28,6 @@ const PROGRAM_KINDS = [
   "lua",
   "gdscript",
   "sql",
-  "wgsl",
 ];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
 const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS, "html"];
@@ -93,7 +92,7 @@ export const DIRECTIVES = [
     wholeFile: /nocheck/u,
     reasonHome: "anywhere",
   }),
-  directive("biome", ["js", "css", "html"], "biome-ignore(?:-all|-start)?", {
+  directive("biome", ["js", "css", "html", "yaml"], "biome-ignore(?:-all|-start)?", {
     rules: String.raw`\s+(?<rules>[\w/-]+(?:\([^)]*\))?(?:\s+[\w/-]+(?:\([^)]*\))?)*)(?=\s*:)`,
     wholeFile: /^biome-ignore-/u,
     reasonHome: "anywhere",

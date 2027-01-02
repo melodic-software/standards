@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
+import { runWithFreshCheckouts, VersionSkewError } from "./checkout-version-skew.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
 import {
   adviseOnMissingDependency,
@@ -214,32 +215,32 @@ async function runWorkflowPolicies({ repoRoot, files }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const [runnerPolicy, concurrencyPolicy] = await Promise.all([
-    importEngine("../runner-policy/runner-policy.mjs"),
+  const [workflowContracts, concurrencyPolicy] = await Promise.all([
+    importEngine("../workflow-contracts/workflow-contracts.mjs"),
     importEngine("../concurrency-policy/concurrency-policy.mjs"),
   ]);
-  const [runnerFindings, concurrencyFindings] = await Promise.all([
-    runnerPolicy.auditRepository({ root: repoRoot }),
+  const [contractFindings, concurrencyFindings] = await Promise.all([
+    workflowContracts.auditRepository({ root: repoRoot }),
     concurrencyPolicy.auditRepository({ root: repoRoot }),
   ]);
 
   const matchedSet = Array.isArray(files) ? new Set(files) : null;
   const concurrencyConfigChanged = matchedSet?.has(".github/concurrency-policy.json") ?? false;
-  const keepRunner = (item) => matchedSet === null || !item.file || matchedSet.has(item.file);
+  const keepContract = (item) => matchedSet === null || !item.file || matchedSet.has(item.file);
   const keepConcurrency = (item) =>
     matchedSet === null || concurrencyConfigChanged || !item.file || matchedSet.has(item.file);
 
   const diagnostics = [];
-  for (const item of runnerFindings.filter(keepRunner)) {
+  for (const item of contractFindings.filter(keepContract)) {
     diagnostics.push(
       makeDiagnostic({
         checkId: "workflow-policies",
-        rule: `runner-policy:${item.rule}`,
+        rule: `workflow-contracts:${item.rule}`,
         severity: "error",
         file: item.file,
         message: `${item.job ? `(${item.job}) ` : ""}${item.message}`,
         remediation:
-          "Align workflow job/action references with components/runner-policy/policy.json.",
+          "Align workflow job/action references with components/workflow-contracts/policy.json.",
       }),
     );
   }
@@ -454,7 +455,7 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     files = parseFilesInput([stdinText, ...values.file].join("\n"), repoRoot);
   }
 
-  const diagnostics = await runCheck({
+  const request = {
     checkId: values.check,
     repoRoot,
     files,
@@ -462,7 +463,20 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     visibility: values.visibility,
     env,
     onNote: (note) => stderr.write(`${values.check}: ${note}\n`),
-  });
+  };
+  let diagnostics;
+  try {
+    diagnostics = await runCheck(request);
+  } catch (error) {
+    if (!(error instanceof VersionSkewError)) throw error;
+    const { refusal, run } = await runWithFreshCheckouts(error, request);
+    if (run) {
+      stdout.write(run.stdout);
+      stderr.write(run.stderr);
+      return run.status ?? 2;
+    }
+    diagnostics = [refusal];
+  }
 
   stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
   return diagnostics.some((item) => item.severity === "error") ? 1 : 0;

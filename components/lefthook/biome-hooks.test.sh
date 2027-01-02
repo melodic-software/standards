@@ -133,6 +133,32 @@ check_old_file_with_many_findings() {
 }
 check_old_file_with_many_findings
 
+check_type_that_biome_reads() {
+  local file="$1" valid="$2" broken="$3" job hook_out
+  printf '%s\n' "$valid" >"$enforcing_repo/$file"
+  git -C "$enforcing_repo" add "$file"
+  for job in standards-format-js standards-lint-js; do
+    hook_out="$(run_hook_job "$enforcing_repo" "$job")"
+    assert_exit "$job passes the valid $file" 0 "$?"
+    assert_not_contains "$job reads the valid $file" "$hook_out" 'no files for inspection'
+  done
+  assert_eq "standards-format-js leaves the formatted $file alone" "$valid" "$(cat "$enforcing_repo/$file")"
+  printf '%s\n' "$broken" >"$enforcing_repo/$file"
+  git -C "$enforcing_repo" add "$file"
+  for job in standards-format-js standards-lint-js; do
+    hook_out="$(run_hook_job "$enforcing_repo" "$job")"
+    assert_exit "$job refuses the broken $file" 1 "$?"
+    assert_contains "$job names the broken $file" "$hook_out" "$file"
+  done
+  git -C "$enforcing_repo" rm -qf "$file"
+}
+check_type_that_biome_reads icon.svg \
+  $'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">\n  <title>Dot</title>\n  <path d="M0 0h1v1z" />\n</svg>' \
+  '<svg xmlns="http://www.w3.org/2000/svg"><title>Dot</title><path d="M0 0"</svg>'
+check_type_that_biome_reads demo.code-workspace \
+  $'{\n  // The root folder.\n  "folders": [{ "path": "." }]\n}' \
+  '{ "folders": ['
+
 check_biome_gate() {
   local label="$1" checks="$2" expected="$3" job hook_out hook_rc
   local settings_file="${4:-automation.json}" unformatted='console.log( "debug" )'
@@ -335,7 +361,7 @@ check_layered_biome_config() {
   assert_exit "$label: the repository file overrides an org rule" 0 "$?"
   printf 'import { load } from "./loader.ts";\n\nload();\n' >"$dir/floating.ts"
   hook_out="$(run_biome_job "$dir" standards-lint-js)"
-  assert_exit "$label: the commit hook leaves a rule that follows imports to the push check" 0 "$?"
+  assert_exit "$label: the pre-commit hook leaves a rule that follows imports to the pre-push hook" 0 "$?"
   hook_out="$(cd "$dir" && sh "$root/components/biome/biome.sh" lint floating.ts 2>&1)"
   assert_exit "$label: biome.sh applies a rule that follows imports" 1 "$?"
   assert_contains "$label: the rule that follows imports is named" "$hook_out" 'lint/nursery/noFloatingPromises'

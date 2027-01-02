@@ -8,7 +8,6 @@
     "schemaVersion",
     "scheduleInterval",
     "cooldownDays",
-    "fastTrack",
     "maxOpenPullRequests",
     "requireGroups",
     "trustTiers",
@@ -18,11 +17,6 @@
     "interval": { "enum": ["daily", "weekly", "monthly"] },
     "ecosystemName": {
       "enum": ["github-actions", "npm", "pip", "uv", "nuget", "dotnet-sdk", "gomod", "docker"]
-    },
-    "publisherGlobs": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*/\\*$" }
     },
     "updateKind": { "enum": ["patch", "minor", "zero-minor", "major"] },
     "gateKind": { "enum": ["none", "ai-review", "human-review"] },
@@ -124,17 +118,6 @@
         "major": { "type": "integer", "minimum": 1 }
       }
     },
-    "fastTrack": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["reviewed", "basis", "github-actions", "own"],
-      "properties": {
-        "reviewed": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-        "basis": { "type": "string", "minLength": 1 },
-        "github-actions": { "$ref": "#/$defs/publisherGlobs" },
-        "own": { "$ref": "#/$defs/publisherGlobs" }
-      }
-    },
     "maxOpenPullRequests": { "type": "integer", "minimum": 1 },
     "requireGroups": { "type": "boolean" },
     "trustTiers": {
@@ -158,21 +141,6 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/ecosystemName" }
-        },
-        "publishers": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*/\\*$" },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["tier", "reviewed", "basis"],
-            "properties": {
-              "tier": { "enum": ["auto", "review"] },
-              "reviewed": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-              "basis": { "type": "string", "minLength": 1 }
-            }
-          }
         },
         "reviewOnly": {
           "type": "array",

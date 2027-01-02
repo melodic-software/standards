@@ -501,6 +501,7 @@ test("the platform tests run at the same time, and each one also when the other 
   assert.deepEqual(conditions, [
     [
       ["Test the shared files tool", "!cancelled()", undefined],
+      ["Test the handling of version skew between the checkouts", "!cancelled()", undefined],
       [
         "Test the worktree reaper against Windows processes",
         "!cancelled() && runner.os == 'Windows'",
@@ -565,7 +566,7 @@ async function listLoadedFiles(programs) {
   return [...files];
 }
 
-test("a lane starts when a file changes that its shared hooks or its push checks load", async () => {
+test("a lane starts when a file changes that its pre-commit or pre-push hooks load", async () => {
   const jobs = await readWorkflowJobs("_ci.yml");
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
   const groups = Object.entries(readFilterGroups(detectStep.with.filters));

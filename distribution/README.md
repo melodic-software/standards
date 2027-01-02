@@ -22,7 +22,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 | Start | Targets |
 | --- | --- |
-| Every night, 06:17 UTC | Public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). On Mondays, every public target. Private targets too, unless they are paused. |
+| Every night, 06:17 UTC | Public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). Private targets too, unless they are paused. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. |
 
 `PRIVATE_TARGETS_PAUSED` in the workflow pauses the private targets, because a pull request there uses paid Actions minutes. It is on while `WORKFLOWS_DISABLED` pauses the workflows of private repositories. Set it to `"false"` when they run again.
@@ -35,13 +35,11 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 `targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
 
-The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a managed file reaches a skipped target the next night. After a fix in a file that `shared-files.json` fetches, or in the target itself, start the sync by hand. After a fix in a `ci-workflows` action or workflow, [re-run all jobs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#behavior-of-reusable-workflows-when-re-running-jobs) of the failed workflow once `v1` has moved. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
 Every hour, [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) keeps one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`). The issue names and links the failed checks and says how to tell whether the repair belongs here or in the target. A new failed run adds a comment. The issue closes once the pull request passes and can merge, or is gone.
 
 The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
-
-A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off; [`apply-sync-components`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/apply-sync-components) reads that input from the start event.
 
 ## Lifecycle
 
@@ -75,7 +73,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` ([`components/runner-policy/README.md`](../components/runner-policy/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Workflow contracts:** Not synced. `run-checks.yml@v1` runs `components/workflow-contracts/` from `standards@main` ([`components/workflow-contracts/README.md`](../components/workflow-contracts/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** Repositories without `.golangci.yml` read this repo's root `.golangci.yml` at run time ([`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml)); `go-analysis` still syncs a copy to `dotfiles`.
 - **Managed-files guard:** Runs inline in `run-checks.yml@v1` and gates `CI Status` ([`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md)).
 
@@ -103,5 +101,6 @@ Before enrolling private repositories into autonomous cloud automation callers (
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
+| `asset-library` | `0` (no work implementation) | `assets/*/versions/**` | Only the ad hoc agent, started by hand; stored versions never change |
 | `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work implementation) |
 | `game-studio` | `0` (no work implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review and auto-fix are on; keep `work-implement` off until a first run passes |

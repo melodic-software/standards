@@ -12,7 +12,7 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_TESTS_DISABLED`, `PR_REVIEW_DISABLED`, `PR_REVIEW_STATUS_DISABLED`,
-  `SECURITY_REVIEW_DISABLED`), the master switch for GitHub
+  `SECURITY_REVIEW_DISABLED`), the kill switch for GitHub
   Actions (`WORKFLOWS_DISABLED`) and per-provider kill
   switches (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
   `GOOGLE_PROVIDER_DISABLED`) follow
@@ -47,11 +47,11 @@ owns names in general; this file owns only on/off switches.
   use it in place of the organization's value. Repository enrollment
   (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
-- **A repository's own value wins for stage opt-outs, provider kill switches,
-  and capability opt-ins that declare `overrideScopes`.**
-  `overrideScopes` names the other scope that may also define the switch. Where
-  both define it, GitHub uses the repository's value, so a switch set at the
-  organization doesn't reach a repository that has its own. Repositories may set
+- **A repository's own value overrides the organization's for stage opt-outs,
+  provider kill switches, and capability opt-ins that declare `overrideScopes`.**
+  `overrideScopes` names the other scope that may also define the switch. A
+  switch set at the organization doesn't reach a repository that has its own.
+  Repositories may set
   `*_PROVIDER_DISABLED` kill switches locally for a provider they don't need,
   or opt a single repository into or out of an organization-scoped capability
   opt-in such as `MERGE_QUEUE_SELECTIVE_CI_ENABLED`.
@@ -93,7 +93,7 @@ person).
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`disabled`) | Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution. |
 | `WORKFLOWS_DISABLED` | Organization | Kill switch | On (`enabled`) | Kill switch for GitHub Actions: jobs that start by themselves are skipped, also in shared workflows. A skipped required check counts as passed, so a pull request can merge without its checks; after switching it off again, run the required checks on main. A run that a person starts by hand still works, except for the ad hoc agent. PR Check Contract keeps running, so hold labels still block a merge. No AI review starts; the status Pull Request Review then says that the change was not reviewed and does not block the merge. Unset leaves every workflow on. |
 | `PR_TESTS_DISABLED` | Organization | Stage opt-out | On (`enabled`) | Leaves out the tests, which are the checks that execute the code, in pull request runs. Static analysis still runs, the merge queue runs the tests before the merge, and a run that a person starts by hand runs them too. Meant for private repositories, where each run costs minutes. Unset runs the tests in pull requests. |
-| `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Kill switch for the AI reviews of pull requests, for the organization or one repository. While it is on, no AI review starts, and the status Pull Request Review says that nobody reviewed the change and does not block the merge. Findings and holds still block the commit they were given for; a new commit gets past them. Use it while the reviewers are down for longer, so that reviews do not keep failing. Unset leaves the reviews on. |
+| `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Turns off every AI review of pull requests, for the organization or one repository. While it is on, no AI review starts, and the status Pull Request Review says that nobody reviewed the change and does not block the merge. Findings and holds still block the commit they were given for; a new commit gets past them. Use it while the reviewers are down for longer, so that reviews do not keep failing. Unset leaves the reviews on. |
 | `PR_REVIEW_STATUS_DISABLED` | Organization | Stage opt-out | On (`enabled`) | Leaves out the commit status Pull Request Review after a passing review and in the merge queue. The reviews still run. It also leaves out the status of a change that was not reviewed because the AI review is down. A review that does not pass and the label needs-human still write the status, so the switch can only block a merge: where a repository requires the status, a commit without it waits. Meant for private repositories that do not require it, where each run costs minutes. Unset always writes the status. |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Turns off only the AI security review; a security-sensitive change then waits for the approval of the owner. To turn off every AI review, use PR_REVIEW_DISABLED. Unset leaves the security review on. |
 | `ANTHROPIC_PROVIDER_DISABLED` | Organization | Kill switch | On (`enabled`) | Kill switch disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |

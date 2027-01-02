@@ -33,6 +33,18 @@ findings='.[] | select(.ident == "unpinned-uses") | .locations[]
 err="$(mktemp)"
 trap 'rm -f -- "$err"' EXIT
 
+audit() {
+  local dir=$1
+  shift
+  rc=0
+  out="$("${ZIZMOR:-zizmor}" --offline --no-progress --color=never --format=json --no-ignores \
+    --collect=all "$@" --config "$config" -- "$dir" 2>"$err")" || rc=$?
+  case "$rc" in
+    0 | 11 | 12 | 13 | 14) audited=true ;;
+    *) audited=false ;;
+  esac
+}
+
 status=0
 for dir in "$@"; do
   dir="${dir%/}"
@@ -43,23 +55,20 @@ for dir in "$@"; do
     continue
   }
   if [[ -z "$(find "$dir" -path "$dir/.git" -prune -o -type f \( \
-    -path "$dir/.github/workflows/*.yml" -o -path "$dir/.github/workflows/*.yaml" \
+    -path "$dir/*.github/workflows/*.yml" -o -path "$dir/*.github/workflows/*.yaml" \
     -o -name action.yml -o -name action.yaml \) -print -quit)" ]]; then
     printf 'NO-INPUTS: %s\n' "$repo"
     continue
   fi
-  rc=0
-  out="$("${ZIZMOR:-zizmor}" --offline --no-progress --color=never --format=json --no-ignores \
-    --collect=all --config "$config" -- "$dir" 2>"$err")" || rc=$?
-  case "$rc" in
-    0 | 11 | 12 | 13 | 14) ;;
-    *)
-      printf 'sweep: zizmor exited %s on %s\n' "$rc" "$repo" >&2
-      cat "$err" >&2
-      status=2
-      continue
-      ;;
-  esac
+  audit "$dir" --strict-collection
+  valid=$audited
+  if [[ $valid == false ]]; then
+    printf 'sweep: zizmor exited %s on %s\n' "$rc" "$repo" >&2
+    cat "$err" >&2
+    status=2
+    audit "$dir"
+    [[ $audited == true ]] || continue
+  fi
   lines="$(jq -r --arg dir "$dir" "$findings" <<<"$out")" || {
     printf 'sweep: unreadable zizmor output for %s\n' "$repo" >&2
     status=2
@@ -68,7 +77,7 @@ for dir in "$@"; do
   if [[ -n "$lines" ]]; then
     while IFS= read -r line; do printf 'UNPINNED: %s: %s\n' "$repo" "$line"; done <<<"$lines"
     [[ $status -eq 2 ]] || status=1
-  else
+  elif [[ $valid == true ]]; then
     printf 'CLEAN: %s\n' "$repo"
   fi
 done

@@ -422,8 +422,7 @@ function listSharedWorkflowBaseline(rootDir, headFiles) {
 }
 
 function collectBaseSnapshot(rootDir, headFiles, { listChangedFiles, readBlobs, baseTree }) {
-  const changedFiles = listChangedFiles();
-  const changedSet = new Set(changedFiles);
+  const changedSet = new Set(listChangedFiles());
   const knownFiles = headFiles.filter(
     ({ path: filePath }) => baseTree.get(filePath)?.type === "blob",
   );
@@ -443,7 +442,7 @@ function collectBaseSnapshot(rootDir, headFiles, { listChangedFiles, readBlobs, 
     if (!baseTree.has(filePath)) baseFiles.push(file);
   }
   const { files, fixtureFiles } = separateFixtures(baseFiles);
-  return { baseFiles: files, baseFixtureFiles: fixtureFiles, changedFiles };
+  return { baseFiles: files, baseFixtureFiles: fixtureFiles };
 }
 
 function readChangedPaths(rootDir, revision) {
@@ -483,13 +482,6 @@ export function collectChanges(
     })),
   );
   return { ...head, baseFiles: base.files, baseFixtureFiles: base.fixtureFiles };
-}
-
-function loadMutationReport(rootDir, reportPath) {
-  if (!reportPath) return undefined;
-  const full = path.isAbsolute(reportPath) ? reportPath : path.join(rootDir, reportPath);
-  if (!existsSync(full)) return undefined;
-  return parseJson(readFileSync(full, "utf8"), reportPath);
 }
 
 function collectWholeTree(rootDir, comparisonCommit, source) {
@@ -712,7 +704,6 @@ export function runPolicyRatchets(options = {}) {
     options.staged && needsTestCommitHelpers
       ? collectStagedHelpers(rootDir, files, sources, comparedSnapshots)
       : { baseSnapshots: comparedSnapshots };
-  const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
   const evaluateWith = (ratchets) =>
@@ -727,7 +718,6 @@ export function runPolicyRatchets(options = {}) {
           ...helpers,
           gitBinaryPaths,
           ...baseSnapshot,
-          ...(mutationReport ? { mutationReport } : {}),
           ratchets,
           mode,
         }),
@@ -767,7 +757,6 @@ const VALUE_FLAG_KEYS = new Map([
   ["--root", "rootDir"],
   ["--config", "configPath"],
   ["--base-ref", "baseRef"],
-  ["--mutation-report", "mutationReportPath"],
 ]);
 
 const BOOLEAN_FLAG_KEYS = new Map([
@@ -827,7 +816,6 @@ export function parseArguments(argv, env = process.env) {
     configPath: env.AUTOMATION_CONFIG_PATH || "",
     baseRef: env.BASE_REF || "",
     mode: VALID_MODES.has(env.POLICY_RATCHETS_MODE) ? env.POLICY_RATCHETS_MODE : "auto",
-    mutationReportPath: env.MUTATION_REPORT_PATH || "",
     pullRequestMergeCommit: PULL_REQUEST_MERGE_REF_PATTERN.test(env.GITHUB_REF ?? "")
       ? env.GITHUB_SHA
       : "",

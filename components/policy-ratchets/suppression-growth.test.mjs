@@ -50,7 +50,7 @@ test("a new suppression without a category and a reason blocks at its own line",
   assert.deepEqual(blockedPlaces(t, { base, head }), ["a.sh:2"]);
 });
 
-test("GDScript, SQL, and WGSL suppressions block without a reason and pass with one", (t) => {
+test("GDScript and SQL suppressions block without a reason and pass with one", (t) => {
   const cases = [
     [
       "a.gd",
@@ -72,13 +72,6 @@ test("GDScript, SQL, and WGSL suppressions block without a reason and pass with 
       "SELECT 1 -- noqa: CP01\n",
       "SELECT 1 -- noqa: CP01 false-positive: vendor keyword casing\n",
       "query.sql:1",
-    ],
-    [
-      "shader.wgsl",
-      "fn main() {}\n",
-      "@diagnostic(off, derivative_uniformity) fn main() {}\n",
-      "// outside-limit: screen-space quad guarantees uniform control flow\n@diagnostic(off, derivative_uniformity) fn main() {}\n",
-      "shader.wgsl:1",
     ],
   ];
   for (const [file, baseContent, unexplained, explained, expectedPlace] of cases) {
@@ -595,6 +588,26 @@ test("the message for a workflow leads to an entry that clears every rule", () =
   const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
   assert.deepEqual(evaluate("", entry), []);
 });
+
+for (const file of ["settings.yml", WORKFLOW_PATH]) {
+  test(`a Biome directive in ${file} needs a category and a reason`, () => {
+    const evaluate = (...comment) => {
+      const yaml = (...lines) => [...lines, "on: push", ""].join("\n");
+      const files = [{ path: file, content: yaml(...comment) }];
+      const baseFiles = [{ path: file, content: yaml() }];
+      return evaluatePolicyRatchets({ files, baseFiles, changes: { files, baseFiles } })
+        .blockingFindings;
+    };
+    for (const marker of ["biome-ignore", "biome-ignore-all"]) {
+      const [finding, ...others] = evaluate(`# ${marker} format: because`);
+      assert.deepEqual(others, []);
+      assert.equal(finding?.rule, RULE);
+      assert.match(finding.message, /write "<category>: <why>" on the same line/u);
+      assert.match(finding.message, /an entry in a config file instead/u);
+      assert.deepEqual(evaluate(`# ${marker} format: false-positive: an aligned table`), []);
+    }
+  });
+}
 
 for (const folder of ["fixtures", "testdata"]) {
   test(`only the literal-ban markers of a ${folder} folder are counted`, (t) => {

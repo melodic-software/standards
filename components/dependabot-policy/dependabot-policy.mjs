@@ -15,7 +15,7 @@ import {
   parseUniqueJson,
   readOptionalJson,
   validateAgainstSchema,
-} from "../runner-policy/policy-input.mjs";
+} from "../workflow-contracts/policy-input.mjs";
 
 export { ConfigurationError, parseUniqueJson };
 
@@ -110,11 +110,6 @@ function entryKey(entry) {
   return `${entry["package-ecosystem"]}:${location}`;
 }
 
-function fastTrackList(policy, name) {
-  const value = policy.fastTrack[name];
-  return Array.isArray(value) ? value : [];
-}
-
 function zeroCooldownTierPatterns(policy, ecosystem) {
   return Object.values(policy.trustTiers ?? {})
     .filter((tier) => tier.cooldownDays === 0)
@@ -166,15 +161,7 @@ function cooldownClassFindings(key, entry, policy) {
       ),
     );
   }
-  const allowed = new Set([
-    ...fastTrackList(policy, ecosystem),
-    ...zeroCooldownTierPatterns(policy, ecosystem),
-  ]);
-  if (ecosystem === "github-actions") {
-    for (const pattern of fastTrackList(policy, "own")) {
-      allowed.add(pattern);
-    }
-  }
+  const allowed = new Set(zeroCooldownTierPatterns(policy, ecosystem));
   const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const exclude = Array.isArray(cooldown?.exclude) ? cooldown.exclude : [];
   const outside = [...new Set(exclude)]
@@ -336,13 +323,9 @@ function githubActionsContractFindings(key, entry, policy) {
     );
   }
   if (contract.requireCooldownExclude) {
-    const expectedExclude = [
-      ...new Set([
-        ...fastTrackList(policy, "github-actions"),
-        ...fastTrackList(policy, "own"),
-        ...zeroCooldownTierPatterns(policy, "github-actions"),
-      ]),
-    ].sort(compareCodeUnits);
+    const expectedExclude = [...new Set(zeroCooldownTierPatterns(policy, "github-actions"))].sort(
+      compareCodeUnits,
+    );
     const exclude = Array.isArray(entry.cooldown?.exclude) ? entry.cooldown.exclude : [];
     const missingExclude = expectedExclude.filter((pattern) => !exclude.includes(pattern));
     if (missingExclude.length > 0) {

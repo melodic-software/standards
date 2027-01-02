@@ -41,7 +41,7 @@ A tool may depend on a standard; a standard never depends on a tool, because [de
 A consumer takes the rule in the first way that fits and keeps no list of its own:
 
 1. **Read it at run time:** automation and agents that can reach the source. A run that cannot read it stops.
-2. **Fetch it at a recorded commit, or generate it:** anything that ships to others or must work offline. A check fails when the result differs from the source.
+2. **Fetch it at a pinned commit, or generate it:** anything that ships to others or must work offline. A check fails when the result differs from the source.
 3. **Link it:** pages for readers.
 
 A tool that other organizations use takes their rule from their configuration or documents. Its built-in default applies only where they name none.

@@ -31,8 +31,6 @@ export {
 const BYTES_PER_KB = 1024;
 const BUDGET_REMEDY =
   "Fix: move detail to a file that is read on demand and link to it in one line. Not a fix: cutting rules, terse shorthand, or raising the budget.";
-const MUTANT_REMEDY =
-  "Fix: add an assertion that fails when the code is changed this way. Not a fix: a test that runs the line without checking its result.";
 const DEEP_PARENT_TRAVERSAL_RE = /(?:\.\.[\\/]){3,}/gu;
 const SOURCE_OR_CONFIG_EXT_RE = /\.(?:[cm]?js|[cm]?ts|py|go|sh|bash|ps1|ya?ml|json)$/u;
 const SKIP_SCAN_FILE_RE =
@@ -319,102 +317,6 @@ export function evaluateDeepParentTraversals(files, mode = DEFAULT_RATCHETS.noDe
   return Object.freeze(findings);
 }
 
-function skippedMutationReport() {
-  return Object.freeze({
-    status: "skip",
-    detected: 0,
-    survived: 0,
-    total: 0,
-    scopedFiles: Object.freeze([]),
-    findings: Object.freeze([]),
-  });
-}
-
-function buildMutationReport({ detected, survived, total, scopedFiles, findings }) {
-  if (total <= 0) return skippedMutationReport();
-  return Object.freeze({
-    status: findings.length === 0 ? "clean" : "reported",
-    detected,
-    survived,
-    total,
-    scopedFiles: Object.freeze([...scopedFiles]),
-    findings: Object.freeze(findings),
-  });
-}
-
-function formatMutantFinding(file, survivedCount, detail) {
-  const mutatorPrefix = detail?.mutator ? `[${detail.mutator}] ` : "";
-  const message = detail
-    ? `surviving diff mutant: ${mutatorPrefix}${detail.description ?? "mutant escaped changed-file tests"}. ${MUTANT_REMEDY}`
-    : `${String(survivedCount)} surviving mutant(s) in changed file. ${MUTANT_REMEDY}`;
-  return Object.freeze({
-    rule: "diff-surviving-mutants",
-    severity: "warning",
-    file,
-    ...(typeof detail?.line === "number" ? { line: detail.line } : {}),
-    survivedCount,
-    message,
-  });
-}
-
-function collectFromMutantRecords(mutants, changedSet) {
-  let detected = 0;
-  let survived = 0;
-  let total = 0;
-  const scopedFiles = new Set();
-  const findings = [];
-  for (const record of mutants) {
-    const norm = normalizePath(record.file);
-    if (changedSet !== null && !changedSet.has(norm)) continue;
-    scopedFiles.add(norm);
-    total += 1;
-    const status = String(record.status ?? "")
-      .trim()
-      .toLowerCase();
-    if (status === "killed" || status === "timeout") {
-      detected += 1;
-    } else if (status === "survived" || status === "nocoverage") {
-      survived += 1;
-      findings.push(formatMutantFinding(norm, 1, record));
-    }
-  }
-  return buildMutationReport({ detected, survived, total, scopedFiles, findings });
-}
-
-function pushEntryMutantFindings(norm, entry, fileSurvived, findings) {
-  if (Array.isArray(entry.survivingMutants) && entry.survivingMutants.length > 0) {
-    for (const detail of entry.survivingMutants) {
-      findings.push(formatMutantFinding(norm, 1, detail));
-    }
-    return;
-  }
-  if (fileSurvived > 0) findings.push(formatMutantFinding(norm, fileSurvived));
-}
-
-function evaluatePerFileMutationReport(files, changedSet) {
-  const scoped = changedSet
-    ? files.filter((entry) => changedSet.has(normalizePath(entry.path)))
-    : files;
-  let detected = 0;
-  let survived = 0;
-  let total = 0;
-  const scopedFiles = [];
-  const findings = [];
-  for (const entry of scoped) {
-    const norm = normalizePath(entry.path);
-    const fileDetected = (entry.killed ?? 0) + (entry.timeout ?? 0);
-    const fileSurvived = (entry.survived ?? 0) + (entry.noCoverage ?? 0);
-    const fileTotal = fileDetected + fileSurvived;
-    if (fileTotal <= 0) continue;
-    scopedFiles.push(norm);
-    detected += fileDetected;
-    survived += fileSurvived;
-    total += fileTotal;
-    pushEntryMutantFindings(norm, entry, fileSurvived, findings);
-  }
-  return buildMutationReport({ detected, survived, total, scopedFiles, findings });
-}
-
 const BANNED_GDTOOLKIT_CONFIG_RE = /(?:^|\/)\.?gd(?:lint|format)rc$/iu;
 const GDTOOLKIT_CONFIG_REMEDY =
   "Consumer gdtoolkit config file is disallowed because gdlint parses it with unsafe PyYAML yaml.Loader. Fix: delete the file and use the shared GDScript configuration. Not a fix: emptying the file, renaming it, or adding an exception.";
@@ -435,21 +337,4 @@ export function evaluateBannedGdtoolkitConfigs(files) {
     );
   }
   return Object.freeze(findings);
-}
-
-export function evaluateDiffMutationReport({ mutationReport, changedFiles } = {}) {
-  if (!mutationReport) return skippedMutationReport();
-  const changedSet =
-    changedFiles && changedFiles.length > 0 ? new Set(changedFiles.map(normalizePath)) : null;
-  if (Array.isArray(mutationReport.mutants) && mutationReport.mutants.length > 0) {
-    return collectFromMutantRecords(mutationReport.mutants, changedSet);
-  }
-  if (Array.isArray(mutationReport.files) && mutationReport.files.length > 0) {
-    return evaluatePerFileMutationReport(mutationReport.files, changedSet);
-  }
-  const detected = (mutationReport.killed ?? 0) + (mutationReport.timeout ?? 0);
-  const survived = (mutationReport.survived ?? 0) + (mutationReport.noCoverage ?? 0);
-  const total = detected + survived;
-  const findings = survived > 0 ? [formatMutantFinding("mutation-report", survived)] : [];
-  return buildMutationReport({ detected, survived, total, scopedFiles: [], findings });
 }

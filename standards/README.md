@@ -51,7 +51,7 @@ resolves relative to this directory.
 | enforceability-tiers | writing or reviewing a convention; deciding whether a tool, a tool plus a person, or judgment alone can enforce it | engineering/enforceability-tiers.md |
 | engineering-philosophy | any non-trivial design decision; choosing defaults for failures, timeouts, retries, idempotency or platform support | engineering/engineering-philosophy.md |
 | filing-prs-and-issues | running a full test suite, opening a pull request, filing an issue, or storing images, videos, reports, long logs or another file to keep: where the suite runs, the title rule, body sections, words for missing content, closing keywords, the place of evidence, issue templates and sections per type, and the routing labels | process/filing-prs-and-issues.md |
-| github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
+| github-actions-workflows | authoring or updating GitHub Actions workflows: action pins, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | github-api-rate-limits | calling the GitHub API or `gh` from a script, loop or agent session; waiting for a pull request or workflow run; many writes in a row; a rate-limit error | engineering/github-api-rate-limits.md |
 | glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | identifiers-and-metadata | giving a thing an ID, title or folder; deciding where status, owner, version, category or other metadata is kept | engineering/identifiers-and-metadata.md |
@@ -60,7 +60,7 @@ resolves relative to this directory.
 | naming | naming or renaming a file, folder, type, function, variable, configuration key or branch | engineering/naming.md |
 | progressive-disclosure | writing or splitting an instruction file, index, rule or long page; deciding what loads every session and what is read on demand | engineering/progressive-disclosure.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
-| review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or draft pull requests | review/policy-defaults.md |
+| review-policy-defaults | evaluating PR risk, architecture, or decisions, policy cascade files, Dependabot/security-patch fast-track, or draft pull requests | review/policy-defaults.md |
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
 | secrets-lifecycle | creating, storing, rotating or revoking an API key, token or other machine secret; responding to an exposed secret | engineering/secrets-lifecycle.md |
 | session-time-agent-output-trust | acting on an agent's status, summary, diagnosis or completion claim; reporting results to whoever will act on them | engineering/session-time-agent-output-trust.md |

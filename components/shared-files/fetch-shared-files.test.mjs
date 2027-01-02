@@ -57,7 +57,7 @@ describe("fetch", () => {
     assert.doesNotMatch(result.stderr, /\n\s+at /u);
   });
 
-  test("replaces the folder when the recorded commit or paths change", (t) => {
+  test("replaces the folder when the pinned commit or paths change", (t) => {
     const it = setUp(t);
     assertSucceeds(it.run());
     it.record({ commit: commit(it.parts, { "ui/button.js": "second" }) });
@@ -420,7 +420,7 @@ describe("check-commits", () => {
     assertSucceeds(it.run(["check-commits"]));
   });
 
-  test("refuses a commit that does not come after the one in an earlier list", async (t) => {
+  test("refuses a commit that does not come after the one in an earlier manifest", async (t) => {
     const it = setUp(t);
     const earlierList = it.read("shared-files.json");
     const newer = commit(it.parts, { "ui/button.js": "second" });
@@ -468,7 +468,7 @@ describe("check-commits", () => {
     );
   });
 
-  test("judges the recorded tool with another copy of the tool, without running it", (t) => {
+  test("judges the pinned tool with another copy of the tool, without running it", (t) => {
     const it = setUp(t);
     const runTrustedTool = () => {
       const { status, stdout, stderr } = spawnSync(
@@ -522,7 +522,7 @@ describe("without a copied starter", () => {
     return { ...it, run };
   };
 
-  test("fetches, checks and updates the list of the current folder", (t) => {
+  test("fetches, checks and updates the manifest of the current folder", (t) => {
     const it = setUpWithoutStarter(t);
     assertSucceeds(it.run());
     assert.equal(it.read(BUTTON), "first\r\n");
@@ -537,16 +537,16 @@ describe("without a copied starter", () => {
     assertFails(it.run(), /run node .*fetch-shared-files\.mjs/u);
   });
 
-  test("shows changes from and to a list with a starter", (t) => {
+  test("shows changes from and to a manifest with a starter", (t) => {
     const it = setUpWithoutStarter(t);
     const withStarter = it.run("changes", "HEAD");
     assertSucceeds(withStarter);
     assert.match(withStarter.stdout, /tool: .* \(added\) -> /u);
     commit(it.consumer, {});
-    assert.match(it.run("changes", "HEAD").stdout, /No recorded commit changes/u);
+    assert.match(it.run("changes", "HEAD").stdout, /No pinned commit changes/u);
   });
 
-  test("refuses a starter that the list names no tool for", (t) => {
+  test("refuses a starter that the manifest names no tool for", (t) => {
     const it = setUpWithoutStarter(t);
     write(it.consumer, { "shared-files.mjs": "" });
     assertFails(it.run("check-commits"), /names no tool for it/u);
@@ -561,7 +561,7 @@ describe("without a copied starter", () => {
 });
 
 describe("changes", () => {
-  test("compares the working list to the ref, showing only the files the home supplies", (t) => {
+  test("compares the working manifest to the ref, showing only the files the home supplies", (t) => {
     const it = setUp(t);
     assertSucceeds(it.run());
     const before = git(it.parts, "rev-parse", "HEAD");
@@ -644,7 +644,7 @@ describe("changes", () => {
     assert.doesNotMatch(result.stdout, /secret|fetch-shared-files/u);
   });
 
-  test("shows the whole content of a path that joins or leaves the list at the same commit", (t) => {
+  test("shows the whole content of a path that joins or leaves the manifest at the same commit", (t) => {
     const it = setUp(t);
     const longer = it.propose(({ homes }) =>
       homes[0].paths.push("ui/button.js", "secret/plan.txt"),
@@ -667,7 +667,7 @@ describe("changes", () => {
       const ref = it.propose(({ homes }) => {
         homes[0].repository = repository;
       });
-      assertFails(it.run(["changes", ref]), /on a host that your list does not\nname/u);
+      assertFails(it.run(["changes", ref]), /on a host that your manifest does not\nname/u);
     });
   }
 
@@ -710,7 +710,7 @@ describe("changes", () => {
     assert.doesNotMatch(result.stdout, /unlisted|second/u);
   });
 
-  test("reads the list beside the starter in a subfolder", (t) => {
+  test("reads the manifest beside the starter in a subfolder", (t) => {
     const it = setUp(t);
     for (const name of ["shared-files.mjs", "shared-files.json", ".gitignore"]) {
       write(it.consumer, { [`app/${name}`]: it.read(name) });
@@ -729,7 +729,7 @@ describe("changes", () => {
     assertSucceeds(it.run(["--help"]));
     const result = it.run(["changes", "HEAD"], it.offline);
     assertSucceeds(result);
-    assert.equal(result.stdout, "No recorded commit changes.\n");
+    assert.equal(result.stdout, "No pinned commit changes.\n");
   });
 
   test("cleans up after a failed fetch and identifies the home", (t) => {

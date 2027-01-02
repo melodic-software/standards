@@ -230,7 +230,7 @@ assert_file_absent 'locally-owned component support file is not copied' "$target
 
 home_repo="$tmp_root/home"
 make_repo "$home_repo"
-printf 'throw new Error("do not run the recorded tool");\n' >"$home_repo/tool.mjs"
+printf 'throw new Error("do not run the pinned tool");\n' >"$home_repo/tool.mjs"
 printf 'throw new Error("do not run the starter");\n' >"$home_repo/shared-files.mjs"
 printf 'first\n' >"$home_repo/button"
 git -C "$home_repo" add .
@@ -271,7 +271,7 @@ update_shared() {
 touch "$tmp_root/sync-env"
 out="$(update_shared 2>&1)"
 assert_exit 'the update uses the trusted tool and leaves unknown repositories alone' 0 "$?"
-assert_contains 'the update reports the changed list' "$out" 'shared-files.json'
+assert_contains 'the update reports the changed manifest' "$out" 'shared-files.json'
 assert_contains 'the update names the skipped entry' "$out" 'homes[3]'
 assert_contains 'the update names the reviewed home that is behind' "$out" 'homes[4] in shared-files.json is behind its home'
 assert_not_contains 'public logs omit target addresses' "$out" "$home_repo"
@@ -283,7 +283,7 @@ assert_eq 'the prepared tree includes both root files and no nested list' \
   $'shared-files.json\nshared-files.mjs' "$(git -C "$target_repo" diff --cached --name-only)"
 sync_files="$(<"$tmp_root/sync-env")"
 out="$(STANDARDS_SYNC_SHARED_FILES="${sync_files#STANDARDS_SYNC_SHARED_FILES=}" run_engine "$source_repo" mappings --target beta/two)"
-assert_contains 'the pull request names the updated list' "$out" 'shared-files.json'
+assert_contains 'the pull request names the updated manifest' "$out" 'shared-files.json'
 assert_contains 'the pull request names the updated starter' "$out" 'shared-files.mjs'
 
 sed "s|$org/standards|file://$home_repo|" "$target_repo/review/shared-files.json" >"$list"
@@ -291,7 +291,7 @@ sed "s|$org/standards|file://$home_repo|" "$target_repo/review/shared-files.json
 out="$(update_shared 2>&1)"
 assert_exit 'a tool outside the allowlist does not stop the homes' 0 "$?"
 assert_contains 'the update reports the skipped tool' "$out" 'skipped tool'
-assert_eq 'the unapproved tool stays at its recorded commit' "$first" \
+assert_eq 'the unapproved tool stays at its pinned commit' "$first" \
   "$(node -p 'require(process.argv[1]).tool.commit' "$list")"
 assert_eq 'a manifest-only update reaches the pull request' 'STANDARDS_SYNC_SHARED_FILES=shared-files.json' "$(<"$tmp_root/sync-env")"
 : >"$tmp_root/sync-env"
@@ -311,14 +311,14 @@ git -C "$target_repo" remote set-url origin https://github.com/alpha/one.git
 out="$(update_shared 2>&1)"
 assert_nonzero 'the update refuses the checkout of another repository' "$?"
 assert_contains 'the refusal names the expected repository' "$out" "expected 'beta/two'"
-assert_eq 'the refused checkout keeps its list' "$before" "$(<"$list")"
+assert_eq 'the refused checkout keeps its manifest' "$before" "$(<"$list")"
 git -C "$target_repo" remote set-url origin https://github.com/beta/two.git
 
 printf 'bad JSON\n' >"$list"
 out="$(update_shared 2>&1)"
 assert_exit 'a failed update does not fail the sync' 0 "$?"
 assert_contains 'the update warns about the failing target' "$out" '::warning::beta/two'
-assert_eq 'a failed update leaves the list alone' 'bad JSON' "$(<"$list")"
+assert_eq 'a failed update leaves the manifest alone' 'bad JSON' "$(<"$list")"
 if ln -sf review/shared-files.json "$list" 2>/dev/null && [[ -L "$list" ]]; then
   out="$(update_shared 2>&1)"
   assert_exit 'a linked list does not stop the sync' 0 "$?"

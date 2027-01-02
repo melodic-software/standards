@@ -97,7 +97,7 @@ async function runParallelChecked(tasks: readonly ParallelCommandTask[]): Promis
 
 async function installPolicyDeps(): Promise<void> {
   const packages = [
-    "components/runner-policy",
+    "components/workflow-contracts",
     "components/concurrency-policy",
     "components/dependabot-policy",
     "components/pr-convention-policy",
@@ -117,8 +117,8 @@ async function installPolicyDeps(): Promise<void> {
 
 async function runPolicySuites(): Promise<void> {
   const scripts = [
-    "test:runner-policy",
-    "lint:runner-policy",
+    "test:workflow-contracts",
+    "lint:workflow-contracts",
     "test:concurrency-policy",
     "lint:concurrency-policy",
     "test:dependabot-policy",
@@ -257,8 +257,9 @@ function runDistributionLane(): void {
     ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
-    "components/command-timing/compare-times.test.mjs",
-    "components/command-timing/time-git-hooks.test.mjs",
+    "components/check-defaults/repository-exclusions.test.mjs",
+    "components/performance-regression/compare-times.test.mjs",
+    "components/performance-regression/time-git-hooks.test.mjs",
   ]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);

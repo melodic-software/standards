@@ -68,7 +68,6 @@
       }
     ],
     "post-merge": [
-      { "name": "detect-silent-revert" },
       {
         "name": "sweep-comments",
         "purpose": "File late review comments as issues."
@@ -101,9 +100,11 @@
         "purpose": "Check every Markdown link with the network on."
       },
       { "name": "check-upstream-drift" },
-      { "name": "delete-stale-branches" },
+      {
+        "name": "delete-evidence",
+        "purpose": "Delete the evidence of closed pull requests."
+      },
       { "name": "discover-gh-extensions" },
-      { "name": "file-dead-links" },
       { "name": "file-recurring-issues" },
       { "name": "file-upstream-drift-issues" },
       { "name": "monitor-signals" },
@@ -228,6 +229,7 @@
     "aggregate",
     "analyze",
     "apply",
+    "approve",
     "assess",
     "attest",
     "audit",
@@ -289,6 +291,7 @@
     "research",
     "resolve",
     "respond",
+    "return",
     "review",
     "run",
     "scan",
@@ -297,6 +300,7 @@
     "setup",
     "sign",
     "simplify",
+    "stage",
     "sweep",
     "sync",
     "tag",
@@ -406,7 +410,9 @@
     "Codex",
     "Dependabot",
     "Docker",
+    "Edge",
     "Gemini",
+    "Git",
     "Gitleaks",
     "Go",
     "Lefthook",
@@ -425,16 +431,12 @@
     "WinGet Configuration",
     "Windows"
   ],
-  "displayNameLevel": "warning",
-  "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "calledWorkflowColumns": {
-    "ad-hoc-agent": 9,
+    "ad-hoc-agent": 10,
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,
-    "maintenance-delete-stale-branches": 2,
-    "maintenance-file-dead-links": 2,
     "maintenance-file-recurring-issues": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,

@@ -116,9 +116,7 @@ test("a repository that follows the conventions has no findings in enforcing mod
       ]),
       "pr-review.yml": workflow("pr-review", ["pr-review"]),
       "pr-run-checks-go.yml": workflow("pr-run-checks-go", ["check-linux"]),
-      "post-merge-detect-silent-revert.yml": workflow("post-merge-detect-silent-revert", [
-        "detect-silent-revert",
-      ]),
+      "post-merge-sweep-comments.yml": workflow("post-merge-sweep-comments", ["sweep-comments"]),
       "intake-triage.yml": workflow("intake-triage", ["claude"]),
     },
     actions: [
@@ -162,13 +160,13 @@ test("each convention breach is reported under its own rule", async () => {
     "error action-directory .github/actions/pr-require-checks/results/action.yml",
     "error gate-ci-status .github/workflows/pr-require-checks.yml",
     "error job-id-kebab .github/workflows/pr-review.yml",
+    "error job-id-lifecycle-phase .github/workflows/pr-review.yml",
+    "error job-id-verb-first .github/workflows/pr-review.yml",
     "error workflow-filename .github/workflows/ci.yml",
     "error workflow-filename .github/workflows/pr-gatekeep.yml",
     "error workflow-name .github/workflows/maintenance-sync-standards.yml",
     "error workflow-name .github/workflows/pr-review.yml",
     "error workflow-unparsable .github/workflows/pr-review-security.yml",
-    "warning job-id-lifecycle-phase .github/workflows/pr-review.yml",
-    "warning job-id-verb-first .github/workflows/pr-review.yml",
   ]);
   const kebab = findings.find((item) => item.rule === "job-id-kebab");
   assert.equal(kebab.line, 5);
@@ -284,7 +282,7 @@ test("a stem's Title Case form capitalizes each word and upper-cases the acronym
   for (const [stem, expected] of [
     ["pr-run-checks-go", "PR Run Checks Go"],
     ["maintenance-check-ci-status", "Maintenance Check CI Status"],
-    ["post-merge-detect-silent-revert", "Post Merge Detect Silent Revert"],
+    ["post-merge-sweep-comments", "Post Merge Sweep Comments"],
     ["work-check-api-wip", "Work Check API WIP"],
     ["release-deploy-oidc", "Release Deploy OIDC"],
     ["release-publish-nuget-dotnet", "Release Publish NuGet .NET"],
@@ -403,7 +401,7 @@ test("a step name is sentence case", () => {
   }
 });
 
-test("display-name findings report at displayNameLevel; action names are errors", async () => {
+test("names of jobs, steps and actions that break the rules are errors", async () => {
   const root = await repository({
     workflows: {
       "pr-review.yml":
@@ -416,18 +414,13 @@ test("display-name findings report at displayNameLevel; action names are errors"
       "detect-changes": "jobs: [unclosed\n",
     },
   });
-  for (const level of ["warning", "error"]) {
-    const findings = await enforce(root, {
-      vocabulary: { ...vocabulary, displayNameLevel: level },
-    });
-    assert.deepEqual(summary(findings), [
-      "error action-name .github/actions/check-links/action.yml",
-      `${level} step-name .github/actions/check-links/action.yml`,
-      "error action-unparsable .github/actions/detect-changes/action.yml",
-      `${level} job-name .github/workflows/pr-review.yml`,
-      `${level} step-name .github/workflows/pr-review.yml`,
-    ]);
-  }
+  assert.deepEqual(summary(await enforce(root)), [
+    "error action-name .github/actions/check-links/action.yml",
+    "error step-name .github/actions/check-links/action.yml",
+    "error action-unparsable .github/actions/detect-changes/action.yml",
+    "error job-name .github/workflows/pr-review.yml",
+    "error step-name .github/workflows/pr-review.yml",
+  ]);
 });
 
 test("slot names the pull request pipeline model relies on parse as lifecycle phase plus function", () => {
@@ -444,7 +437,6 @@ test("slot names the pull request pipeline model relies on parse as lifecycle ph
     "pr-automerge",
     "post-merge-verify",
     "post-merge-sweep-comments",
-    "post-merge-detect-silent-revert",
   ]) {
     assert.notEqual(parseSlotName(name, vocabulary).function, undefined, name);
   }
@@ -678,6 +670,25 @@ jobs:
     },
   });
   assert.deepEqual(await enforce(root), []);
+});
+
+test("a job may carry the name of the private workflow that it calls", async () => {
+  const findingsOf = async (id, uses) => {
+    const root = await repository({
+      workflows: {
+        "pr-review.yml": `name: PR Review\non: pull_request\npermissions: {}\njobs:\n  ${id}:\n    name: CI\n    uses: ${uses}\n`,
+      },
+    });
+    const findings = await enforce(root);
+    return findings.filter(({ rule }) => rule.startsWith("job-id-")).length;
+  };
+  assert.equal(await findingsOf("ci", "./.github/workflows/_ci.yml"), 0);
+  assert.equal(await findingsOf("ci", "$/.github/workflows/_ci.yml"), 0);
+  const phase = "pr-language-checks";
+  assert.equal(await findingsOf(phase, `./.github/workflows/_${phase}.yml`), 0);
+  assert.equal(await findingsOf(phase, "./.github/workflows/_tests.yml"), 1);
+  assert.equal(await findingsOf("ci", "./.github/workflows/_tests.yml"), 1);
+  assert.equal(await findingsOf("ci", "other/repo/.github/workflows/_ci.yml@v1"), 1);
 });
 
 test("private workflows reject invalid filenames, names, and non-workflow_call triggers", async () => {

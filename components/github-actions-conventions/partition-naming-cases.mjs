@@ -47,8 +47,7 @@ jobs:
   assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
 });
 
-test("test-matrix-partition flags overloaded leg/shard and invalid slugs on test jobs at partitionNamingLevel", async () => {
-  assert.equal(vocabulary.partitionNamingLevel, "error");
+test("test-matrix-partition flags overloaded leg/shard and invalid slugs on test jobs", async () => {
   const root = await makeTempRepo({
     "pr-require-checks.yml": `name: PR Require Checks
 on: pull_request
@@ -164,17 +163,4 @@ jobs:
     errorFindings.some((item) => item.message.includes("audit-selection")),
     false,
   );
-
-  const warningFindings = await lintRepository({
-    root,
-    vocabulary: { ...vocabulary, partitionNamingLevel: "warning" },
-    mode: "enforcing",
-  });
-  assert.equal(
-    warningFindings.every(
-      (item) => item.rule === "test-matrix-partition" && item.level === "warning",
-    ),
-    true,
-  );
-  assert.equal(warningFindings.length, 8);
 });

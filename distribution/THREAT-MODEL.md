@@ -76,7 +76,7 @@ it does not authorize publication.
 5. Only after complete preflight, source bytes are copied and their reviewed
    `100644` or `100755` mode is reproduced. The external workflow may later
    inspect the diff and propose a reviewed pull request.
-6. `update-shared-files` makes the same identity check, then records newer
+6. `update-shared-files` makes the same identity check, then pins newer
    default branch commits of the allowlisted homes in `shared-files.json` and
    updates an unedited `shared-files.mjs`. It writes no other file.
 
@@ -93,7 +93,7 @@ it does not authorize publication.
 | A later invalid destination leaves an apparently complete partial update. | Apply gathers and preflights every destination before the first mutation. Any later copy failure stops the caller before pull-request creation. | The preflight-collision fixture asserts that none of the earlier destinations are created. |
 | A filter broadens reconciliation to an unintended target. | Filters accept only exact known owner/repository names, reject empty and duplicate entries, and retain manifest order. Apply accepts exactly one known target. | Exact-filter, unknown, duplicate, empty-token, and earlier-target regression cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
 | Tool substitution changes parsing or validation. | The Node engine requires Git and the Node runtime pinned by `.node-version` and installed by setup-node, with its single exact-locked production dependency (`yaml`) installed by `npm ci` under `--omit=dev --ignore-scripts`. Explicit-tag classification, merge-key rejection, and duplicate-key rejection are pinned parser configuration, not defaults. Separate authoring CI uses exact locked Ajv for an independent parse of the same manifest ([data flow](#data-flow), step 2). | The contract suite and the automerge literal-spelling fixture in the `check-policies` CI job; [`package-lock.json`](package-lock.json) SRI; the engine's command checks. The node-only runtime control relocates the production trio (wrapper, engine, locked deps) and proves the path never invokes a planted `yq` shim. |
-| A recorded commit brings in unreviewed code, or restores code that was fixed since. | `update-shared-files` reads only `SHARED_REPOSITORIES`, takes only their default branch, only reports a home with a `digest` that is behind, and stops for a checkout of another repository. `check-commits` refuses a commit that is not on the default branch or does not come after the recorded one. | [`update-shared-files.test.mjs`](../components/shared-files/update-shared-files.test.mjs), the `check-commits` cases in [`fetch-shared-files.test.mjs`](../components/shared-files/fetch-shared-files.test.mjs) and the `update-shared-files` cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
+| A pinned commit brings in unreviewed code, or restores code that was fixed since. | `update-shared-files` reads only `SHARED_REPOSITORIES`, takes only their default branch, only reports a home with a `digest` that is behind, and stops for a checkout of another repository. `check-commits` refuses a commit that is not on the default branch or does not come after the pinned one. | [`update-shared-files.test.mjs`](../components/shared-files/update-shared-files.test.mjs), the `check-commits` cases in [`fetch-shared-files.test.mjs`](../components/shared-files/fetch-shared-files.test.mjs) and the `update-shared-files` cases in [`sync-manifest.test.sh`](sync-manifest.test.sh). |
 
 ## Residual and accepted risk
 

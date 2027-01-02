@@ -5,4 +5,4 @@ Deterministic defense-in-depth lexical purity verifier ([`vendor-module-purity.m
 ## Consumers
 
 - `melodic-software/ci-workflows`: reads it from a downloaded checkout of this repository
-- `melodic-software/automation-console` and `melodic-software/azure-iac`: fetch it at a recorded commit with [`shared-files`](../shared-files/README.md)
+- `melodic-software/automation-console` and `melodic-software/azure-iac`: fetch it at a pinned commit with [`shared-files`](../shared-files/README.md)

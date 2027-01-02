@@ -44,7 +44,7 @@ const BIOME_CONFIG_NAMES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.
 
 const { GH_TOKEN: _token, GITHUB_REPOSITORY: _repository, ...callerEnv } = process.env;
 
-function git(cwd: string, ...args: string[]): string {
+export function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER });
 }
 
@@ -366,8 +366,8 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     ["schemas/v1/domain-enums.schema.json"],
   ),
   workflowPolicyCheck(
-    "runner-policy",
-    "components/runner-policy",
+    "workflow-contracts",
+    "components/workflow-contracts",
     ["--json"],
     ["components/github-actions-conventions/first-party-refs.mjs"],
   ),
@@ -377,8 +377,8 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     ["--json"],
     [
       "components/github-actions-conventions/first-party-refs.mjs",
-      "components/runner-policy/policy-input.mjs",
-      "components/runner-policy/slices/constants.mjs",
+      "components/workflow-contracts/policy-input.mjs",
+      "components/workflow-contracts/slices/constants.mjs",
     ],
   ),
 ];
@@ -399,7 +399,7 @@ function listPublicRepositories(owner: string): string[] {
   return names.split("\n").filter(Boolean).sort();
 }
 
-interface Caller {
+export interface Caller {
   readonly repository: string;
   readonly clone: string;
 }
@@ -409,7 +409,7 @@ function isCaller({ clone }: Caller): boolean {
   return spawnSync("git", args, { cwd: clone }).status === 0;
 }
 
-function cloneCallers(directory: string): Caller[] {
+export function clonePublicRepositories(directory: string): Caller[] {
   return listPublicRepositories(process.env.GITHUB_REPOSITORY_OWNER ?? "")
     .filter((repository) => repository !== process.env.GITHUB_REPOSITORY)
     .map((repository) => {
@@ -417,11 +417,10 @@ function cloneCallers(directory: string): Caller[] {
       const url = `https://github.com/${repository}.git`;
       git(".", "clone", "--quiet", "--depth", "1", "--no-tags", "--", url, clone);
       return { repository, clone };
-    })
-    .filter(isCaller);
+    });
 }
 
-function checkOutStandards(commit: string, directory: string): string {
+export function checkOutStandards(commit: string, directory: string): string {
   git(".", "clone", "--quiet", "--shared", "--no-checkout", "--", ".", directory);
   git(directory, "checkout", "--quiet", "--detach", commit);
   fs.symlinkSync(path.resolve("node_modules"), path.join(directory, "node_modules"));
@@ -545,7 +544,7 @@ async function main(): Promise<void> {
       base: checkOutStandards(base, path.join(work, "base")),
       changed: checkOutStandards("HEAD", path.join(work, "changed")),
     };
-    const callers = cloneCallers(path.join(work, "clones"));
+    const callers = clonePublicRepositories(path.join(work, "clones")).filter(isCaller);
     for (const check of checks) {
       const worsened = await listWorsenedCallers(check, versions, callers);
       if (worsened.length === 0) continue;
