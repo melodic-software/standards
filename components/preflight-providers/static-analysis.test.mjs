@@ -11,12 +11,15 @@ import {
   useRepository,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
+import { findInCiWorkflows } from "./ci-workflows-checkout.mjs";
+import { main } from "./provider.mjs";
 import { runBiome, runGltf, runKnip, runStaticAnalysis } from "./static-analysis.mjs";
 
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const OPTIONS = '{"tools":"knip","knip-mode":"enforcing"}';
 const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
+const REAL_ENGINE = findInCiWorkflows(ENGINE, process.env, STANDARDS_DIR);
 const RESOLVES = `import { appendFileSync } from "node:fs";
 if (process.env.STANDARDS_DIR !== ${JSON.stringify(STANDARDS_DIR)}) throw new Error("not the standards checkout");
 appendFileSync(process.env.GITHUB_OUTPUT, 'repo-code-static-analysis-options-json=${OPTIONS}\\n');
@@ -58,12 +61,17 @@ function check(
     resolver = RESOLVES,
     repoRoot = temporaryFolder(t, { "src/a b.ts": "" }),
     baseRef = "origin/main",
+    callerBase = "",
     files = ["src/a b.ts"],
     ...engine
   },
 ) {
   const ciWorkflows = temporaryFolder(t, { [RESOLVER]: resolver, [ENGINE]: engineThat(engine) });
-  const env = { ...process.env, PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows };
+  const env = {
+    ...process.env,
+    GH_PREFLIGHT_BASE_REF: callerBase,
+    PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows,
+  };
   return run({ repoRoot, files, baseRef, env });
 }
 
@@ -99,14 +107,90 @@ function repository(t, files) {
   return repoRoot;
 }
 
-test("each check fails in a repository without a base", async (t) => {
+test("each check of changed files fails in a repository without a base", async (t) => {
   for (const run of [runStaticAnalysis, runBiome, runKnip, runGltf]) {
     const repoRoot = repository(t, { "package.json": "{}", "biome.json": "{}" });
     git(repoRoot, "checkout", "-q", "-b", "topic");
     commitFiles(repoRoot, {});
-    const [problem] = await check(t, { run, repoRoot, baseRef: "" });
+    const [problem] = await check(t, { run, repoRoot, baseRef: "", callerBase: "HEAD" });
     assert.equal(problem?.rule, "no-merge-base");
   }
+});
+
+test("the engine gets a base only in a run over changed files", async (t) => {
+  for (const [callerBase, base] of [
+    ["", ""],
+    ["origin/main", "main"],
+  ]) {
+    const { rootDir: repoRoot } = useRepository(t);
+    commitFiles(repoRoot, { "src/a b.ts": "", "package.json": "{}", "biome.json": "{}" });
+    for (const [run, runsWith] of [
+      [runStaticAnalysis, ""],
+      [runBiome, "--tools biome"],
+      [runKnip, "--tools knip"],
+      [runGltf, "--tools gltf"],
+    ]) {
+      const outcomes = ["knip-outcome=success"];
+      const options = { run, runsWith, repoRoot, baseRef: "", callerBase, base, outcomes };
+      assert.deepEqual(await check(t, options), []);
+    }
+  }
+});
+
+test("a Biome error on the base branch fails a full run, not a run over changed files", {
+  skip: REAL_ENGINE ? false : "needs a ci-workflows checkout",
+}, async (t) => {
+  const { rootDir: repoRoot } = useRepository(t);
+  const settings = { "biome.json": "{}\n", "automation.json": '{ "schemaVersion": 1 }\n' };
+  commitFiles(repoRoot, { ...settings, "old.js": "export const isSame = (a) => a == 1;\n" });
+  git(repoRoot, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(repoRoot, "checkout", "--quiet", "-b", "topic");
+  commitFiles(repoRoot, { "new.js": "export const value = 1;\n" });
+  const findingsOf = async (files, GH_PREFLIGHT_BASE_REF) => {
+    const PREFLIGHT_CI_WORKFLOWS_DIR = REAL_ENGINE.slice(0, -ENGINE.length);
+    const env = { ...process.env, GH_PREFLIGHT_BASE_REF, PREFLIGHT_CI_WORKFLOWS_DIR };
+    const found = await runBiome({ repoRoot, files, baseRef: "", env });
+    return found.map(({ severity, file, line }) => [severity, file, line]);
+  };
+  assert.deepEqual(await findingsOf(["new.js"], "origin/main"), []);
+  const everyFile = ["automation.json", "biome.json", "new.js", "old.js"];
+  assert.deepEqual(await findingsOf(everyFile, ""), [["error", "old.js", 1]]);
+});
+
+test("an advisory becomes a warning with its file and line, and does not fail the check", async (t) => {
+  const hidden = "ast-grep: 3 more advisory finding(s) not shown";
+  const repoRoot = temporaryFolder(t, { "src/a b.ts": "" });
+  const ciWorkflows = temporaryFolder(t, {
+    [RESOLVER]: RESOLVES,
+    [ENGINE]: engineThat({
+      prints: ["[advisory] src/a b.ts:3: [silent-catch] a", hidden],
+      outcomes: ["ast-grep-outcome=success"],
+      base: "",
+    }),
+  });
+  const printed = [];
+  const status = await main(
+    ["check", "--repo", repoRoot, "--check", "static-analysis", "--file", "src/a b.ts"],
+    {
+      stdout: { write: (text) => printed.push(text) },
+      env: { ...process.env, GH_PREFLIGHT_BASE_REF: "", PREFLIGHT_CI_WORKFLOWS_DIR: ciWorkflows },
+    },
+  );
+  const warning = { checkId: "static-analysis", severity: "warning" };
+  assert.deepEqual(JSON.parse(printed.join("")).diagnostics, [
+    { ...warning, file: "src/a b.ts", line: 3, message: "[silent-catch] a" },
+    { ...warning, message: hidden },
+  ]);
+  assert.equal(status, 0);
+});
+
+test("no finding is lost when the engine exits right after it prints", async (t) => {
+  const prints = ["a", "b"].map((name) => `[error] ${name.repeat(2 ** 20)}`);
+  const found = await check(t, { prints, outcomes: ["knip-outcome=failure"], exits: 1 });
+  assert.deepEqual(
+    found.map(({ message }) => message.length),
+    [2 ** 20, 2 ** 20],
+  );
 });
 
 test("knip runs alone and reports under its own name", async (t) => {
