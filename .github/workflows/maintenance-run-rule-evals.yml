@@ -17,6 +17,11 @@ on:
         description: Branch or commit with the current rule text
         type: string
         default: main
+      place:
+        description: Compare the text for the owner's computers or the one for cloud agents
+        type: choice
+        options: [local, cloud]
+        default: local
       cases:
         description: Comma-separated case ids, or `all`. Empty compares texts on the cases that are known to tell them apart and those of changed-topics; check-grader needs a value
         type: string
@@ -41,7 +46,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.task }}-${{ inputs.proposed-ref }}
+  group: ${{ github.workflow }}-${{ inputs.task }}-${{ inputs.proposed-ref }}-${{ inputs.place }}
   cancel-in-progress: false
 
 jobs:
@@ -65,7 +70,7 @@ jobs:
         with:
           ref: ${{ inputs.current-ref }}
           path: .texts/current
-          sparse-checkout: components/global-agent-instructions/instructions.md
+          sparse-checkout: components/global-agent-instructions/rendered
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check out the proposed text
@@ -74,7 +79,7 @@ jobs:
         with:
           ref: ${{ inputs.proposed-ref }}
           path: .texts/proposed
-          sparse-checkout: components/global-agent-instructions/instructions.md
+          sparse-checkout: components/global-agent-instructions/rendered
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Set up Node
@@ -111,20 +116,21 @@ jobs:
           CHANGED_TOPICS: ${{ inputs.changed-topics }}
           TRIES: ${{ inputs.tries }}
           MAX_USAGE_PERCENT: ${{ inputs.max-usage-percent }}
+          TEXT: components/global-agent-instructions/rendered/${{ inputs.place }}.md
           OUT_DIR: ${{ runner.temp }}/rule-evals
         run: |
           rules=components/global-agent-instructions
-          node "$rules/evals/run.mjs" --current ".texts/current/$rules/instructions.md" \
-            --proposed ".texts/proposed/$rules/instructions.md" --cases "$CASES" --tries "$TRIES" \
+          node "$rules/evals/run.mjs" --current ".texts/current/$TEXT" \
+            --proposed ".texts/proposed/$TEXT" --cases "$CASES" --tries "$TRIES" \
             --changed-topics "$CHANGED_TOPICS" \
-            --out "$OUT_DIR" --workers 6 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
+            --out "$OUT_DIR" --workers 24 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
       - name: Check the grader on known answers
         if: ${{ inputs.task == 'check-grader' }}
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
           CASES: ${{ inputs.cases }}
           OUT_DIR: ${{ runner.temp }}/rule-evals
-        run: node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" --workers 6
+        run: node components/global-agent-instructions/evals/check-grader.mjs --cases "$CASES" --out "$OUT_DIR" --workers 24
       - name: Compare the grader with a second one
         if: ${{ inputs.task == 'compare-graders' }}
         env:
@@ -133,7 +139,7 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/rule-evals
         run: |
           node components/global-agent-instructions/evals/compare-graders.mjs \
-            --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 6
+            --from "$EARLIER_DIR" --out "$OUT_DIR" --workers 24
       - name: Leave out the answers that the scanner refuses
         id: withhold
         if: ${{ !cancelled() && inputs.task != 'check-grader' }}
