@@ -165,7 +165,8 @@ test("checkouts that match are judged without any fetch", async (t) => {
 for (const old of REPOSITORIES) {
   test(`an old checkout of ${old} is refreshed once with the other one, then the check passes`, async (t) => {
     const { sources, consumer } = useStaleCheckout(t, { old });
-    assert.deepEqual(await check(t, consumer), { ...PASSED, fetched: REPOSITORIES });
+    const env = { GIT_DIR: path.join(consumer, ".git") };
+    assert.deepEqual(await check(t, consumer, { env }), { ...PASSED, fetched: REPOSITORIES });
 
     const home = path.join(consumer, FETCHED);
     const [fetched, ...others] = readdirSync(home);

@@ -58,7 +58,14 @@ export function findCheckoutsDir(ciWorkflowsDir) {
 function runGit(args, limitMs = REFRESH_LIMIT_MS) {
   const { error, status, stdout, stderr } = spawnSync("git", args, {
     encoding: "utf8",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: {
+      ...process.env,
+      GIT_COMMON_DIR: undefined,
+      GIT_DIR: undefined,
+      GIT_INDEX_FILE: undefined,
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_WORK_TREE: undefined,
+    },
     timeout: Math.max(1, limitMs),
   });
   if (error?.code === "ETIMEDOUT")
