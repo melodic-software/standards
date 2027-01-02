@@ -142,6 +142,7 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/maintenance-check-links-online.yml",
+      ".github/workflows/maintenance-delete-evidence.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -401,6 +402,7 @@
     "melodic-software/game-studio": {
       ".github/workflows/on-ad-hoc-agent.yml": "components/ad-hoc-agent/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml": "components/command-label/on-command-label.yml",
+      ".github/workflows/maintenance-delete-evidence.yml": "components/delete-evidence/targets/game-studio.yml",
       ".editorconfig": ".editorconfig",
       "lefthook.yml": "lefthook.yml",
       ".github/workflows/maintenance-check-links-online.yml": "components/lychee-online/targets/game-studio.yml",
@@ -526,6 +528,7 @@
     "components/delete-evidence/targets/agent-prompts.yml": "100644",
     "components/delete-evidence/targets/automation-console.yml": "100644",
     "components/delete-evidence/targets/claude-code-account-rotation.yml": "100644",
+    "components/delete-evidence/targets/game-studio.yml": "100644",
     "components/delete-evidence/targets/gh-preflight.yml": "100644",
     "components/delete-evidence/targets/github.yml": "100644",
     "components/delete-evidence/targets/pr-pipeline-sandbox.yml": "100644",

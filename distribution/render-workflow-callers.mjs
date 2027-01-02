@@ -78,6 +78,7 @@ export const DELETE_EVIDENCE_START_MINUTES = {
   "agent-prompts": 10,
   "automation-console": 17,
   "claude-code-account-rotation": 24,
+  "game-studio": 45,
   "gh-preflight": 31,
   "pr-pipeline-sandbox": 38,
   tools: 59,

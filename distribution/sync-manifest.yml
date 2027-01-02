@@ -16,6 +16,9 @@ components:
   delete-evidence-claude-code-account-rotation:
     files:
       components/delete-evidence/targets/claude-code-account-rotation.yml: .github/workflows/maintenance-delete-evidence-claude-code-account-rotation.yml
+  delete-evidence-game-studio:
+    files:
+      components/delete-evidence/targets/game-studio.yml: .github/workflows/maintenance-delete-evidence-game-studio.yml
   delete-evidence-gh-preflight:
     files:
       components/delete-evidence/targets/gh-preflight.yml: .github/workflows/maintenance-delete-evidence-gh-preflight.yml
@@ -309,6 +312,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-game-studio
       - editorconfig
       - lefthook-config
       - lychee-online-game-studio
@@ -321,6 +325,8 @@ targets:
       - security-scan-caller
       - telemetry-schedule-caller
     dest-overrides:
+      delete-evidence-game-studio:
+        components/delete-evidence/targets/game-studio.yml: .github/workflows/maintenance-delete-evidence.yml
       lychee-online-game-studio:
         components/lychee-online/targets/game-studio.yml: .github/workflows/maintenance-check-links-online.yml
   melodic-software/gh-preflight:

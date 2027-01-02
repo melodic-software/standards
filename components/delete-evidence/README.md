@@ -2,7 +2,7 @@
 
 Sync-managed callers of `melodic-software/ci-workflows/.github/workflows/maintenance-delete-evidence.yml`. Every day, the called workflow deletes the evidence (the videos and images that agents attach to a pull request) of each pull request that was merged or closed at least `evidence.retentionDaysAfterClose` days ago. The default is 7; a repository changes it in its `automation.json`. Deleted evidence cannot be restored.
 
-- Every public target with an agent that can publish evidence gets a caller: each one that manages `ad-hoc-agent-caller`, `pr-unblock-caller` or `work-implement-caller`. `ci-workflows` has its own caller. Private repositories get none, because a daily run there uses paid Actions minutes; their evidence stays until its expiry date.
+- Every public target with an agent that can publish evidence gets a caller: each one that manages `ad-hoc-agent-caller`, `pr-unblock-caller` or `work-implement-caller`. `ci-workflows` has its own caller. A private repository gets one only once it holds evidence, because each daily run there uses paid Actions minutes. Without a caller, evidence stays until its expiry date. [Add a caller](../../distribution/README.md#delete-evidence-callers) says how a repository gets one.
 - `node distribution/render-workflow-callers.mjs write` generates the files from `renderDeleteEvidence`. CI checks them with `npm run lint:workflow-callers`.
 - The start minute differs per repository, and the manifest has no per-target values, so each target has its own file under `targets/` and its own component. `DELETE_EVIDENCE_START_MINUTES` lists the minutes; `ci-workflows` uses 52.
 - A run started by hand is a dry run unless `dry-run` is switched off.

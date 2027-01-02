@@ -91,6 +91,20 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 
 `pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
 
+## delete-evidence callers
+
+A [`delete-evidence` caller](../components/delete-evidence/README.md) deletes the evidence of closed pull requests every day. This command shows whether a repository holds evidence:
+
+```sh
+gh api --paginate "repos/melodic-software/<repository>/actions/artifacts?per_page=100" --jq '.artifacts[].name | select(test("^pr-[0-9]+-evidence"))'
+```
+
+To give a repository a caller:
+
+1. Add it with a free minute to `DELETE_EVIDENCE_START_MINUTES` in [`render-workflow-callers.mjs`](render-workflow-callers.mjs) and run `node distribution/render-workflow-callers.mjs write`.
+2. In [`sync-manifest.yml`](sync-manifest.yml), add the component `delete-evidence-<repository>`, list it under `managed` of the repository, and map its file to `.github/workflows/maintenance-delete-evidence.yml` in `dest-overrides`.
+3. Stage the changes and run `node distribution/dest-paths.mjs write`.
+
 ## Wave 1 private repository cloud automation rollout contract
 
 Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:

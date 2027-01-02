@@ -337,16 +337,21 @@ test("every online link-check caller is managed for exactly the repository it na
   }
 });
 
-test("every public target with an agent that can publish evidence gets a caller that deletes it, each with its own start minute", () => {
+test("every public target with an agent that can publish evidence gets a caller that deletes it", () => {
   const publishers = ["ad-hoc-agent-caller", "pr-unblock-caller", "work-implement-caller"];
-  const targets = Object.entries(manifest.targets)
-    .filter(
-      ([target, { managed }]) =>
-        isPublicTarget(target) && managed.some((name) => publishers.includes(name)),
-    )
-    .map(([target]) => target.slice("melodic-software/".length));
-  assert.deepEqual(new Set(Object.keys(DELETE_EVIDENCE_START_MINUTES)), new Set(targets));
-  for (const repository of targets) {
+  const targets = Object.entries(manifest.targets).filter(
+    ([target, { managed }]) =>
+      isPublicTarget(target) && managed.some((name) => publishers.includes(name)),
+  );
+  assert.ok(targets.length > 0);
+  for (const [target] of targets) {
+    const repository = target.slice("melodic-software/".length);
+    assert.ok(Object.hasOwn(DELETE_EVIDENCE_START_MINUTES, repository), target);
+  }
+});
+
+test("each caller that deletes evidence goes only to its own repository and has its own start minute", () => {
+  for (const repository of Object.keys(DELETE_EVIDENCE_START_MINUTES)) {
     const source = deleteEvidenceSource(repository);
     const component = WORKFLOW_CALLERS.find((caller) => caller.source === source).component;
     const target = `melodic-software/${repository}`;
