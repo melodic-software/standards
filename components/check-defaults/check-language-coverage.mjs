@@ -322,7 +322,11 @@ function judgeFolder(file, exclude) {
 
 function judgeFile(context) {
   const { file, registry, data, isInProject } = context;
-  const reason = reasonToExclude(file, data) ?? judgeFolder(file, registry.exclude);
+  const { base, ext } = extractNormalizedExtension(file);
+  const isCovered =
+    registry.coveredExtensions.has(ext) || registry.coveredFilenames.has(base.toLowerCase());
+  const reason =
+    (isCovered ? undefined : reasonToExclude(file, data)) ?? judgeFolder(file, registry.exclude);
   if (reason !== undefined) {
     return { reason };
   }
@@ -331,7 +335,6 @@ function judgeFile(context) {
   if (templateReason !== undefined) {
     return judgeTemplate(context, templateReason);
   }
-  const { base, ext } = extractNormalizedExtension(file);
   if (registry.coveredFilenames.has(base.toLowerCase())) {
     return CHECKED;
   }

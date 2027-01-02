@@ -711,7 +711,8 @@ test("the registry lets a repository store packed and unknown files, but no prog
   const beside = "assets/scene.zip";
   const data = { [inStore("scene.zip")]: packed, [inStore("scene.blend")]: Buffer.from([0, 1, 2]) };
   const programs = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
-  const contents = { ...data, ...programs, [beside]: packed };
+  const record = inStore("scene.zip.provenance.json");
+  const contents = { ...data, ...programs, [beside]: packed, [record]: "{}\n" };
   mkdirSync(path.join(root, path.dirname(inStore("a"))), { recursive: true });
   for (const [file, content] of Object.entries(contents)) {
     writeFileSync(path.join(root, file), content);
@@ -721,12 +722,12 @@ test("the registry lets a repository store packed and unknown files, but no prog
   const refuse = (names) => names.map((file) => ["committed-binary", file]);
   git("init", "-q");
   git("remote", "add", "origin", "https://github.com/melodic-software/other");
-  assert.deepEqual(rulesByFile(run()), refuse(files));
+  assert.deepEqual(rulesByFile(run()), refuse(files.filter((file) => file !== record)));
   for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
     git("remote", "set-url", "origin", url);
     const result = run();
     assert.deepEqual(rulesByFile(result), refuse([...Object.keys(programs), beside]));
-    assert.deepEqual(result.stats, { checked: 0, excluded: { [reason]: 2 } });
+    assert.deepEqual(result.stats, { checked: 1, excluded: { [reason]: 2 } });
   }
 });
 
