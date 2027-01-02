@@ -39,7 +39,7 @@ const RECORDS = "docs/conventions/ecosystems";
 const ORG_SUFFIX = ".org.yaml";
 const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
-const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
+const OTHER_FILES = new Set([path.basename(import.meta.filename)]);
 const COMMAND_KEYS = [
   "build-cmd",
   "test-cmd",
@@ -108,10 +108,11 @@ const findRepositoryPaths = (text) =>
   }));
 
 const findOwnPaths = (text) =>
-  [...text.matchAll(OWN_PATH)].map(([file]) => ({
-    repository: "standards",
-    file: file.replace(/\.$/u, ""),
-  }));
+  [
+    ...normalizeCheckouts(text)
+      .replaceAll(/\bmelodic-software\/ci-workflows\s+/gu, "melodic-software/ci-workflows/")
+      .matchAll(OWN_PATH),
+  ].map(([file]) => ({ repository: "standards", file: file.replace(/\.$/u, "") }));
 
 const findConfigFiles = (text) =>
   [...text.matchAll(CONFIG_FILE)].map(({ groups }) => ({
@@ -244,6 +245,39 @@ const findEnabledProblems = (text) =>
         `does not hold "enabled: true", so "enabled: false" in a user-global file would turn the language off for that user. Fix: add the line "enabled: true". Not a fix: the key in <ecosystem>.yaml, which only one repository reads.`,
       ];
 
+function findOrgTestCmdProblems(file, record) {
+  const ecosystem = path.posix.basename(file, ORG_SUFFIX);
+  if (ecosystem === "go") {
+    return typeof record["test-cmd"] === "string" && record["test-cmd"].trim() !== ""
+      ? []
+      : [
+          "sets no string test-cmd on go.org.yaml, where shared CI runs tests. Fix: set test-cmd to the Go test command that shared CI runs. Not a fix: moving Go tests into go.yaml.",
+        ];
+  }
+  return record["test-cmd"] === null
+    ? []
+    : [
+        'does not hold "test-cmd: null", although shared CI runs no tests outside Go. Fix: set "test-cmd: null" here and put repository-specific test commands in <ecosystem>.yaml. Not a fix: leaving test-cmd unset.',
+      ];
+}
+
+function findRequiresOverrideProblems(record, sharedRecord, sharedFile) {
+  const sharedRequires = sharedRecord.requires ?? {};
+  const ownRequires = record.requires ?? {};
+  return COMMAND_KEYS.filter(
+    (key) => Object.hasOwn(record, key) && Object.hasOwn(sharedRequires, key),
+  )
+    .filter(
+      (key) =>
+        !Object.hasOwn(ownRequires, key) ||
+        (ownRequires[key] !== null && !Array.isArray(ownRequires[key])),
+    )
+    .map(
+      (key) =>
+        `overrides ${key}, which ${sharedFile} lists under requires, without setting requires.${key} to a list or null. Fix: set "requires: { ${key}: null }" when the override needs no probes, or list the exact probes it still needs. Not a fix: inheriting the shared probes silently.`,
+    );
+}
+
 const SHARED_START = `rc=0; clone="\${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; `;
 const OWN_START = 'rc=0; merged="$(mktemp -d)"; ';
 const SHARED_END = ' rm -rf -- "$merged"; test "$rc" -eq 0';
@@ -279,6 +313,7 @@ function findOrgProblems(file, text) {
   }
   return locate(file, [
     ...findEnabledProblems(text),
+    ...findOrgTestCmdProblems(file, record),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
     ...findUnsharedReads(record),
@@ -306,6 +341,7 @@ function findTeamProblems(file, text) {
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
     ...findUnsharedReads(record, OWN_START),
+    ...findRequiresOverrideProblems(record, shared.record, sharedFile),
     ...findOwnerProblems({ ...shared.record, ...record }, findTeamPaths),
     ...findVersionProblems(record, text),
   ]);
@@ -551,6 +587,24 @@ const FAULTS = [
     change: ["brew install shfmt", "brew install shfmt@3.0.0"],
     problem: /holds the version 3\.0\.0\. Fix: /u,
   },
+  {
+    name: "a non-null test-cmd outside Go",
+    record: "python",
+    change: ["test-cmd: null", 'test-cmd: "pytest"'],
+    problem: /does not hold "test-cmd: null".*Fix: /u,
+  },
+  {
+    name: "an omitted test-cmd outside Go",
+    record: "python",
+    change: ["test-cmd: null\n", ""],
+    problem: /does not hold "test-cmd: null".*Fix: /u,
+  },
+  {
+    name: "a null test-cmd on Go",
+    record: "go",
+    change: ['test-cmd: "go test -race -count=1 -timeout=10m ./..."', "test-cmd: null"],
+    problem: /sets no string test-cmd on go\.org\.yaml.*Fix: /u,
+  },
 ];
 
 function plant(file, [original, planted]) {
@@ -610,6 +664,13 @@ const OWN_FAULTS = [
     record: "yaml",
     change: ['node "$ciw/', 'node "$ci_clone/'],
     problem: /check-cmd reads a clone in its own way.* Fix: start and end it as OWN_START /u,
+  },
+  {
+    name: "a command override that omits its shared requires entry",
+    record: "typescript",
+    change: ["requires:\n  check-cmd: null\n", ""],
+    problem:
+      /overrides check-cmd, which docs\/conventions\/ecosystems\/typescript\.org\.yaml lists under requires.*Fix: /u,
   },
 ];
 
