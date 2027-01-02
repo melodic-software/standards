@@ -28,7 +28,7 @@ function runFile(root, files) {
   }
 }
 
-function readMediaTypes(root, files) {
+export function readMediaTypes(root, files) {
   if (files.length === 0) return new Map();
   const fields = runFile(root, files).split("\0");
   if (fields.length !== files.length * 2 + 1) {
@@ -59,8 +59,7 @@ function judgeListed(root, { file, sha256, reason }) {
       );
 }
 
-export function createBinaryJudge({ files, root, binaries, isKnownType, isData }) {
-  const mediaTypes = readMediaTypes(root, files);
+export function createBinaryJudge({ mediaTypes, root, binaries, isKnownType, isData }) {
   const programs = new Set(binaries.programs);
   const packedFiles = new Set(binaries.packedFiles);
   const listed = new Map(binaries.exceptions.map((entry) => [entry.file, entry]));

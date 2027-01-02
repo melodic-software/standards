@@ -12,6 +12,7 @@
     },
     {
       "globs": ["**/*.tmpl", "**/*.json.template", "**/.chezmoitemplates/**"],
+      "content": "template",
       "reason": "A template is valid only after a tool has rendered it."
     },
     {
@@ -30,6 +31,7 @@
         "**/*.webp",
         "**/*.woff2"
       ],
+      "content": "binary",
       "reason": "Binary: an image, font, sound, video or document has no text to check."
     },
     {
@@ -129,6 +131,7 @@
     },
     {
       "globs": ["**/.gitkeep", "**/empty_dot_hushlogin"],
+      "content": "empty",
       "reason": "An empty file: only its name counts."
     },
     {
@@ -164,6 +167,10 @@
     {
       "globs": ["**/hidden-desktop.cs"],
       "reason": "PowerShell compiles the file through Add-Type. It belongs to no project, so no .NET check reads it."
+    },
+    {
+      "globs": ["**/gitleaks/findings.tmpl"],
+      "reason": "A Go template for the report of gitleaks, which prints plain text and stops at a syntax error."
     },
     {
       "globs": ["**/*.cmd"],

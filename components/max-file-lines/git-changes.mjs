@@ -70,6 +70,14 @@ export function listTrackedFiles(root) {
   return entries.filter((entry) => REGULAR_FILE_MODE.test(entry)).map(parseIndexEntry);
 }
 
+export function readTrackedModes(root) {
+  const stdout = gitOrNull(root, ["ls-files", "--stage", "-z"])?.toString("utf8") ?? "";
+  const entries = stdout.split("\0").filter(Boolean);
+  return new Map(
+    entries.map((entry) => [parseIndexEntry(entry).file, entry.slice(0, entry.indexOf(" "))]),
+  );
+}
+
 export function readFileAt(root, ref, file) {
   return gitOrNull(root, ["show", `${ref}:./${file}`])?.toString("utf8") ?? null;
 }
