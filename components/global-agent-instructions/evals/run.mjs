@@ -19,6 +19,7 @@ const { values } = parseArgs({
     proposed: { type: "string" },
     out: { type: "string" },
     cases: { type: "string", default: "" },
+    "changed-topics": { type: "string", default: "" },
     tries: { type: "string", default: String(FIRST_TRIES) },
     agent: { type: "string", default: "claude-code" },
     command: { type: "string" },
@@ -51,8 +52,9 @@ function refuseToStart(directory, reason) {
 }
 
 function chooseCases(all, tested) {
-  if (!values.cases) return selectCases(all, readHistory(), tested);
-  return pickCases(all, values.cases);
+  if (values.cases) return pickCases(all, values.cases);
+  const changedTopics = values["changed-topics"].split(",").filter(Boolean);
+  return selectCases(all, readHistory(), { ...tested, changedTopics });
 }
 
 function openRun(directory, inputs) {

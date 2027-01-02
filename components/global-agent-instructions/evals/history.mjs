@@ -39,9 +39,16 @@ export function statesOf(cases, history, { agent, model }) {
   );
 }
 
-export function selectCases(cases, history, tested) {
+/** The cases that are known to tell texts apart, and every case of `changedTopics`, the file names of the changed rules without `.json`. */
+export function selectCases(cases, history, { changedTopics, ...tested }) {
+  const topics = new Set(changedTopics);
+  if (topics.size === 0) {
+    throw new Error("No topic was named. Name those of the changed rules, or run all cases.");
+  }
+  const unknown = [...topics].filter((name) => !cases.some(({ topic }) => topic === name));
+  if (unknown.length > 0) throw new Error(`No case file has the name ${unknown.join(", ")}.`);
   const states = statesOf(cases, history, tested);
-  return cases.filter(({ id }) => ["tells-apart", "unmeasured"].includes(states.get(id)));
+  return cases.filter(({ id, topic }) => topics.has(topic) || states.get(id) === "tells-apart");
 }
 
 export function addResults(cases, history, rows) {
