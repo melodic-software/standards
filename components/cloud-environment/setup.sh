@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2027-01-02.1'
+SCRIPT_VERSION='2027-01-02.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -15,7 +15,7 @@ VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/mai
 VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
-AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md'
+AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/rendered/cloud.md'
 AGENT_SETTINGS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json'
 CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"

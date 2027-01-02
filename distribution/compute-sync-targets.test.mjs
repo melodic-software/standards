@@ -566,7 +566,7 @@ test("the private repository inventory names every target with a private caller,
     .map((name) => `melodic-software/${name}`);
   const { targets } = readRepoYaml("distribution/sync-manifest.yml");
   const withPrivateCaller = Object.entries(targets)
-    .filter(([, { managed, "locally-owned": owned = {} }]) =>
+    .filter(([, { managed = [], "locally-owned": owned = {} }]) =>
       [...managed, ...Object.keys(owned)].includes("security-scan-caller"),
     )
     .map(([target]) => target);

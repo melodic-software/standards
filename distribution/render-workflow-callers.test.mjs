@@ -667,6 +667,16 @@ test("an implementation without an issue number waits in the allocation group, o
   assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
 });
 
+test("a start for an issue never cancels one that waits, and starts without a number are merged", () => {
+  const { queue } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
+  const queueFor = (event, inputs = {}) => evaluateGroup(queue, { github: { event }, inputs });
+  assert.equal(queueFor({ issue: { number: 7 } }), "max");
+  assert.equal(queueFor({}, { "issue-number": "12" }), "max");
+  assert.equal(queueFor({}, { "issue-number": "" }), "single");
+  assert.equal(queueFor({ action: "closed", issue: { number: 7 } }), "single");
+  assert.equal(queueFor({ workflow_run: {} }), "single");
+});
+
 test("an implementation starts only when verify-trigger answers that it may proceed", () => {
   const condition = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].if;
   const startsAfter = (proceed) =>

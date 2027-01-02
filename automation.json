@@ -26,7 +26,11 @@
       "hermeticTestCommits": "error",
       "banLegacyGithubJs": "error",
       "contextBudgets": {
-        "components/global-agent-instructions/instructions.md": {
+        "components/global-agent-instructions/rendered/cloud.md": {
+          "maxBytes": 24000,
+          "maxLines": 200
+        },
+        "components/global-agent-instructions/rendered/local.md": {
           "maxBytes": 24000,
           "maxLines": 200
         }

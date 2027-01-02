@@ -16,6 +16,14 @@
     },
     {
       "glob": "components/global-agent-instructions/instructions.md",
+      "reason": "The rules for every place, the source of the Markdown that this component exists to deliver."
+    },
+    {
+      "glob": "components/global-agent-instructions/local.md",
+      "reason": "The rules for the owner's computers only, a source like instructions.md."
+    },
+    {
+      "glob": "components/global-agent-instructions/rendered/*.md",
       "reason": "The Markdown that this component exists to deliver."
     },
     {

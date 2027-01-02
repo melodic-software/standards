@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { sectionHeading, withCommentNames } from "../issue-body-contract/issue-body.mts";
+import { sectionDescription, sectionHeading } from "../issue-body-contract/issue-body.mts";
 import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
 import { validateEvidence } from "./evidence.mjs";
 import { missingTexts, POLICY_PATH } from "./states.mts";
@@ -12,13 +12,13 @@ import { missingTexts, POLICY_PATH } from "./states.mts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 export const CONTRACT_PATH = path.join(ROOT, "components", "issue-body-contract", "contract.json");
-export const ISSUE_FIELDS_PATH = path.join(ROOT, "components", "issue-fields", "fields.json");
 export const OUTPUTS = {
   template: "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
   guide: "standards/process/filing-prs-and-issues.md",
 };
 
 const STANDARDS_BLOB = "https://github.com/melodic-software/standards/blob/main";
+const ISSUE_TRACKER = `${STANDARDS_BLOB}/standards/process/issue-tracker.md`;
 const OWNER_STOPS =
   "https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract";
 
@@ -201,16 +201,22 @@ How large a file in Git may be: [Large files](${STANDARDS_BLOB}/components/max-f
 `;
 }
 
-function renderIssueSection([key, section], types, evidenceKey) {
-  const users = types.filter((type) => type.sections.includes(key));
+function renderIssueSection([key, section], contract, evidenceKey) {
+  const types = Object.entries(contract.types);
+  const users = types.filter(([, type]) => type.sections.includes(key));
   const usedBy =
-    users.length === types.length ? "every type" : users.map((type) => type.name).join(", ");
+    users.length === types.length ? "every type" : users.map(([, { name }]) => name).join(", ");
   const folded = section.folded
     ? "; a `<details>` block with this name as its `<summary>`, without a heading"
     : "";
   const evidence = key === evidenceKey ? ` ${EVIDENCE_LINK}` : "";
-  const text = renderGuideLine(section);
-  const lines = (section.lines ?? []).map((line) => `\n  - ${renderGuideLine(line)}`).join("");
+  const text = renderGuideLine({ ...section, description: sectionDescription(section, contract) });
+  const typeTexts = section.descriptions
+    ? users.map(([type, { name }]) => `${name}: ${sectionDescription(section, contract, type)}`)
+    : [];
+  const lines = [...typeTexts, ...(section.lines ?? []).map(renderGuideLine)]
+    .map((line) => `\n  - ${line}`)
+    .join("");
   return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}):${text && ` ${text}`}${evidence}${lines}`;
 }
 
@@ -230,7 +236,8 @@ One item looks like this:
 - [ ] @person **${decision.label}:** question. Recommended: answer.
 \`\`\`
 
-The person is mentioned in the item and assigned to the issue. Afterwards the answer goes into the
+The person is mentioned in the item and assigned to the issue
+([when the assignment ends](${ISSUE_TRACKER}#ask-a-person)). Afterwards the answer goes into the
 section \`${sectionHeading("decision-log", contract)}\`, and the comment is unpinned.
 `;
 }
@@ -270,30 +277,14 @@ function renderLifecycleSection(policy) {
   return `\n## Pull request lifecycle\n\n${bullets.join("\n")}\n`;
 }
 
-function renderWorkStatusSummary(issueFields) {
-  const workStatusField = issueFields?.fields?.find((field) => field.name === "Work status");
-  if (!workStatusField) {
-    return "";
-  }
-  const names = codeList(workStatusField.options.map((option) => option.name));
-  return `\nThe canonical \`Work status\` values (SSOT: [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json)) are ${names}. For the two-stage intake and admission funnel and direct owner fast-path rules, see [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#axis-2-trusted-lane-admission-and-holds-work-status).\n`;
-}
-
-export function renderGuide(policy, contract, issueFields) {
+export function renderGuide(policy, contract) {
   const { title, body, evidence, states, refusedWords } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const issueSections = Object.entries(contract.sections)
-    .map(([key, section]) =>
-      renderIssueSection(
-        [key, withCommentNames(section, contract)],
-        types,
-        evidence.places.issue.section,
-      ),
-    )
+    .map((entry) => renderIssueSection(entry, contract, evidence.places.issue.section))
     .join("\n");
-  const workStatusSummary = renderWorkStatusSummary(issueFields);
   const renderSections = (names) =>
     names
       .map((name) => {
@@ -314,17 +305,15 @@ export function renderGuide(policy, contract, issueFields) {
       : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and why.\n\n`;
   return `# Filing pull requests and issues
 
-<!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json, components/issue-body-contract/contract.json, and components/issue-fields/fields.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
+<!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json and components/issue-body-contract/contract.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
-writing one, whatever tool, harness or model writes it. The rules are generated from the three
-records that the gates, templates, and issue-field checks read:
-[\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests,
-[\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issue bodies,
-and [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json) for organization issue
-types and fields.
+writing one, whatever tool, harness or model writes it. The rules are generated from the two
+records that the gates and templates read:
+[\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests
+and [\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issue bodies.
 How labels, fields and triage work is the
-[issue-tracker playbook](${STANDARDS_BLOB}/standards/process/issue-tracker.md)'s.
+[issue-tracker playbook](${ISSUE_TRACKER})'s.
 
 This guide is the organization default. Where a repository's own PR template, issue templates or
 \`AGENTS.md\` differ from it, the repository's own wins, as GitHub already prefers a repository's
@@ -392,7 +381,7 @@ ${renderLifecycleSection(policy)}
 ${renderEvidenceSection(evidence)}
 ## Issues
 
-Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).
+Title an issue per [issue-tracker.md](${ISSUE_TRACKER}#issue-titles).
 Set the Issue Type at filing: the \`type\` of the template.
 
 | Kind | Use it for | Template | Issue Type |
@@ -413,10 +402,11 @@ To file an issue:
    issues follow the same template.
 3. Check the filled text and create the issue with \`gh preflight issue create --type <${Object.keys(contract.types).join("|")}>\`.
 
-A new issue opens with its \`Work status\` field unset, which is the triage floor: no label marks
-it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
-it.
-${workStatusSummary}
+Filing an issue does not order its build. Who orders it, and how:
+[Order a build](${ISSUE_TRACKER}#order-a-build).
+After filing, only the owner changes \`${sectionHeading("summary", contract)}\` and \`${sectionHeading("motivation", contract)}\` of a
+feature or a task.
+
 The sections, each defined once:
 
 ${issueSections}
@@ -424,20 +414,16 @@ ${issueSections}
 ${renderActionRequired(contract)}
 ## Routing labels
 
-In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
-live exclusively in the organization \`Work status\` issue field (\`needs-owner-decision\`,
-\`needs-reporter-info\`, \`needs-human\`) with no mirror label. Three routing and pull-request hold
-labels remain, and each means one thing (see the [owner stop contract](${OWNER_STOPS}) for when work stops for the owner):
+Three labels route or hold a pull request, and each means one thing (see the
+[owner stop contract](${OWNER_STOPS}) for when work stops for the owner). On an issue, no label
+says who is awaited: [Ask a person](${ISSUE_TRACKER}#ask-a-person).
 
-- \`session-owned\`: a local session or swarm is actively driving the issue or pull request, so
-  the automation lanes skip it. Apply it at planning or grilling entry on tracked issues and on
-  actively driven session or swarm pull requests, and clear it on handoff back to the lanes. It
-  says who works the item, not whether a person is present.
-- \`needs-human\` (pull requests only): pull requests carry no issue fields, so this label holds a
-  pull request when the owner must act, and only that: ownership is \`session-owned\`. On
-  issues, set \`Work status\` instead; \`needs-human\` there also covers a manual step only the
-  owner can do.
-- \`needs-session\` (pull requests only): a \`pr-unblock\` stop that a local session builder takes
+- \`session-owned\`: a local session or swarm is actively driving the pull request, so the
+  automation lanes skip it. Apply it on actively driven session or swarm pull requests, and clear it
+  on handoff back to the lanes. It says who works the item, not whether a person is present.
+- \`needs-human\`: holds a pull request when the owner must act, and only that: ownership is
+  \`session-owned\`.
+- \`needs-session\`: a \`pr-unblock\` stop that a local session builder takes
   when the lane cannot make the required change (such as a lockfile or interactive environment
   fix). It is not an owner stop.
 
@@ -446,16 +432,16 @@ label, and intake triage takes it from there.
 
 ## Named readers
 
-- \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\`, \`components/issue-body-contract/contract.json\`, and \`components/issue-fields/fields.json\`.
+- \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\` and \`components/issue-body-contract/contract.json\`.
 - \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): generated by the same script from the same records.
 - \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
 `;
 }
 
-export function renderAll(policy, contract, issueFields) {
+export function renderAll(policy, contract) {
   return {
     [OUTPUTS.template]: renderTemplate(policy, contract),
-    [OUTPUTS.guide]: renderGuide(policy, contract, issueFields),
+    [OUTPUTS.guide]: renderGuide(policy, contract),
   };
 }
 
@@ -463,7 +449,6 @@ export async function loadInputs() {
   return {
     policy: JSON.parse(await readFile(POLICY_PATH, "utf8")),
     contract: JSON.parse(await readFile(CONTRACT_PATH, "utf8")),
-    issueFields: JSON.parse(await readFile(ISSUE_FIELDS_PATH, "utf8")),
   };
 }
 
@@ -486,13 +471,13 @@ export async function diffOutputs(expected, root = ROOT) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const mode = process.argv[2] ?? "check";
   const say = (stream, line) => stream.write(`${line}\n`);
-  const { policy, contract, issueFields } = await loadInputs();
+  const { policy, contract } = await loadInputs();
   const errors = validateInputs(policy, contract);
   if (errors.length > 0) {
     for (const error of errors) say(process.stderr, `contract-docs: ${error}`);
     process.exit(1);
   }
-  const outputs = renderAll(policy, contract, issueFields);
+  const outputs = renderAll(policy, contract);
   if (mode === "write") {
     for (const [relative, text] of Object.entries(outputs)) {
       await writeFile(path.join(ROOT, relative), text);

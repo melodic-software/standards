@@ -11,6 +11,7 @@ import { automation, usePullRequest } from "./test-repository.mjs";
 
 const WORKFLOW = ".github/workflows/sample.yml";
 const FORM = ".github/ISSUE_TEMPLATE/task.yml";
+const MARKDOWN_TEMPLATE = ".github/ISSUE_TEMPLATE/task.md";
 const SCRIPT = "scripts/sample.sh";
 const [KNOWN_ACCOUNT, OTHER_ACCOUNT] = trustedActors.actors;
 
@@ -32,8 +33,8 @@ const REMEDIES = {
     step('run: test "$LANES_ENABLED" = true'),
   ],
   "workflow-shell-sleep": [step("run: sleep 30"), step("run: bash scripts/wait-for-deploy.sh")],
-  "issue-form-agent-ready": [
-    { path: FORM, content: "labels:\n  - agent-ready\n" },
+  "issue-form-run-implement": [
+    { path: FORM, content: "labels:\n  - run:implement\n" },
     { path: FORM, content: "labels: []\n" },
   ],
   "issue-empty-sentinel": [
@@ -201,9 +202,44 @@ test("a finding in a continued command names the line that holds it", () => {
 
 test("a finding on a CRLF line is reported", () => {
   assert.deepEqual(
-    blockedRules(evaluate({ path: FORM, content: "labels:\r\n  - agent-ready\r\n" })),
-    ["issue-form-agent-ready"],
+    blockedRules(evaluate({ path: FORM, content: "labels:\r\n  - run:implement\r\n" })),
+    ["issue-form-run-implement"],
   );
+});
+
+test("no spelling of the labels of an issue template orders a build", () => {
+  for (const content of [
+    "labels: run:implement\n",
+    "labels: bug, run:implement\n",
+    'labels: "bug, run:implement"\n',
+    "labels: ['run:implement']\n",
+    'labels: ["provenance: bot", "run:implement"]\n',
+    "labels: [run:implement, bug]\n",
+    "labels: [\n  run:implement,\n]\n",
+    'labels:\n  - "run:implement"\n',
+    "labels:\n  - Run:Implement\n",
+    "labels:\n  - run:implement # note\n",
+  ]) {
+    for (const path of [FORM, MARKDOWN_TEMPLATE]) {
+      assert.deepEqual(
+        blockedRules(evaluate({ path, content })),
+        ["issue-form-run-implement"],
+        `${path}: ${content}`,
+      );
+    }
+  }
+});
+
+test("an issue template may use other labels and name the label in a sentence", () => {
+  for (const content of [
+    "labels: bug\n",
+    "labels:\n  - run:implement-later\n",
+    "description: Sets run:implement\n",
+    "description: In a list, run:implement\n",
+    "A trusted person sets the label `run:implement`.\n",
+  ]) {
+    assert.deepEqual(blockedRules(evaluate({ path: MARKDOWN_TEMPLATE, content })), [], content);
+  }
 });
 
 const REASON = "false-positive: a sample: https://example.com/evidence";

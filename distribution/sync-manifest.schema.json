@@ -45,6 +45,7 @@
       "additionalProperties": false,
       "required": ["files"],
       "properties": {
+        "every-target": { "const": true },
         "files": {
           "type": "object",
           "minProperties": 1,
@@ -57,7 +58,6 @@
     "target": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["managed"],
       "properties": {
         "managed": { "$ref": "#/$defs/componentList" },
         "locally-owned": {

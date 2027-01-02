@@ -1,12 +1,12 @@
 # Tests of the global agent rules
 
-They answer one question: is a proposed text of [`instructions.md`](../instructions.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
+They answer one question: is a proposed text of the [global agent instructions](../README.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
 
 ## Process for a rule change
 
 1. Write test tasks without showing the rule text, including tasks where the rule must not act.
 2. If agents already do it without the rule, don't add it.
-3. Test with and without the rule, then repeat on new tasks.
+3. Test with and without the rule, then repeat on new tasks. A wording that was changed after its tasks were seen counts only when it also passes on tasks by an author who does not know the wording.
 4. Run the whole text through the final test.
 5. Repeat for each new model. [`on-claude-model-release.yml`](../../../.github/workflows/on-claude-model-release.yml) opens an issue when a Claude model is released.
 
@@ -69,7 +69,7 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 
 ## Cases
 
-`cases/<set>/<topic>.json` holds 592 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
+`cases/<set>/<topic>.json` holds 656 cases with invented people and places. The set `overreach` has the tasks where a rule must not act.
 
 - **Access:** a case that gives the agent something to open or edit needs `files`. The agent then works on real copies. Otherwise set `adviceOnly`, which tells the agent and the grader that it can only advise. A test finds cases that promise access and have neither.
 - **Grader:** `good` and `bad` are known answers. Prove a new or changed case with `node check-grader.mjs --cases <ids> --out <folder>`.

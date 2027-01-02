@@ -14,7 +14,7 @@ import {
   validateInputs,
 } from "./contract-docs.mjs";
 
-const { policy, contract, issueFields } = await loadInputs();
+const { policy, contract } = await loadInputs();
 
 const validate = (changed) => validateInputs(changed, contract);
 
@@ -120,7 +120,7 @@ test("the template shows the lines of each section between its comment and the c
 });
 
 test("the guide separates required from optional sections and names each missing state", () => {
-  const text = renderGuide(twoSections, contract, issueFields);
+  const text = renderGuide(twoSections, contract);
   const [required, optional] = text.split("These sections are optional.");
   assert.ok(required.includes("### Summary\n\n- **What:** One line.\n- **Why:**\n- A picture.\n"));
   assert.ok(optional.includes('### Notes\n\n- More. If it is missing: "Unknown".\n'));
@@ -140,7 +140,7 @@ test("the guide and the templates take the comment for a person from its entry",
   const comment = changed.comments.actionRequired;
   Object.assign(comment, { heading: "Needs a person", description: "Ask one thing." });
   for (const line of comment.lines) line.label = `Changed ${line.id}`;
-  const guide = renderGuide(policy, changed, issueFields);
+  const guide = renderGuide(policy, changed);
   const text = guide.slice(guide.indexOf("\n### Needs a person\n"), guide.indexOf("\n## Routing"));
   for (const part of [
     "- `Needs a person`: Ask one thing.\n  - **Changed decision:**\n  - **Changed manual-step:**\n",
@@ -152,8 +152,24 @@ test("the guide and the templates take the comment for a person from its entry",
   const { heading, description, lines } = contract.comments.actionRequired;
   for (const old of [heading, description, ...lines.map(({ label }) => `**${label}:**`)]) {
     assert.ok(!guide.includes(old), old);
-    assert.ok(renderGuide(policy, contract, issueFields).includes(old), old);
+    assert.ok(renderGuide(policy, contract).includes(old), old);
   }
+});
+
+test("the guide links to the rules for orders and awaited persons and reads no issue field", async () => {
+  assert.deepEqual(Object.keys(await loadInputs()), ["policy", "contract"]);
+  const guide = renderGuide(policy, contract);
+  for (const part of ["issue-tracker.md#order-a-build", "issue-tracker.md#ask-a-person"]) {
+    assert.ok(guide.includes(part), part);
+  }
+  for (const part of ["Work status", "fields.json"]) assert.ok(!guide.includes(part), part);
+});
+
+test("the guide leaves the purpose of a feature or a task to the owner", () => {
+  assert.match(
+    renderGuide(policy, contract).replaceAll("\n", " "),
+    /only the owner changes `Summary` and `Motivation` of a feature or a task\./u,
+  );
 });
 
 test("the guide defines a section once and names the types that use it", () => {
@@ -162,6 +178,11 @@ test("the guide defines a section once and names the types that use it", () => {
     comments: contract.comments,
     sections: {
       shared: { heading: "Shared", requiredFrom: "filing", description: "Both." },
+      split: {
+        heading: "Split",
+        requiredFrom: "never",
+        descriptions: { a: "See {actionRequired}.", b: "Other." },
+      },
       one: { heading: "One", requiredFrom: "never", folded: true, description: "Single." },
       two: {
         heading: "Two",
@@ -169,19 +190,32 @@ test("the guide defines a section once and names the types that use it", () => {
         lines: [{ id: "version", label: "Version", description: "Number.", missing: "Unknown" }],
       },
       "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
+      summary: { heading: "Result", requiredFrom: "never", description: "What." },
+      motivation: { heading: "Reason", requiredFrom: "never", description: "Why." },
     },
     types: {
-      a: { name: "A", about: "First.", template: "a.md", nativeType: "Bug", sections: ["shared"] },
+      a: {
+        name: "A",
+        about: "First.",
+        template: "a.md",
+        nativeType: "Bug",
+        sections: ["shared", "split"],
+      },
       b: {
         name: "B",
         about: "Second.",
         template: "b.md",
         nativeType: "Task",
-        sections: ["shared", "one", "two"],
+        sections: ["shared", "split", "one", "two"],
       },
     },
   });
   assert.equal(text.split("- `Shared` (required when filing; every type): Both.").length, 2);
+  assert.ok(
+    text.includes(
+      `- \`Split\` (optional; every type):\n  - A: See ${contract.comments.actionRequired.heading}.\n  - B: Other.\n`,
+    ),
+  );
   assert.match(text, /- `One` \(optional; B; a `<details>` block .*\): Single\./u);
   assert.ok(
     text.includes(
@@ -196,7 +230,7 @@ function withEvidence(overrides) {
 }
 
 test("the guide names the place, the commands and every wrong place of evidence once", () => {
-  const guide = renderGuide(policy, contract, issueFields);
+  const guide = renderGuide(policy, contract);
   const text = guide.slice(guide.indexOf("\n## Evidence\n"), guide.indexOf("\n## Issues\n"));
   const { places, wrongPlaces } = policy.evidence;
   for (const { place, command, imageCommand } of Object.values(places)) {
@@ -271,13 +305,13 @@ test("the patterns leave releases of other repositories and plain mentions alone
 });
 
 test("check passes on the committed copies", async () => {
-  assert.deepEqual(await diffOutputs(renderAll(policy, contract, issueFields)), []);
+  assert.deepEqual(await diffOutputs(renderAll(policy, contract)), []);
 });
 
 test("check reports a hand-edited and a missing copy", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "contract-docs-"));
   try {
-    const outputs = renderAll(policy, contract, issueFields);
+    const outputs = renderAll(policy, contract);
     await mkdir(path.join(root, path.dirname(OUTPUTS.template)), { recursive: true });
     await writeFile(path.join(root, OUTPUTS.template), `${outputs[OUTPUTS.template]}edited\n`);
     const drift = await diffOutputs(outputs, root);

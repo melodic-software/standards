@@ -31,7 +31,8 @@ const VALID_BUG_SECTIONS = {
 } as const;
 
 const VALID_TASK_SECTIONS = {
-  goal: "Migrate issue renderers to the shared issue-body contract.",
+  summary: "Every issue renderer uses the shared issue-body contract.",
+  motivation: "Each renderer repeats the headings today.",
   "acceptance-criteria":
     "All renderers import `issue-body.mts`. Proof: `npm run test:issue-templates` passes.",
 } as const;
@@ -66,14 +67,14 @@ test("loadIssueBodyContract throws clearly for missing, unparsable, or invalid f
     JSON.stringify({
       schemaVersion: 1,
       headingLevels: [],
-      sections: { goal: { heading: "", requiredFrom: "later", description: "" } },
+      sections: { summary: { heading: "", requiredFrom: "later", description: "" } },
       types: {
         bug: {
           name: "Bug",
           about: "About",
           template: "bug.md",
           nativeType: "Bug",
-          sections: ["goal", "missing"],
+          sections: ["summary", "missing"],
         },
       },
     }),
@@ -166,7 +167,8 @@ test("renderContractIssueBody wraps folded sections in details and parseBodySect
 
   const parsed = parseBodySections(body);
   assert.deepEqual(parsed, [
-    { heading: "Goal", level: 2, content: VALID_TASK_SECTIONS.goal },
+    { heading: "Summary", level: 2, content: VALID_TASK_SECTIONS.summary },
+    { heading: "Motivation", level: 2, content: VALID_TASK_SECTIONS.motivation },
     {
       heading: "Acceptance criteria",
       level: 2,
@@ -241,7 +243,7 @@ test("renderContractIssueBody rejects unknown types, unknown sections, empty val
 
 test("parseBodySections ignores headings inside backtick and tilde fenced code blocks", () => {
   const body = [
-    "## Goal",
+    "## Summary",
     "",
     "Keep parser immune to untrusted findings.",
     "",
@@ -278,7 +280,7 @@ test("parseBodySections ignores headings inside backtick and tilde fenced code b
   assert.deepEqual(
     parsed.map(({ heading, level }) => ({ heading, level })),
     [
-      { heading: "Goal", level: 2 },
+      { heading: "Summary", level: 2 },
       { heading: "Actual behavior", level: 2 },
       { heading: "Context", level: 3 },
       { heading: "Expected behavior", level: 2 },
@@ -291,7 +293,7 @@ test("parseBodySections ignores headings inside backtick and tilde fenced code b
 
 test("parseBodySections preserves internal details blocks while stripping folded section wrappers", () => {
   const body = [
-    "## Goal",
+    "## Summary",
     "",
     "Preserve user details inside content.",
     "",
@@ -319,7 +321,15 @@ test("parseBodySections preserves internal details blocks while stripping folded
 });
 
 test("validateIssueBody rejects missing, empty, duplicate, and unknown headings and honors requiredStages", () => {
-  const filingOnly = ["### goal", "", "Fix broken audit."].join("\n");
+  const filingOnly = [
+    "### summary",
+    "",
+    "The audit passes.",
+    "",
+    "## Motivation",
+    "",
+    "It fails today.",
+  ].join("\n");
 
   assert.deepEqual(validateIssueBody(filingOnly, { type: "task", requiredStages: ["filing"] }), []);
   assert.deepEqual(validateIssueBody(filingOnly, { type: "task" }), [
@@ -327,13 +337,13 @@ test("validateIssueBody rejects missing, empty, duplicate, and unknown headings 
   ]);
 
   const broken = [
-    "## Goal",
+    "## Summary",
     "",
     "   ",
     "",
-    "### goal",
+    "### summary",
     "",
-    "Duplicate goal.",
+    "Duplicate summary.",
     "",
     "## Severity",
     "",
@@ -345,8 +355,8 @@ test("validateIssueBody rejects missing, empty, duplicate, and unknown headings 
   ].join("\n");
 
   const errors = validateIssueBody(broken, { type: "task" });
-  assert.ok(errors.some((error) => /Required section "Goal" must not be empty/u.test(error)));
-  assert.ok(errors.some((error) => /Duplicate heading "goal"/u.test(error)));
+  assert.ok(errors.some((error) => /Required section "Summary" must not be empty/u.test(error)));
+  assert.ok(errors.some((error) => /Duplicate heading "summary"/u.test(error)));
   assert.ok(errors.some((error) => /Unknown heading "Severity"/u.test(error)));
   assert.ok(errors.some((error) => /Unknown heading "Fix"/u.test(error)));
   assert.ok(errors.some((error) => /Missing required section "Acceptance criteria"/u.test(error)));
@@ -425,8 +435,8 @@ const HEADING_WORDS = [
   "Context",
   "Decisions",
   "Evidence",
-  "Goal",
   "Impact",
+  "Motivation",
   "Notes",
   "Proof",
   "Scope",
@@ -646,7 +656,7 @@ test("property: untrusted headings and sentinels inside fenced blocks never brea
     "## Severity\n\nhigh",
     "## Fix\n\nPatch it.",
     "### Severity justification\n\nCritical",
-    "# Top level\n## Goal\n### Actual behavior",
+    "# Top level\n## Summary\n### Actual behavior",
     "_No response_",
     "## Severity\n_No response_\n### Fix",
   ] as const;
@@ -722,6 +732,32 @@ test("committed contract rejects legacy non-contract audit headings", () => {
     assert.ok(
       errors.some((error) => error.includes(expected)),
       `expected "${expected}" in:\n${errors.join("\n")}`,
+    );
+  }
+});
+
+test("the committed contract accepts a full feature and task and refuses a body without Motivation", () => {
+  const quote = { quote: "@reader: please add it", source: "https://example.com/message" };
+  const optional = {
+    "key-interfaces": "`renderIssue`",
+    constraints: "None of the steps is permanent.",
+    "out-of-scope": "Bugs.",
+    "open-questions": "Is it fast enough?",
+    context: "The renderer exists.",
+    "original-request": quote,
+    "decision-log": "- 2027-01-01: Agreed.",
+  };
+  for (const [type, required] of Object.entries({
+    feature: { ...VALID_TASK_SECTIONS, proposal: "Undecided" },
+    task: VALID_TASK_SECTIONS,
+  })) {
+    const key = type as IssueTypeKey;
+    const body = renderContractIssueBody({ type: key, sections: { ...optional, ...required } });
+    assert.deepEqual(validateIssueBody(body, { type: key }), [], type);
+    assert.deepEqual(
+      validateIssueBody(body.replace("## Motivation", "## Goal"), { type: key }),
+      [`Unknown heading "Goal" for issue type "${type}"`, 'Missing required section "Motivation"'],
+      type,
     );
   }
 });

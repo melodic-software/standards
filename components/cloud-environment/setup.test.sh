@@ -169,9 +169,9 @@ rc=$?
 assert_exit 'a fetched file with the wrong marker is refused (1)' 1 "$rc"
 assert_file_absent 'a refused fetch installs no pages-publish' "$pp_tmp/fresh/pages-publish"
 
-ai_src="$root/components/global-agent-instructions/instructions.md"
+ai_src="$root/components/global-agent-instructions/rendered/cloud.md"
 assert_eq 'setup.sh fetches the agent instructions from their published path' \
-  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md' \
+  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/rendered/cloud.md' \
   "$(setup_value AGENT_INSTRUCTIONS_URL)"
 ai_tmp="$(mktemp -d "$TEST_TMPDIR/ai_tmp.XXXXXX")" || exit 2
 ai_dest="$ai_tmp/home/.claude/CLAUDE.md"
