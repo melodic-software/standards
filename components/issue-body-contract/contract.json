@@ -19,15 +19,25 @@
     }
   },
   "sections": {
-    "goal": {
-      "heading": "Goal",
-      "requiredFrom": "filing",
-      "description": "The result and why it matters, in one to three sentences. No solution. Only the owner changes this."
-    },
     "summary": {
       "heading": "Summary",
       "requiredFrom": "filing",
-      "description": "What fails, where and for whom, in one or two sentences."
+      "descriptions": {
+        "bug": "What fails, where and for whom, in one or two sentences.",
+        "feature": "What becomes possible, and for whom, in one or two sentences.",
+        "task": "What is different afterwards, in one or two sentences."
+      }
+    },
+    "motivation": {
+      "heading": "Motivation",
+      "requiredFrom": "filing",
+      "description": "Why it is worth doing: what is missing or costs something today."
+    },
+    "proposal": {
+      "heading": "Proposal",
+      "requiredFrom": "filing",
+      "description": "What should happen, with a link to where it was agreed.",
+      "missing": "Undecided"
     },
     "environment": {
       "heading": "Environment",
@@ -109,15 +119,19 @@
       "description": "One testable result per item, with its verification method.",
       "missing": "Undecided"
     },
-    "constraints": {
-      "heading": "Constraints",
-      "requiredFrom": "never",
-      "description": "Limits on how it is built: a required place, interface, tool or rule that the repository does not already state. Name each step that cannot be undone."
-    },
     "key-interfaces": {
       "heading": "Key interfaces",
       "requiredFrom": "never",
-      "description": "Names and contracts that the fix touches. No file paths."
+      "descriptions": {
+        "bug": "Names and contracts that the fix touches. No file paths.",
+        "feature": "Names and contracts that the change touches. No file paths.",
+        "task": "Names and contracts that the change touches. No file paths."
+      }
+    },
+    "constraints": {
+      "heading": "Constraints",
+      "requiredFrom": "never",
+      "description": "Limits on how it is built that the repository does not already state. Name each step that cannot be undone."
     },
     "out-of-scope": {
       "heading": "Out of scope",
@@ -169,6 +183,24 @@
         }
       ]
     },
+    "original-request": {
+      "heading": "Original request",
+      "requiredFrom": "never",
+      "description": "The first message about it, if someone else sent it.",
+      "lines": [
+        {
+          "id": "quote",
+          "label": "Quote",
+          "description": "Verbatim, with who wrote it.",
+          "missing": "Unknown"
+        },
+        {
+          "id": "source",
+          "label": "Source",
+          "description": "Permalink to the message."
+        }
+      ]
+    },
     "decision-log": {
       "heading": "Decision log",
       "requiredFrom": "never",
@@ -205,12 +237,16 @@
       "template": "feature.md",
       "nativeType": "Feature",
       "sections": [
-        "goal",
-        "open-questions",
+        "summary",
+        "motivation",
+        "proposal",
         "acceptance-criteria",
+        "key-interfaces",
         "constraints",
         "out-of-scope",
+        "open-questions",
         "context",
+        "original-request",
         "decision-log"
       ]
     },
@@ -220,12 +256,15 @@
       "template": "task.md",
       "nativeType": "Task",
       "sections": [
-        "goal",
-        "open-questions",
+        "summary",
+        "motivation",
         "acceptance-criteria",
+        "key-interfaces",
         "constraints",
         "out-of-scope",
+        "open-questions",
         "context",
+        "original-request",
         "decision-log"
       ]
     }

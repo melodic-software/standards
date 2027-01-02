@@ -41,7 +41,7 @@ test("the sync delivers the template of every type", async () => {
 test("front matter opens with the do-not-edit line and stays valid YAML", () => {
   const changed = clone();
   changed.types.task.about = "Chores: and # more";
-  const text = renderTemplate(changed, changed.types.task);
+  const text = renderTemplate(changed, "task");
   assert.ok(
     text.startsWith(
       "---\n# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.\nname: ",
@@ -54,8 +54,8 @@ test("a changed section description changes every template that uses the section
   const changed = clone();
   changed.sections["expected-behavior"].description = "Changed for one type.";
   changed.sections.context.description = "Changed for all types.";
-  for (const type of Object.values(changed.types)) {
-    const text = renderTemplate(changed, type);
+  for (const [key, type] of Object.entries(changed.types)) {
+    const text = renderTemplate(changed, key);
     assert.ok(text.includes("Changed for all types."), type.name);
     assert.equal(
       text.includes("Changed for one type."),
@@ -68,9 +68,9 @@ test("a changed section description changes every template that uses the section
 test("a section description takes the heading of a comment that it names", () => {
   const changed = clone();
   changed.comments.actionRequired.heading = "Needs a person";
-  changed.sections.goal.description = "See {actionRequired}, then {actionRequired}.";
+  changed.sections.summary.descriptions.task = "See {actionRequired}, then {actionRequired}.";
   assert.deepEqual(validateContract(changed), []);
-  const text = renderTemplate(changed, changed.types.task);
+  const text = renderTemplate(changed, "task");
   assert.ok(text.includes("<!-- See Needs a person, then Needs a person. -->"), text);
   assert.ok(text.includes('the pinned comment "Needs a person". -->'), text);
 });
@@ -100,8 +100,11 @@ test("a template shows its comment, each missing state in quotes, and a folded s
       templateComment: "Read\nthis.",
       sections,
       comments: contract.comments,
+      types: {
+        n: { name: "N", about: "About.", nativeType: "Task", sections: ["a", "b", "c", "d"] },
+      },
     },
-    { name: "N", about: "About.", nativeType: "Task", sections: ["a", "b", "c", "d"] },
+    "n",
   );
   assert.ok(
     text.endsWith(
@@ -119,8 +122,12 @@ test("an invalid section or type is rejected with its place", () => {
   const bad = clone();
   bad.schemaVersion = 1;
   bad.templateComment = "x -->";
-  Object.assign(bad.sections.goal, { heading: "", requiredFrom: "later", description: "x -->" });
-  delete bad.sections.summary.description;
+  Object.assign(bad.sections.motivation, {
+    heading: "",
+    requiredFrom: "later",
+    description: "x -->",
+  });
+  delete bad.sections.summary.descriptions;
   bad.sections.environment.lines = [];
   bad.sections.reproduction.lines = [
     { id: "steps", label: "Steps", missing: "Later" },
@@ -131,17 +138,17 @@ test("an invalid section or type is rejected with its place", () => {
     { id: "Root cause", label: "Root cause", missing: "Met" },
   ];
   Object.assign(bad.types.bug, { nativeType: null, template: "Bug.yml" });
-  bad.types.task.sections = ["goal", "goal", "missing"];
+  bad.types.task.sections = ["motivation", "motivation", "missing"];
   bad.types.feature.sections = [];
   bad.sections.context.heading = "decision log";
   const errors = validateContract(bad);
   for (const error of [
     "schemaVersion must be 2, got 1",
     "templateComment must not close an HTML comment",
-    "sections.goal.heading is required",
-    "sections.goal.description must not close an HTML comment",
-    "sections.goal.requiredFrom must be one of filing, ready, never",
-    "sections.summary needs a description or lines",
+    "sections.motivation.heading is required",
+    "sections.motivation.description must not close an HTML comment",
+    "sections.motivation.requiredFrom must be one of filing, ready, never",
+    "sections.summary needs a description, descriptions or lines",
     "sections.environment.lines must be a non-empty array",
     "sections.reproduction.lines[0].missing must be one of Unknown, Undecided, Unverified",
     "sections.reproduction.lines[1].description must not close an HTML comment",
@@ -170,14 +177,16 @@ test("a missing or invalid comment, and a description that names no comment, are
     description: undefined,
     lines: [{ id: "Step", label: "Step" }],
   });
-  changed.sections.goal.description = "See {actionNeeded} and {actionRequired}.";
+  changed.sections.motivation.description = "See {actionNeeded} and {actionRequired}.";
+  changed.sections.summary.descriptions.task = "See {taskNeeded}.";
   assert.deepEqual(validateContract(changed), [
     "comments.actionRequired.heading is required",
     "comments.actionRequired.description is required",
     "comments.actionRequired.lines[0].id must be lower-case words joined by hyphens",
     "comments.actionRequired.lines has no line decision",
     "comments.actionRequired.lines has no line manual-step",
-    "sections.goal.description names {actionNeeded}, which is not a comment",
+    "sections.summary.descriptions.task names {taskNeeded}, which is not a comment",
+    "sections.motivation.description names {actionNeeded}, which is not a comment",
   ]);
   for (const comments of [undefined, {}]) {
     assert.ok(
@@ -186,6 +195,53 @@ test("a missing or invalid comment, and a description that names no comment, are
       ),
     );
   }
+});
+
+test("the instructions of a section per type are complete, and the only ones", () => {
+  const bad = clone();
+  bad.sections.summary.description = "For all.";
+  bad.sections.summary.descriptions = { bug: "x -->", feature: "Written." };
+  bad.sections.motivation = {
+    heading: "Motivation",
+    requiredFrom: "filing",
+    descriptions: { bug: "Unused.", feature: "Used.", task: "Used." },
+  };
+  bad.sections["key-interfaces"].descriptions = "For all.";
+  assert.deepEqual(validateContract(bad), [
+    "sections.summary must not have both description and descriptions",
+    "sections.summary.descriptions.bug must not close an HTML comment",
+    "sections.key-interfaces.descriptions must be an object",
+    "sections.summary.descriptions has no text for the type task",
+    "sections.motivation.descriptions names bug, which does not use the section",
+  ]);
+});
+
+const SHARED_SECTIONS = [
+  "## Acceptance criteria",
+  "## Key interfaces",
+  "## Constraints",
+  "## Out of scope",
+  "## Open questions",
+  "## Context",
+  "## Original request",
+  "<summary>Decision log</summary>",
+];
+
+test("a feature and a task have their sections in order, each with its own instruction", () => {
+  const headings = (text) => text.match(/^(?:## .+|<summary>.+)$/gmu);
+  const feature = renderTemplate(contract, "feature");
+  const task = renderTemplate(contract, "task");
+  assert.deepEqual(headings(feature), [
+    "## Summary",
+    "## Motivation",
+    "## Proposal",
+    ...SHARED_SECTIONS,
+  ]);
+  assert.deepEqual(headings(task), ["## Summary", "## Motivation", ...SHARED_SECTIONS]);
+  const firstInstruction = (text) => /## Summary\n\n<!-- (.+) -->/u.exec(text)?.[1];
+  assert.match(firstInstruction(feature), /^What becomes possible/u);
+  assert.match(firstInstruction(task), /^What is different afterwards/u);
+  assert.match(firstInstruction(renderTemplate(contract, "bug")), /^What fails/u);
 });
 
 test("no types, or two types with one template, are rejected", () => {
