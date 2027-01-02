@@ -91,7 +91,7 @@
       "reason": "npm only warns about a key that it does not know."
     },
     {
-      "globs": ["**/*.inc"],
+      "globs": ["**/git/perf.inc"],
       "reason": "Git settings: Git stops at wrong syntax but ignores a key that it does not know."
     },
     {
@@ -131,7 +131,15 @@
       "reason": "yamllint refuses the first line #cloud-config, which cloud-init requires, so no check reads the file."
     },
     {
-      "globs": ["**/*.conf", "**/*.env", "**/*.version", "**/dot_minttyrc", "**/wslconfig"],
+      "globs": [
+        "**/*.conf",
+        "**/.pulumi.version",
+        "**/afterburner-profile.cfg",
+        "**/defaults.env",
+        "**/dot_minttyrc",
+        "**/plugin.cfg",
+        "**/wslconfig"
+      ],
       "reason": "Settings of one program: no check reads them, so a mistake shows only when that program loads them, if at all."
     },
     {
@@ -165,11 +173,11 @@
       "reason": "License text: it stays as its author wrote it."
     },
     {
-      "globs": ["**/*.asc", "**/*.kbx.hex", "**/authorized_keys"],
+      "globs": ["**/*.asc", "**/*.kbx.hex", "**/authorized_keys", "**/github_known_hosts"],
       "reason": "Public keys: the program that uses them rejects a damaged one."
     },
     {
-      "globs": ["**/*.lock", "**/go.mod", "**/go.sum"],
+      "globs": ["**/uv.lock", "**/*mise.lock", "**/go.mod", "**/go.sum"],
       "reason": "The package tool writes the file and verifies it."
     },
     {
