@@ -217,7 +217,7 @@
       "reason": "Public keys: the program that uses them rejects a damaged one."
     },
     {
-      "globs": ["**/uv.lock", "**/*mise.lock", "**/go.mod", "**/go.sum"],
+      "globs": ["**/uv.lock", "**/*mise.lock", "**/mise.*.lock", "**/go.mod", "**/go.sum"],
       "reason": "The package tool writes the file and verifies it."
     },
     {
