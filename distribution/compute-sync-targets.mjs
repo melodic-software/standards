@@ -21,7 +21,6 @@ const PRIVATE_INVENTORY_SCRIPT = path.join(
   "../components/lychee/private-repo-inventory.sh",
 );
 const SYNC_MANIFEST_SCRIPT = path.join(import.meta.dirname, "sync-manifest.mjs");
-const LOCK_ADVANCE_SCHEDULE = "17 6 * * 1";
 const PLANNED_FILE = /^ {4}(\d{6}) (\S+) -> (\S+)$/u;
 const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
@@ -214,10 +213,10 @@ function describeStuckPullRequest(pullRequest, syncedFiles) {
 Open the log of the failed check. The file that its error names decides where to repair it:
 
 - It is ${syncedFiles.map((file) => `\`${file}\``).join(", ")}, or a file that \`shared-files.json\` fetches from this repository: repair it in this repository.
-- It belongs to an action or a workflow that \`actions.lock\` pins, for example one of melodic-software/ci-workflows: repair it in the repository of that action. Then turn advance-own on for the sync below.
+- It belongs to an action or a workflow of melodic-software/ci-workflows: repair it there. Once the \`v1\` tag has moved to the repair, re-run all jobs of the failed workflow.
 - It is any other file, for example a test that a synced change breaks: ${target} owns it. Repair it there, in a pull request of its own.
 
-Once the repair is merged, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. That builds the sync pull request again on the newest commits of both repositories; a rerun of the failed check would test the old ones. Only when no file is at fault, for example because the workflow was cancelled, rerun it.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""}
+Once a repair in this repository or in ${target} is merged, start Maintenance Sync Standards by hand with dry-run off and targets ${target}. That builds the sync pull request again on the newest commits of both repositories; a rerun of the failed check would test the old ones. When no file is at fault, for example because the workflow was cancelled, rerun it.${needsAutoMerge ? " Auto-merge is off too, so turn it on again." : ""}
 
 This issue closes once the pull request passes, with auto-merge on unless the target turns it off. Not a fix: closing that pull request, or editing the synced files in it.
 
@@ -284,10 +283,7 @@ function readTargets(cwd) {
 
 function readNightlyInputs(cwd) {
   const { manifest, privateTargets, publicTargets, pullRequests } = readTargets(cwd);
-  const isLockAdvance = process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE;
-  const selectedPublicTargets = isLockAdvance
-    ? publicTargets
-    : readOutdatedTargets(cwd, publicTargets, pullRequests);
+  const selectedPublicTargets = readOutdatedTargets(cwd, publicTargets, pullRequests);
   const arePrivateTargetsPaused = process.env.PRIVATE_TARGETS_PAUSED === "true";
   if (arePrivateTargetsPaused) {
     const pausedTargets = privateTargets.filter((target) => target in manifest.targets);

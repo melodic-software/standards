@@ -52,7 +52,7 @@ test("a cooldown exclude outside the ecosystem fast track is flagged", async () 
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-exclude-outside-fast-track"]);
 });
 
-test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
+test("a github-actions cooldown exclude allows the patterns of the zero-cooldown tiers", async () => {
   const entry = withExclude(
     ["anthropics/*", "melodic-software/*"],
     ACTIONS_ENTRY.replace(/ {6}exclude:\n(?: {8}- .*\n)+/u, ""),
