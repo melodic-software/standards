@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -395,26 +396,62 @@ export async function checkDependabotLockfileCoverage(root, { useGit = true } = 
   return findings;
 }
 
-export async function checkComponentStructureAndPins(root) {
+async function listComponentNames(root, { useGit = true } = {}) {
   const componentsDir = path.join(root, "components");
+  if (!existsSync(componentsDir)) {
+    return [];
+  }
+  if (useGit && existsSync(path.join(root, ".git"))) {
+    const stdout = execFileSync(
+      "git",
+      [
+        "-C",
+        root,
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        "components",
+      ],
+      { encoding: "utf8" },
+    );
+    const names = new Set();
+    for (const rel of stdout.split("\0")) {
+      const parts = rel.split("/");
+      if (parts.length >= 3 && parts[0] === "components" && existsSync(path.join(root, rel))) {
+        names.add(parts[1]);
+      }
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }
   const entries = await listDirectoryEntries(componentsDir);
-  const findings = [];
-  const componentDirs = entries.filter((entry) => entry.isDirectory());
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+}
 
-  const checkReadmePresence = componentDirs.some((entry) =>
-    existsSync(path.join(componentsDir, entry.name, "README.md")),
+export async function checkComponentStructureAndPins(root, { useGit = true } = {}) {
+  const componentsDir = path.join(root, "components");
+  const findings = [];
+  const componentNames = await listComponentNames(root, { useGit });
+
+  const checkReadmePresence = componentNames.some((name) =>
+    existsSync(path.join(componentsDir, name, "README.md")),
   );
 
-  for (const entry of componentDirs) {
-    const dirPath = path.join(componentsDir, entry.name);
+  for (const name of componentNames) {
+    const dirPath = path.join(componentsDir, name);
     const readmePath = path.join(dirPath, "README.md");
-    const readmeRel = path.posix.join("components", entry.name, "README.md");
+    const readmeRel = path.posix.join("components", name, "README.md");
     if (!existsSync(readmePath)) {
       if (checkReadmePresence) {
         findings.push({
           rule: "component-missing-readme",
-          file: path.posix.join("components", entry.name),
-          message: `Component directory components/${entry.name}/ is missing README.md.`,
+          file: path.posix.join("components", name),
+          message: `Component directory components/${name}/ is missing README.md.`,
         });
       }
       continue;
@@ -556,7 +593,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkGuidanceIndexContract(root),
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
-    checkComponentStructureAndPins(root),
+    checkComponentStructureAndPins(root, { useGit }),
     checkIssueFieldsContract(root),
     checkSelfWorkflowCallerParity(root),
     useGit ? checkSkippedTestsFailInCi(root) : [],

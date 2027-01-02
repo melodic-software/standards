@@ -52,23 +52,15 @@ Avoid: debugging, troubleshooting, root cause analysis.
 
 ### Discovery
 
-Finding out which problem is worth solving. It uses **Elicitation** and **Investigation**, and ends with going on or stopping.
+Finding out which problem is worth solving. It uses elicitation and **Investigation**, and ends with going on or stopping.
 
 ### Effect
 
 A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
 
-### Elicitation
-
-Getting requirements from people.
-
 ### Harness
 
 The agent CLI runtime and sandbox adapter that runs a **Stage**, such as `claude-code` or `codex`. Distinct from a **Provider**, which authenticates or bills the model backend, and from a model identifier.
-
-### Human-in-the-loop
-
-Work that cannot finish without a person's answer or approval.
 
 ### Implementation
 
@@ -76,7 +68,7 @@ Making an agreed change. A build is something else: compiling and packaging.
 
 ### Investigation
 
-Answering open questions with evidence, without changing the product. Its **Activities** are **Codebase exploration**, **Research**, **Proof of concept**, **Reproduction** and **Diagnosis**.
+Answering open questions with evidence, without changing the product. Its **Activities** are **Codebase exploration**, **Research**, **Proof of concept**, reproduction and **Diagnosis**.
 
 ### Lane
 
@@ -107,10 +99,6 @@ Avoid: spike.
 ### Provider
 
 The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, kill switches and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. Secret sources and issue trackers are outside this sense.
-
-### Reproduction
-
-Making a reported failure happen again on demand.
 
 ### Research
 

@@ -442,6 +442,27 @@ test("component structure and pin check catches missing README and stale package
   });
 });
 
+test("component structure check ignores gitignored leftover directories in a git repo", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      ".gitignore": "node_modules/\n",
+      "components/alpha/README.md": "# alpha\n",
+      "components/retired/node_modules/pkg/index.js": "export {};\n",
+    });
+    execFileSync("git", ["-C", dir, "init", "-q"]);
+    execFileSync("git", ["-C", dir, "add", ".gitignore", "components/alpha/README.md"]);
+
+    assert.deepEqual(await checkComponentStructureAndPins(dir), []);
+
+    await writeFixtureFiles(dir, { "components/beta/index.mjs": "export {};\n" });
+    const findings = await checkComponentStructureAndPins(dir);
+    assert.deepEqual(
+      findings.map(({ rule, file }) => ({ rule, file })),
+      [{ rule: "component-missing-readme", file: "components/beta" }],
+    );
+  });
+});
+
 test("pin check judges every version mention in a README", async () => {
   await withTempRepo(async (dir) => {
     await writeFixtureFiles(dir, {
