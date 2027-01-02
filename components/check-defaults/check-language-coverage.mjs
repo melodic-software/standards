@@ -1,20 +1,16 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { closeSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, globSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { readIncludes } from "../lefthook/lib/biome-includes.mjs";
-import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
-import { readWorktreeChecks } from "../lefthook/lib/check-settings.mjs";
-import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
-import { readRepositoryName } from "../max-file-lines/git-changes.mjs";
-import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
-import { createBinaryJudge } from "./committed-binaries.mjs";
+import { readRepositoryName, readTrackedModes } from "../max-file-lines/git-changes.mjs";
+import { createBinaryJudge, readMediaTypes } from "./committed-binaries.mjs";
+import { readRepositoryExclude, showControlCharacters } from "./repository-exclusions.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
@@ -23,10 +19,18 @@ const STANDARDS_ROOT = path.join(import.meta.dirname, "../..");
 const HOOK_ROLES = ["formatter", "linter"];
 
 const SCHEMA_VERSION = 2;
-const TEMPLATE_EXTENSION = ".tmpl";
+const TEMPLATE = "template";
+const TEMPLATE_SUFFIXES_RE = /(?:\.tmpl)+$/iu;
+const TEMPLATE_SHEBANG_RE =
+  /^(?:(?:[ \t]*\{\{(?:(?!\}\})[\s\S])*\}\})*[ \t]*\r?\n)*(?<shebang>#![^\r\n]*)/u;
 const NO_CONTENT = "A symbolic link or a submodule: it has no content of its own.";
+const MODES_WITHOUT_CONTENT = new Set(["120000", "160000"]);
+const NOT_IN_WORKTREE = "Deleted in the working tree, and Git does not know it yet.";
+const UNREADABLE_NAME_RE = /[\\\p{Cc}\uFFFD]/u;
+const LFS_POINTER_RE =
+  /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n(?:ext-[^\n]+\n)*oid sha256:[0-9a-f]{64}\nsize \d+\n$/u;
 const NAME_ONLY = "x";
-const FIRST_LINE_BYTES = 256;
+const HEAD_BYTES = 4096;
 const SHEBANG_RE = /^#!\s*(\S+)\s*(.*)$/u;
 const SHELLCHECK_SHELL_RE = /^#\s*shellcheck\s(?:[^#]*\s)?shell=(\w+)/u;
 const ENV_ARGUMENT_RE =
@@ -68,52 +72,6 @@ function indexExclude(exclude, registryPath) {
   });
 }
 
-const withoutDots = (text) => text.replaceAll(".", ":");
-
-function isLeftOutByBiome(file, pattern) {
-  const glob = withoutDots(pattern.replace(/^!!?/u, ""));
-  return [glob, `${glob}/**`].some((each) => path.posix.matchesGlob(withoutDots(file), each));
-}
-
-function describeUnexplained(config, pattern) {
-  const commentHome = config.endsWith(".jsonc")
-    ? ""
-    : " (first rename biome.json to biome.jsonc and update every reference to it: only that file can hold comments)";
-  return {
-    rule: "unexplained-exclusion",
-    file: config,
-    extension: "",
-    message: `${config}: files.includes leaves files out with '${pattern}' and gives no reason. Fix: delete the entry so that Biome reads the files. Only when a tool or owner outside the file forces it, write "outside-limit: <why>: <link to the evidence>" in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
-  };
-}
-
-function readBiomeExclude(root) {
-  const configPath = findRepositoryFile(root);
-  if (!configPath) return [];
-  const config = path.basename(configPath);
-  const reasonByPattern = new Map(
-    scanConfigSuppressions(config, readFileSync(configPath, "utf8")).map(({ scope, reason }) => [
-      scope,
-      reason?.text.trim(),
-    ]),
-  );
-  return readIncludes(configPath)
-    .own.filter((pattern) => pattern.startsWith("!"))
-    .map((pattern) => {
-      const reason = reasonByPattern.get(pattern);
-      const verdict = reason ? { reason } : { finding: describeUnexplained(config, pattern) };
-      return { ...verdict, matches: ({ file }) => isLeftOutByBiome(file, pattern) };
-    });
-}
-
-function readRepositoryExclude(root) {
-  const checks = readWorktreeChecks(root) ?? {};
-  const byTool = Object.keys(checks.staticAnalysis?.tools ?? {}).flatMap((tool) =>
-    listWholeFileExclusions(tool, checks),
-  );
-  return [...byTool, ...readBiomeExclude(root)];
-}
-
 function reasonToExclude(file, exclude) {
   const name = file.toLowerCase();
   return exclude.find(({ matchers }) => matchers.some((matcher) => matcher.test(name)))?.reason;
@@ -144,8 +102,7 @@ export function loadLanguageCoverageRegistry(registryPath = DEFAULT_REGISTRY_PAT
 }
 
 export function extractNormalizedExtension(relPath) {
-  const normalized = String(relPath ?? "").replaceAll("\\", "/");
-  const base = path.posix.basename(normalized);
+  const base = path.posix.basename(String(relPath ?? ""));
   if (base === "" || base === "." || base === "..") {
     return { base, ext: "" };
   }
@@ -159,16 +116,15 @@ export function extractNormalizedExtension(relPath) {
   return { base, ext: base.slice(dot).toLowerCase() };
 }
 
-function readFirstLine(filePath) {
+function readHead(filePath) {
   const stats = lstatSync(filePath, { throwIfNoEntry: false });
   if (!stats?.isFile()) {
     return null;
   }
-  const buffer = Buffer.alloc(FIRST_LINE_BYTES);
+  const buffer = Buffer.alloc(HEAD_BYTES);
   const fd = openSync(filePath, "r");
   try {
-    const length = readSync(fd, buffer, 0, FIRST_LINE_BYTES, 0);
-    return buffer.toString("utf8", 0, length).split(/\r?\n/u, 1)[0];
+    return buffer.toString("utf8", 0, readSync(fd, buffer, 0, HEAD_BYTES, 0));
   } finally {
     closeSync(fd);
   }
@@ -196,34 +152,97 @@ export function interpreterOf(firstLine) {
 
 const CHECKED = {};
 
-function uncovered(rule, { file, extension = "" }, problem) {
-  return { finding: { rule, file, extension, message: `${file}: ${problem}` } };
+function uncovered(rule, { file, extension = "" }, problem, shown = file) {
+  return { finding: { rule, file, extension, message: `${shown}: ${problem}` } };
 }
 
-function judgeFileWithoutExtension({ file, base, root, registry }) {
-  const firstLine = readFirstLine(path.join(root, file));
-  if (firstLine === null) {
+const PDF = "application/pdf";
+const isBinaryOrPdf = (file, { type, isBinary }) =>
+  isBinary || (type === PDF && /\.pdf$/iu.test(file));
+
+const CONTENT_CONDITIONS = {
+  empty: {
+    isMet: ({ root, file }) => lstatSync(path.join(root, file)).size === 0,
+    problem:
+      "its name is excluded only for an empty file, and it has content, which no check reads. Fix: empty the file, or move the content to a file with its language's extension.",
+  },
+  binary: {
+    isMet: ({ root, file, mediaTypes }) =>
+      isBinaryOrPdf(file, mediaTypes.get(file)) ||
+      LFS_POINTER_RE.test(readHead(path.join(root, file))),
+    problem:
+      "its extension is excluded only for binary content or a Git LFS pointer, and it holds text, which no check reads. Fix: restore the binary file, or give the file the extension of its content.",
+  },
+};
+
+function judgeCondition(content, { file, ...context }) {
+  const { root } = context;
+  const isRegular = lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile();
+  const { isMet, problem } = CONTENT_CONDITIONS[content];
+  return !isRegular || isMet({ file, ...context })
+    ? undefined
+    : uncovered(
+        "unexpected-content",
+        { file },
+        `${problem} Not a fix: another name that is excluded, or moving the file into fixtures/.`,
+      );
+}
+
+function judgeExclusion(context, name = context.file) {
+  const lowerName = name.toLowerCase();
+  const entry = context.registry.exclude.find(
+    ({ content, matchers }) => content !== TEMPLATE && matchers.some((it) => it.test(lowerName)),
+  );
+  if (entry === undefined) {
+    return undefined;
+  }
+  const mismatch = entry.content && judgeCondition(entry.content, context);
+  return mismatch ?? { reason: entry.reason };
+}
+
+function judgeInterpreter({ file, base, firstLine, registry }) {
+  const interpreter = interpreterOf(firstLine);
+  if (interpreter === null) {
+    return undefined;
+  }
+  const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
+  return isRead
+    ? CHECKED
+    : uncovered(
+        "uncovered-script-interpreter",
+        { file },
+        `its name has no extension of a language and it holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
+      );
+}
+
+function hasNoContent({ file, root, modes }) {
+  const mode = modes.get(file);
+  if (mode !== undefined) {
+    return MODES_WITHOUT_CONTENT.has(mode);
+  }
+  const stats = lstatSync(path.join(root, file), { throwIfNoEntry: false });
+  return stats !== undefined && !stats.isFile();
+}
+
+function judgeFileWithoutExtension(context, base) {
+  const { file, root, registry } = context;
+  if (hasNoContent(context)) {
     return { reason: NO_CONTENT };
   }
-  const interpreter = interpreterOf(firstLine);
-  if (interpreter !== null) {
-    const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
-    return isRead
-      ? CHECKED
-      : uncovered(
-          "uncovered-script-interpreter",
-          { file },
-          `it has no extension and holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
-        );
+  const head = readHead(path.join(root, file));
+  if (head === null) {
+    return { reason: NOT_IN_WORKTREE };
   }
-  const reason = reasonToExclude(file, registry.exclude);
-  return reason === undefined
-    ? uncovered(
-        "uncovered-filename",
-        { file },
-        `it has no extension, and standards/components/check-defaults/language-coverage.json does not know the name '${base}'. Fix: give the file its language's extension, or, for a name that a tool requires, add it in melodic-software/standards to the filenames of the language that checks it, or to exclude with the reason why it needs no check. Not a fix: moving the file into fixtures/.`,
-      )
-    : { reason };
+  const firstLine = head.split(/\r?\n/u, 1)[0];
+  return (
+    judgeInterpreter({ file, base, firstLine, registry }) ??
+    judgeExclusion(context) ??
+    uncovered(
+      "uncovered-filename",
+      { file },
+      `it has no extension, and standards/components/check-defaults/language-coverage.json does not know the name '${base}'. Fix: give the file its language's extension, or, for a name that a tool requires, add it in melodic-software/standards to the filenames of the language that checks it, or to exclude with the reason why it needs no check. Not a fix: moving the file into fixtures/.`,
+    )
+  );
 }
 
 function uncoveredExtension(file, extension) {
@@ -234,37 +253,115 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function judgeFile({ file, root, registry, data }) {
-  const dataReason = reasonToExclude(file, data);
-  if (dataReason !== undefined) {
-    return { reason: dataReason };
+function judgeTemplateWithoutExtension({ file, root, registry }) {
+  const head = readHead(path.join(root, file)) ?? "";
+  const firstLine = TEMPLATE_SHEBANG_RE.exec(head)?.groups.shebang ?? "";
+  const base = path.posix.basename(file);
+  const isPart = !TEMPLATE_SUFFIXES_RE.test(file);
+  return (
+    judgeInterpreter({ file, base, firstLine, registry }) ??
+    (isPart
+      ? CHECKED
+      : uncovered(
+          "uncovered-template",
+          { file },
+          `its name does not show which type the template renders, and no line that starts with '#!' follows its template lines. Fix: put the extension of the rendered file before the template's own, such as name.sh.tmpl, or, for a name that a tool requires, add it to exclude in melodic-software/standards (components/check-defaults/language-coverage.json) with the reason why it needs no check. Not a fix: a '#!' line for a program that does not run the file.`,
+        ))
+  );
+}
+
+function judgeTemplate(context, templateReason) {
+  const { file, registry } = context;
+  const rendered = file.replace(TEMPLATE_SUFFIXES_RE, "");
+  const { base, ext } = extractNormalizedExtension(rendered);
+  const isCovered =
+    registry.coveredExtensions.has(ext) || registry.coveredFilenames.has(base.toLowerCase());
+  if (isCovered) {
+    return { reason: templateReason };
   }
-  const folder = path.posix.dirname(file);
-  const folderReason = reasonToExclude(path.posix.join(folder, NAME_ONLY), registry.exclude);
-  if (folderReason !== undefined) {
-    return { reason: folderReason };
+  const listed = judgeExclusion(context) ?? judgeExclusion(context, rendered);
+  if (listed) {
+    return listed;
   }
+  if (ext !== "") {
+    return uncoveredExtension(file, ext);
+  }
+  const verdict = hasNoContent(context) ? CHECKED : judgeTemplateWithoutExtension(context);
+  return verdict === CHECKED ? { reason: templateReason } : verdict;
+}
+
+function createProjectLookup(root) {
+  const known = new Map();
+  const isInProject = (folder, glob) => {
+    const key = path.posix.join(folder, glob);
+    if (!known.has(key)) {
+      const parent = path.posix.dirname(folder);
+      const hasProject = globSync(glob, { cwd: path.join(root, folder) }).length > 0;
+      known.set(key, hasProject || (parent !== folder && isInProject(parent, glob)));
+    }
+    return known.get(key);
+  };
+  return isInProject;
+}
+
+function judgeCoveredExtension({ file, ext, registry, isInProject }) {
+  const { projectGlob } = registry.raw.coveredLanguages[registry.coveredExtensions.get(ext)];
+  return !projectGlob || isInProject(path.posix.dirname(file), projectGlob)
+    ? CHECKED
+    : uncovered(
+        "uncovered-project-file",
+        { file, extension: ext },
+        `no ${projectGlob} is in its folder or in a folder above it, so the formatter, the analyzers and the compiler that need a project do not read it. Fix: move the file into the folder of the project that compiles it, or add that project. Only a file that another program compiles belongs in exclude of standards/components/check-defaults/language-coverage.json, with that reason. Not a fix: a project file that nothing builds, or moving the file into fixtures/.`,
+      );
+}
+
+function judgeFolder(file, exclude) {
+  const inFolder = path.posix.join(path.posix.dirname(file), NAME_ONLY);
+  const withoutCondition = exclude.filter(({ content }) => content === undefined);
+  return reasonToExclude(inFolder, withoutCondition);
+}
+
+function judgeFile(context) {
+  const { file, registry, data, isInProject } = context;
   const { base, ext } = extractNormalizedExtension(file);
+  const isCovered =
+    registry.coveredExtensions.has(ext) || registry.coveredFilenames.has(base.toLowerCase());
+  const reason =
+    (isCovered ? undefined : reasonToExclude(file, data)) ?? judgeFolder(file, registry.exclude);
+  if (reason !== undefined) {
+    return { reason };
+  }
+  const templates = registry.exclude.filter(({ content }) => content === TEMPLATE);
+  const templateReason = reasonToExclude(file, templates);
+  if (templateReason !== undefined) {
+    return judgeTemplate(context, templateReason);
+  }
   if (registry.coveredFilenames.has(base.toLowerCase())) {
     return CHECKED;
   }
   if (ext === "") {
-    return judgeFileWithoutExtension({ file, base, root, registry });
+    return judgeFileWithoutExtension(context, base);
   }
-  if (ext === TEMPLATE_EXTENSION) {
-    const rendered = extractNormalizedExtension(base.slice(0, -ext.length)).ext;
-    const isKnown =
-      registry.coveredExtensions.has(rendered) ||
-      reasonToExclude(file.slice(0, -ext.length), registry.exclude) !== undefined;
-    if (rendered !== "" && !isKnown) {
-      return uncoveredExtension(file, rendered);
-    }
+  const listed = judgeExclusion(context);
+  if (listed) {
+    return listed;
   }
-  if (registry.coveredExtensions.has(ext)) {
-    return CHECKED;
+  return registry.coveredExtensions.has(ext)
+    ? judgeCoveredExtension({ file, ext, registry, isInProject })
+    : uncoveredExtension(file, ext);
+}
+
+function judgeName(file) {
+  if (!UNREADABLE_NAME_RE.test(file)) {
+    return undefined;
   }
-  const reason = reasonToExclude(file, registry.exclude);
-  return reason === undefined ? uncoveredExtension(file, ext) : { reason };
+  const shown = showControlCharacters(JSON.stringify(file));
+  return uncovered(
+    "unreadable-file-name",
+    { file },
+    "its name has a backslash, a control character or a byte that is not UTF-8. Tools read such a name as another path or as two names, so a check can miss the file. Fix: rename the file with 'git mv'. Not a fix: an exclusion.",
+    shown,
+  );
 }
 
 function hasKnownType(file, { coveredExtensions, exclude }) {
@@ -283,29 +380,30 @@ export function evaluateLanguageCoverage({
   registry = loadLanguageCoverageRegistry(),
   repositoryExclude = [],
 }) {
-  const tracked = files
-    .map((file) =>
-      String(file ?? "")
-        .replaceAll("\\", "/")
-        .replace(/^\.\//u, ""),
-    )
-    .filter(Boolean);
+  const badNames = files.map(judgeName).filter(Boolean);
+  const tracked = files.filter((file) => judgeName(file) === undefined);
   const data = readRepositoryData(root, registry);
   const unexplained = repositoryExclude.filter(
-    ({ finding, matches }) => finding && tracked.some((file) => matches({ file })),
+    ({ finding, isLastResort, matches }) =>
+      finding && !isLastResort && tracked.some((file) => matches({ file })),
   );
+  const mediaTypes = readMediaTypes(root, tracked);
   const judgeBinary = createBinaryJudge({
-    files: tracked,
+    mediaTypes,
     root,
     binaries: registry.raw.binaries,
     isKnownType: (file) => hasKnownType(file, registry),
     isData: (file) => reasonToExclude(file, data) !== undefined,
   });
-  const findings = new Set(unexplained.map(({ finding }) => finding));
+  const modes = readTrackedModes(root);
+  const isInProject = createProjectLookup(root);
+  const findings = new Set([...badNames, ...unexplained].map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data });
+    const verdict =
+      judgeBinary(file) ??
+      judgeFile({ file, root, registry, data, mediaTypes, modes, isInProject });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)
@@ -430,11 +528,7 @@ async function readStdinLines(stream) {
   for await (const chunk of stream) {
     chunks.push(Buffer.from(chunk));
   }
-  return Buffer.concat(chunks)
-    .toString("utf8")
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return Buffer.concat(chunks).toString("utf8").split(/\r?\n/u).filter(Boolean);
 }
 
 function formatStats({ checked, excluded }) {
@@ -473,7 +567,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
     files,
     root,
     registry,
-    repositoryExclude: readRepositoryExclude(root),
+    repositoryExclude: readRepositoryExclude(root, files),
   });
   if (path.relative(STANDARDS_ROOT, root) === "") {
     findings.push(...evaluateHookCoverage({ registry, pipeline: await loadPipeline() }));

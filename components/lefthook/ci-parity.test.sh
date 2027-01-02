@@ -65,6 +65,10 @@ check_yamllint() {
   expect_job_fails 'a misspelled rule key, with what this hook does with a rule' \
     'This hook ignores an entry with "rule" and applies every rule to its files' "$job" config.yml
   write_settings '{}'
+  printf 'properties:\n  resources: []\n  resources: []\n' >"$consumer/setup.winget"
+  expect_job_fails 'a duplicate key in a WinGet file' 'setup.winget:3:3: [error] duplication of key "resources"' "$job" setup.winget
+  printf 'properties:\n  resources: []\n' >"$consumer/setup.winget"
+  expect_stated_fix_passes 'a valid WinGet file' "$job" setup.winget
   expect_job_fails 'broken YAML under the former script name' 'deep/folder/modify_a b.yml:' standards-yaml-parse 'deep/folder/modify_a b.yml'
 }
 check_yamllint

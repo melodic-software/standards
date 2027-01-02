@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
+import { runWithFreshCheckouts, VersionSkewError } from "./checkout-version-skew.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
 import {
   adviseOnMissingDependency,
@@ -454,7 +455,7 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     files = parseFilesInput([stdinText, ...values.file].join("\n"), repoRoot);
   }
 
-  const diagnostics = await runCheck({
+  const request = {
     checkId: values.check,
     repoRoot,
     files,
@@ -462,7 +463,20 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
     visibility: values.visibility,
     env,
     onNote: (note) => stderr.write(`${values.check}: ${note}\n`),
-  });
+  };
+  let diagnostics;
+  try {
+    diagnostics = await runCheck(request);
+  } catch (error) {
+    if (!(error instanceof VersionSkewError)) throw error;
+    const { refusal, run } = await runWithFreshCheckouts(error, request);
+    if (run) {
+      stdout.write(run.stdout);
+      stderr.write(run.stderr);
+      return run.status ?? 2;
+    }
+    diagnostics = [refusal];
+  }
 
   stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
   return diagnostics.some((item) => item.severity === "error") ? 1 : 0;

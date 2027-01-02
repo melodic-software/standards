@@ -345,23 +345,25 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
       { rule: "require-sha-pins", name: "astral-sh/setup-uv@v5", line: 21 },
       {
         rule: "require-sha-pins",
+        name: "melodic-software/ci-workflows/.github/actions/setup-pinned-node@main",
+        line: 23,
+      },
+      {
+        rule: "require-sha-pins",
         name: "melodic-software/ci-workflows/.github/actions/setup-pinned-node@stable",
         line: 24,
+      },
+      {
+        rule: "require-sha-pins",
+        name: "melodic-software/standards/.github/actions/sync@main",
+        line: 25,
       },
     ],
   );
 
   const strictFindings = evaluateActionShaPins(files, "error", { strict: true });
-  assert.equal(strictFindings.length, 15);
+  assert.equal(strictFindings.length, 16);
   assert.ok(strictFindings.some((f) => f.name === "actions/checkout@v7"));
-  assert.ok(
-    strictFindings.some((f) => f.name === "melodic-software/standards/.github/actions/sync@main"),
-  );
-  assert.ok(
-    !strictFindings.some(
-      (f) => f.name === "melodic-software/ci-workflows/.github/actions/setup-pinned-node@main",
-    ),
-  );
 
   const ratchetResult = evaluatePolicyRatchets({
     mode: "enforcing",
@@ -371,11 +373,11 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
   assert.equal(ratchetResult.ok, false);
   assert.equal(
     ratchetResult.blockingFindings.filter((f) => f.rule === "require-sha-pins").length,
-    15,
+    16,
   );
 });
 
-test("evaluateActionShaPins accepts @v1 only from ci-workflows, whose tag is protected, and @main from every own repository", () => {
+test("evaluateActionShaPins accepts @v1 only from ci-workflows, whose tag is protected, and @main from no own repository", () => {
   const namesAt = (...references) =>
     evaluateActionShaPins(
       workflowFiles("own", "jobs:", ...references.map((it) => `      - uses: ${it}`)),
@@ -388,7 +390,7 @@ test("evaluateActionShaPins accepts @v1 only from ci-workflows, whose tag is pro
     "melodic-software/tools",
   ];
   const at = (ref) => [shared, ...others].map((it) => `${it}@${ref}`);
-  assert.deepEqual(namesAt(...at("main")), []);
+  assert.deepEqual(namesAt(...at("main")), at("main"));
   assert.deepEqual(
     namesAt(...at("v1")),
     others.map((it) => `${it}@v1`),

@@ -13,7 +13,7 @@ const policyOverrides = {
 };
 const OWN_ACTION = "../actions/nested/own/action.yml";
 
-const step = ({ uses = `${GREET}@main`, input = "name", output = "text" } = {}) =>
+const step = ({ uses = `${GREET}@v1`, input = "name", output = "text" } = {}) =>
   `- id: greet\n  uses: ${uses}\n  with:\n    ${input}: x\n- run: echo \${{ steps.greet.outputs.${output} }}\n`;
 const indent = (text, width) => text.replaceAll(/^(?=.)/gmu, " ".repeat(width));
 const workflow = (steps) =>
@@ -36,7 +36,7 @@ test("a call that keeps to its action contract passes", async () => {
 
 test("an unlisted action, input or output is named, in a job and in the repository's own action", async () => {
   for (const [change, problem] of [
-    [{ uses: `${GREET}-new@main` }, `${GREET}-new has no entry`],
+    [{ uses: `${GREET}-new@v1` }, `${GREET}-new has no entry`],
     [{ input: "age" }, `${GREET}: allowedInputs lacks 'age'`],
     [{ output: "size" }, `${GREET}: allowedOutputs lacks 'size'`],
     [
@@ -57,13 +57,13 @@ test("an unlisted action, input or output is named, in a job and in the reposito
   }
 });
 
-test("a call at @v1 is held to the same contract as one at @main", async () => {
-  const atV1 = `${GREET}@v1`;
-  assert.deepEqual(await findingsFor({ "ci.yml": workflow(step({ uses: atV1 })) }), []);
+test("a call at @main is held to the same contract as one at @v1", async () => {
+  const atMain = `${GREET}@main`;
+  assert.deepEqual(await findingsFor({ "ci.yml": workflow(step({ uses: atMain })) }), []);
   for (const [change, problem] of [
-    [{ uses: atV1, input: "age" }, `${GREET}: allowedInputs lacks 'age'`],
-    [{ uses: atV1, output: "size" }, `${GREET}: allowedOutputs lacks 'size'`],
-    [{ uses: `${GREET}-new@v1` }, `${GREET}-new has no entry`],
+    [{ uses: atMain, input: "age" }, `${GREET}: allowedInputs lacks 'age'`],
+    [{ uses: atMain, output: "size" }, `${GREET}: allowedOutputs lacks 'size'`],
+    [{ uses: `${GREET}-new@main` }, `${GREET}-new has no entry`],
   ]) {
     assert.deepEqual(await findingsFor({ "ci.yml": workflow(step(change)) }), [
       [".github/workflows/ci.yml", "check", "action-contract", problem],
@@ -109,7 +109,7 @@ test("only text that GitHub evaluates counts as an output read", async () => {
 });
 
 test("a call inside a parallel block is read, and every problem of a job is in its one finding", async () => {
-  const steps = `- parallel:\n${indent(step({ input: "age" }), 4)}${step({ uses: `${GREET}-new@main` }).replaceAll("greet\n", "other\n")}`;
+  const steps = `- parallel:\n${indent(step({ input: "age" }), 4)}${step({ uses: `${GREET}-new@v1` }).replaceAll("greet\n", "other\n")}`;
   assert.deepEqual(
     (await findingsFor({ "ci.yml": workflow(steps) })).map(([, , , problem]) => problem),
     [`${GREET}: allowedInputs lacks 'age'; ${GREET}-new has no entry`],
@@ -145,11 +145,11 @@ test("an action file that cannot be read as one mapping fails, and so does a sym
 test("central policy admits install-claude-code and run-automation-core adapter contracts and refuses unlisted fields", async () => {
   const validSteps = [
     "- id: install-cli",
-    "  uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main",
+    "  uses: melodic-software/ci-workflows/.github/actions/install-claude-code@v1",
     "  with:",
     "    cli-version: 2.1.257",
     "- id: run-adapter",
-    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main",
+    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@v1",
     "  with:",
     "    command: invoke-agent-adapter",
     "    stage: pr-review",
@@ -164,7 +164,7 @@ test("central policy admits install-claude-code and run-automation-core adapter 
 
   const invalidSteps = [
     "- id: run-adapter",
-    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main",
+    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@v1",
     "  with:",
     "    command: invoke-agent-adapter",
     "    unlisted-input: x",

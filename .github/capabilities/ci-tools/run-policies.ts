@@ -257,6 +257,7 @@ function runDistributionLane(): void {
     ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
+    "components/check-defaults/repository-exclusions.test.mjs",
     "components/performance-regression/compare-times.test.mjs",
     "components/performance-regression/time-git-hooks.test.mjs",
   ]);

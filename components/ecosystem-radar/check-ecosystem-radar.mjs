@@ -11,11 +11,13 @@ export const DEFAULT_REGISTRY_PATH = path.join(MODULE_DIR, "tools.json");
 
 const ENDOFLIFE_API_BASE = "https://endoflife.date/api";
 const GITHUB_API_BASE = "https://api.github.com/repos";
+const GITHUB_RAW_BASE = "https://raw.githubusercontent.com";
 const SCORECARD_API_BASE = "https://api.securityscorecards.dev/projects/github.com";
 const MS_PER_DAY = 86_400_000;
 const DAYS_PER_MONTH = 30.4375;
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const FILE_RE = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/u;
 const CYCLE_RE = /^[0-9]+(?:\.[0-9]+)*$/u;
 const VERSION_RE = /^v?([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?/u;
 
@@ -71,10 +73,27 @@ function isValidRuntime(runtime) {
   );
 }
 
+function hasOneCaptureGroup(regex) {
+  try {
+    return new RegExp(`${regex}|`, "u").exec("").length === 2;
+  } catch {
+    return false;
+  }
+}
+
+function isValidVersion(version) {
+  return (
+    REPO_RE.test(version?.repo ?? "") &&
+    FILE_RE.test(version.file ?? "") &&
+    typeof version.regex === "string" &&
+    hasOneCaptureGroup(version.regex)
+  );
+}
+
 function isValidTool(tool) {
   return (
     REPO_RE.test(tool.repo ?? "") &&
-    Boolean(parseVersionTuple(tool.pinnedVersion)) &&
+    isValidVersion(tool.version) &&
     ["platform", "third-party"].includes(tool.tier) &&
     typeof tool.scorecardCheck === "boolean"
   );
@@ -95,18 +114,52 @@ export function validateRegistry(registry, location = DEFAULT_REGISTRY_PATH) {
   return registry;
 }
 
-async function fetchJson(fetchFn, url, headers = {}) {
+async function fetchOk(fetchFn, url, headers) {
   const response = await fetchFn(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "melodic-software-ecosystem-radar",
-      ...headers,
-    },
+    headers: { "User-Agent": "melodic-software-ecosystem-radar", ...headers },
   });
   if (!response.ok) {
     throw new Error(`HTTP ${String(response.status)} for ${url}`);
   }
+  return response;
+}
+
+async function fetchJson(fetchFn, url, headers = {}) {
+  const response = await fetchOk(fetchFn, url, { Accept: "application/json", ...headers });
   return response.json();
+}
+
+function findVersion(text, regex) {
+  const pattern = new RegExp(regex, "u");
+  const matches = text
+    .split(/\r?\n/u)
+    .map((line) => pattern.exec(line))
+    .filter(Boolean);
+  if (matches.length !== 1) {
+    throw new Error(`expected 1 matching line, found ${String(matches.length)}`);
+  }
+  const version = matches[0][1];
+  if (!parseVersionTuple(version)) {
+    throw new Error(`${JSON.stringify(version)} is not a version`);
+  }
+  return version;
+}
+
+async function readPinnedVersion({ tool, fetchFn, errors }) {
+  const { repo, file, regex } = tool.version;
+  try {
+    const response = await fetchOk(fetchFn, `${GITHUB_RAW_BASE}/${repo}/main/${file}`, {
+      Accept: "text/plain",
+    });
+    return findVersion(await response.text(), regex);
+  } catch (error) {
+    errors.push({
+      subject: tool.id,
+      source: "tool-version",
+      message: `Cannot read the version from ${file} in ${repo}: ${error.message}`,
+    });
+    return null;
+  }
 }
 
 function monthsBetween(earlierMs, laterMs) {
@@ -126,8 +179,8 @@ function runtimeFinding(runtime, { signal, severity, detail }) {
 }
 
 function toolFinding(tool, { signal, severity, detail }) {
-  const { id: subject, label, pinnedVersion: pinned } = tool;
-  return { signal, severity, subject, label, pinned, detail };
+  const { id: subject, label, pinned } = tool;
+  return { signal, severity, subject, label, pinned: pinned ?? "unknown", detail };
 }
 
 function evaluateCurrentCycleEol(runtime, current, thresholds, nowMs) {
@@ -235,7 +288,7 @@ function evaluateRepoMaintenance(tool, repoInfo, thresholds, nowMs) {
 
 function evaluateMajorVersionJump(tool, latestRelease, errors) {
   if (!latestRelease?.tag_name) return [];
-  const pinnedTuple = parseVersionTuple(tool.pinnedVersion);
+  const pinnedTuple = parseVersionTuple(tool.pinned);
   const latestTuple = parseVersionTuple(latestRelease.tag_name);
   if (!latestTuple) {
     errors?.push({
@@ -250,7 +303,7 @@ function evaluateMajorVersionJump(tool, latestRelease, errors) {
     toolFinding(tool, {
       signal: "tool-major-jump",
       severity: "warning",
-      detail: `${tool.label} released major version ${String(latestRelease.tag_name)} (pinned: ${tool.pinnedVersion}).`,
+      detail: `${tool.label} released major version ${String(latestRelease.tag_name)} (pinned: ${tool.pinned}).`,
     }),
   ];
 }
@@ -327,6 +380,7 @@ async function safeFetchJson({ fetchFn, url, headers, subject, source, errors })
 }
 
 async function checkSingleTool({ tool, fetchFn, ghHeaders, thresholds, nowMs, errors }) {
+  const pinned = await readPinnedVersion({ tool, fetchFn, errors });
   const repoInfo = await safeFetchJson({
     fetchFn,
     url: `${GITHUB_API_BASE}/${tool.repo}`,
@@ -353,7 +407,7 @@ async function checkSingleTool({ tool, fetchFn, ghHeaders, thresholds, nowMs, er
       })
     : null;
   return evaluateToolHealth({
-    tool,
+    tool: { ...tool, pinned },
     repoInfo,
     latestRelease,
     scorecard,

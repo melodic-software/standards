@@ -53,7 +53,7 @@ exit "$fail"
 
 check_lint_jq() {
   local job=standards-lint-jq
-  assert_contains "$job says to fix jq syntax" "$(stated_text standards-lint-jq)" 'Fix the jq syntax error'
+  assert_contains "$job says to fix jq syntax" "$(stated_text standards-lint-jq)" 'Correct the jq syntax or the JSON at each line above'
   printf '.foo | [\n' >"$consumer/query.jq"
   expect_job_fails 'broken jq filter' 'query.jq' "$job" query.jq
   printf '.items[] | .name\n' >"$consumer/query.jq"
@@ -76,6 +76,22 @@ check_lint_jq() {
   expect_job_fails 'a syntax error in a library' 'jq/shared/text.jq: jq: error: syntax error' "$job" jq/shared/text.jq
 }
 check_lint_jq
+
+check_json_lines() {
+  local job=standards-lint-jq record
+  for record in '{"id": 2' "{'id': 2}" '{"id": 2} {"id": 3}' '' 01 '{"id": NaN}' '[1.]' '[-Infinity]'; do
+    printf '{"id": 1}\n%s\n{"id": 4}\n' "$record" >"$consumer/records.jsonl"
+    expect_job_fails "the broken record '$record'" 'records.jsonl:2: ' "$job" records.jsonl
+  done
+  printf '%s\n' '{"id": 1}' '{"id": "NaN, 01 and \" 1."}' '[-0.5e+3, true, null, {}]' >"$consumer/records.jsonl"
+  printf '{"id": 2}\r\n["three"]' >>"$consumer/records.jsonl"
+  expect_stated_fix_passes 'one JSON value on each line' "$job" records.jsonl
+  printf '\n' >"$consumer/records.jsonl"
+  expect_job_fails 'a file that holds only a line break' 'records.jsonl:1: ' "$job" records.jsonl
+  : >"$consumer/empty.jsonl"
+  expect_stated_fix_passes 'a file without a record' "$job" empty.jsonl
+}
+check_json_lines
 
 check_literal_ban() {
   local job=standards-literal-ban
@@ -175,6 +191,19 @@ check_lint_awk() {
   expect_stated_fix_passes 'the missing brace' "$job" lib/double.awk sum.awk
   printf 'BEGIN { while ((getline line < "names.txt") > 0) print line; system("exit 1") }\n' >"$consumer/sum.awk"
   expect_stated_fix_passes 'a program that reads files and starts others, without running it' "$job" sum.awk
+
+  printf 'BEGIN { total += 1; print undefinedfn(3) }\n' >"$consumer/call.awk"
+  expect_job_fails 'a call of a function that no file defines' \
+    'call.awk: function undefinedfn is called but no tracked .awk file defines it' "$job" lib/double.awk call.awk
+  printf '# function undefinedfn(n)\nBEGIN { print "function undefinedfn(n)" }\n' >"$consumer/lib/text.awk"
+  expect_job_fails 'a call of a function that another file names only in a comment and a string' 'function undefinedfn' "$job" call.awk
+  printf 'BEGIN { total += 1; print double(3) }\n' >"$consumer/call.awk"
+  expect_stated_fix_passes 'a call of a function that another tracked file defines' "$job" call.awk
+  printf '@namespace "text"\nfunction trim(s) {\n  return s\n}\n' >"$consumer/lib/text.awk"
+  printf 'BEGIN { print text::trim("a") }\n' >"$consumer/call.awk"
+  expect_stated_fix_passes 'a call of a function in the namespace of another file' "$job" call.awk
+  printf 'BEGIN { print trim("a") }\n' >"$consumer/call.awk"
+  expect_job_fails 'a call that leaves out the namespace' 'function trim' "$job" call.awk
 }
 if command -v gawk >/dev/null 2>&1; then
   check_lint_awk
@@ -185,6 +214,78 @@ fi
 write_unit() {
   printf '%s\n' '[Unit]' 'Description=Test' '[Service]' "${@:2}" >"$consumer/$1"
 }
+
+write_drop_in() {
+  mkdir -p "$consumer/${1%/*}"
+  printf '%s\n' "${@:2}" >"$consumer/$1"
+}
+
+check_systemd_drop_ins() {
+  local job="$1" kind section key unit drop_in
+  mkdir -p "$consumer/units"
+  write_unit units/api.service 'ExecStart=/bin/true'
+  printf '%s\n' '[Socket]' 'ListenStream=/run/api.sock' >"$consumer/units/api.socket"
+  printf '%s\n' '[Timer]' 'OnCalendar=daily' >"$consumer/units/api.timer"
+  for kind in 'service|Service|MemoryMax=1G' 'socket|Socket|Backlog=5' 'timer|Timer|AccuracySec=1s'; do
+    IFS='|' read -r kind section key <<<"$kind"
+    for unit in units/api vendor/shipped; do
+      drop_in="$unit.$kind.d/limits.conf"
+      write_drop_in "$drop_in" "[$section]" "$key" 'Wrnog=1'
+      expect_job_fails "an unknown setting in only a staged drop-in of $unit.$kind" "$drop_in:3: Unknown key" "$job" "$drop_in"
+      write_drop_in "$drop_in" "[$section]" "${key%%=*}=banana"
+      expect_job_fails "a wrong value in only a staged drop-in of $unit.$kind" "$drop_in:2: " "$job" "$drop_in"
+      write_drop_in "$drop_in" "[$section]" "$key"
+      expect_stated_fix_passes "a right drop-in of $unit.$kind" "$job" "$drop_in"
+    done
+  done
+
+  drop_in=units/api.service.d/limits.conf
+  write_drop_in "$drop_in" '[Service]' 'Wrnog=1'
+  expect_job_fails 'an unknown setting in a drop-in of a staged unit' "$drop_in:2: Unknown key" "$job" units/api.service
+  run_job "$job" units/api.service "$drop_in"
+  assert_eq "$job reports a drop-in and its unit once" 1 "$(grep -c Wrnog <<<"$out")"
+  write_drop_in "$drop_in" '[Service]' 'ExecStart=/bin/false'
+  expect_job_fails 'a second command, which only the unit and its drop-in hold together' 'more than one ExecStart=' "$job" "$drop_in"
+  write_drop_in "$drop_in" '[Service]' 'ExecStart=' 'ExecStart=/bin/false'
+  expect_stated_fix_passes 'a drop-in that replaces the command' "$job" "$drop_in"
+
+  write_unit units/job@.service 'ExecStart=/bin/true'
+  for unit in units/job@.service units/job@one.service units/api-.service 'un|it&s/api.service' units/service; do
+    drop_in="$unit.d/limits.conf"
+    write_drop_in "$drop_in" '[Service]' 'MemoryMax=banana'
+    expect_job_fails "a wrong value in $drop_in" "$drop_in:2: Invalid memory limit" "$job" "$drop_in"
+    write_drop_in "$drop_in" '[Service]' 'MemoryMax=1G'
+    expect_stated_fix_passes "a right value in $drop_in" "$job" "$drop_in"
+  done
+
+  drop_in='units/a b.service.d/limits.conf'
+  write_drop_in "$drop_in" '[Service]' 'MemoryMax=1G'
+  expect_job_fails 'a drop-in of a name that systemd refuses' "$drop_in: systemd-analyze judged no unit" "$job" "$drop_in"
+  write_drop_in units/service.d/limits.conf '[Service]' 'MemoryMax=banana'
+  expect_stated_fix_passes 'a wrong value in a drop-in of every service that is not staged' "$job" units/api.service
+}
+
+check_systemd_globs() {
+  local staged
+  for staged in api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf service.d/a.conf units/service.d/a.conf; do
+    write_drop_in "$staged" '[Unit]' 'Wrnog=1'
+  done
+  cp "$root/components/lefthook/pipeline.yaml" "$consumer/pipeline.yaml"
+  printf 'glob_matcher: doublestar\nextends: [pipeline.yaml]\n' >"$consumer/lefthook.yml"
+  mkdir -p "$consumer/.lefthook/pre-commit"
+  printf '#!/bin/sh\nprintf "checked %%s\\n" "$@"\n' >"$consumer/.lefthook/pre-commit/standards-lint-systemd.sh"
+  git -C "$consumer" add -A
+  out="$(cd "$consumer" && lefthook run pre-commit --job standards-lint-systemd --no-auto-install 2>&1)"
+  for staged in api.service.d/a.conf units/api.socket.d/a.conf units/deep/api.timer.d/a.conf service.d/a.conf units/service.d/a.conf; do
+    assert_contains "a staged $staged starts standards-lint-systemd" "$out" "checked $staged"
+  done
+  rm -r "$consumer"/{lefthook.yml,pipeline.yaml,.lefthook,units,service.d,api.service.d}
+}
+if command -v lefthook >/dev/null 2>&1; then
+  check_systemd_globs
+else
+  skip_case 'lefthook not installed'
+fi
 
 check_lint_systemd() {
   local job=standards-lint-systemd
@@ -207,6 +308,8 @@ check_lint_systemd() {
   assert_not_contains "$job leaves out the unit that is not staged" "$out" 'web.service'
   write_unit worker@.service 'Type=oneshot'
   expect_job_fails 'a template without a command, which systemd-analyze names as an instance' '.service: Service has no ExecStart=' "$job" worker@.service
+
+  check_systemd_drop_ins "$job"
 
   local stand_in="$work/broken-systemd" failure message
   mkdir "$stand_in"

@@ -80,9 +80,11 @@ test("a case that falls gets 30 new tries of each text", async () => {
     failing = request.message === "b" && request.rules === "PROPOSED";
     return answered("ok");
   });
-  options.workers = 1;
+  const announced = [];
+  Object.assign(options, { workers: 1, onRetests: (count) => announced.push(count) });
   const { fell, retests } = await start();
-  options.workers = 2;
+  Object.assign(options, { workers: 2, onRetests: undefined });
+  assert.deepEqual(announced, [60]);
   assert.deepEqual(
     fell.map(({ id }) => id),
     ["b"],

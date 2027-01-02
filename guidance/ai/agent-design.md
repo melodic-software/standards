@@ -21,4 +21,7 @@
 
 ## Plan and operate
 
-- Let parallel sessions on any machine discover and message each other directly through the harness's messaging, compactly, rather than through a human relay or a shared lock. Before a large or unattended multi-agent run, every session acknowledges the goal and agrees disjoint responsibilities. Split backlogs into disjoint groups with race-safe claims. Run sweeps once at the root, never from forks. One hub agent owns cross-session monitoring.
+- Coordinate parallel sessions through the system of record. Learn what is done from the event of its source, such as a merge, a check, a review or a comment, or from the branch, and never ask for or send status. Send a [cross-session message](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#cross-session-message) directly, without a person who copies it from one [agent client](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#agent-client) to another, and only in two cases:
+  - **Request:** the work needs a decision, an answer or an action that only the other session can give. It gets one reply, which ends it. A session that cannot answer names the one that can.
+  - **Notice:** a planned change may affect the work of others. It is sent once, before the change takes effect, with a link to it. It gets no reply. Each receiver judges whether its own agents are affected and tells only those.
+- Before a large or unattended multi-agent run, give each session the goal and its own disjoint responsibility. Split backlogs into disjoint groups with race-safe claims. Run sweeps once at the root, never from forks.

@@ -25,4 +25,12 @@ assert_contains 'yamllint reports truthy violation' "$lint_out" 'truthy'
 assert_contains 'yamllint reports key-duplicates violation' "$lint_out" 'key-duplicates'
 assert_not_contains 'yamllint leaves the layout to Biome' "$lint_out" 'indentation'
 
+printf 'base: &base\n  a: 1\nother: 2\n' >"$tmp/anchor.yaml"
+lint_out="$(yamllint -c "$cfg" "$tmp/anchor.yaml" 2>&1)"
+assert_nonzero 'yamllint rejects an anchor that no alias uses' "$?"
+assert_contains 'yamllint names the unused anchor' "$lint_out" 'found unused anchor "base"'
+printf 'base: &base\n  a: 1\nother: *base\n' >"$tmp/anchor.yaml"
+yamllint -c "$cfg" "$tmp/anchor.yaml" >/dev/null 2>&1
+assert_exit 'yamllint accepts an anchor that an alias uses' 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1

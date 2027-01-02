@@ -41,7 +41,7 @@
     "lint:runner-roles": "node components/runner-roles/runner-roles.mjs",
     "lint:catalogs": "npm run lint:configuration-switches && npm run lint:runner-roles && npm run lint:issue-fields",
     "lint:language-coverage": "node components/check-defaults/check-language-coverage.mjs --root .",
-    "test:language-coverage": "node --test --config-file=harness/node-test.config.json components/check-defaults/check-language-coverage.test.mjs",
+    "test:language-coverage": "node --test --config-file=harness/node-test.config.json components/check-defaults/check-language-coverage.test.mjs components/check-defaults/repository-exclusions.test.mjs",
     "lint:contract-docs": "node components/pr-convention-policy/contract-docs.mjs check",
     "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root . --repository melodic-software/standards",
     "lint:distributed-workflows": "node distribution/audit-distributed-workflows.mjs",
