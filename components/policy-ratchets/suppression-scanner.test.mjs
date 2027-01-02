@@ -155,8 +155,8 @@ test("a literal-ban marker counts only when it names a rule of the literal-ban p
     inline("a.yaml", `fail_text: "Not a fix: a ${allow} comment without a reason."`),
     [],
   );
-  assert.deepEqual(inline("a.sh", `# ${allow} actions-lock-narrow x`), [
-    "1 literal-ban actions-lock-narrow",
+  assert.deepEqual(inline("a.sh", `# ${allow} legacy-switch-alias x`), [
+    "1 literal-ban legacy-switch-alias",
   ]);
 });
 

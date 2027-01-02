@@ -373,8 +373,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
     "the fleet must require review for yaml throughout standards",
   );
   assert.deepEqual(policy.cooldownDays, { own: 0, patch: 7, minor: 7, major: 7 });
-  assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
-  assert.deepEqual(policy.fastTrack.own, ["melodic-software/*"]);
   assert.deepEqual(Object.keys(policy.trustTiers), ["own", "platform", "ecosystem", "community"]);
   assert.equal(policy.trustTiers.own.cooldownDays, 0);
   assert.equal(policy.trustTiers.platform.cooldownDays, 0);
@@ -527,18 +525,12 @@ test("a malformed interval override fails closed", async () => {
   }
 });
 
-test("a malformed cooldown class or fast-track block fails closed", async () => {
+test("a malformed cooldown class or trust tier fails closed", async () => {
   const cases = [
     ["missing cooldownDays", (policy) => delete policy.cooldownDays],
-    ["missing fastTrack", (policy) => delete policy.fastTrack],
     ["negative own days", (policy) => (policy.cooldownDays.own = -1)],
     ["zero major days", (policy) => (policy.cooldownDays.major = 0)],
     ["unknown class", (policy) => (policy.cooldownDays.prerelease = 3)],
-    [
-      "action that is not a publisher glob",
-      (policy) => (policy.fastTrack["github-actions"] = ["anthropics/claude-code-action"]),
-    ],
-    ["own that is not a publisher glob", (policy) => (policy.fastTrack.own = ["melodic-software"])],
     ["schema version 2", (policy) => (policy.schemaVersion = 2)],
     ["missing trustTiers", (policy) => delete policy.trustTiers],
     ["a tier wait that nothing reads", (policy) => (policy.trustTiers.ecosystem.cooldownDays = 7)],
@@ -555,20 +547,6 @@ test("a malformed cooldown class or fast-track block fails closed", async () => 
     mutate(policy);
     await rejectsConfiguration(auditWithPolicy(policy), `${name} must be rejected`);
   }
-});
-
-test("an auto-merge publisher key that is not a whole publisher fails closed", async () => {
-  const review = { tier: "auto", reviewed: "2026-10-08", basis: "test" };
-  const policy = minimalPolicy();
-  for (const publishers of [
-    { "actions/checkout": review },
-    { "actions/*": { ...review, tier: "unknown" } },
-  ]) {
-    policy.autoMerge.publishers = publishers;
-    await assert.rejects(auditWithPolicy(policy), configurationError("publishers"));
-  }
-  policy.autoMerge.publishers = { "actions/*": review };
-  assert.deepEqual(await auditWithPolicy(policy), []);
 });
 
 test("a review-only dependency entry needs its scope and the control it cites", async () => {

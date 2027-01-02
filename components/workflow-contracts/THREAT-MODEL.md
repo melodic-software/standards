@@ -93,13 +93,11 @@ not duplicate those changing inventories.
   permissions and secrets its contract already admits. ci-workflows review and
   branch protection are the control for that content, accepted by the owner's
   decision to float first-party reusable workflows.
-- First-party composite actions a caller names directly are written `@v1` or
-  `@main`. Without an `actions.lock`, such a call runs whatever that ref points
-  to. Where the caller has one, it pins their commit. A ci-workflows action change
-  reaches a caller when a standards sync advances that lock, with no standards
-  review of the action (owner decision). Until then that caller runs the old
-  action, a security fix included. An action contract covers names only, not
-  what the action does.
+- First-party composite actions a caller names directly are written `@v1`, which
+  moves only after a canary run. The analyzer also accepts `@main`, which runs
+  whatever that branch points to. A ci-workflows action change reaches a caller
+  with no standards review of the action (owner decision). An action contract
+  covers names only, not what the action does.
 - An approved SHA is judged against its path's current contract, not the one it
   was first reviewed under.
 - A caller that drops an input which narrows a reusable workflow gets the

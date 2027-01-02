@@ -50,6 +50,23 @@ assert_not_contains 'first-party refs stay admitted' "$out" 'first-party-float.y
 vendor_uses="$(grep -c 'uses:' "$fixtures/bad/vendor-tag.yml")"
 assert_eq 'every vendor tag is rejected' "$vendor_uses" "$(grep -c 'vendor-tag.yml:' <<<"$out")"
 
+rm "$project/.github/workflows/third-party-tag.yml" "$project/.github/workflows/vendor-tag.yml"
+
+mkdir -p "$project/.github/actions/own"
+cat <<'EOF' >"$project/.github/actions/own/action.yml"
+name: own
+description: Uses a vendor tag
+runs:
+  using: composite
+  steps:
+    - uses: github/codeql-action/init@v4
+EOF
+out="$(audit .)"
+rc=$?
+assert_nonzero 'a vendor tag inside an own composite action fails with the config' "$rc"
+assert_contains 'the composite action is the one that fails' "$out" 'actions/own/action.yml:'
+rm -r "$project/.github/actions"
+
 cat <<'EOF' >"$project/.github/workflows/parallel-steps.yml"
 name: parallel-steps
 on: push
@@ -64,42 +81,10 @@ jobs:
           - name: Second check
             run: exit 0
 EOF
-cat <<'EOF' >"$project/.github/workflows/actions.lock"
-version: 'v0.0.3'
-workflows:
-  '.github/workflows/third-party-tag.yml':
-    - 'docker/setup-buildx-action@v3'
-EOF
-lock="$project/.github/workflows/actions.lock"
-vendor_refs="$(sed -n 's/^ *- uses: //p' "$fixtures/bad/vendor-tag.yml")"
-{
-  printf "  '.github/workflows/vendor-tag.yml':\n"
-  while IFS= read -r ref; do printf "    - '%s'\n" "$ref"; done <<<"$vendor_refs"
-  printf 'dependencies:\n'
-  while IFS= read -r ref; do
-    printf "  '%s':\n    ref: '%s'\n" "$ref" "${ref##*@}"
-    printf "    commit: 'sha1-0123456789abcdef0123456789abcdef01234567'\n    owner_id: 1\n    repo_id: 1\n"
-  done <<<"docker/setup-buildx-action@v3"$'\n'"$vendor_refs"
-} >>"$lock"
 out="$(audit .)"
 rc=$?
-assert_exit 'tags locked in actions.lock and parallel steps audit clean' 0 "$rc"
-assert_not_contains 'actions.lock clears unpinned-uses for every tag' "$out" 'unpinned-uses'
-
-mkdir -p "$project/.github/actions/own"
-cat <<'EOF' >"$project/.github/actions/own/action.yml"
-name: own
-description: Uses a vendor tag that the lock names
-runs:
-  using: composite
-  steps:
-    - uses: github/codeql-action/init@v4
-EOF
-out="$(audit .)"
-rc=$?
-assert_nonzero 'actions.lock does not clear a tag inside an own composite action' "$rc"
-assert_contains 'the composite action is the one that fails' "$out" 'actions/own/action.yml:'
-rm -r "$project/.github/actions" "$project/.github/workflows/parallel-steps.yml" "$lock"
+assert_exit 'parallel steps audit clean' 0 "$rc"
+rm "$project/.github/workflows/parallel-steps.yml"
 
 callers=(
   components/pr-unblock/on-pull-request-unblock.yml
@@ -107,7 +92,6 @@ callers=(
   components/red-main-recovery/on-red-main-recovery.yml
   components/work-implement/on-work-implement.yml
 )
-rm "$project/.github/workflows/third-party-tag.yml" "$project/.github/workflows/vendor-tag.yml"
 for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; done
 out="$(audit .)"
 rc=$?
