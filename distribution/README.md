@@ -75,7 +75,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` ([`components/runner-policy/README.md`](../components/runner-policy/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Workflow contracts:** Not synced. `run-checks.yml@v1` runs `components/workflow-contracts/` from `standards@main` ([`components/workflow-contracts/README.md`](../components/workflow-contracts/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** Repositories without `.golangci.yml` read this repo's root `.golangci.yml` at run time ([`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml)); `go-analysis` still syncs a copy to `dotfiles`.
 - **Managed-files guard:** Runs inline in `run-checks.yml@v1` and gates `CI Status` ([`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md)).
 
@@ -103,5 +103,6 @@ Before enrolling private repositories into autonomous cloud automation callers (
 | `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | Scoped `refs/heads/automation/*` branch-writes opened via `melodic-software/github-iac#1366` (live); `ad-hoc` + bounded `pr-unblock` enabled |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
+| `asset-library` | `0` (no work implementation) | `assets/*/versions/**` | Only the ad hoc agent, started by hand; stored versions never change |
 | `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | Discovery, read-only `ad-hoc-agent` and auto-fix of pull requests; hub issues are worked by hand (no work implementation) |
 | `game-studio` | `0` (no work implementation) | `docs/**` | Ad-hoc agents, `explore`/`research` labels, AI review and auto-fix are on; keep `work-implement` off until a first run passes |

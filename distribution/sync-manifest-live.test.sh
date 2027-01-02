@@ -17,12 +17,12 @@ managing_targets() {
     "$actual_manifest"
 }
 
-assert_eq 'runner-policy is not a sync component' 'false' \
-  "$(yq -r '.components | has("runner-policy")' "$actual_manifest")"
-assert_eq 'source Dependabot covers the runner-policy dependency root exactly once' '1' \
+assert_eq 'workflow-contracts is not a sync component' 'false' \
+  "$(yq -r '.components | has("workflow-contracts")' "$actual_manifest")"
+assert_eq 'source Dependabot covers the workflow-contracts dependency root exactly once' '1' \
   "$(
     yq -r \
-      '[.updates[] | select(.package-ecosystem == "npm") | (.directory, .directories[]) | select(. == "/components/runner-policy")] | length' \
+      '[.updates[] | select(.package-ecosystem == "npm") | (.directory, .directories[]) | select(. == "/components/workflow-contracts")] | length' \
       "$root/.github/dependabot.yml"
   )"
 

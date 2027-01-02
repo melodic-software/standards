@@ -292,7 +292,12 @@ export function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
   return checkLifecycleSlotFilename(stem, vocabulary);
 }
 
-export function checkJobId(file, id, line, vocabulary) {
+function isNamedAfterCalledWorkflow(id, uses, { privateWorkflows }) {
+  const file = `.github/workflows/${privateWorkflows.prefix}${id}.yml`;
+  return uses === `./${file}` || uses === `$/${file}`;
+}
+
+export function checkJobId(file, id, line, vocabulary, uses) {
   if (!KEBAB.test(id)) {
     return finding("error", "job-id-kebab", file, line, `job id \`${id}\` is not kebab-case`);
   }
@@ -300,7 +305,8 @@ export function checkJobId(file, id, line, vocabulary) {
     vocabulary.reservedJobIds.includes(id) ||
     vocabulary.engines.includes(id) ||
     vocabulary.toolNames.includes(id) ||
-    isSlotName(id, vocabulary)
+    isSlotName(id, vocabulary) ||
+    isNamedAfterCalledWorkflow(id, uses, vocabulary)
   ) {
     return undefined;
   }
@@ -324,7 +330,7 @@ export function checkJobId(file, id, line, vocabulary) {
     file,
     line,
     `job id \`${id}\` does not start with an accepted verb and is not a listed tool, engine ` +
-      "or reserved id; name it for what it does, verb first",
+      "or reserved id, nor the name of the private workflow it calls; name it for what it does, verb first",
   );
 }
 

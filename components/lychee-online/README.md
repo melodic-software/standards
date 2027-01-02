@@ -50,11 +50,11 @@ same hosts at once.
 ## Pin
 
 The caller references the first-party reusable at `@v1`, and
-`components/runner-policy/policy.json` carries its path-keyed
+`components/workflow-contracts/policy.json` carries its path-keyed
 `approvedReusableWorkflowContracts` entry. When the reusable's `workflow_call` inputs, secrets or
 permissions change on ci-workflows `main`, update that contract's
 `allowedInputs`, `allowedSecrets` and `minimumCallerPermissions` and run
-`npm run test:runner-policy`.
+`npm run test:workflow-contracts`.
 
 ## Exceptions
 

@@ -18,7 +18,11 @@ on:
         type: string
         default: main
       cases:
-        description: Comma-separated case ids, or `all`. Empty compares texts on the cases that can tell them apart; check-grader needs a value
+        description: Comma-separated case ids, or `all`. Empty compares texts on the cases that are known to tell them apart and those of changed-topics; check-grader needs a value
+        type: string
+        default: ""
+      changed-topics:
+        description: Comma-separated topics of the changed rules, the names of their case files without `.json`. Needed when cases is empty
         type: string
         default: ""
       tries:
@@ -104,6 +108,7 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
           CASES: ${{ inputs.cases }}
+          CHANGED_TOPICS: ${{ inputs.changed-topics }}
           TRIES: ${{ inputs.tries }}
           MAX_USAGE_PERCENT: ${{ inputs.max-usage-percent }}
           OUT_DIR: ${{ runner.temp }}/rule-evals
@@ -111,6 +116,7 @@ jobs:
           rules=components/global-agent-instructions
           node "$rules/evals/run.mjs" --current ".texts/current/$rules/instructions.md" \
             --proposed ".texts/proposed/$rules/instructions.md" --cases "$CASES" --tries "$TRIES" \
+            --changed-topics "$CHANGED_TOPICS" \
             --out "$OUT_DIR" --workers 6 --deadline-minutes 310 --max-usage-percent "$MAX_USAGE_PERCENT"
       - name: Check the grader on known answers
         if: ${{ inputs.task == 'check-grader' }}

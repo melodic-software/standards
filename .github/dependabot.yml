@@ -48,7 +48,7 @@ updates:
   - package-ecosystem: npm
     directories:
       - /
-      - /components/runner-policy
+      - /components/workflow-contracts
       - /components/concurrency-policy
       - /components/github-actions-conventions
       - /components/pr-convention-policy

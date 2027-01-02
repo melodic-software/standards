@@ -42,7 +42,7 @@ export async function auditRepository({
   const resolvedPolicy = path.isAbsolute(policyPath)
     ? policyPath
     : path.join(resolvedRoot, policyPath);
-  const policy = validatePolicy(await readJson(resolvedPolicy, "runner policy"));
+  const policy = validatePolicy(await readJson(resolvedPolicy, "workflow-contracts policy"));
   const findings = [];
   const workflowIndex = await repositoryWorkflowIndex(resolvedRoot);
   const policyFile = path.relative(resolvedRoot, resolvedPolicy) || path.basename(resolvedPolicy);
@@ -100,7 +100,7 @@ async function main() {
     if (json) {
       process.stdout.write(`${JSON.stringify({ findings, ok: findings.length === 0 }, null, 2)}\n`);
     } else if (findings.length === 0) {
-      process.stdout.write("Runner policy passed.\n");
+      process.stdout.write("Workflow contracts passed.\n");
     } else {
       for (const item of findings) {
         const location = item.job ? `${item.file}#${item.job}` : item.file;
@@ -110,7 +110,7 @@ async function main() {
     process.exitCode = findings.length === 0 ? 0 : 1;
   } catch (error) {
     const output = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`runner-policy: ${output}\n`);
+    process.stderr.write(`workflow-contracts: ${output}\n`);
     process.exitCode = 2;
   }
 }

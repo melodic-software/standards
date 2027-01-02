@@ -15,7 +15,7 @@ import {
   parseUniqueJson,
   readOptionalJson,
   validateAgainstSchema,
-} from "../runner-policy/policy-input.mjs";
+} from "../workflow-contracts/policy-input.mjs";
 
 export { ConfigurationError, parseUniqueJson };
 

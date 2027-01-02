@@ -4,8 +4,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { ConfigurationError } from "./policy-input.mjs";
-import { auditRepository, validatePolicy } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness } from "./test-helpers.mjs";
+import { auditRepository, validatePolicy } from "./workflow-contracts.mjs";
 
 const { audit, consumer, repository } = createTestHarness(test);
 
@@ -453,7 +453,7 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
 
   const repoRoot = path.resolve(import.meta.dirname, "../..");
   const policyText = await readFile(
-    path.join(repoRoot, "components/runner-policy/policy.json"),
+    path.join(repoRoot, "components/workflow-contracts/policy.json"),
     "utf8",
   );
   const policyLines = policyText.trimEnd().split("\n").length;
