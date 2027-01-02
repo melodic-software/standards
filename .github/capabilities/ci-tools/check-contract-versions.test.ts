@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { after, test } from "node:test";
 
+import { finishTemplate } from "./check-contract-versions.ts";
+
 const POLICY = "components/pr-convention-policy/policy.json";
 const TEMPLATE = "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md";
 const CONTRACT_CHECK = ".github/actions/pr-require-checks/check-contract/run.sh";
@@ -70,9 +72,16 @@ const currentVersion = commitFiles(remote("ci-workflows"), { [CONTRACT_CHECK]: R
 git(remote("ci-workflows"), "tag", "v1");
 const brokenVersion = commitFiles(remote("ci-workflows"), { [CONTRACT_CHECK]: "exit 1\n" });
 git(remote("ci-workflows"), "branch", "broken");
+const strictVersion = commitFiles(remote("ci-workflows"), {
+  [CONTRACT_CHECK]: `jq -e '.schemaVersion == null' "$STANDARDS_DIR/$STANDARDS_REF/${POLICY}" >/dev/null || exit 1
+${READS_POLICY}`,
+});
+git(remote("ci-workflows"), "branch", "strict");
 git(remote("ci-workflows"), "reset", "--quiet", "--hard", "v1");
 commitFiles(remote("current"), { [CALLER]: callAt("v1") });
 commitFiles(remote("broken"), { [CALLER]: callAt("broken") });
+commitFiles(remote("strict"), { [CALLER]: callAt("strict") });
+commitFiles(remote("lost-version"), { [CALLER]: callAt("deleted-branch") });
 commitFiles(remote("no-caller"), { [CALLER]: "on: pull_request\njobs: {}\n" });
 commitFiles(remote("locked"), {
   [CALLER]: callAt("main"),
@@ -221,13 +230,56 @@ test("rules that let the untouched template pass fail", () => {
   );
 });
 
-test("a version that gives no result fails, also for the untouched template", () => {
+test("a version that gives no verdict with the rules before is not blamed on this change", () => {
   const { status, stdout, stderr } = check(RULES_BEFORE_2446, writeRules(RULES_OF_2446), {
     repositories: "broken",
   });
   assert.equal(status, 1, stderr);
-  assert.ok(stdout.includes(`@${brokenVersion}, used in melodic-software/broken, gives`), stdout);
-  assert.match(stdout, /^::error .*the untouched template, .* \(no result, expected fail\)/mu);
+  const errors = stdout.split("\n").filter((line) => line.startsWith("::error"));
+  assert.equal(errors.length, 1, stdout);
+  assert.ok(
+    errors[0]?.includes(`@${brokenVersion}, used in melodic-software/broken, gives no verdict`),
+    stdout,
+  );
+  assert.match(errors[0] ?? "", /says nothing about the rules\. Fix: re-run this job/u);
+});
+
+test("rules that a version cannot read fail as a fault of this change", () => {
+  const policy = { schemaVersion: 3, body: { requiredSections: RULES_OF_2446.requiredSections } };
+  const { status, stdout, stderr } = check(
+    RULES_OF_2446,
+    { [POLICY]: JSON.stringify(policy) },
+    { repositories: "strict" },
+  );
+  assert.equal(status, 1, stderr);
+  assert.ok(stdout.includes(`@${strictVersion}, used in melodic-software/strict, gives`), stdout);
+  assert.match(
+    stdout,
+    /^::error title=Callers::With the rules of this change, .*the untouched template, .* \(no result, expected fail\)/mu,
+  );
+});
+
+for (const [repository, reason] of [
+  ["missing-repository", "missing-repository.git"],
+  ["lost-version", "deleted-branch"],
+] as const) {
+  test(`a failed read of ${repository} is not reported as a refused text`, () => {
+    const { status, stdout, stderr } = check(RULES_BEFORE_2446, writeRules(RULES_OF_2446), {
+      repositories: `locked ${repository}`,
+    });
+    assert.equal(status, 1, stderr);
+    assert.ok(stdout.includes(reason), stdout);
+    const errors = stdout.split("\n").filter((line) => line.startsWith("::error"));
+    assert.equal(errors.length, 1, stdout);
+    assert.match(errors[0] ?? "", /Could not read the versions .* Fix: re-run this job/u);
+    assert.doesNotMatch(stdout, /expected (?:pass|fail)/u);
+  });
+}
+
+test("a finished text holds no comment, not even one that the removal would put together", () => {
+  const finished = finishTemplate("## Summary\n\n<!-<!-- a -->- b -->\n\n## Risk\n\n<!-- open");
+  assert.doesNotMatch(finished, /<!--/u);
+  assert.match(finished, /^## Summary\n\nDone\.$/mu);
 });
 
 test("no repository that calls the check is an error, because the check would prove nothing", () => {

@@ -33,6 +33,11 @@ interface Version {
   readonly repositories: string[];
 }
 
+interface Rules {
+  readonly standards: string;
+  readonly commit: string;
+}
+
 interface ContractCase {
   readonly name: string;
   readonly body: string;
@@ -46,7 +51,8 @@ interface ActionsLock {
 
 export function finishTemplate(template: string): string {
   const finished = template
-    .replaceAll(/<!--[\s\S]*?-->/gu, "")
+    .split(/<!--[\s\S]*?(?:-->|$)/u)
+    .join(" ")
     .replaceAll(/^(\*\*.+:\*\*)[ \t]*$/gmu, "$1 Done.")
     .replaceAll(/^(## .+)$/gmu, "$1\n\nDone.");
   return `${finished.trim()}\n\nCloses #1\n`;
@@ -132,7 +138,7 @@ function answerPullRequest({ body, template }: ContractCase): string {
 function runContractCheck(
   { checkout }: Version,
   contractCase: ContractCase,
-  { standards, commit }: { readonly standards: string; readonly commit: string },
+  { standards, commit }: Rules,
 ): { readonly result: string; readonly log: string } {
   const scratch = `${checkout}-run`;
   const bin = path.join(scratch, "bin");
@@ -176,13 +182,31 @@ function runContractCheck(
 const quoteLog = (log: string): string =>
   log.trimEnd().replaceAll("::", ": :").replaceAll(/^/gmu, "  ");
 
-function reportVersion(
-  version: Version,
-  cases: readonly ContractCase[],
-  rules: { readonly standards: string; readonly commit: string },
-): void {
+function findVersions(directory: string, synced: Caller): Version[] | undefined {
+  try {
+    const callers = [synced, ...clonePublicRepositories(path.join(directory, "clones"))];
+    return checkOutVersions(callers, path.join(directory, "versions"));
+  } catch (error) {
+    process.exitCode = 1;
+    process.stdout.write(
+      `${quoteLog(String(error))}\n::error title=Callers::Could not read the versions of PR Check Contract in use, as shown above. No text was tested, so this says nothing about the rules. Fix: re-run this job. If the same read fails again, correct the reference that it names. Not a fix: removing this check.\n`,
+    );
+    return undefined;
+  }
+}
+
+function canRun(version: Version, baseCase: ContractCase, baseRules: Rules): boolean {
+  const { result, log } = runContractCheck(version, baseCase, baseRules);
+  if (result === "pass" || result === "fail") return true;
+  process.exitCode = 1;
+  process.stdout.write(
+    `${quoteLog(log)}\n::error title=Callers::PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${version.repositories.join(", ")}, gives no verdict (${result}) even with the rules before this change, as shown above. So this says nothing about the rules. Fix: re-run this job, because a download may have failed. If it fails again, move those repositories to a version that works. Not a fix: removing this check.\n`,
+  );
+  return false;
+}
+
+function reportVersion(version: Version, cases: readonly ContractCase[], rules: Rules): void {
   const users = version.repositories.join(", ");
-  process.stdout.write(`PR Check Contract ${version.commit}, used in ${users}\n`);
   const wrong: string[] = [];
   for (const contractCase of cases) {
     const { name, expected } = contractCase;
@@ -210,15 +234,13 @@ function main(): void {
   try {
     const commit = git(".", "rev-parse", "HEAD").trim();
     const standards = path.join(work, "standards");
+    checkOutStandards(base, path.join(standards, base));
     const changed = checkOutStandards("HEAD", path.join(standards, commit));
-    const callers = [
-      {
-        repository: `${OWNER}/standards and each repository with its synced caller`,
-        clone: changed,
-      },
-      ...clonePublicRepositories(path.join(work, "clones")),
-    ];
-    const versions = checkOutVersions(callers, path.join(work, "versions"));
+    const versions = findVersions(work, {
+      repository: `${OWNER}/standards and each repository with its synced caller`,
+      clone: changed,
+    });
+    if (!versions) return;
     if (versions.length === 0) {
       process.exitCode = 1;
       process.stdout.write(
@@ -226,11 +248,22 @@ function main(): void {
       );
       return;
     }
-    const cases = listCases(
-      git(".", "show", `${base}:${TEMPLATE}`),
-      fs.readFileSync(path.join(changed, TEMPLATE), "utf8"),
-    );
-    for (const version of versions) reportVersion(version, cases, { standards, commit });
+    const before = git(".", "show", `${base}:${TEMPLATE}`);
+    const baseCase: ContractCase = {
+      name: "the finished text with the rules before",
+      body: finishTemplate(before),
+      template: before,
+      expected: "pass",
+    };
+    const cases = listCases(before, fs.readFileSync(path.join(changed, TEMPLATE), "utf8"));
+    for (const version of versions) {
+      process.stdout.write(
+        `PR Check Contract ${version.commit}, used in ${version.repositories.join(", ")}\n`,
+      );
+      if (canRun(version, baseCase, { standards, commit: base })) {
+        reportVersion(version, cases, { standards, commit });
+      }
+    }
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
