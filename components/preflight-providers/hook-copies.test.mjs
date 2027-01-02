@@ -207,7 +207,23 @@ test("without a network the check refuses and names both copies, their dates and
   }
   assert.match(message, /different age.*Fetching both again failed: fatal: .*new is unknown/su);
   assert.match(remediation, /lefthook install/u);
-  assert.deepEqual(readdirSync(path.join(consumer, FETCHED)), []);
+  assert.deepEqual(readdirSync(path.join(consumer, FETCHED)), ["failure"]);
+});
+
+test("checks share one failed fetch, and a later check fetches again", async (t) => {
+  const { sources, consumer } = useStaleCopy(t, { old: "ci-workflows" });
+  renameSync(sources, `${sources}-gone`);
+  const results = await Promise.all([1, 2, 3, 4].map(() => check(t, consumer)));
+  assert.deepEqual(
+    results.flatMap(({ fetched }) => fetched),
+    ["standards"],
+  );
+  const messages = new Set(results.map(({ diagnostics }) => diagnostics[0].message));
+  assert.equal(messages.size, 1);
+
+  renameSync(`${sources}-gone`, sources);
+  utimesSync(path.join(consumer, FETCHED, "failure"), 0, 0);
+  assert.deepEqual(await check(t, consumer), { ...PASSED, fetched: REPOSITORIES });
 });
 
 test("a fetch without an answer ends before gh-preflight stops the check", () => {

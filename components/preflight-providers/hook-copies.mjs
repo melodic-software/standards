@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -23,9 +24,11 @@ const BRANCH = "main";
 const FETCH_ORDER = Object.freeze(["standards", "ci-workflows"]);
 const FETCHED_FOLDER = "matching-copies";
 const COMPLETE_MARKER = "complete";
+const FAILURE = "failure";
 export const CLONE_LIMIT_MS = 7000;
 const ABANDONED_LOCK_MS = 2 * CLONE_LIMIT_MS + 1000;
 const SAME_MOMENT_MS = 60_000;
+const SAME_OUTAGE_MS = 2 * CLONE_LIMIT_MS;
 const UNUSED_MS = 24 * 60 * 60 * 1000;
 const WAIT_MS = 50;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -112,6 +115,7 @@ function cloneBoth(copiesDir, home, commits) {
     }
   } catch (error) {
     rmSync(folder, { recursive: true, force: true });
+    writeFileSync(path.join(home, FAILURE), error.message);
     throw error;
   }
   writeFileSync(path.join(folder, COMPLETE_MARKER), "");
@@ -136,6 +140,8 @@ async function fetchBoth(copiesDir) {
   try {
     const fetched = findFetched(home, commits);
     if (fetched) return fetched;
+    const failure = path.join(home, FAILURE);
+    if (ageOf(failure) < SAME_OUTAGE_MS) throw new Error(readFileSync(failure, "utf8"));
     removeUnused(home);
     const folder = cloneBoth(copiesDir, home, commits);
     makeDueForLefthook(copiesDir);
