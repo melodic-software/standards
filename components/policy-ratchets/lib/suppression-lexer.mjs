@@ -87,7 +87,6 @@ const LANGUAGES = {
     comments: [{ mark: "--", separator: /(?<=\S)\s+--/u }],
     block: C_BLOCK_COMMENT,
   },
-  wgsl: { quotes: [], comments: [SLASH], block: C_BLOCK_COMMENT },
   yaml: { quotes: [DOUBLE, RAW_SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   toml: { quotes: [...TRIPLE_QUOTES, DOUBLE, RAW_SINGLE], comments: [HASH] },
   hcl: { quotes: [DOUBLE], comments: [HASH, SLASH], block: C_BLOCK_COMMENT },
