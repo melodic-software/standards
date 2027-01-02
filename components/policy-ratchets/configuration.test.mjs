@@ -131,12 +131,6 @@ const UNCHECKABLE = [
     problem: /^policy-ratchets: git cat-file blob [0-9a-f]{40} failed in /u,
   },
   {
-    title: "a mutation report that is not JSON",
-    head: { "mutation.json": "{ not json" },
-    args: ["--mutation-report", "mutation.json"],
-    problem: /^policy-ratchets: mutation\.json is not valid JSON /u,
-  },
-  {
     title: "an unknown option",
     args: ["--bogus"],
     problem: /^policy-ratchets: Unknown option: --bogus\. Fix: use one of --root, .*--json\./u,

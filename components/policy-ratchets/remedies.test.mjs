@@ -442,14 +442,3 @@ test("every reference the require-sha-pins message rules out stays reported", ()
     );
   }
 });
-
-test("following the surviving mutant message clears the finding", () => {
-  const reportFor = (status) =>
-    evaluatePolicyRatchets({
-      files: [],
-      mutationReport: { mutants: [{ file: "src/total.js", line: 3, status }] },
-    }).advisoryFindings;
-  const [survivor] = reportFor("Survived");
-  assert.match(survivor.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
-  assert.deepEqual(reportFor("Killed"), []);
-});

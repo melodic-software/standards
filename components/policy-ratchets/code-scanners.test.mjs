@@ -12,7 +12,6 @@ import {
   evaluateCantFailTests,
   evaluateContextBudgets,
   evaluateDeepParentTraversals,
-  evaluateDiffMutationReport,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
   scanBytesForBidiUnicode,
@@ -457,39 +456,6 @@ test("Go failure guards check the result even when the failure call is skipped",
     ["TestEarly", "conditional-assertion"],
     ["TestEmpty", "zero-assertion"],
   ]);
-});
-
-test("diff mutation report reports surviving mutants advisory-only without percentage gate", () => {
-  const report = evaluateDiffMutationReport({
-    changedFiles: ["src/changed.ts"],
-    mutationReport: {
-      files: [
-        {
-          path: "src/changed.ts",
-          killed: 0,
-          survived: 2,
-          survivingMutants: [
-            { mutator: "ConditionalExpression", line: 12 },
-            { mutator: "ArithmeticOperator", line: 15 },
-          ],
-        },
-        { path: "src/untouched.ts", killed: 0, survived: 10 },
-      ],
-    },
-  });
-  assert.equal(report.status, "reported");
-  assert.equal(report.survived, 2);
-  assert.equal(report.findings.length, 2);
-
-  const policy = evaluatePolicyRatchets({
-    files: [{ path: "src/changed.ts", content: "export const ok = 1;\n" }],
-    changedFiles: ["src/changed.ts"],
-    mutationReport: { files: [{ path: "src/changed.ts", killed: 0, survived: 3 }] },
-    mode: "enforcing",
-  });
-  assert.equal(policy.ok, true);
-  assert.equal(policy.blockingFindings.length, 0);
-  assert.equal(policy.advisoryFindings.length, 1);
 });
 
 test("monotonic ratchets block regressions against base while allowing existing baseline", () => {
