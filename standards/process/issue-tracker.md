@@ -36,6 +36,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | PR state, PR holds (`needs-human`), session-builder handoffs (`needs-session`), ownership (`session-owned`), stackable flags | label |
 | Work breakdown | sub-issues under a parent issue |
 | Blocking wait on other work | blocked-by relationship |
+| Each field of a pull request | [who sets it](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-fields) |
 | Blocking decision or step of a person | pinned comment "Action required" and the person as assignee |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
 | Versioned plan or rich specification attachment | native Issue Artifact (`gh issue artifact`) |

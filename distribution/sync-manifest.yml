@@ -7,6 +7,27 @@ components:
   command-label-caller:
     files:
       components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
+  delete-evidence-agent-prompts:
+    files:
+      components/delete-evidence/targets/agent-prompts.yml: .github/workflows/maintenance-delete-evidence-agent-prompts.yml
+  delete-evidence-automation-console:
+    files:
+      components/delete-evidence/targets/automation-console.yml: .github/workflows/maintenance-delete-evidence-automation-console.yml
+  delete-evidence-claude-code-account-rotation:
+    files:
+      components/delete-evidence/targets/claude-code-account-rotation.yml: .github/workflows/maintenance-delete-evidence-claude-code-account-rotation.yml
+  delete-evidence-gh-preflight:
+    files:
+      components/delete-evidence/targets/gh-preflight.yml: .github/workflows/maintenance-delete-evidence-gh-preflight.yml
+  delete-evidence-github:
+    files:
+      components/delete-evidence/targets/github.yml: .github/workflows/maintenance-delete-evidence-github.yml
+  delete-evidence-pr-pipeline-sandbox:
+    files:
+      components/delete-evidence/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-delete-evidence-pr-pipeline-sandbox.yml
+  delete-evidence-tools:
+    files:
+      components/delete-evidence/targets/tools.yml: .github/workflows/maintenance-delete-evidence-tools.yml
   dependabot-github-actions:
     files:
       components/dependabot-policy/github-actions.dependabot.yml: .github/dependabot.yml
@@ -91,6 +112,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-github
       - dependabot-github-actions
       - editorconfig
       - issue-templates
@@ -102,6 +124,9 @@ targets:
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-github:
+        components/delete-evidence/targets/github.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -110,6 +135,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-agent-prompts
       - editorconfig
       - issue-triage-caller
       - lefthook-config
@@ -119,6 +145,9 @@ targets:
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-agent-prompts:
+        components/delete-evidence/targets/agent-prompts.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -153,6 +182,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-automation-console
       - editorconfig
       - issue-triage-caller
       - lefthook-config
@@ -162,6 +192,9 @@ targets:
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-automation-console:
+        components/delete-evidence/targets/automation-console.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -216,6 +249,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-claude-code-account-rotation
       - dotnet-analysis
       - editorconfig
       - issue-triage-caller
@@ -226,6 +260,9 @@ targets:
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-claude-code-account-rotation:
+        components/delete-evidence/targets/claude-code-account-rotation.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -290,6 +327,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-gh-preflight
       - editorconfig
       - issue-triage-caller
       - lefthook-config
@@ -297,6 +335,9 @@ targets:
       - pr-review-caller
       - pr-unblock-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-gh-preflight:
+        components/delete-evidence/targets/gh-preflight.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -346,6 +387,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-pr-pipeline-sandbox
       - dependabot-github-actions
       - editorconfig
       - issue-triage-caller
@@ -355,6 +397,9 @@ targets:
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
+    dest-overrides:
+      delete-evidence-pr-pipeline-sandbox:
+        components/delete-evidence/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-delete-evidence.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-
@@ -399,6 +444,7 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - command-label-caller
+      - delete-evidence-tools
       - editorconfig
       - lefthook-config
       - lychee-online-tools
@@ -408,6 +454,8 @@ targets:
       - pr-unblock-caller
       - work-implement-caller
     dest-overrides:
+      delete-evidence-tools:
+        components/delete-evidence/targets/tools.yml: .github/workflows/maintenance-delete-evidence.yml
       lychee-online-tools:
         components/lychee-online/targets/tools.yml: .github/workflows/maintenance-check-links-online.yml
     locally-owned:

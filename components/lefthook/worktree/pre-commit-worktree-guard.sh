@@ -40,6 +40,6 @@ if [ "$is_default" -eq 0 ] || ! git rev-parse --verify --quiet HEAD >/dev/null 2
 fi
 
 top="$(git rev-parse --show-toplevel 2>/dev/null || printf '.')"
-printf 'guardrails: committing on default branch %s in main checkout %s. Fix: create a dedicated linked worktree (git worktree add <worktree-path> -b <type>/<slug> origin/%s), move staged changes there, and commit from the worktree. Not a fix: committing in the main checkout, switching branches in the main checkout, or skipping hooks.\n' \
+printf 'guardrails: committing on default branch %s in main checkout %s. Fix: create a dedicated linked worktree (git worktree add <worktree-path> -b <branch> origin/%s), move staged changes there, and commit from the worktree. Not a fix: committing in the main checkout, switching branches in the main checkout, or skipping hooks.\n' \
   "$branch" "$top" "$branch" >&2
 exit 1

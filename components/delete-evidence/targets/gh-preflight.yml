@@ -1,0 +1,30 @@
+name: Maintenance Delete Evidence
+
+on:
+  schedule:
+    - cron: "31 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Report what would be deleted and delete nothing.
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  maintenance-delete-evidence:
+    name: Evidence
+    if: ${{ github.ref == 'refs/heads/main' }}
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-delete-evidence.yml@v1
+    with:
+      dry-run: ${{ github.event_name != 'schedule' && inputs.dry-run }}

@@ -14,7 +14,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 - Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
 - Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
-- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [security-scan](../components/security-scan/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
+- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [security-scan](../components/security-scan/README.md), [delete-evidence](../components/delete-evidence/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -88,6 +88,20 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 ## pr-review caller components
 
 `pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+
+## delete-evidence callers
+
+A [`delete-evidence` caller](../components/delete-evidence/README.md) deletes the evidence of closed pull requests every day. This command shows whether a repository holds evidence:
+
+```sh
+gh api --paginate "repos/melodic-software/<repository>/actions/artifacts?per_page=100" --jq '.artifacts[].name | select(test("^pr-[0-9]+-evidence"))'
+```
+
+To give a repository a caller:
+
+1. Add it with a free minute to `DELETE_EVIDENCE_START_MINUTES` in [`render-workflow-callers.mjs`](render-workflow-callers.mjs) and run `node distribution/render-workflow-callers.mjs write`.
+2. In [`sync-manifest.yml`](sync-manifest.yml), add the component `delete-evidence-<repository>`, list it under `managed` of the repository, and map its file to `.github/workflows/maintenance-delete-evidence.yml` in `dest-overrides`.
+3. Stage the changes and run `node distribution/dest-paths.mjs write`.
 
 ## Wave 1 private repository cloud automation rollout contract
 

@@ -144,10 +144,6 @@
       "reason": "Only a version number: the tool that reads it stops when it cannot use that version."
     },
     {
-      "globs": ["**/CODEOWNERS"],
-      "reason": "GitHub skips a wrong line and shows the error only on the page of the file."
-    },
-    {
       "globs": ["**/*.ere"],
       "reason": "A search pattern: grep reports a syntax error in it, and no check runs before that."
     },
@@ -217,7 +213,7 @@
       "reason": "Public keys: the program that uses them rejects a damaged one."
     },
     {
-      "globs": ["**/uv.lock", "**/*mise.lock", "**/go.mod", "**/go.sum"],
+      "globs": ["**/uv.lock", "**/*mise.lock", "**/mise.*.lock", "**/go.mod", "**/go.sum"],
       "reason": "The package tool writes the file and verifies it."
     },
     {
