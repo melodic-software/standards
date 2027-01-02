@@ -38,7 +38,7 @@ export const CHOSEN_ROLE_EXPRESSIONS = new Set([
   CHOSEN_ROLE_PUBLIC_ARM_EXPRESSION,
   CHOSEN_ROLE_ARM_STANDARD_EXPRESSION,
 ]);
-export const AGENT_RUNNER_LABEL_EXPRESSION = `\${{ inputs.runner-label || vars.RUNNER_ROLE_AGENT || '${STANDARD_FALLBACK}' }}`;
+export const AGENT_ROLE_EXPRESSION = `\${{ inputs.runner-role == 'SELF_HOSTED_AGENT' && (vars.RUNNER_ROLE_SELF_HOSTED_AGENT || '${SELF_HOSTED_AGENT_FALLBACK}') || (vars.RUNNER_ROLE_AGENT || '${STANDARD_FALLBACK}') }}`;
 const CHOSEN_ROLE_STATIC_FALLBACK =
   /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| '([^']+)' \}\}$/u;
 const CHOSEN_ROLE_PREFIX =
@@ -47,6 +47,8 @@ const GITHUB_UBUNTU_LABEL = /^ubuntu-(?:slim|\d+\.\d+(?:-arm)?)$/u;
 const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows\/|\$\/|\.\/)/iu;
 const INTERNAL_HELPER_WORKFLOW = /^(?:\$\/|\.\/)\.github\/workflows\/_[^/@]+\.ya?ml$/u;
 const FORWARDED_RUNNER_ROLE = /^\$\{\{ inputs\.runner-role \}\}$/u;
+const WORKFLOW_EXPRESSION = /^\$\{\{[\s\S]+\}\}$/u;
+const REFERENCES_RUNNER_ROLE_INPUT = /\binputs\.runner-role\b/u;
 const MATRIX_LABEL = /^\$\{\{ matrix\.([\w-]+) \}\}$/u;
 const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/gu;
 const STRING_LITERAL = /'[^']*'/gu;
@@ -97,6 +99,7 @@ function toRoleTraits(entry, roleName, strict) {
       : capabilities.trustBoundary === "github-hosted" ||
         capabilities.trustBoundary === "immutable-hosted";
   const modelSecrets = allowsModelSecrets(entry, capabilities, roleName);
+  const dedicatedSelfHosted = capabilities.trustBoundary === "dedicated-self-hosted";
   const acceptedFallbacks = strict || !small ? new Set([fallback]) : LIGHT_FALLBACKS;
   return {
     fallback,
@@ -105,6 +108,7 @@ function toRoleTraits(entry, roleName, strict) {
     ...(containers ? { containers: true } : {}),
     ...(credentials ? { credentials: true } : {}),
     ...(modelSecrets ? { modelSecrets: true } : {}),
+    ...(dedicatedSelfHosted ? { dedicatedSelfHosted: true } : {}),
   };
 }
 
@@ -212,20 +216,71 @@ function declaresWorkflowCallInput(workflow, inputName) {
   );
 }
 
-function readRole(workflow, job, isPublic, catalog) {
-  const { roles } = catalog;
-  const roleNames = [...roles.keys()];
+function declaresSafeAgentRoleInput(workflow) {
+  if (!declaresWorkflowCallInput(workflow, "runner-role")) {
+    return false;
+  }
+  const spec = workflow.on.workflow_call.inputs["runner-role"];
+  const fallback = isMap(spec) ? spec.default : undefined;
+  return fallback === undefined || fallback === "" || fallback === "AGENT";
+}
+
+function triggersPublicPullRequest(workflow, isPublic) {
+  if (!isPublic) {
+    return false;
+  }
+  const trigger = workflow?.on;
+  if (typeof trigger === "string") {
+    return trigger === "pull_request";
+  }
+  if (Array.isArray(trigger)) {
+    return trigger.includes("pull_request");
+  }
+  return isMap(trigger) && Object.hasOwn(trigger, "pull_request");
+}
+
+const PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM =
+  "uses SELF_HOSTED_AGENT in a public pull_request workflow, which runs untrusted fork code on an owner-managed self-hosted runner; gate execution behind verify-trigger and workflow_call or use AGENT";
+
+function readAgentRoleOverride(workflow, isPublic, catalog, referencedRoles) {
+  if (!declaresSafeAgentRoleInput(workflow)) {
+    return null;
+  }
+  referencedRoles.add("SELF_HOSTED_AGENT");
+  if (triggersPublicPullRequest(workflow, isPublic)) {
+    return { problem: PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM };
+  }
+  const traits = catalog.roles.get("AGENT");
+  return traits ? { role: { label: "AGENT", traits } } : null;
+}
+
+function readNamedRole(named, { workflow, isPublic, catalog, referencedRoles }) {
+  const [, label, fallback] = named;
+  const traits = catalog.roles.get(label);
+  if (!traits) {
+    return {
+      problem: `names unknown runner role '${label}'; use one of ${[...catalog.roles.keys()].join(", ")}`,
+    };
+  }
+  referencedRoles.add(label);
+  if (!traits.acceptedFallbacks.has(fallback)) {
+    return { problem: `falls back to '${fallback}'; ${label} falls back to '${traits.fallback}'` };
+  }
+  if (traits.dedicatedSelfHosted && triggersPublicPullRequest(workflow, isPublic)) {
+    return { problem: PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM };
+  }
+  return { role: { label, traits } };
+}
+
+function readRole(workflow, job, isPublic, catalog, referencedRoles) {
   const text = typeof job["runs-on"] === "string" ? job["runs-on"] : "";
   if (CHOSEN_ROLE_EXPRESSIONS.has(text)) {
     return { role: CALLER_CHOICE };
   }
-  if (
-    text === AGENT_RUNNER_LABEL_EXPRESSION &&
-    declaresWorkflowCallInput(workflow, "runner-label")
-  ) {
-    const traits = roles.get("AGENT");
-    if (traits) {
-      return { role: { label: "AGENT", traits } };
+  if (text === AGENT_ROLE_EXPRESSION) {
+    const agentRole = readAgentRoleOverride(workflow, isPublic, catalog, referencedRoles);
+    if (agentRole !== null) {
+      return agentRole;
     }
   }
   const chosenStatic = CHOSEN_ROLE_STATIC_FALLBACK.exec(text);
@@ -237,19 +292,7 @@ function readRole(workflow, job, isPublic, catalog) {
   }
   const named = NAMED_ROLE.exec(text);
   if (named) {
-    const [, label, fallback] = named;
-    const traits = roles.get(label);
-    if (!traits) {
-      return {
-        problem: `names unknown runner role '${label}'; use one of ${roleNames.join(", ")}`,
-      };
-    }
-    if (!traits.acceptedFallbacks.has(fallback)) {
-      return {
-        problem: `falls back to '${fallback}'; ${label} falls back to '${traits.fallback}'`,
-      };
-    }
-    return { role: { label, traits } };
+    return readNamedRole(named, { workflow, isPublic, catalog, referencedRoles });
   }
   if (isPlatformCheck(job, text, isPublic)) {
     return { role: null };
@@ -335,42 +378,107 @@ function forwardsDeclaredRole(workflow, job, role) {
   );
 }
 
-function callProblems(workflow, job, catalog) {
-  const { roles } = catalog;
-  const roleNames = [...roles.keys()];
+function passesInternalHelperRoleExpression(workflow, job, role) {
+  const text = String(role ?? "");
+  if (
+    !INTERNAL_HELPER_WORKFLOW.test(String(job.uses ?? "")) ||
+    !isMap(workflow?.on?.workflow_call) ||
+    !WORKFLOW_EXPRESSION.test(text)
+  ) {
+    return false;
+  }
+  return (
+    !REFERENCES_RUNNER_ROLE_INPUT.test(text) || declaresWorkflowCallInput(workflow, "runner-role")
+  );
+}
+
+function knownCallRoleProblems(role, traits, { workflow, job, isPublic, referencedRoles }) {
+  referencedRoles.add(role);
+  if (!traits.dedicatedSelfHosted) {
+    return [];
+  }
+  if (!INTERNAL_HELPER_WORKFLOW.test(String(job.uses ?? ""))) {
+    return [
+      `passes runner role '${role}' to a shared workflow whose chosen-role expression falls back to '${STANDARD_FALLBACK}'; name ${role} directly in runs-on or pass it only to an internal helper workflow`,
+    ];
+  }
+  return triggersPublicPullRequest(workflow, isPublic)
+    ? [PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM]
+    : [];
+}
+
+function dynamicCallRoleProblems(role, { workflow, job, isPublic, referencedRoles }) {
+  const allowed =
+    forwardsDeclaredRole(workflow, job, role) ||
+    passesInternalHelperRoleExpression(workflow, job, role);
+  if (!allowed) {
+    return null;
+  }
+  if (String(role).includes("SELF_HOSTED_AGENT")) {
+    referencedRoles.add("SELF_HOSTED_AGENT");
+    if (triggersPublicPullRequest(workflow, isPublic)) {
+      return [PUBLIC_PULL_REQUEST_SELF_HOSTED_PROBLEM];
+    }
+  }
+  return [];
+}
+
+function callRoleProblems(role, context) {
+  if (role === undefined) {
+    return [];
+  }
+  const traits = context.catalog.roles.get(role);
+  if (traits) {
+    return knownCallRoleProblems(role, traits, context);
+  }
+  const dynamicProblems = dynamicCallRoleProblems(role, context);
+  if (dynamicProblems !== null) {
+    return dynamicProblems;
+  }
+  const roleNames = [...context.catalog.roles.keys()];
+  return [`passes unknown runner role '${role}'; use one of ${roleNames.join(", ")}`];
+}
+
+function callProblems(workflow, job, isPublic, catalog, referencedRoles) {
   const passed = isMap(job.with) ? job.with : {};
   const [role] = valuesNamed(passed, "runner-role");
   const retired = SHARED_WORKFLOW.test(job.uses)
     ? RETIRED_INPUTS.filter((name) => valuesNamed(passed, name).length > 0)
     : [];
   return [
-    ...(role === undefined || roles.has(role) || forwardsDeclaredRole(workflow, job, role)
-      ? []
-      : [`passes unknown runner role '${role}'; use one of ${roleNames.join(", ")}`]),
+    ...callRoleProblems(role, { workflow, job, isPublic, catalog, referencedRoles }),
     ...retired.map(
       (name) => `passes '${name}'; the shared job names its own role, so delete that line`,
     ),
   ];
 }
 
-function jobProblems(workflow, job, isPublic, catalog) {
+function jobProblems(workflow, job, isPublic, catalog, referencedRoles) {
   if (typeof job.uses === "string") {
-    return callProblems(workflow, job, catalog);
+    return callProblems(workflow, job, isPublic, catalog, referencedRoles);
   }
-  const { problem, role } = readRole(workflow, job, isPublic, catalog);
+  const { problem, role } = readRole(workflow, job, isPublic, catalog, referencedRoles);
   if (problem) {
     return [problem];
   }
   return role === null ? [] : roleProblems(workflow, job, role, catalog);
 }
 
-function variableProblems(variables, catalog) {
-  return [...catalog.roles].flatMap(([role, { credentials, fallback }]) => {
+function variableProblems(variables, catalog, referencedRoles) {
+  return [...catalog.roles].flatMap(([role, { credentials, dedicatedSelfHosted, fallback }]) => {
     const name = `RUNNER_ROLE_${role}`;
     const machine = variables[name];
     if (!machine) {
+      if (dedicatedSelfHosted && !referencedRoles.has(role)) {
+        return [];
+      }
       return [
         `The variable ${name} is missing, so its jobs run on ${fallback}; deploy it from github-iac.`,
+      ];
+    }
+    if (dedicatedSelfHosted && machine !== fallback) {
+      return [
+        `The variable ${name} holds '${machine}', which drifts from '${fallback}'; ${role} is an immutable dedicated self-hosted role and is never mutated by spillover.`,
       ];
     }
     return credentials && !GITHUB_UBUNTU_LABEL.test(machine)
@@ -381,7 +489,7 @@ function variableProblems(variables, catalog) {
   });
 }
 
-function workflowFindings(root, file, isPublic, catalog) {
+function workflowFindings(root, file, isPublic, catalog, referencedRoles) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   let workflow;
   try {
@@ -391,7 +499,7 @@ function workflowFindings(root, file, isPublic, catalog) {
   }
   const jobLines = readJobLines(source);
   return Object.entries(workflow?.jobs ?? {}).flatMap(([jobId, job]) =>
-    jobProblems(workflow, job, isPublic, catalog).map((problem) => ({
+    jobProblems(workflow, job, isPublic, catalog, referencedRoles).map((problem) => ({
       file,
       line: jobLines.get(jobId),
       message: `Job '${jobId}' ${problem}.`,
@@ -435,11 +543,15 @@ export function checkRunnerRoles({
   const catalog = loadRunnerRolesCatalog({ standardsRoot, runnerRolesPath, strict });
   const targetFiles = resolveTargetWorkflows(root, files);
   const shouldCheckVars = !isPublic && checkVariables;
+  const referencedRoles = new Set();
+  const fileFindings = targetFiles.flatMap((file) =>
+    workflowFindings(root, file, isPublic, catalog, referencedRoles),
+  );
   const findings = [
-    ...(shouldCheckVars ? variableProblems(variables, catalog) : []).map((message) => ({
-      message,
-    })),
-    ...targetFiles.flatMap((file) => workflowFindings(root, file, isPublic, catalog)),
+    ...(shouldCheckVars ? variableProblems(variables, catalog, referencedRoles) : []).map(
+      (message) => ({ message }),
+    ),
+    ...fileFindings,
   ];
   return { findings, checkedWorkflows: targetFiles.length };
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  AGENT_RUNNER_LABEL_EXPRESSION,
+  AGENT_ROLE_EXPRESSION,
   CHOSEN_ROLE_EXPRESSIONS,
   checkRunnerRoles,
   DEFAULT_RUNNER_ROLES_PATH,
@@ -295,6 +295,7 @@ test("checkRunnerRoles enforces strict LIGHT fallback and private variable valid
         variables: {
           ...VALID_PRIVATE_VARS,
           RUNNER_ROLE_HOSTED_LIGHT: "ubicloud-standard-2",
+          RUNNER_ROLE_SELF_HOSTED_AGENT: "ubicloud-standard-2",
           RUNNER_ROLE_BUILD: "",
         },
       }).findings;
@@ -303,6 +304,25 @@ test("checkRunnerRoles enforces strict LIGHT fallback and private variable valid
         varFindings.some((f) =>
           f.message.includes("RUNNER_ROLE_HOSTED_LIGHT holds 'ubicloud-standard-2'"),
         ),
+      );
+      assert.ok(
+        varFindings.some((f) =>
+          f.message.includes(
+            "RUNNER_ROLE_SELF_HOSTED_AGENT holds 'ubicloud-standard-2', which drifts from 'self-hosted-agent'",
+          ),
+        ),
+      );
+
+      const withoutSelfHostedVar = { ...VALID_PRIVATE_VARS };
+      delete withoutSelfHostedVar.RUNNER_ROLE_SELF_HOSTED_AGENT;
+      assert.deepEqual(
+        checkRunnerRoles({
+          root,
+          isPublic: false,
+          checkVariables: true,
+          variables: withoutSelfHostedVar,
+        }).findings,
+        [],
       );
     },
   );
@@ -439,20 +459,20 @@ test("checkRunnerRoles permits public ARM64 fallback expressions for caller-chos
   );
 });
 
-test("checkRunnerRoles permits AGENT runner-label override only in workflow_call workflows declaring runner-label and enforces AGENT invariants", () => {
-  const validWorkflow = [
+test("checkRunnerRoles permits closed AGENT/SELF_HOSTED_AGENT role selection only in workflow_call workflows and enforces visibility and drift guards", () => {
+  const validAgentHelper = [
     "name: Execute Agent",
     "on:",
     "  workflow_call:",
     "    inputs:",
-    "      runner-label:",
+    "      runner-role:",
     "        type: string",
     '        default: ""',
     "permissions:",
     "  contents: read",
     "jobs:",
     "  run-agent:",
-    `    runs-on: ${AGENT_RUNNER_LABEL_EXPRESSION}`,
+    `    runs-on: ${AGENT_ROLE_EXPRESSION}`,
     "    environment: agent-sandbox",
     "    timeout-minutes: 90",
     "    env:",
@@ -461,17 +481,54 @@ test("checkRunnerRoles permits AGENT runner-label override only in workflow_call
     "      - run: echo ok",
   ].join("\n");
 
-  withTempWorkflows({ "_execute-agent.yml": validWorkflow }, (root) => {
-    assert.deepEqual(
-      checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS }).findings,
-      [],
-    );
-    assert.deepEqual(checkRunnerRoles({ root, isPublic: true }).findings, []);
-  });
+  const validStageCaller = [
+    "name: Partitioned Stage",
+    "on:",
+    "  workflow_call:",
+    "    inputs:",
+    "      runner-role:",
+    "        type: string",
+    '        default: ""',
+    "permissions:",
+    "  contents: read",
+    "jobs:",
+    "  primary:",
+    "    uses: $/.github/workflows/_execute-agent.yml",
+    "    with:",
+    `      runner-role: ${expr("inputs.runner-role || 'SELF_HOSTED_AGENT'")}`,
+    "  fallback:",
+    "    uses: $/.github/workflows/_execute-agent.yml",
+    "    with:",
+    `      runner-role: ${expr("needs.plan.outputs.fallback-runner-role")}`,
+  ].join("\n");
+
+  withTempWorkflows(
+    { "_execute-agent.yml": validAgentHelper, "_partitioned-stage.yml": validStageCaller },
+    (root) => {
+      assert.deepEqual(
+        checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS }).findings,
+        [],
+      );
+      assert.deepEqual(checkRunnerRoles({ root, isPublic: true }).findings, []);
+
+      const withoutSelfHostedVar = { ...VALID_PRIVATE_VARS };
+      delete withoutSelfHostedVar.RUNNER_ROLE_SELF_HOSTED_AGENT;
+      const missingVarFindings = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: withoutSelfHostedVar,
+      }).findings;
+      assert.ok(
+        missingVarFindings.some((f) =>
+          f.message.includes("RUNNER_ROLE_SELF_HOSTED_AGENT is missing"),
+        ),
+      );
+    },
+  );
 
   withTempWorkflows(
     {
-      "_execute-agent.yml": validWorkflow
+      "_execute-agent.yml": validAgentHelper
         .replace("secrets.GEMINI_API_KEY", "secrets.APP_PRIVATE_KEY")
         .replace("contents: read", "contents: write"),
     },
@@ -489,22 +546,90 @@ test("checkRunnerRoles permits AGENT runner-label override only in workflow_call
 
   withTempWorkflows(
     {
-      "dispatch.yml": validWorkflow.replace("workflow_call:", "workflow_dispatch:"),
-      "undeclared.yml": validWorkflow.replace(
-        '      runner-label:\n        type: string\n        default: ""\n',
+      "dispatch.yml": validAgentHelper.replace("workflow_call:", "workflow_dispatch:"),
+      "undeclared.yml": validAgentHelper.replace(
+        '      runner-role:\n        type: string\n        default: ""\n',
         "",
       ),
-      "hosted-override.yml": validWorkflow.replace(
-        AGENT_RUNNER_LABEL_EXPRESSION,
-        expr("inputs.runner-label || vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04'"),
-      ),
+      "unsafe-default.yml": validAgentHelper.replace('default: ""', 'default: "SELF_HOSTED_AGENT"'),
+      "freeform-label.yml": validAgentHelper
+        .replace("runner-role:", "runner-label:")
+        .replace(
+          AGENT_ROLE_EXPRESSION,
+          expr("inputs.runner-label || vars.RUNNER_ROLE_AGENT || 'ubuntu-24.04'"),
+        ),
     },
     (root) => {
       const { findings } = checkRunnerRoles({ root, isPublic: false, checkVariables: false });
-      assert.equal(findings.length, 3);
+      assert.equal(findings.length, 4);
       for (const finding of findings) {
         assert.match(finding.message, /names no runner role/u);
       }
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "public-pr.yml": [
+        "name: Public PR",
+        "on: pull_request",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  direct:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  helper:",
+        "    uses: $/.github/workflows/_execute-agent.yml",
+        "    with:",
+        "      runner-role: SELF_HOSTED_AGENT",
+      ].join("\n"),
+      "external-caller.yml": [
+        "name: External Caller",
+        "on: workflow_dispatch",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  checks:",
+        "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1",
+        "    with:",
+        "      runner-role: SELF_HOSTED_AGENT",
+      ].join("\n"),
+    },
+    (root) => {
+      const publicMessages = checkRunnerRoles({ root, isPublic: true }).findings.map(
+        (finding) => finding.message,
+      );
+      assert.equal(publicMessages.length, 3);
+      assert.ok(
+        publicMessages.some(
+          (m) => m.includes("direct") && m.includes("public pull_request workflow"),
+        ),
+      );
+      assert.ok(
+        publicMessages.some(
+          (m) => m.includes("helper") && m.includes("public pull_request workflow"),
+        ),
+      );
+      assert.ok(
+        publicMessages.some(
+          (m) =>
+            m.includes("checks") &&
+            m.includes("passes runner role 'SELF_HOSTED_AGENT' to a shared workflow"),
+        ),
+      );
+
+      const privateMessages = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      }).findings.map((finding) => finding.message);
+      assert.equal(privateMessages.length, 1);
+      assert.match(
+        privateMessages[0],
+        /passes runner role 'SELF_HOSTED_AGENT' to a shared workflow/u,
+      );
     },
   );
 });
