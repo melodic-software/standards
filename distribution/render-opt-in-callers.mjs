@@ -9,10 +9,14 @@ const AD_HOC_MODES = [READONLY_MODE, VERIFY_MODE, DRAFT_PR_MODE, PR_MODE];
 
 export function renderAdHocAgent(ciUses) {
   return `name: On Ad Hoc Agent
+run-name: "\${{ inputs.task_title || 'On Ad Hoc Agent' }} [mode=\${{ inputs.mode || '${READONLY_MODE}' }}]"
 
 on:
   workflow_dispatch:
     inputs:
+      task_title:
+        description: Title of the task in the imperative mood, at most 60 characters. It starts the run name, which is public in public repositories.
+        type: string
       capability:
         description: Canonical capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, perf-hill-climb, or custom).
         type: choice

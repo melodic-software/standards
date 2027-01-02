@@ -476,7 +476,19 @@ const adHocInputsOf = (inputs) => {
   return { ...values, "options-json": JSON.parse(values["options-json"]) };
 };
 
-test("an ad hoc run forwards each dispatch input to its own agent input", () => {
+test("the run name of an ad hoc run starts with the task title and ends with the mode", () => {
+  const nameOf = (inputs) =>
+    workflows[AD_HOC_CALLER]["run-name"].replace(/\$\{\{.+?\}\}/gu, (expression) =>
+      evaluateWorkflowValue(expression, { inputs }),
+    );
+  assert.equal(
+    nameOf({ task_title: "Find all dead links", mode: "verify" }),
+    "Find all dead links [mode=verify]",
+  );
+  assert.equal(nameOf({ task_title: "", mode: "" }), "On Ad Hoc Agent [mode=readonly]");
+});
+
+test("an ad hoc run forwards each dispatch input but the title to its own agent input", () => {
   const inputs = {
     capability: "tidy-code",
     mode: "verify",
@@ -490,8 +502,8 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
     prefetch_urls: "https://docs.example/a\nhttps://docs.example/b",
     base_branch: "release",
   };
-  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
-  assert.deepEqual(Object.keys(inputs), Object.keys(declared));
+  const { task_title: _title, ...forwarded } = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.deepEqual(Object.keys(inputs), Object.keys(forwarded));
   assert.deepEqual(adHocInputsOf(inputs), {
     capability: "tidy-code",
     mode: "verify",
