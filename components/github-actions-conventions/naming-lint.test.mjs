@@ -677,6 +677,25 @@ jobs:
   assert.deepEqual(await enforce(root), []);
 });
 
+test("a job may carry the name of the private workflow that it calls", async () => {
+  const findingsOf = async (id, uses) => {
+    const root = await repository({
+      workflows: {
+        "pr-review.yml": `name: PR Review\non: pull_request\npermissions: {}\njobs:\n  ${id}:\n    name: CI\n    uses: ${uses}\n`,
+      },
+    });
+    const findings = await enforce(root);
+    return findings.filter(({ rule }) => rule.startsWith("job-id-")).length;
+  };
+  assert.equal(await findingsOf("ci", "./.github/workflows/_ci.yml"), 0);
+  assert.equal(await findingsOf("ci", "$/.github/workflows/_ci.yml"), 0);
+  const phase = "pr-language-checks";
+  assert.equal(await findingsOf(phase, `./.github/workflows/_${phase}.yml`), 0);
+  assert.equal(await findingsOf(phase, "./.github/workflows/_tests.yml"), 1);
+  assert.equal(await findingsOf("ci", "./.github/workflows/_tests.yml"), 1);
+  assert.equal(await findingsOf("ci", "other/repo/.github/workflows/_ci.yml@v1"), 1);
+});
+
 test("private workflows reject invalid filenames, names, and non-workflow_call triggers", async () => {
   const root = await repository({
     workflows: {
