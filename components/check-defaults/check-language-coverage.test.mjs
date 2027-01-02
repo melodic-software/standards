@@ -377,23 +377,39 @@ test("a template is judged by the type that it renders", () => {
     "bin/setup.sh.tmpl",
     "config/app.JSON.tmpl",
     "images/Dockerfile.tmpl",
-    "dot_gitconfig.tmpl",
+    "etc/sshd_config.tmpl",
+    "components/gitleaks/findings.tmpl",
+    ".chezmoitemplates/part.sh",
     "src/engine.unknowntype.tmpl",
+    "evil.rs.tmpl.tmpl",
+    "evil.rs.json.template",
+    ".chezmoitemplates/part.rs",
   ];
   const { findings } = evaluateLanguageCoverage({ files });
   assert.deepEqual(
     findings.map(({ rule, file, extension }) => [rule, file, extension]),
-    [["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"]],
+    [
+      ["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"],
+      ["uncovered-language-extension", "evil.rs.tmpl.tmpl", ".rs"],
+      ["uncovered-language-extension", "evil.rs.json.template", ".template"],
+      ["uncovered-language-extension", ".chezmoitemplates/part.rs", ".rs"],
+    ],
   );
 });
 
-test("a template whose name shows no type is judged by the interpreter in its first line", (t) => {
+test("a template whose name shows no type is judged by the interpreter after its template lines", (t) => {
   const contents = {
     "executable_deploy.tmpl": "#!/usr/bin/env ruby\nputs 1\n",
     "executable_setup.tmpl": "#!/usr/bin/env bash\necho ok\n",
-    "dot_gitconfig.tmpl": "[user]\n",
+    "dot_toolrc.tmpl": "[user]\n",
     "dot_profile.tmpl": "# shellcheck shell=zsh\n",
-    "executable_later.tmpl": "{{ if .x }}\n#!/usr/bin/env ruby\n{{ end }}\n",
+    "executable_later.tmpl": "{{- if .x -}}\n#!/usr/bin/env python3\n{{ end }}\n",
+    "executable_late.tmpl": "{{- /* two\nlines */ -}}\n\n{{ if .x }}\n#!/bin/sh\n{{ end }}\n",
+    "executable_text.tmpl": "{{ if .x }}\nprint(1)\n{{ end }}\n#!/bin/sh\n",
+    "executable_plain.tmpl": "print(1)\n",
+    ".chezmoitemplates/start": "#!/bin/bash\n",
+    ".chezmoitemplates/body": "{{ .value }}\n",
+    ".chezmoitemplates/ruby": "#!/usr/bin/env ruby\n",
     "executable_setup.sh.tmpl": "#!/usr/bin/env ruby\n",
   };
   const files = Object.keys(contents);
@@ -403,9 +419,20 @@ test("a template whose name shows no type is judged by the interpreter in its fi
   });
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
-    [["uncovered-script-interpreter", "executable_deploy.tmpl"]],
+    [
+      ["uncovered-script-interpreter", "executable_deploy.tmpl"],
+      ["uncovered-template", "dot_toolrc.tmpl"],
+      ["uncovered-template", "dot_profile.tmpl"],
+      ["uncovered-script-interpreter", "executable_later.tmpl"],
+      ["uncovered-template", "executable_text.tmpl"],
+      ["uncovered-template", "executable_plain.tmpl"],
+      ["uncovered-script-interpreter", ".chezmoitemplates/ruby"],
+    ],
   );
-  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [files.length - 1]]);
+  for (const { message } of findings) {
+    assert.match(message, /Fix:.*Not a fix:/u);
+  }
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [3, 2]]);
 });
 
 test("a file without an extension passes only with a covered interpreter or a known name", (t) => {
@@ -440,6 +467,98 @@ test("a file without an extension passes only with a covered interpreter or a kn
   for (const { message } of findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
   }
+});
+
+test("a name keeps its backslash, and a name that tools misread fails", (t) => {
+  const names = ["src\\deploy", "b\\fixtures\\evil.rs", "a\nb.md", "tab\there.js", "c\u0085.md"];
+  const contents = Object.fromEntries(names.map((name) => [name, "#!/usr/bin/env node\n"]));
+  const good = ["docs/a name.md", "docs/größe.md"];
+  const root = createRepository(t, { ...contents, [good[0]]: "", [good[1]]: "" });
+  const { findings, stats } = evaluateLanguageCoverage({ files: [...names, ...good], root });
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    names.map((file) => ["unreadable-file-name", file]),
+  );
+  const shown = ["src\\\\deploy", "evil.rs", "a\\nb.md", "tab\\there.js", "c\\u0085.md"];
+  for (const [index, { message }] of findings.entries()) {
+    assert.ok(message.includes(shown[index]), message);
+    assert.match(message, /^\P{Cc}*Fix:.*Not a fix:/u);
+  }
+  assert.deepEqual(stats, { checked: 2, excluded: {} });
+});
+
+test("only a Git link or a submodule has no content of its own", async (t) => {
+  const root = createRepository(t, { "bin/tool": "#!/bin/sh\n", "bin/gone": "#!/bin/sh\n" });
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
+  const commit = "1".repeat(40);
+  symlinkSync("tool", path.join(root, "bin/link"));
+  git("init", "-q");
+  git("add", "--all");
+  git("update-index", "--add", "--cacheinfo", `160000,${commit},lib/module`);
+  rmSync(path.join(root, "bin/gone"));
+  let out = "";
+  const code = await main(["--root", root, "--json"], {
+    stdout: { write: (text) => (out += text) },
+  });
+  const { excluded, checked } = JSON.parse(out).stats;
+  const counts = Object.entries(excluded).map(([reason, count]) => [
+    reason.split(" ", 3)[2],
+    count,
+  ]);
+  assert.deepEqual(
+    [code, checked, new Map(counts)],
+    [
+      0,
+      1,
+      new Map([
+        ["the", 1],
+        ["link", 2],
+      ]),
+    ],
+  );
+});
+
+test("a name for empty files and a binary type are excluded only with such content", (t) => {
+  const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${"0".repeat(64)}\nsize 12\n`;
+  const root = createRepository(t, {
+    "a/.gitkeep": "",
+    "b/.gitkeep": "print(1)\n",
+    "icon.png": Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
+    "large.png": pointer,
+    "app.py.png": "print(1)\n",
+    "app.py.png.tmpl": "print(1)\n",
+    "longer.png": `${pointer}print(1)\n`,
+    "tests/fixtures/text.png": "print(1)\n",
+  });
+  symlinkSync("icon.png", path.join(root, "link.png"));
+  const files = ["a/.gitkeep", "b/.gitkeep", "icon.png", "large.png", "link.png", "app.py.png"];
+  files.push("app.py.png.tmpl", "longer.png", "tests/fixtures/text.png");
+  const { findings } = evaluateLanguageCoverage({ files, root });
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    ["b/.gitkeep", "app.py.png", "app.py.png.tmpl", "longer.png"].map((file) => [
+      "unexpected-content",
+      file,
+    ]),
+  );
+  for (const { message } of findings) {
+    assert.match(message, /Fix:.*Not a fix:/u);
+  }
+});
+
+test("the registry states as data which content an excluded name needs", () => {
+  const { exclude } = loadLanguageCoverageRegistry();
+  const contentOf = (name) =>
+    exclude.find(({ matchers }) => matchers.some((matcher) => matcher.test(name))).content;
+  assert.deepEqual(["a/.gitkeep", "a.png", "a.tmpl", "a.txt"].map(contentOf), [
+    "empty",
+    "binary",
+    "template",
+    undefined,
+  ]);
+  const registry = readJson(DEFAULT_REGISTRY_PATH);
+  registry.exclude[0].content = "text";
+  assert.equal(validate(registry), false);
 });
 
 test("CLI supports --files-stdin and --json with deterministic exit codes", async () => {
@@ -652,7 +771,8 @@ test("the registry lets a repository store packed and unknown files, but no prog
   const beside = "assets/scene.zip";
   const data = { [inStore("scene.zip")]: packed, [inStore("scene.blend")]: Buffer.from([0, 1, 2]) };
   const programs = { [inStore("tool.bin")]: program, [inStore("tool.zip")]: javaArchive };
-  const contents = { ...data, ...programs, [beside]: packed };
+  const record = inStore("scene.zip.provenance.json");
+  const contents = { ...data, ...programs, [beside]: packed, [record]: "{}\n" };
   mkdirSync(path.join(root, path.dirname(inStore("a"))), { recursive: true });
   for (const [file, content] of Object.entries(contents)) {
     writeFileSync(path.join(root, file), content);
@@ -662,12 +782,12 @@ test("the registry lets a repository store packed and unknown files, but no prog
   const refuse = (names) => names.map((file) => ["committed-binary", file]);
   git("init", "-q");
   git("remote", "add", "origin", "https://github.com/melodic-software/other");
-  assert.deepEqual(rulesByFile(run()), refuse(files));
+  assert.deepEqual(rulesByFile(run()), refuse(files.filter((file) => file !== record)));
   for (const url of [`https://github.com/${repo}`, `git@github.com:${repo}.git`]) {
     git("remote", "set-url", "origin", url);
     const result = run();
     assert.deepEqual(rulesByFile(result), refuse([...Object.keys(programs), beside]));
-    assert.deepEqual(result.stats, { checked: 0, excluded: { [reason]: 2 } });
+    assert.deepEqual(result.stats, { checked: 1, excluded: { [reason]: 2 } });
   }
 });
 

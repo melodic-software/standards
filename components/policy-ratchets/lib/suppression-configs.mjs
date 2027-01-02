@@ -201,7 +201,7 @@ function readYamlValue(text, { path, value, from, line, parentIndent }) {
   return { entries, end: nextLine };
 }
 
-function readYamlEntries(text) {
+export function readYamlEntries(text) {
   const found = [];
   let frames = [];
   let line = 1;

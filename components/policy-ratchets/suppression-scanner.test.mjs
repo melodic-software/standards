@@ -25,6 +25,8 @@ const DIRECTIVES = [
   ["a.yaml", "# biome-ignore-all format: because", "biome format in the whole file"],
   [".github/workflows/a.yml", "# biome-ignore format: because", "biome format"],
   ["a.yml", "# biome-ignore format: false-positive: an aligned table", "biome format explained"],
+  ["a.winget", "a: 1 # yamllint disable-line rule:key-duplicates", "yamllint key-duplicates"],
+  ["a.code-workspace", "// biome-ignore lint/style/noX: y", "biome lint/style/noX"],
   ["a.js", "/* istanbul ignore next */", "istanbul -"],
   ["a.js", "/* c8 ignore next */", "c8 -"],
   ["a.js", "// Stryker disable next-line BooleanLiteral", "stryker BooleanLiteral"],

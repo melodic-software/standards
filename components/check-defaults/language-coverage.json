@@ -4,7 +4,7 @@
   "exclude": [
     {
       "globs": ["**/fixtures/**", "**/testdata/**"],
-      "reason": "Files for tests: a sample may be broken on purpose, and a mistake in a helper program shows only when its test fails."
+      "reason": "Files for tests: a sample may be broken on purpose, so most checks leave them out."
     },
     {
       "globs": ["**/vendor/**"],
@@ -15,13 +15,34 @@
       "reason": "npm or NuGet writes the file in its own layout, so nobody edits it by hand."
     },
     {
+      "globs": ["**/.chezmoitemplates/**"],
+      "content": "template",
+      "reason": "A part of a template renders no file of its own, so only the template that includes it has a type."
+    },
+    {
       "globs": [
-        "**/*.tmpl",
-        "**/*-condition.template.txt",
-        "**/.chezmoiignore",
-        "**/.chezmoiremove",
-        "**/.chezmoitemplates/**"
+        "**/allowed_signers.tmpl",
+        "**/dot_gitconfig.tmpl",
+        "**/dot_zprofile.tmpl",
+        "**/dot_zshenv.tmpl",
+        "**/dot_zshrc.tmpl",
+        "**/executable_cloud-agent.tmpl",
+        "**/executable_elevenlabs.tmpl",
+        "**/executable_firecrawl.tmpl",
+        "**/executable_github-wait.tmpl",
+        "**/executable_mmdc.tmpl",
+        "**/private_dot_ssh/private_authorized_keys.tmpl",
+        "**/private_dot_ssh/private_config.tmpl"
       ],
+      "reason": "The rendered file has no extension, so a test of dotfiles renders the template and checks the result."
+    },
+    {
+      "globs": ["**/*.tmpl"],
+      "content": "template",
+      "reason": "A template is valid only after a tool has rendered it, so no check reads its source."
+    },
+    {
+      "globs": ["**/*-condition.template.txt", "**/.chezmoiignore", "**/.chezmoiremove"],
       "reason": "A template is valid only after a tool has rendered it, so no check reads its source."
     },
     {
@@ -36,6 +57,7 @@
         "**/*.webp",
         "**/*.woff2"
       ],
+      "content": "binary",
       "reason": "Binary: an image, font, sound, video or document has no text to check."
     },
     {
@@ -138,6 +160,10 @@
       "reason": "yamllint refuses the first line #cloud-config, which cloud-init requires, so no check reads the file."
     },
     {
+      "globs": ["**/*.service.d/*.conf", "**/*.socket.d/*.conf", "**/*.timer.d/*.conf"],
+      "reason": "Drop-ins of systemd: systemd-analyze reads them in the hook and in CI, but their extension belongs to no language."
+    },
+    {
       "globs": [
         "**/*.conf",
         "**/.pulumi.version",
@@ -173,6 +199,7 @@
     },
     {
       "globs": ["**/.gitkeep", "**/empty_dot_hushlogin"],
+      "content": "empty",
       "reason": "An empty file: only its name counts."
     },
     {
@@ -204,6 +231,10 @@
     {
       "globs": ["**/hidden-desktop.cs"],
       "reason": "PowerShell compiles the file through Add-Type outside any project, so no .NET check reads it."
+    },
+    {
+      "globs": ["**/gitleaks/findings.tmpl"],
+      "reason": "A Go template for the report of gitleaks, which prints plain text and stops at a syntax error."
     },
     {
       "globs": ["**/*.cmd"],
