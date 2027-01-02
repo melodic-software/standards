@@ -123,6 +123,7 @@ test("renderContractIssueBody derives heading level and text from the contract",
     schemaVersion: 2,
     headingLevels: [3, 4],
     templateComment: "Write the content.",
+    comments: COMMITTED_CONTRACT.comments,
     sections: {
       summary: { heading: "Summary", requiredFrom: "filing", description: "Short summary." },
       proof: { heading: "Proof", requiredFrom: "ready", description: "Verification." },
@@ -471,6 +472,7 @@ function generateSyntheticContract(rng: Prng): IssueBodyContract {
     schemaVersion: 2,
     headingLevels: levels,
     templateComment: "Write the content.",
+    comments: COMMITTED_CONTRACT.comments,
     sections,
     types,
   };

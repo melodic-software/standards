@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { sectionHeading } from "../issue-body-contract/issue-body.mts";
+import { sectionHeading, withCommentNames } from "../issue-body-contract/issue-body.mts";
 import { renderLines, renderTemplateComment } from "../issue-body-contract/template-lines.mjs";
 import { validateEvidence } from "./evidence.mjs";
 import { missingTexts, POLICY_PATH } from "./states.mts";
@@ -214,6 +214,27 @@ function renderIssueSection([key, section], types, evidenceKey) {
   return `- \`${section.heading}\` (${REQUIRED_FROM[section.requiredFrom]}; ${usedBy}${folded}):${text && ` ${text}`}${evidence}${lines}`;
 }
 
+function renderActionRequired(contract) {
+  const { heading, description, lines } = contract.comments.actionRequired;
+  const labels = lines.map((line) => `\n  - ${renderGuideLine(line)}`).join("");
+  const decision = lines.find(({ id }) => id === "decision");
+  return `### ${heading}
+
+What a person must decide or do stands in one pinned comment on the issue, not in its text:
+
+- \`${heading}\`: ${description}${labels}
+
+One item looks like this:
+
+\`\`\`markdown
+- [ ] @person **${decision.label}:** question. Recommended: answer.
+\`\`\`
+
+The person is mentioned in the item and assigned to the issue. Afterwards the answer goes into the
+section \`${sectionHeading("decision-log", contract)}\`, and the comment is unpinned.
+`;
+}
+
 function renderTypeRow(type) {
   return `| ${type.name} | ${type.about} | \`${type.template}\` | \`${type.nativeType}\` |`;
 }
@@ -264,7 +285,13 @@ export function renderGuide(policy, contract, issueFields) {
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const issueSections = Object.entries(contract.sections)
-    .map((entry) => renderIssueSection(entry, types, evidence.places.issue.section))
+    .map(([key, section]) =>
+      renderIssueSection(
+        [key, withCommentNames(section, contract)],
+        types,
+        evidence.places.issue.section,
+      ),
+    )
     .join("\n");
   const workStatusSummary = renderWorkStatusSummary(issueFields);
   const renderSections = (names) =>
@@ -374,13 +401,7 @@ The sections, each defined once:
 
 ${issueSections}
 
-### Action required
-
-What a person must decide or do stands in one pinned comment "Action required" on the issue, not in
-its text. The comment has one item for each decision or step, and each item has one person, who is
-mentioned in it and assigned to the issue. Afterwards the answer goes into the section
-\`${sectionHeading("decision-log", contract)}\`, and the comment is unpinned.
-
+${renderActionRequired(contract)}
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues

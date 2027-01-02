@@ -6,7 +6,12 @@ import { pathToFileURL } from "node:url";
 
 import { stringify } from "yaml";
 
-import { CONTRACT_PATH, formatContractSection, validateContract } from "./issue-body.mts";
+import {
+  CONTRACT_PATH,
+  formatContractSection,
+  validateContract,
+  withCommentNames,
+} from "./issue-body.mts";
 import { renderLines, renderTemplateComment, sectionLines } from "./template-lines.mjs";
 
 const HERE = import.meta.dirname;
@@ -22,7 +27,7 @@ export function renderTemplate(contract, type) {
     { lineWidth: 0 },
   );
   const sections = type.sections.map((key) => {
-    const section = contract.sections[key];
+    const section = withCommentNames(contract.sections[key], contract);
     return formatContractSection(
       section,
       contract.headingLevels[0],

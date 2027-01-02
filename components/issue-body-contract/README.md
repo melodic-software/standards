@@ -5,8 +5,11 @@ section once: heading, when it is required, description, and `lines`, each with 
 `missing` is the text of the state to write while the content of a section or line is missing; the
 states stand in [`policy.json`](../pr-convention-policy/README.md#the-standard). Per issue type (bug,
 feature, task), it lists the sections, the template and the native issue type. `templateComment` is
-the comment at the top of every template, also of the pull request template. Everything that writes
-or checks an issue body reads the contract:
+the comment at the top of every template, also of the pull request template.
+`comments.actionRequired` is the pinned comment for what a person must do: its heading, its
+description and the label of each kind of item. The `description` of a section names that comment as
+`{actionRequired}`, and the generators put the heading there. Everything that writes or checks an
+issue body reads the contract:
 
 | Consumer | How it gets the contract |
 | --- | --- |
