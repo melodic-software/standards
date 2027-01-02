@@ -115,12 +115,12 @@ pre-commit:
             runner: sh
             args: "{staged_files}"
             glob:
-              - "*.{service,socket,timer}"
-              - "**/*.{service,socket,timer}"
-              - "{service,socket,timer}.d/*.conf"
-              - "**/{service,socket,timer}.d/*.conf"
-              - "*.{service,socket,timer}.d/*.conf"
-              - "**/*.{service,socket,timer}.d/*.conf"
+              - "*.{service,socket,timer,slice}"
+              - "**/*.{service,socket,timer,slice}"
+              - "{service,socket,timer,slice}.d/*.conf"
+              - "**/{service,socket,timer,slice}.d/*.conf"
+              - "*.{service,socket,timer,slice}.d/*.conf"
+              - "**/*.{service,socket,timer,slice}.d/*.conf"
             fail_text: "Correct the setting or section that systemd-analyze names above, in the unit or in its drop-in file, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
     - name: standards-pipeline
       group:
