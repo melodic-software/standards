@@ -106,6 +106,23 @@ test("the same destination resolves to the source selected for each target", () 
   );
 });
 
+test("only the sandbox gets the workflows that read approving reviews", () => {
+  const index = readDestPathsIndex(ROOT);
+  const sandbox = "melodic-software/pr-pipeline-sandbox";
+  const reviewCaller = ".github/workflows/on-pull-request-review.yml";
+  const reviewSubmitted = ".github/workflows/on-review-submitted.yml";
+  for (const [target, paths] of Object.entries(index.targets)) {
+    const isSandbox = target === sandbox;
+    assert.equal(paths.includes(reviewSubmitted), isSandbox, target);
+    if (!paths.includes(reviewCaller)) continue;
+    assert.equal(
+      lookupSourcePath(index, target, reviewCaller),
+      `components/pr-review/on-pull-request-review${isSandbox ? "-approving-review" : ""}.yml`,
+      target,
+    );
+  }
+});
+
 test("only named files are copied, and every named file still is", () => {
   const index = readDestPathsIndex(ROOT);
   assert.deepEqual(copiedFilesProblems(index), []);

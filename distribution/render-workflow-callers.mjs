@@ -23,6 +23,7 @@ export const ROOT = path.join(HERE, "..");
 export const DEFAULT_BRANCH = "main";
 export const GATE_NAME = "PR Require Checks";
 const REVIEW_NAME = "On Pull Request Review";
+const REVIEW_SUBMITTED_NAME = "On Review Submitted";
 
 const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
 const HOSTED_LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
@@ -214,7 +215,12 @@ const RESOLVE_JOB = `  resolve-review-trigger:
       head-sha: \${{ inputs['head-sha'] }}
       require-checks-for-ready: "true"`;
 
-const REPORT_STATUS_JOB = `
+const ALL_STAGES_REVIEWED = "(inputs.stage || 'all') == 'all'";
+
+const APPROVING_REVIEW_INPUT = `
+      approving-review: \${{ ${ALL_STAGES_REVIEWED} && needs.review-pull-request.outputs.approving-review || '' }}`;
+
+const renderReportStatusJob = (acceptsApprovingReview) => `
   report-review-status:
     name: Review Status${ONE_BOX_CALL}
     needs: [resolve-review-trigger, review-pull-request]
@@ -232,20 +238,44 @@ const REPORT_STATUS_JOB = `
       statuses: read
     uses: ${ciUses(".github/workflows/pr-review-report-status.yml")}
     with:
-      review-outcome: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.pipeline-outcome || '' }}
-      approval-environment: \${{ (inputs.stage || 'all') == 'all' && needs.review-pull-request.outputs.approval-environment || '' }}
+      review-outcome: \${{ ${ALL_STAGES_REVIEWED} && needs.review-pull-request.outputs.pipeline-outcome || '' }}
+      approval-environment: \${{ ${ALL_STAGES_REVIEWED} && needs.review-pull-request.outputs.approval-environment || '' }}${acceptsApprovingReview ? APPROVING_REVIEW_INPUT : ""}
       needs-approval: \${{ needs.review-pull-request.outputs.needs-approval || '' }}
       merge-after-approval: \${{ needs.review-pull-request.outputs.merge-after-approval || 'false' }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
 `;
 
-function renderPrReview() {
+function renderReviewSubmitted() {
+  return `name: ${REVIEW_SUBMITTED_NAME}
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay-review:
+    name: Relay Review
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${LIGHT_RUNNER}
+    timeout-minutes: 1
+    cache-mode: none
+    permissions: {}
+    steps:
+      - name: Never runs
+        run: exit 0
+`;
+}
+
+function renderPrReview({ acceptsApprovingReview = false } = {}) {
+  const startedAfter = [GATE_NAME, ...(acceptsApprovingReview ? [REVIEW_SUBMITTED_NAME] : [])];
   return `name: ${REVIEW_NAME}
 run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
-    workflows: [${GATE_NAME}]
+    workflows: [${startedAfter.join(", ")}]
     types: [completed]
   pull_request:
     types: [labeled, unlabeled, ready_for_review, edited]
@@ -292,11 +322,11 @@ ${RESOLVE_JOB}
     with:
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
-      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","approval-environment":"merge-approval","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","approval-environment":"merge-approval",${acceptsApprovingReview ? '"approving-review":true,' : ""}"broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.resolve-review-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-${REPORT_STATUS_JOB}`;
+${renderReportStatusJob(acceptsApprovingReview)}`;
 }
 
 function renderTelemetrySchedule() {
@@ -431,6 +461,10 @@ export function renderAllCallers() {
       renderPrCheckContract(HOSTED_LIGHT_RUNNER),
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-review/on-pull-request-review.yml": prReview,
+    "components/pr-review/on-pull-request-review-approving-review.yml": renderPrReview({
+      acceptsApprovingReview: true,
+    }),
+    "components/pr-review/on-review-submitted.yml": renderReviewSubmitted(),
     ".github/workflows/on-pull-request-review.yml": prReview,
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),

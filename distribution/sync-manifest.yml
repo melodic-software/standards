@@ -71,6 +71,10 @@ components:
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
+  pr-approving-review-caller:
+    files:
+      components/pr-review/on-pull-request-review-approving-review.yml: .github/workflows/on-pull-request-review-approving-review.yml
+      components/pr-review/on-review-submitted.yml: .github/workflows/on-review-submitted.yml
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
@@ -392,14 +396,16 @@ targets:
       - editorconfig
       - issue-triage-caller
       - lefthook-config
+      - pr-approving-review-caller
       - pr-check-contract-caller
-      - pr-review-caller
       - pr-unblock-caller
       - telemetry-schedule-caller
       - work-implement-caller
     dest-overrides:
       delete-evidence-pr-pipeline-sandbox:
         components/delete-evidence/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-delete-evidence.yml
+      pr-approving-review-caller:
+        components/pr-review/on-pull-request-review-approving-review.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       red-main-recovery-caller:
         reason: >-

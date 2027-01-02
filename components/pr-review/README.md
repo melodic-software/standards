@@ -4,14 +4,16 @@ These sync-managed callers delegate trigger resolution and pull-request review t
 
 ## Ownership and delivery
 
-Two files rendered from `renderPrReview` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
+Rendered from [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
 
-| Manifest component | Source |
-| --- | --- |
-| `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` |
-| *(repo-local)* | `.github/workflows/on-pull-request-review.yml` |
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `pr-review-caller` | `on-pull-request-review.yml` | `.github/workflows/on-pull-request-review.yml` |
+| *(repo-local)* | `.github/workflows/on-pull-request-review.yml` | |
+| `pr-approving-review-caller` | `on-pull-request-review-approving-review.yml` | `.github/workflows/on-pull-request-review.yml`, mapped with `dest-overrides` |
+| `pr-approving-review-caller` | `on-review-submitted.yml` | `.github/workflows/on-review-submitted.yml` |
 
-Every repository gets the same file. Where no ruleset requires the status, it only informs, and its job costs a short run on a light runner.
+A repository gets one of the two components. Only `pr-pipeline-sandbox` gets [`pr-approving-review-caller`](#approving-reviews); every other repository gets the same file. Where no ruleset requires the status, it only informs, and its job costs a short run on a light runner.
 
 ## Contract
 
@@ -29,6 +31,15 @@ Every repository gets the same file. Where no ruleset requires the status, it on
 - `report-review-status` calls [`pr-review-report-status.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-report-status.yml), which writes the `Pull Request Review` commit status as the lanes App. A repository whose ruleset requires that status merges only after it. Its trigger has no `branches-ignore`, because GitHub asks for a required status on the commit of a merge group again: there the job repeats the status of the queued head commit, and no review starts. The trigger workflow says in its output `report-status` when a status is due although no review starts. It also starts when `needs-human` is added or removed: the status is pending while the label is set, and a review that already passed counts again after the label is gone. Adding the label starts no review. It also runs while `WORKFLOWS_DISABLED` is on, because then no review starts and a required status would block every merge.
 - Each call of a long workflow has a matrix with one empty entry, so that the run graph draws the called workflow as one box. The jobs keep their names, permissions and results.
 - The caller names the environment `merge-approval` in `options-json`. Where the repository has it with a required reviewer and its rules require the status, a hold that a person may release adds no label. The job `Approve Merge` of the status workflow waits in that environment for [the approval of a reviewer](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments), and the answer becomes the `Pull Request Review` status. After an approval the same workflow starts the merge, where `review-pull-request.yml` reports `merge-after-approval: true`. The next review of the pull request withdraws a waiting request. The label holds the pull request instead if the environment or its reviewer is missing, if the commit already passed, or if its statuses cannot be read.
+
+## Approving reviews
+
+In `pr-pipeline-sandbox` the owner releases a pull request on hold with an [approving review](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews). Its component `pr-approving-review-caller` differs from `pr-review-caller` in this:
+
+- `On Review Submitted` runs when a review is submitted or dismissed. Its one job has a condition that is never true for this event, so it needs no runner, also while `WORKFLOWS_DISABLED` is on. The run still completes, and [`workflow_run` starts after a run with any conclusion](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+- `On Pull Request Review` also starts when `On Review Submitted` completes. It therefore runs on the default branch with the usual secrets, which a run for `pull_request_review` does not always get. The called workflows decide whose review counts; the caller checks nothing about it.
+- The caller sets `"approving-review":true` in `options-json` and passes the output `approving-review` of the review job to `pr-review-report-status.yml`. Like `approval-environment`, it passes it only when all stages ran.
+- [`On Pull Request Unblock`](../pr-unblock/README.md) is the same file as everywhere. It starts after a failed `On Pull Request Review`, and not after `On Review Submitted`, so one request for changes starts at most one repair.
 
 ## When the AI review is down
 

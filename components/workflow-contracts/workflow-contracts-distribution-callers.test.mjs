@@ -326,6 +326,19 @@ test("the hosted contract check goes to exactly the trust roots, at the shared p
   }
 });
 
+test("the review caller for approving reviews goes only to the sandbox, at the shared path", () => {
+  const component = "pr-approving-review-caller";
+  const [target, ...others] = targetsManaging(component);
+  assert.equal(target, "melodic-software/pr-pipeline-sandbox");
+  assert.deepEqual(others, []);
+  const { managed, "dest-overrides": overrides } = manifest.targets[target];
+  assert.ok(!managed.includes("pr-review-caller"));
+  assert.deepEqual(overrides[component], {
+    "components/pr-review/on-pull-request-review-approving-review.yml":
+      ".github/workflows/on-pull-request-review.yml",
+  });
+});
+
 test("every online link-check caller is managed for exactly the repository it names", () => {
   const components = Object.keys(manifest.components).filter((name) =>
     name.startsWith("lychee-online-"),
@@ -388,7 +401,10 @@ test("standards' own copies of the synced callers match their sources", async ()
 });
 
 test("every target carries the shared automation callers for its visibility", () => {
-  const everyTarget = [["pr-review-caller"], ["red-main-recovery-caller"]];
+  const everyTarget = [
+    ["pr-review-caller", "pr-approving-review-caller"],
+    ["red-main-recovery-caller"],
+  ];
   const privateTarget = [["telemetry-schedule-caller"]];
   const targets = Object.entries(manifest.targets);
   assert.ok(targets.length > 0, "expected at least one target");

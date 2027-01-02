@@ -43,7 +43,14 @@ const evaluateWorkflowValue = (value, contexts) =>
 const REVIEW_CALLER = "components/pr-review/on-pull-request-review.yml";
 const AD_HOC_CALLER = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
 const UNBLOCK_CALLER = "components/pr-unblock/on-pull-request-unblock.yml";
-const REVIEW_CALLERS = [REVIEW_CALLER, ".github/workflows/on-pull-request-review.yml"];
+const APPROVING_REVIEW_CALLER = "components/pr-review/on-pull-request-review-approving-review.yml";
+const REVIEW_CALLERS = [
+  REVIEW_CALLER,
+  APPROVING_REVIEW_CALLER,
+  ".github/workflows/on-pull-request-review.yml",
+];
+const REVIEW_SUBMITTED_CALLER = "components/pr-review/on-review-submitted.yml";
+const REVIEW_SUBMITTED_NAME = workflows[REVIEW_SUBMITTED_CALLER].name;
 
 test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
@@ -81,7 +88,7 @@ test("callers start with no permissions, close the cache and use our own workflo
       assert.ok(job.permissions, `${source}#${id}`);
     }
     const uses = [...text.matchAll(/^\s+uses: (.*)$/gmu)].map(([, reference]) => reference);
-    assert.ok(uses.length > 0, source);
+    assert.equal(uses.length > 0, source !== REVIEW_SUBMITTED_CALLER, source);
     for (const reference of uses) {
       assert.match(reference, OWN_REFERENCE_AT_V1, source);
     }
@@ -100,6 +107,68 @@ test("the hosted contract check differs from the shared one only in its runner r
     outputs[HOSTED_CONTRACT_CALLER],
     outputs[CONTRACT_CALLER].replace(LIGHT, () => HOSTED_LIGHT),
   );
+});
+
+test("the workflow of a submitted review only completes, so it needs no runner", () => {
+  const { name, on, jobs } = workflows[REVIEW_SUBMITTED_CALLER];
+  const stem = path.posix.basename(REVIEW_SUBMITTED_CALLER, ".yml");
+  assert.equal(name.toLowerCase().replaceAll(" ", "-"), stem);
+  assert.deepEqual(on, { pull_request_review: { types: ["submitted", "dismissed"] } });
+  const [job, ...others] = Object.values(jobs);
+  assert.deepEqual(others, []);
+  assert.deepEqual(job.permissions, {});
+  for (const event of Object.keys(on)) {
+    assert.equal(evaluateExpression(job.if, { github: { event_name: event } }), false, event);
+  }
+});
+
+test("the review caller for approving reviews differs only in its trigger, its option and its input", () => {
+  const expected = structuredClone(workflows[REVIEW_CALLER]);
+  expected.on.workflow_run.workflows.push(REVIEW_SUBMITTED_NAME);
+  const review = expected.jobs["review-pull-request"].with;
+  review["options-json"] = review["options-json"].replace(
+    '"approval-environment":"merge-approval",',
+    '$&"approving-review":true,',
+  );
+  const status = expected.jobs["report-review-status"].with;
+  status["approving-review"] = status["approval-environment"].replace(
+    "outputs.approval-environment",
+    "outputs.approving-review",
+  );
+  assert.deepEqual(workflows[APPROVING_REVIEW_CALLER], expected);
+});
+
+test("only the review caller for approving reviews sets the option and passes the output on", () => {
+  for (const source of REVIEW_CALLERS) {
+    const accepts = source === APPROVING_REVIEW_CALLER;
+    const jobs = jobsOf(source);
+    const json = evaluateWorkflowValue(jobs["review-pull-request"].with["options-json"], {
+      inputs: {},
+      vars: {},
+      needs: { "resolve-review-trigger": { outputs: {} } },
+    });
+    assert.equal(JSON.parse(json)["approving-review"], accepts ? true : undefined, source);
+    const input = jobs["report-review-status"].with["approving-review"];
+    assert.equal(input !== undefined, accepts, source);
+    if (!accepts) continue;
+    const passedOn = (stage, output) =>
+      evaluateWorkflowValue(input, {
+        inputs: { stage },
+        needs: { "review-pull-request": { outputs: { "approving-review": output } } },
+      });
+    assert.equal(passedOn(undefined, "true"), "true");
+    assert.equal(passedOn("all", "true"), "true");
+    assert.equal(passedOn("code-review", "true"), "");
+    assert.equal(passedOn("all", undefined), "");
+  }
+});
+
+test("one request for changes starts one repair, after the review workflow and not after the submitted review", () => {
+  const { workflows: startedAfter } = workflows[UNBLOCK_CALLER].on.workflow_run;
+  const heard = [REVIEW_SUBMITTED_CALLER, APPROVING_REVIEW_CALLER]
+    .map((source) => workflows[source].name)
+    .filter((name) => startedAfter.includes(name));
+  assert.deepEqual(heard, ["On Pull Request Review"]);
 });
 
 test("review callers pass the resolved pull request and head to the review job", () => {
@@ -252,7 +321,11 @@ test("each caller job holds only the write permissions it needs", () => {
 });
 
 test("each lane checks both switches locally or through a shared workflow", () => {
-  const jobsOutsideLanes = new Set(["maintenance-scan-secrets-and-code", "pr-check-contract"]);
+  const jobsOutsideLanes = new Set([
+    "maintenance-scan-secrets-and-code",
+    "pr-check-contract",
+    "relay-review",
+  ]);
   const laneStarts = callerJobs.filter(({ id, job }) => !job.needs && !jobsOutsideLanes.has(id));
   assert.ok(laneStarts.length > 0);
   for (const { source, id, job } of laneStarts) {
@@ -383,6 +456,7 @@ for (const source of [...REVIEW_CALLERS, UNBLOCK_CALLER]) {
       workflows: [
         ...(source === UNBLOCK_CALLER ? ["On Pull Request Review"] : []),
         "PR Require Checks",
+        ...(source === APPROVING_REVIEW_CALLER ? [REVIEW_SUBMITTED_NAME] : []),
       ],
       types: ["completed"],
     });

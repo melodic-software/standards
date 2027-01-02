@@ -1,0 +1,19 @@
+name: On Review Submitted
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay-review:
+    name: Relay Review
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 1
+    cache-mode: none
+    permissions: {}
+    steps:
+      - name: Never runs
+        run: exit 0
