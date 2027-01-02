@@ -128,9 +128,7 @@ repository's default branch: zizmor and action pins against this file,
 [Dependabot policy](../dependabot-policy/README.md). This catches a ref that
 merged without that check and re-runs the online-only audits
 (`impostor-commit`, `known-vulnerable-actions`, `ref-confusion`) on a pull
-request that merged while the GitHub API was out. Every day,
-[`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts) proves
-against the live API that an action with a published advisory is reported.
+request that merged while the GitHub API was out.
 
 A scheduled run skips each repository that passed at its current head. A manual
 dispatch, a Sunday (UTC) run, and the first run after a file in
@@ -201,6 +199,7 @@ flags the first-party refs and these four callers; it fails once
 zizmor's defaults change, which is the trigger to recheck this policy.
 
 [`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts)
-plants an action version with a published advisory and a called action with a nested tag.
-The audit reports both, and neither once the version is fixed or the tag is a full SHA. The
-advisory case asks GitHub, so it needs a token in `PUBLIC_TOKEN`.
+plants a called action with a nested tag. The audit reports it, and no longer once the tag is
+a full SHA. [`published-advisory.test.ts`](../../.github/capabilities/fleet-audit/published-advisory.test.ts)
+plants an action version with a published advisory. It asks GitHub with the token in
+`PUBLIC_TOKEN`, so it runs with the daily audit and not in pull requests.

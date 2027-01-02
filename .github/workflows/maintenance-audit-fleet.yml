@@ -225,11 +225,11 @@ jobs:
           ZIZMOR: ${{ steps.zizmor_tool.outputs.zizmor-path }}
         run: node .github/capabilities/fleet-audit/audit-fleet.ts private
 
-      - name: Prove that the audit reports planted findings
+      - name: Prove that the audit reports a published advisory
         if: ${{ !cancelled() }}
         env:
           PUBLIC_TOKEN: ${{ github.token }}
-        run: node --test --config-file=harness/node-test.config.json .github/capabilities/fleet-audit/planted-actions.test.ts
+        run: node --test --config-file=harness/node-test.config.json .github/capabilities/fleet-audit/published-advisory.test.ts
 
   file-issues:
     name: File Issues
