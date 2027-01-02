@@ -129,6 +129,18 @@ function callerGrantError(job, contract, workflow) {
     : undefined;
 }
 
+function secretsError(inputs, secrets, contract) {
+  const staging = inputs["context-only"];
+  if (staging !== undefined && typeof staging !== "boolean") {
+    return "context-only must be a literal boolean so the caller's secret boundary is known";
+  }
+  return exactMapsError(
+    secrets,
+    staging ? [{}] : contract.allowedSecrets,
+    "reusable workflow secrets",
+  );
+}
+
 function reviewedCallError(job, contract, workflow) {
   if (job.secrets === "inherit") {
     return "reviewed reusable workflows must not use secrets: inherit";
@@ -136,8 +148,8 @@ function reviewedCallError(job, contract, workflow) {
   const secrets = job.secrets === undefined ? {} : job.secrets;
   const inputs = job.with === undefined ? {} : job.with;
   return (
-    exactMapsError(secrets, contract.allowedSecrets, "reusable workflow secrets") ??
     inputsError(inputs, contract) ??
+    secretsError(inputs, secrets, contract) ??
     singleRoleError(inputs, contract) ??
     roleChoiceError(inputs, secrets, contract) ??
     callerGrantError(job, contract, workflow) ??
