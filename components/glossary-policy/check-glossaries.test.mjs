@@ -628,3 +628,36 @@ test("Type 1 HTML blocks (<pre>, <script>, <style>) span blank lines and end imm
     ["Term"],
   );
 });
+
+test("multiword unreferenced-term matching does not join identifiers across code syntax boundaries", async () => {
+  const dir = makeTempWorkspace({
+    "README.md": "[Glossary](GLOSSARY.md)\n",
+    "GLOSSARY.md": [
+      "# Glossary",
+      "",
+      "## Play session",
+      "",
+      "One sitting of one player.",
+      "",
+      "## Game rule",
+      "",
+      "A tunable match rule.",
+    ].join("\n"),
+    "src/room.ts": [
+      "export function run(session: string, passed: boolean) {",
+      "  this.#play(session, passed);",
+      "  return play(sessionOn(session));",
+      "}",
+      'export const setKept = "game.rule-set-kept";',
+    ].join("\n"),
+  });
+  try {
+    const result = await checkRepository({ repoRoot: dir });
+    assert.deepEqual(
+      result.findings.map(({ rule, file, line }) => ({ rule, file, line })),
+      [{ rule: "unreferenced-term", file: "GLOSSARY.md", line: 3 }],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -3,6 +3,7 @@ import { MARKDOWN_EXT_RE } from "./links.mjs";
 const READ_BATCH_SIZE = 8;
 const WORD_RE = /[\p{L}\p{N}]+/gu;
 const CASE_BOUNDARY = /[\p{Ll}\p{N}](?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu;
+const SEGMENT_BREAK_RE = /[^\p{L}\p{N} \t_.'’/-]+/gu;
 
 function flatTokens(text) {
   return text.toLowerCase().match(WORD_RE) ?? [];
@@ -50,8 +51,13 @@ function matchStream(words, patternsByFirst, remaining) {
 
 function scanText(text, patternsByFirst, remaining) {
   if (!text || text.includes("\0")) return;
-  matchStream(splitTokens(text), patternsByFirst, remaining);
-  if (remaining.size) matchStream(flatTokens(text), patternsByFirst, remaining);
+  for (const segment of text.split(SEGMENT_BREAK_RE)) {
+    if (!segment) continue;
+    matchStream(splitTokens(segment), patternsByFirst, remaining);
+    if (!remaining.size) return;
+    matchStream(flatTokens(segment), patternsByFirst, remaining);
+    if (!remaining.size) return;
+  }
 }
 
 export async function findUnreferencedTerms({ terms, referencePaths, readFilePort }) {
