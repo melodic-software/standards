@@ -132,12 +132,15 @@ test("the final test runs the cases known to tell texts apart and all of the cha
   const history = addResults(
     list,
     [],
-    [...rows(mixed, [...passes, "fail"]), ...rows(steady, passes)],
+    [...rows(mixed, [...passes, "fail", "fail"]), ...rows(steady, [...passes, "fail"])],
   );
   const select = (...changedTopics) => selectCases(list, history, { ...tested, changedTopics });
-  assert.deepEqual(select("naming"), { selected: [mixed, changed], unmeasured: [other] });
+  assert.deepEqual(select("naming"), [mixed, changed]);
   const newModel = { ...tested, model: "another model", changedTopics: ["naming"] };
-  assert.throws(() => selectCases(list, history, newModel), /another model has no history/u);
+  assert.throws(
+    () => selectCases(list, history, newModel),
+    /4 of 4 cases never ran on .* another model/u,
+  );
   assert.throws(() => select(), /No topic was named/u);
   assert.throws(() => select("naming", "typo"), /No case file has the name typo/u);
 });
@@ -150,11 +153,11 @@ test("the history selects by results, and a changed case or a new model starts a
   const print = fingerprint(cases[0]);
   const history = addResults(cases, [], rowsOf(28, "pass", { print }));
   const stateOfFirst = (list, other) => statesOf(list, history, { ...tested, ...other }).get("a");
-  assert.equal(stateOfFirst(cases), "always-passes");
-  assert.equal(stateOfFirst(cases, { model: "another model" }), "unmeasured");
-  assert.equal(stateOfFirst(cases, { agent: "another tool" }), "unmeasured");
-  assert.equal(stateOfFirst([{ ...cases[0], prompt: "changed" }]), "unmeasured");
-  const more = addResults(cases, history, rowsOf(1, "fail", { print, run: "r2" }));
+  assert.equal(stateOfFirst(cases), "steady");
+  assert.equal(stateOfFirst(cases, { model: "another model" }), "never-ran");
+  assert.equal(stateOfFirst(cases, { agent: "another tool" }), "never-ran");
+  assert.equal(stateOfFirst([{ ...cases[0], prompt: "changed" }]), "never-ran");
+  const more = addResults(cases, history, rowsOf(2, "fail", { print, run: "r2" }));
   assert.equal(statesOf(cases, more, tested).get("a"), "tells-apart");
   assert.throws(
     () => addResults(cases, more, rowsOf(1, "fail", { print })),

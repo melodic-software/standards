@@ -52,7 +52,7 @@ function refuseToStart(directory, reason) {
 }
 
 function chooseCases(all, tested) {
-  if (values.cases) return { selected: pickCases(all, values.cases), unmeasured: [] };
+  if (values.cases) return pickCases(all, values.cases);
   const changedTopics = values["changed-topics"].split(",").filter(Boolean);
   return selectCases(all, readHistory(), { ...tested, changedTopics });
 }
@@ -98,7 +98,7 @@ function describe(
       : []),
     `- Difference in passed cases, of ${total}: ${difference.toFixed(2)}, lower bound ${lowerBound.toFixed(2)}`,
     `- Cases that ran: ${first.length} of ${cases.length} chosen`,
-    `- Not run because of too little history, by topic: ${skipped || "none"}`,
+    `- Cases not run, by topic: ${skipped || "none"}`,
     `- Agent runs: ${rows.length}, agent: ${tested.agent}, model: ${tested.model}`,
     `- Cases with a loss that a retest confirmed: ${retests.filter(isLoss).length} of ${retests.length} retested`,
     "",
@@ -128,11 +128,12 @@ const refusal = firstReply.kind === "limit" ? firstReply.message : usage.reasonT
 if (refusal) refuseToStart(results, refusal);
 const tested = { agent: values.agent, model: firstReply.model };
 const all = loadCases();
-const { selected: cases, unmeasured } = chooseCases(all, tested);
-const skipped = Object.entries(Object.groupBy(unmeasured, ({ topic }) => topic))
-  .map(([topic, left]) => `${topic} (${left.length})`)
+const cases = chooseCases(all, tested);
+const left = all.filter((entry) => !cases.includes(entry));
+const skipped = Object.entries(Object.groupBy(left, ({ topic }) => topic))
+  .map(([topic, { length }]) => `${topic} (${length})`)
   .join(", ");
-console.warn(`Not run because of too little history, by topic: ${skipped || "none"}`);
+console.warn(`Cases not run, by topic: ${skipped || "none"}`);
 const answers = path.join(values.out, "answers");
 mkdirSync(answers, { recursive: true });
 const run = openRun(results, {
