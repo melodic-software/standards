@@ -12,6 +12,7 @@ xunit_v3='components/dotnet-analysis/fixtures/xunit-v3/xunit-v3.csproj'
 xunit_v3_bad='components/dotnet-analysis/fixtures/xunit-v3-bad/xunit-v3-bad.csproj'
 
 command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
+export DOTNET_CLI_USE_MSBUILD_SERVER=false UseSharedCompilation=false
 
 out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
@@ -92,17 +93,53 @@ assert_contains 'CI maps the repository path to /_/ in another project' \
   "$(CI=true compiled_path_map "$good")" "$root/=/_/"
 assert_eq 'a local build keeps local source paths' '' "$(CI='' compiled_path_map "$good")"
 
-dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
-assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
-
-assert_command_fails 'dotnet format: bad fixture needs formatting' \
-  dotnet format whitespace "$bad" --verify-no-changes
-
-dotnet format style "$good" --diagnostics IDE0055 --verify-no-changes >/dev/null 2>&1
-assert_exit 'dotnet format style: good fixture imports are organized' 0 "$?"
-
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
+
+socket_refusal="$(python3 -c '
+import socket, sys
+try:
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(sys.argv[1])
+    server.listen()
+except PermissionError as error:
+    print(error)
+' "$work/probe.socket" 2>/dev/null)"
+needs_socket="dotnet format opens a Unix domain socket to load a project, and this machine refuses one ($socket_refusal)"
+
+if [[ -z "$socket_refusal" ]]; then
+  dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
+  assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
+
+  assert_command_fails 'dotnet format: bad fixture needs formatting' \
+    dotnet format whitespace "$bad" --verify-no-changes
+
+  dotnet format style "$good" --diagnostics IDE0055 --verify-no-changes >/dev/null 2>&1
+  assert_exit 'dotnet format style: good fixture imports are organized' 0 "$?"
+else
+  cat >"$work/whitespace.globalconfig" <<'INI'
+is_global = true
+global_level = 200
+dotnet_diagnostic.IDE0055.severity = warning
+INI
+  cat >"$work/whitespace.targets" <<XML
+<Project>
+  <ItemGroup>
+    <EditorConfigFiles Include="$work/whitespace.globalconfig" />
+  </ItemGroup>
+</Project>
+XML
+  build_with_whitespace_rule() {
+    dotnet build "$1" --configuration Release --nologo --no-incremental \
+      -p:CustomAfterMicrosoftCommonTargets="$work/whitespace.targets" 2>&1
+  }
+  build_with_whitespace_rule "$good" >/dev/null
+  assert_exit 'dotnet build: good fixture is already formatted (IDE0055)' 0 "$?"
+  assert_contains 'dotnet build: bad fixture needs formatting (IDE0055)' \
+    "$(build_with_whitespace_rule "$bad")" 'error IDE0055'
+
+  skip_case "dotnet format style: good fixture imports are organized: $needs_socket"
+fi
 
 mkdir -p "$work/machine/repository"
 cat >"$work/machine/nuget.config" <<'XML'
@@ -155,8 +192,12 @@ public static class S
 }
 CS
 cd "$work" || exit 1
-assert_command_fails 'dotnet format style: System-first using order is enforced' \
-  dotnet format style --diagnostics IDE0055 --verify-no-changes
+if [[ -z "$socket_refusal" ]]; then
+  assert_command_fails 'dotnet format style: System-first using order is enforced' \
+    dotnet format style --diagnostics IDE0055 --verify-no-changes
+else
+  skip_case "dotnet format style: System-first using order is enforced: $needs_socket"
+fi
 
 cpm="$work/cpm"
 mkdir -p "$cpm"
