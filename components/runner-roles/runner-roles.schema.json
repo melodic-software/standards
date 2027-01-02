@@ -11,7 +11,7 @@
     "schemaVersion": { "const": 1 },
     "roles": {
       "type": "array",
-      "minItems": 5,
+      "minItems": 6,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -28,14 +28,14 @@
         "properties": {
           "role": {
             "type": "string",
-            "enum": ["LIGHT", "BUILD", "AGENT", "HOSTED_LIGHT", "HOSTED_BUILD"]
+            "enum": ["LIGHT", "BUILD", "AGENT", "SELF_HOSTED_AGENT", "HOSTED_LIGHT", "HOSTED_BUILD"]
           },
           "variable": {
             "type": "string",
             "pattern": "^RUNNER_ROLE_[A-Z][A-Z0-9_]*$"
           },
           "defaultRunner": {
-            "description": "Workflow fallback runner label used by public repositories, fork PRs, and when RUNNER_ROLE_* org variables are unset; private-org spillover primary targets live in melodic-software/github-iac config/ci-budget/runner-tiers.json.",
+            "description": "Workflow fallback runner label used when RUNNER_ROLE_* org variables are unset (GitHub-hosted roles serve public repositories and fork PRs; SELF_HOSTED_AGENT serves trusted non-fork triggers only); private-org spillover primary targets live in melodic-software/github-iac config/ci-budget/runner-tiers.json.",
             "type": "string",
             "pattern": "^(?!.*-latest$)[a-z0-9][a-z0-9.-]*$"
           },
@@ -58,7 +58,12 @@
               "containers": { "type": "boolean" },
               "trustBoundary": {
                 "type": "string",
-                "enum": ["untrusted-spillover", "soc2-ephemeral-vm-spillover", "immutable-hosted"]
+                "enum": [
+                  "untrusted-spillover",
+                  "soc2-ephemeral-vm-spillover",
+                  "dedicated-self-hosted",
+                  "immutable-hosted"
+                ]
               },
               "spilloverEligible": { "type": "boolean" }
             }
@@ -126,20 +131,50 @@
                 }
               },
               "else": {
-                "type": "object",
-                "not": { "required": ["allowedSecretGroups"] },
-                "properties": {
-                  "variable": {
-                    "type": "string",
-                    "pattern": "^RUNNER_ROLE_(?!HOSTED_)[A-Z0-9_]+$"
-                  },
-                  "spilloverEligible": { "const": true },
-                  "credentialsAllowed": { "const": false },
-                  "capabilities": {
-                    "type": "object",
-                    "properties": {
-                      "trustBoundary": { "const": "untrusted-spillover" },
-                      "spilloverEligible": { "const": true }
+                "if": {
+                  "type": "object",
+                  "required": ["role"],
+                  "properties": {
+                    "role": { "const": "SELF_HOSTED_AGENT" }
+                  }
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "variable": { "const": "RUNNER_ROLE_SELF_HOSTED_AGENT" },
+                    "spilloverEligible": { "const": false },
+                    "credentialsAllowed": { "const": false },
+                    "allowedSecretGroups": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 1,
+                      "items": { "const": "modelCredentials" }
+                    },
+                    "capabilities": {
+                      "type": "object",
+                      "properties": {
+                        "trustBoundary": { "const": "dedicated-self-hosted" },
+                        "spilloverEligible": { "const": false }
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "type": "object",
+                  "not": { "required": ["allowedSecretGroups"] },
+                  "properties": {
+                    "variable": {
+                      "type": "string",
+                      "pattern": "^RUNNER_ROLE_(?!HOSTED_)[A-Z0-9_]+$"
+                    },
+                    "spilloverEligible": { "const": true },
+                    "credentialsAllowed": { "const": false },
+                    "capabilities": {
+                      "type": "object",
+                      "properties": {
+                        "trustBoundary": { "const": "untrusted-spillover" },
+                        "spilloverEligible": { "const": true }
+                      }
                     }
                   }
                 }

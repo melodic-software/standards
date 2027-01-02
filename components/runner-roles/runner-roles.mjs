@@ -9,7 +9,14 @@ import { parseArgs } from "node:util";
 const MODULE_DIR = import.meta.dirname;
 export const DEFAULT_RUNNER_ROLES_PATH = path.join(MODULE_DIR, "runner-roles.json");
 
-export const REQUIRED_RUNNER_ROLES = ["LIGHT", "BUILD", "AGENT", "HOSTED_LIGHT", "HOSTED_BUILD"];
+export const REQUIRED_RUNNER_ROLES = [
+  "LIGHT",
+  "BUILD",
+  "AGENT",
+  "SELF_HOSTED_AGENT",
+  "HOSTED_LIGHT",
+  "HOSTED_BUILD",
+];
 
 const VALID_ROLE_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const VALID_RUNNER_LABEL = /^[a-z0-9][a-z0-9.-]*$/u;
@@ -18,6 +25,7 @@ const VALID_COMPUTE_TIERS = new Set(["light", "standard"]);
 const VALID_TRUST_BOUNDARIES = new Set([
   "untrusted-spillover",
   "soc2-ephemeral-vm-spillover",
+  "dedicated-self-hosted",
   "immutable-hosted",
 ]);
 const VALID_SECRET_BOUNDARIES = new Set(["soc2-ephemeral-vm-spillover", "immutable-hosted"]);
@@ -39,7 +47,8 @@ const REVIEWED_MODEL_CREDENTIALS = new Set([
 const TRUST_BOUNDARY_RANK = Object.freeze({
   "untrusted-spillover": 0,
   "soc2-ephemeral-vm-spillover": 1,
-  "immutable-hosted": 2,
+  "dedicated-self-hosted": 2,
+  "immutable-hosted": 3,
 });
 
 function validateRoleIdentity(entry, seenRoles) {
@@ -72,6 +81,27 @@ function validateAgentPosture(entry) {
     throw new Error(
       "AGENT role must restrict allowedSecretGroups strictly to ['modelCredentials']",
     );
+  }
+}
+
+function validateSelfHostedAgentPosture(entry) {
+  if (entry.spilloverEligible) {
+    throw new Error("SELF_HOSTED_AGENT role must declare spilloverEligible: false");
+  }
+  if (entry.credentialsAllowed) {
+    throw new Error(
+      "SELF_HOSTED_AGENT role must declare credentialsAllowed: false (only optional allowedSecretGroups: ['modelCredentials'] may run on SELF_HOSTED_AGENT)",
+    );
+  }
+  if (entry.allowedSecretGroups !== undefined) {
+    const allowed = entry.allowedSecretGroups;
+    const isModelOnly =
+      Array.isArray(allowed) && allowed.length === 1 && allowed[0] === "modelCredentials";
+    if (!isModelOnly) {
+      throw new Error(
+        "SELF_HOSTED_AGENT role must restrict allowedSecretGroups strictly to ['modelCredentials']",
+      );
+    }
   }
 }
 
@@ -122,6 +152,10 @@ function validateRolePosture(entry, isHosted) {
     }
     return;
   }
+  if (entry.role === "SELF_HOSTED_AGENT") {
+    validateSelfHostedAgentPosture(entry);
+    return;
+  }
   validateSpilloverPosture(entry);
 }
 
@@ -131,6 +165,9 @@ function expectedTrustBoundaryForRole(role, isHosted) {
   }
   if (role === "AGENT") {
     return "soc2-ephemeral-vm-spillover";
+  }
+  if (role === "SELF_HOSTED_AGENT") {
+    return "dedicated-self-hosted";
   }
   return "untrusted-spillover";
 }

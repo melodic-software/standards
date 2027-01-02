@@ -46,6 +46,21 @@
       "description": "Autonomous agent execution jobs carrying rotatable model credentials only (never control-plane credentials); eligible for SOC 2 Type 2 ephemeral-VM budget spillover. Workflow fallback stays ubuntu-24.04 for public repos and unset org variables; private-org primary routing (ubuntu-24.04-arm) lives in github-iac config/ci-budget/runner-tiers.json."
     },
     {
+      "role": "SELF_HOSTED_AGENT",
+      "variable": "RUNNER_ROLE_SELF_HOSTED_AGENT",
+      "defaultRunner": "self-hosted-agent",
+      "spilloverEligible": false,
+      "credentialsAllowed": false,
+      "allowedSecretGroups": ["modelCredentials"],
+      "capabilities": {
+        "compute": "standard",
+        "containers": true,
+        "trustBoundary": "dedicated-self-hosted",
+        "spilloverEligible": false
+      },
+      "description": "Dedicated owner-managed self-hosted runner pool for agent stages using local-session authentication; never mutated by spillover and never permitted control-plane credentials."
+    },
+    {
       "role": "HOSTED_LIGHT",
       "variable": "RUNNER_ROLE_HOSTED_LIGHT",
       "defaultRunner": "ubuntu-slim",
@@ -76,7 +91,7 @@
   ],
   "secretGroups": {
     "modelCredentials": {
-      "description": "Rotatable provider API keys and OAuth tokens for model inference; permitted on immutable HOSTED_* runners and SOC 2 Type 2 ephemeral-VM spillover runners (AGENT), never untrusted spillover.",
+      "description": "Rotatable provider API keys and OAuth tokens for model inference; permitted on immutable HOSTED_* runners, SOC 2 Type 2 ephemeral-VM spillover runners (AGENT), and dedicated self-hosted agent runners (SELF_HOSTED_AGENT), never untrusted spillover.",
       "requiredTrustBoundary": "soc2-ephemeral-vm-spillover",
       "requireHostedRole": false,
       "secrets": [
