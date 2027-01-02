@@ -211,7 +211,7 @@ function judgeInterpreter({ file, base, firstLine, registry }) {
     : uncovered(
         "uncovered-script-interpreter",
         { file },
-        `its name has no extension of a language and it holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
+        `its name has no extension of a language and it holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the shebang or directive, or moving the file into fixtures/.`,
       );
 }
 
@@ -265,7 +265,7 @@ function judgeTemplateWithoutExtension({ file, root, registry }) {
       : uncovered(
           "uncovered-template",
           { file },
-          `its name does not show which type the template renders, and no line that starts with '#!' follows its template lines. Fix: put the extension of the rendered file before the template's own, such as name.sh.tmpl, or, for a name that a tool requires, add it to exclude in melodic-software/standards (components/check-defaults/language-coverage.json) with the reason why it needs no check. Not a fix: a '#!' line for a program that does not run the file.`,
+          `its name does not show which type the template renders, and no shebang follows its template actions. Fix: put the extension of the rendered file before the template's own, such as name.sh.tmpl, or, for a name that a tool requires, add it to exclude in melodic-software/standards (components/check-defaults/language-coverage.json) with the reason why it needs no check. Not a fix: a shebang for a program that does not run the file.`,
         ))
   );
 }

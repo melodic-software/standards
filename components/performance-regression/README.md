@@ -4,7 +4,7 @@ Compares the time that a command takes before and after a change, and fails when
 
 ## What it does
 
-- [`compare-times.mjs`](compare-times.mjs) times any command. `--trees` names a folder that holds the two versions as `base` and `change`; `{side}` in the command stands for them. Both run in turn, so load that comes and goes reaches both.
+- [`compare-times.mjs`](compare-times.mjs) times any command. `--trees` names a folder that holds the two versions as `base` and `change`; `{side}` in the command stands for them. The runs are interleaved, so transient load affects both.
 
   ```bash
   node compare-times.mjs --trees /tmp/trees 'node {side}/build.mjs'
@@ -18,7 +18,7 @@ Compares the time that a command takes before and after a change, and fails when
 
 ## Verdict
 
-A change fails when the median difference of all pairs is above both limits. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `performanceRegression`:
+A change fails when the median paired difference exceeds both thresholds. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `performanceRegression`:
 
 | Key | Meaning |
 | --- | --- |
@@ -31,4 +31,4 @@ A time above the [budget of the timed hook](../check-defaults/README.md#git-hook
 
 ## What is ours, and why
 
-hyperfine times, repeats, takes turns (`--parameter-list`), resets (`--prepare`) and exports. It has no limit that fails a run. Its `scripts/welch_ttest.py` says whether two means differ, but not by how much, takes no limit, always passes, and does not pair the runs. So the verdict is ours, and so are the two folders for the Git hooks.
+hyperfine times, repeats, takes turns (`--parameter-list`), resets (`--prepare`) and exports. It has no failure threshold. Its `scripts/welch_ttest.py` says whether two means differ, but not by how much, takes no threshold, always passes, and does not pair the runs. So the verdict is ours, and so are the two folders for the Git hooks.

@@ -55,7 +55,7 @@ function judgeListed(root, { file, sha256, reason }) {
     : refuse(
         "changed-binary",
         file,
-        `its SHA-256 is ${actual}, but ${REGISTRY} lists ${sha256}. Fix: restore the listed file. For a new release, change url and sha256 there together, in melodic-software/standards. Not a fix: changing only the checksum.`,
+        `its SHA-256 is ${actual}, but ${REGISTRY} lists ${sha256}. Fix: restore the listed file. For a new release, change url and sha256 there together, in melodic-software/standards. Not a fix: changing only the digest.`,
       );
 }
 
@@ -73,7 +73,7 @@ export function createBinaryJudge({ mediaTypes, root, binaries, isKnownType, isD
       ? refuse(
           "committed-binary",
           file,
-          `it is a compiled program, a packed file or unknown binary data (${type}), which nobody can review. Fix: remove it, and build, download or unpack it where it is used; a test creates its own. Only a file that must stay as its publisher released it belongs in binaries.exceptions of ${REGISTRY}, with its download address, checksum and reason. Not a fix: another name or folder.`,
+          `it is an executable artifact, an archive, a compressed file or unknown binary data (${type}), which nobody can review. Fix: remove it, and build, download or unpack it where it is used; a test creates its own. Only an unmodified upstream release belongs in binaries.exceptions of ${REGISTRY}, with its download URL, digest and reason. Not a fix: another name or folder.`,
         )
       : undefined;
   };
