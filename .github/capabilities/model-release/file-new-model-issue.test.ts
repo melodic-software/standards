@@ -430,7 +430,7 @@ test("an update keeps the decision log that a person wrote", async () => {
   assert.equal(section(issue.body, "Decision log"), "- Keep the rule on names.");
   assert.deepEqual(validateIssueBody(issue.body, { type: "task" }), []);
 
-  const log = "- First.\n\n### Later\n\n<details>\n\n- Second.\n\n</details>";
+  const log = "- First.\n\n### Later\n\n<details>\n\n- Second.\n\n</details>\n\n- Third.";
   issue.body = issue.body.replace("- Keep the rule on names.", log);
   await release(github, "claude-opus-5-9");
   assert.equal(issue.title, "Re-test the global agent rules on Claude Opus 5.9");
