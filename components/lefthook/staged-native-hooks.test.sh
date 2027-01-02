@@ -120,6 +120,17 @@ check_literal_ban() {
   git -C "$consumer" merge -q --no-ff --no-commit other
   expect_stated_fix_passes 'a finding that the merged branch holds' "$job" .github/workflows/legacy.yml
   git -C "$consumer" commit -q --no-verify -m 'merge'
+
+  mkdir -p "$consumer/.github/ISSUE_TEMPLATE"
+  printf -- '---\nname: Bug\nlabels: run:implement\n---\n\n_No response_\n' \
+    >"$consumer/.github/ISSUE_TEMPLATE/bug.md"
+  expect_job_fails 'Markdown issue template banned literals' 'issue-empty-sentinel' \
+    "$job" .github/ISSUE_TEMPLATE/bug.md
+  assert_contains "$job also flags run:implement in Markdown issue template" "$out" 'issue-form-run-implement'
+  printf -- '---\nname: Bug\ntype: Bug\n---\n\n## Summary\n' \
+    >"$consumer/.github/ISSUE_TEMPLATE/bug.md"
+  expect_stated_fix_passes 'clean Markdown issue template' "$job" .github/ISSUE_TEMPLATE/bug.md
+
   printf '{ "checks": {} }\n' >"$consumer/automation.json"
 }
 check_literal_ban

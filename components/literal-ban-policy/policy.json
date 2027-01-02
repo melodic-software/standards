@@ -52,6 +52,7 @@
       "pattern": "_No response_",
       "flags": "",
       "pathGlobs": [
+        ".github/ISSUE_TEMPLATE/*.md",
         ".github/ISSUE_TEMPLATE/*.yml",
         ".github/ISSUE_TEMPLATE/*.yaml",
         ".github/prompts/*.md"
