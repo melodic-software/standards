@@ -39,7 +39,7 @@ export function statesOf(cases, history, { agent, model }) {
   );
 }
 
-/** The cases that are known to tell texts apart, and every case of `changedTopics`, the file names of the changed rules without `.json`. */
+/** The cases that are known to tell texts apart, and every case of `changedTopics`, the file names of the changed rules without `.json`. `unmeasured` are the other cases with too little history. */
 export function selectCases(cases, history, { changedTopics, ...tested }) {
   const topics = new Set(changedTopics);
   if (topics.size === 0) {
@@ -48,7 +48,15 @@ export function selectCases(cases, history, { changedTopics, ...tested }) {
   const unknown = [...topics].filter((name) => !cases.some(({ topic }) => topic === name));
   if (unknown.length > 0) throw new Error(`No case file has the name ${unknown.join(", ")}.`);
   const states = statesOf(cases, history, tested);
-  return cases.filter(({ id, topic }) => topics.has(topic) || states.get(id) === "tells-apart");
+  const inState = (state) => cases.filter(({ id }) => states.get(id) === state);
+  const known = new Set(inState("tells-apart"));
+  if (known.size === 0) {
+    throw new Error(`${tested.agent} with ${tested.model} has no history. Run all cases.`);
+  }
+  return {
+    selected: cases.filter((entry) => topics.has(entry.topic) || known.has(entry)),
+    unmeasured: inState("unmeasured").filter(({ topic }) => !topics.has(topic)),
+  };
 }
 
 export function addResults(cases, history, rows) {

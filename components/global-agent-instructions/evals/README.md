@@ -73,7 +73,7 @@ Agents invent texts that look like secrets. In the cloud, [`withhold-refused.mjs
 
 ## Which cases run
 
-[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case with at least 28 tries tells texts apart when some passed and some failed. The final test runs these cases and every case of the changed rules, which `--changed-topics` names by their case files. Without a topic it does not start.
+[`history.jsonl`](history.jsonl) counts the passes and tries of each case for each agent and model. A case with at least 28 tries tells texts apart when some passed and some failed. The final test runs these cases and every case of the changed rules, which `--changed-topics` names by their case files. Name the files with new or reworded cases too, because those have no history. Without a topic, or for a model without history, it does not start, and the result lists the topics of the cases that it left out for too little history.
 
 Run every case with `--cases all` once for each new model and each other tool, because they have no history, and when a rule is removed, because a skipped case can hide that loss.
 

@@ -135,7 +135,9 @@ test("the final test runs the cases known to tell texts apart and all of the cha
     [...rows(mixed, [...passes, "fail"]), ...rows(steady, passes)],
   );
   const select = (...changedTopics) => selectCases(list, history, { ...tested, changedTopics });
-  assert.deepEqual(select("naming"), [mixed, changed]);
+  assert.deepEqual(select("naming"), { selected: [mixed, changed], unmeasured: [other] });
+  const newModel = { ...tested, model: "another model", changedTopics: ["naming"] };
+  assert.throws(() => selectCases(list, history, newModel), /another model has no history/u);
   assert.throws(() => select(), /No topic was named/u);
   assert.throws(() => select("naming", "typo"), /No case file has the name typo/u);
 });
