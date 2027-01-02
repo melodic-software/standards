@@ -20,7 +20,7 @@ A failed download on a computer keeps the last text.
 - **Evidence:** a new or changed rule needs a test that shows better results on the hard cases and no loss on the others. [`evals/`](evals/README.md) has the process, the cases and the final test.
 - **Terminology:** before the final test, one pass over every new or changed text. It uses the terms of art of its field, checked against sources; one term per concept, the same as in the other rules; no overlap with another rule; and as few words as the meaning allows.
 - **Limit:** `maxLines` and `maxBytes` in [`automation.json`](../../automation.json), because every session loads the whole file. The values are the strictest that the vendors publish: Anthropic's [target per file](https://code.claude.com/docs/en/memory#write-effective-instructions), and Google's [limit per file](https://antigravity.google/docs/rules), which is below OpenAI's [default for all files together](https://developers.openai.com/codex/guides/agents-md). A test of a longer text decides whether to change them.
-- **Public:** this repository is public, so the text names no private person, private repository, address or amount. Practitioners who publish their work may be named.
+- **Public:** this repository is public, so the text names no person, private repository, address or amount.
 
 ## Admission evidence
 
