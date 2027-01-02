@@ -15,6 +15,19 @@ const SHARED = `## Design
 - **Writing:** Be brief.
 `;
 
+const BANNED_PATHS = [
+  /(?<!\w)\.cache(?![\w-])/u,
+  /\bXDG_CACHE_HOME\b/u,
+  /\bTMPDIR\b/u,
+  /\/tmp(?![\w-])/u,
+  /\bcache\/[^\s/]+\//u,
+  /(?<!\w)\.(?:claude|codex|gemini)(?![\w-])/u,
+  /\b(?:AGENTS|CLAUDE|GEMINI)(?:\.\w+)?\.md\b/iu,
+];
+
+const findBannedPaths = (text) =>
+  BANNED_PATHS.map((pattern) => pattern.exec(text)?.[0]).filter(Boolean);
+
 test("the rendered files match their sources", () => {
   const expected = renderAll();
   assert.deepEqual(new Set(readdirSync(RENDERED)), new Set(Object.keys(expected)));
@@ -66,4 +79,50 @@ test("a rule name that is used twice, and a line that is no rule, are refused", 
   assert.throws(() => parse("## X\n\n- **A:** One.\n\n## Y\n\n- **A:** Two.\n"), /new rule/u);
   assert.throws(() => parse("- **A:** Without a section.\n"), /in a section/u);
   assert.throws(() => parse("## Work\n\nFree text.\n"), /new rule/u);
+});
+
+test("no rule text names a path of one host or of one coding tool", () => {
+  const files = [
+    ...["instructions.md", "local.md"].map((name) => path.join(import.meta.dirname, name)),
+    ...readdirSync(RENDERED).map((name) => path.join(RENDERED, name)),
+  ];
+  for (const file of files) {
+    const found = findBannedPaths(readFileSync(file, "utf8"));
+    assert.deepEqual(found, [], `${file} names a path that other hosts or coding tools don't have`);
+  }
+});
+
+test("each banned path is found, and ordinary prose is not", () => {
+  for (const planted of [
+    "~/.cache/demo/script",
+    "$HOME/.cache",
+    "$XDG_CACHE_HOME/x",
+    `\${XDG_CACHE_HOME}/x`,
+    "$TMPDIR/x",
+    `\${TMPDIR}`,
+    "/tmp/foo",
+    "/tmp",
+    "cache/demo-123/script",
+    "cache/<id>/",
+    ".claude/settings.json",
+    ".claude/CLAUDE.md",
+    ".codex/AGENTS.md",
+    ".gemini/AGENTS.md",
+    "~/.codex",
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "AGENTS.md",
+  ]) {
+    const rule = `- **Reuse:** Keep it in \`${planted}\`, always.`;
+    assert.notDeepEqual(findBannedPaths(rule), [], planted);
+  }
+  for (const prose of [
+    "Provision it onto `PATH`.",
+    "Cache invalidation is hard; clear the cache/index when it is stale.",
+    "Delete temporary files, and never keep scripts in cache or scratch directories.",
+    "Brief the agents. Claude, Codex and Gemini read the same text.",
+    "Write a template/tmpl file.",
+  ]) {
+    assert.deepEqual(findBannedPaths(prose), [], prose);
+  }
 });
