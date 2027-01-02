@@ -150,7 +150,7 @@ async function check(t, consumer, { worktree = consumer, env = {} } = {}) {
   ]);
   const commands = readFileSync(trace, "utf8").matchAll(/built-in: git (?:clone|fetch) .*/gu);
   const fetched = [...commands].map(([command]) =>
-    REPOSITORIES.find((repository) => command.includes(`/sources/${repository} `)),
+    REPOSITORIES.find((repository) => command.includes(`/sources/${repository}`)),
   );
   return { status, fetched, stderr, diagnostics: stdout && JSON.parse(stdout).diagnostics };
 }
