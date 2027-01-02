@@ -6,6 +6,7 @@ Which machine a job may name is a separate rule with a separate owner: `check-ru
 
 - [`policy.json`](policy.json) / [`policy.schema.json`](policy.schema.json): the reviewed contract of each reusable workflow and shared action.
 - [`policy-input.mjs`](policy-input.mjs): shared strict JSON/Ajv helpers (also imported by `concurrency-policy`, `dependabot-policy`, and the fleet audit in `.github/capabilities/fleet-audit`).
+- [`external-uses.mts`](external-uses.mts): lists the actions and reusable workflows of other repositories that a checkout calls, for the fleet audit.
 - [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
 
 ## Usage

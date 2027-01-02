@@ -3,8 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+import type { ExternalUse } from "#components/workflow-contracts/external-uses.mts";
+
 import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 import { DEPENDABOT_ANALYZER, type RepoRecord, resolveMergeConfigScript } from "./fleet-plan.ts";
+import { fetchCalledActions, type ReadTokens } from "./nested-actions.ts";
 
 export type CheckOutcome = "pass" | "findings" | "error";
 
@@ -164,6 +167,10 @@ export function runZizmorOnTarget(
   return "pass";
 }
 
+function disarmLogCommands(text: string): string {
+  return text.replaceAll("##[", "## [").replaceAll(/^([\s\x85]*)::/gmu, "$1: :");
+}
+
 export function runPinSweepForDir(
   dir: string,
   zizmorBin: string,
@@ -173,8 +180,8 @@ export function runPinSweepForDir(
     ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
     { encoding: "utf8", env: { ...process.env, ZIZMOR: zizmorBin } },
   );
-  if (res.stderr) process.stderr.write(res.stderr);
-  const output = res.stdout ?? "";
+  process.stderr.write(disarmLogCommands(res.stderr ?? ""));
+  const output = disarmLogCommands(res.stdout ?? "");
   process.stdout.write(output);
   const rc = res.status ?? 2;
   const unpinned = output.split(/\r?\n/u).filter((line) => line.startsWith("UNPINNED: "));
@@ -185,6 +192,38 @@ export function runPinSweepForDir(
   if (rc === 0) return { rc, outcome: "pass" };
   process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
   return { rc, outcome: "error" };
+}
+
+export function runNestedActionCheck(
+  listUses: () => ExternalUse[],
+  repository: string,
+  zizmorBin: string,
+  tokens: ReadTokens,
+): CheckOutcome {
+  const calledDir = path.join(process.env.RUNNER_TEMP || "/tmp", "called-actions", repository);
+  try {
+    const unread = fetchCalledActions(listUses(), calledDir, tokens);
+    for (const line of unread) {
+      process.stdout.write(
+        `::error::called action not read, so its nested actions are unchecked: ${disarmLogCommands(line)}\n`,
+      );
+    }
+    const { outcome } = runPinSweepForDir(calledDir, zizmorBin);
+    if (outcome === "findings") {
+      process.stdout.write(
+        "Fix: each UNPINNED line above names a called action, its file and line, and the nested action there. Move a third-party action to a release that pins its nested actions by full commit SHA; if none does, replace the action. Correct a melodic-software action in its own repository. Calling the same action by tag is not a fix.\n",
+      );
+      return outcome;
+    }
+    return unread.length > 0 ? "error" : outcome;
+  } catch (error) {
+    process.stdout.write(
+      `::error::nested actions are unchecked: ${disarmLogCommands(String(error))}\n`,
+    );
+    return "error";
+  } finally {
+    fs.rmSync(calledDir, { recursive: true, force: true });
+  }
 }
 
 function analyzeDependabot(root: string, repository: string) {

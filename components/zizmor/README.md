@@ -122,9 +122,9 @@ defaults, which flag every first-party `@main` ref.
 
 Each repository's `CI Status` audits its own pull requests. The scheduled
 [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml)
-workflow also runs three checks on every non-archived `melodic-software`
-repository's default branch: zizmor and action pins against this file, and
-`.github/dependabot.yml` against the
+workflow also runs four checks on every non-archived `melodic-software`
+repository's default branch: zizmor and action pins against this file,
+[nested actions](#nested-actions), and `.github/dependabot.yml` against the
 [Dependabot policy](../dependabot-policy/README.md). This catches a ref that
 merged without that check and re-runs the online-only audits
 (`impostor-commit`, `known-vulnerable-actions`, `ref-confusion`) on a pull
@@ -158,7 +158,7 @@ for a local run of `audit-fleet.ts` or its tests, set `CI_WORKFLOWS_DIR` to a
 `ci-workflows` checkout outside this repository, where Biome does not read it.
 [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over the same
 checkout with ignore comments disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line
-per ref. Composite actions outside `.github` and the repository root are not
+per ref, and once more over the files of the called actions. Composite actions outside `.github` and the repository root are not
 read. `sweep.test.sh` covers the script.
 
 When any check reports a finding for a public repository, the `File Issues` job runs
@@ -171,6 +171,21 @@ Dependabot analyzer also fails on `standards` itself) fails the run without an
 issue, and a flagged repository outside the App installation gets an error line
 instead.
 
+### Nested actions
+
+A SHA pins only the action it names. Neither zizmor nor pinact reads the actions
+that this action uses in turn, and a tag there can still move.
+[`nested-actions.ts`](../../.github/capabilities/fleet-audit/nested-actions.ts) reads
+each action and reusable workflow that a repository calls, at the called ref, with one
+GitHub GraphQL query per file. `sweep.sh` then checks the files against the same
+`unpinned-uses` rule. So `melodic-software/*` may use the tag `v1` there too, and a nested
+action of any other publisher needs a full SHA.
+
+The check goes one level down. A Docker image that an action names under
+`runs.image` is not checked. A called action that cannot be read fails the run without an
+issue, because its nested actions are unknown. The same goes for a file that is not a valid
+action or workflow.
+
 ## Verification
 
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
@@ -182,3 +197,9 @@ tag (`fixtures/bad/`) fails unless `actions.lock` covers it, and inside a compos
 even then. A 3-day cooldown fails too. A configless control run
 flags the first-party refs and these four callers; it fails once
 zizmor's defaults change, which is the trigger to recheck this policy.
+
+[`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts)
+plants a called action with a nested tag. The audit reports it, and no longer once the tag is
+a full SHA. [`published-advisory.test.ts`](../../.github/capabilities/fleet-audit/published-advisory.test.ts)
+plants an action version with a published advisory. It asks GitHub with the token in
+`PUBLIC_TOKEN`, so it runs with the daily audit and not in pull requests.

@@ -35,6 +35,20 @@ cat >"$work/automation.json" <<'JSON'
     },
     "badArray": ["ok", {"nested": true}],
     "scalarBranch": "leaf",
+    "hyphen-key": { "string-value": "text", "list-value": ["a", "b"] },
+    "budget": {
+      "whole": 5000,
+      "trailing-zero": 5000.0,
+      "exponent": 5e3,
+      "zero": 0,
+      "negative": -1,
+      "fraction": 1.5,
+      "string": "5000",
+      "boolean": true,
+      "null": null,
+      "list": [5000],
+      "object": {}
+    },
     "forged": "a\nb",
     "trailingBreak": "block\n",
     "nul": "blo\u0000ck",
@@ -205,13 +219,41 @@ get_line scalarBranch.lint 5
 get_line badArray.lint 5
 list_lines scalarBranch.allow 5
 get_line nothing.lint 1
+get hyphen-key.string-value 0 text
+get_line hyphen-key.string-value 0 text
+get hyphen-key.missing-key 1
+get_positive_integer budget.whole 0 5000
+get_positive_integer budget.trailing-zero 0 5000
+get_positive_integer budget.exponent 0 5000
+get_positive_integer budget.missing-key 1
+get_positive_integer missingKey.whole 1
+get_positive_integer budget.zero 4
+get_positive_integer budget.negative 4
+get_positive_integer budget.fraction 4
+get_positive_integer budget.string 4
+get_positive_integer budget.boolean 4
+get_positive_integer budget.null 4
+get_positive_integer budget.list 4
+get_positive_integer budget.object 4
+get_positive_integer nothing.whole 5
+get_positive_integer scalarBranch.whole 5
+get_positive_integer badArray.whole 5
 CASES
+    for fn in list list_lines; do
+      run_case "$sh_bin" "$bpath" "automation_conventions_$fn" "$work/automation.json" conventions.hyphen-key.list-value
+      assert_exit "$tag: $fn of a key with a hyphen exits 0" 0 "$rc"
+      assert_eq "$tag: $fn of a key with a hyphen prints each entry" $'a\nb' "$out"
+    done
+    run_case "$sh_bin" "$bpath" automation_conventions_get_positive_integer - conventions.budget.whole "$work/automation.json"
+    assert_eq "$tag: get_positive_integer from stdin" 5000 "$out"
     run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/byte-order-mark.json" conventions.standardsRepository
     assert_exit "$tag: a byte order mark before the object is accepted" 0 "$rc"
     assert_eq "$tag: the value after a byte order mark" "melodic-software/standards" "$out"
     for not_an_object in empty broken multi array-root; do
-      run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/$not_an_object.json" conventions.standardsRepository
-      assert_prints_nothing "$tag: get_line from $not_an_object.json" 2
+      for fn in get_line get_positive_integer; do
+        run_case "$sh_bin" "$bpath" "automation_conventions_$fn" "$work/$not_an_object.json" conventions.standardsRepository
+        assert_prints_nothing "$tag: $fn from $not_an_object.json" 2
+      done
     done
 
     out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$bpath" "$sh_bin" -c '. "$1" && shift && automation_conventions_answers "$@"' _ "$helper" "$work/automation.json" \
@@ -226,6 +268,20 @@ CASES
       assert_prints_nothing "$tag: invalid path '$bad_path'" 2
     done
   done
+done
+
+printf '{\n"last": 1 }' >"$work/no-final-newline.json"
+for entry in "${shells[@]}"; do
+  while read -r name text want; do
+    run_case "${entry#*:}" "$empty_dir" automation_conventions_contains "$work/$name.json" "$text"
+    assert_prints_nothing "${entry%%:*}: $name.json contains $text, without jq or node" "$want"
+  done <<'CASES'
+automation "standardsRepository" 0
+automation "missingKey" 1
+no-final-newline "last" 0
+empty "last" 1
+missing "last" 1
+CASES
 done
 
 sh_path="$(command -v sh)"
