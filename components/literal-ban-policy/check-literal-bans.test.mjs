@@ -81,6 +81,53 @@ body:
   );
 });
 
+test("issue-form-run-implement and issue-empty-sentinel match Markdown issue templates without false positives", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/ISSUE_TEMPLATE/bug.md": `---
+name: Bug
+labels: ["bug", "run:implement"]
+---
+
+## Summary
+
+_No response_
+`,
+    ".github/ISSUE_TEMPLATE/feature.md": `---
+name: Feature
+labels: run:implement
+---
+
+## Goal
+`,
+    ".github/ISSUE_TEMPLATE/task.md": `---
+name: Task
+labels:
+  - run:implement
+---
+
+## Goal
+`,
+    ".github/ISSUE_TEMPLATE/clean.md": `---
+name: Clean
+labels: ["not-run:implement", "bug"]
+---
+
+## Goal
+
+Do not apply run:implement here.
+`,
+  });
+  const matched = findings
+    .map((item) => `${item.file}:${item.line}:${item.rule}`)
+    .sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(matched, [
+    ".github/ISSUE_TEMPLATE/bug.md:3:issue-form-run-implement",
+    ".github/ISSUE_TEMPLATE/bug.md:8:issue-empty-sentinel",
+    ".github/ISSUE_TEMPLATE/feature.md:3:issue-form-run-implement",
+    ".github/ISSUE_TEMPLATE/task.md:4:issue-form-run-implement",
+  ]);
+});
+
 test("rm-command-substitution flags rm with command substitution while permitting explicit paths", async (t) => {
   const findings = await scanFixture(t, {
     "scripts/clean.sh":
