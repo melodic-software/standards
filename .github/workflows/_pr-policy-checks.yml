@@ -242,7 +242,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts github-actions
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/ci-tools/check-contract-versions.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/planted-actions.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/refused-reviews/rerun-reviews.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
+            run: node --test --config-file=harness/node-test.config.json .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-caller-tests.test.ts .github/capabilities/ci-tools/check-contract-versions.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/fleet-audit/planted-actions.test.ts .github/capabilities/fleet-audit/private-audit.test.ts .github/capabilities/model-release/file-new-model-issue.test.ts .github/capabilities/refused-reviews/rerun-reviews.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts .github/capabilities/shared/audit-issue-bodies.test.ts
 
   check-callers:
     name: Check Callers
