@@ -4,8 +4,8 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot } from "./automation-config.mjs";
+import { findCheckoutsDir, VersionSkewError } from "./checkout-version-skew.mjs";
 import { configuredStandardsRoot } from "./configured-checkout.mjs";
-import { CopiesDoNotMatchError, findCopiesDir } from "./hook-copies.mjs";
 
 const CI_WORKFLOWS_ENV_KEYS = Object.freeze(["PREFLIGHT_CI_WORKFLOWS_DIR", "CI_WORKFLOWS_DIR"]);
 export const CI_WORKFLOWS_REMEDIATION =
@@ -71,11 +71,11 @@ const configuredCiWorkflowsDirs = (env) =>
     .filter(Boolean)
     .map((dir) => path.resolve(dir));
 
-export function stopIfCopiesDoNotMatch(reason, env, repoRoot) {
+export function throwOnVersionSkew(reason, env, repoRoot) {
   if (configuredCiWorkflowsDirs(env).length > 0) return;
   const ciWorkflows = refreshedCiWorkflowsDir(repoRoot);
-  const copiesDir = ciWorkflows && findCopiesDir(ciWorkflows);
-  if (copiesDir) throw new CopiesDoNotMatchError(reason, copiesDir);
+  const checkoutsDir = ciWorkflows && findCheckoutsDir(ciWorkflows);
+  if (checkoutsDir) throw new VersionSkewError(reason, checkoutsDir);
 }
 
 export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
@@ -87,6 +87,6 @@ export function findInCiWorkflows(relPath, env = process.env, repoRoot = "") {
     .filter(Boolean)
     .map((dir) => path.join(dir, relPath))
     .find(isRegularFile);
-  if (!found) stopIfCopiesDoNotMatch(`ci-workflows holds no ${relPath}.`, env, repoRoot);
+  if (!found) throwOnVersionSkew(`ci-workflows holds no ${relPath}.`, env, repoRoot);
   return found ?? "";
 }

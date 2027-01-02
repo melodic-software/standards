@@ -439,9 +439,9 @@ jobs:
           - name: Test the shared files tool
             if: ${{ !cancelled() }}
             run: node --test --config-file=harness/node-test.config.json components/shared-files/*.test.mjs
-          - name: Test the refresh of the cached hook copies
+          - name: Test the handling of version skew between the checkouts
             if: ${{ !cancelled() }}
-            run: node --test --config-file=harness/node-test.config.json components/preflight-providers/hook-copies.test.mjs
+            run: node --test --config-file=harness/node-test.config.json components/preflight-providers/checkout-version-skew.test.mjs
           - name: Test the worktree reaper against Windows processes
             if: ${{ !cancelled() && runner.os == 'Windows' }}
             run: bash harness/shell/run-tests.sh components/worktree-reap/worktree-reap-native.test.sh

@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { runAutomationSchema } from "./automation-schema.mjs";
+import { runWithFreshCheckouts, VersionSkewError } from "./checkout-version-skew.mjs";
 import { runCommentLint } from "./comment-lint.mjs";
 import {
   adviseOnMissingDependency,
@@ -18,7 +19,6 @@ import { makeDiagnostic } from "./diagnostic.mjs";
 import { runExecBit } from "./exec-bit.mjs";
 import { findBase } from "./git-base.mjs";
 import { runGoTest } from "./go-test.mjs";
-import { CopiesDoNotMatchError, runWithMatchingCopies } from "./hook-copies.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
 import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
@@ -468,8 +468,8 @@ async function runCheckCommand(rest, stdin, stdout, stderr, env) {
   try {
     diagnostics = await runCheck(request);
   } catch (error) {
-    if (!(error instanceof CopiesDoNotMatchError)) throw error;
-    const { refusal, run } = await runWithMatchingCopies(error, request);
+    if (!(error instanceof VersionSkewError)) throw error;
+    const { refusal, run } = await runWithFreshCheckouts(error, request);
     if (run) {
       stdout.write(run.stdout);
       stderr.write(run.stderr);

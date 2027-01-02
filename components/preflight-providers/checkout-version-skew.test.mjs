@@ -26,7 +26,7 @@ import {
   useDirectory,
   writeFiles,
 } from "../policy-ratchets/test-repository.mjs";
-import { CLONE_LIMIT_MS } from "./hook-copies.mjs";
+import { CLONE_LIMIT_MS } from "./checkout-version-skew.mjs";
 import manifest from "./manifest.json" with { type: "json" };
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -34,8 +34,8 @@ const LEFTHOOK = path.join(STANDARDS_ROOT, "node_modules/lefthook/bin/index.js")
 const noLefthook = existsSync(LEFTHOOK) ? false : "needs the packages of npm ci";
 const FOLDERS_OF_THE_PROVIDERS = ["components", "distribution", "schemas"];
 const REPOSITORIES = ["standards", "ci-workflows"];
-const COPIES = ".git/info/lefthook-remotes";
-const FETCHED = ".git/info/matching-copies";
+const CHECKOUTS = ".git/info/lefthook-remotes";
+const FETCHED = ".git/info/fresh-checkouts";
 const SETTINGS = "components/check-defaults/check-defaults.json";
 const ENGINE = ".github/actions/check-static-analysis/run.mjs";
 const RESOLVER = ".github/actions/resolve-run-checks-options/resolve.ts";
@@ -64,7 +64,7 @@ const ciWorkflowsThatKnows = (key) => ({
   [ENGINE]: engineThat("success"),
 });
 
-const templates = mkdtempSync(path.join(os.tmpdir(), "hook-copies-"));
+const templates = mkdtempSync(path.join(os.tmpdir(), "checkout-version-skew-"));
 after(() => rmSync(templates, { recursive: true, force: true }));
 for (const repository of REPOSITORIES) git(templates, "init", "-q", "-b", "main", repository);
 for (const folder of FOLDERS_OF_THE_PROVIDERS) {
@@ -97,17 +97,17 @@ function useConsumer(t, sources) {
   git(consumer, "update-ref", "refs/remotes/origin/main", "HEAD");
   git(consumer, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   for (const repository of REPOSITORIES) {
-    const copy = path.join(consumer, COPIES, `${repository}-main`);
-    git(consumer, "clone", "-q", "--depth", "1", urlOf(sources, repository), copy);
+    const checkout = path.join(consumer, CHECKOUTS, `${repository}-main`);
+    git(consumer, "clone", "-q", "--depth", "1", urlOf(sources, repository), checkout);
     refresh(consumer, repository);
   }
   return consumer;
 }
 
 function refresh(consumer, repository) {
-  const copy = path.join(consumer, COPIES, `${repository}-main`);
-  git(copy, "fetch", "-q", "--depth", "1", "origin", "--", "main");
-  git(copy, "checkout", "-q", "FETCH_HEAD");
+  const checkout = path.join(consumer, CHECKOUTS, `${repository}-main`);
+  git(checkout, "fetch", "-q", "--depth", "1", "origin", "--", "main");
+  git(checkout, "checkout", "-q", "FETCH_HEAD");
 }
 
 const headsIn = (folder, suffix = "") =>
@@ -120,7 +120,7 @@ function renameTheKey(sources) {
   commitFiles(path.join(sources, "standards"), { [SETTINGS]: settingsWith("new") });
 }
 
-function useStaleCopy(t, { old }) {
+function useStaleCheckout(t, { old }) {
   const sources = useSources(t);
   const consumer = useConsumer(t, sources);
   renameTheKey(sources);
@@ -137,7 +137,7 @@ const ENVIRONMENT = {
 
 async function check(t, consumer, { worktree = consumer, env = {} } = {}) {
   const trace = path.join(useDirectory(t), "trace");
-  const provider = `${COPIES}/standards-main/components/preflight-providers/provider.mjs`;
+  const provider = `${CHECKOUTS}/standards-main/components/preflight-providers/provider.mjs`;
   const options = ["--repo", worktree, "--check", "static-analysis", "--file", "a.ts"];
   const child = spawn(process.execPath, [path.join(consumer, provider), "check", ...options], {
     env: { ...ENVIRONMENT, GIT_TRACE: trace, ...env },
@@ -157,14 +157,14 @@ async function check(t, consumer, { worktree = consumer, env = {} } = {}) {
 
 const PASSED = { status: 0, fetched: [], stderr: "", diagnostics: [] };
 
-test("copies that match are judged without any fetch", async (t) => {
+test("checkouts that match are judged without any fetch", async (t) => {
   const consumer = useConsumer(t, useSources(t));
   assert.deepEqual(await check(t, consumer), PASSED);
 });
 
 for (const old of REPOSITORIES) {
-  test(`an old copy of ${old} is refreshed once with the other one, then the check passes`, async (t) => {
-    const { sources, consumer } = useStaleCopy(t, { old });
+  test(`an old checkout of ${old} is refreshed once with the other one, then the check passes`, async (t) => {
+    const { sources, consumer } = useStaleCheckout(t, { old });
     assert.deepEqual(await check(t, consumer), { ...PASSED, fetched: REPOSITORIES });
 
     const home = path.join(consumer, FETCHED);
@@ -175,8 +175,8 @@ for (const old of REPOSITORIES) {
   });
 }
 
-test("Lefthook refreshes both copies at the next hook", { skip: noLefthook }, async (t) => {
-  const { sources, consumer } = useStaleCopy(t, { old: "ci-workflows" });
+test("Lefthook refreshes both checkouts at the next hook", { skip: noLefthook }, async (t) => {
+  const { sources, consumer } = useStaleCheckout(t, { old: "ci-workflows" });
   const hook = () => {
     const run = spawnSync(process.execPath, [LEFTHOOK, "run", "pre-push"], {
       cwd: consumer,
@@ -184,7 +184,7 @@ test("Lefthook refreshes both copies at the next hook", { skip: noLefthook }, as
       env: ENVIRONMENT,
     });
     assert.equal(run.status, 0, run.stderr);
-    return headsIn(path.join(consumer, COPIES), "-main");
+    return headsIn(path.join(consumer, CHECKOUTS), "-main");
   };
   assert.notDeepEqual(hook(), headsIn(sources));
   await check(t, consumer);
@@ -193,25 +193,25 @@ test("Lefthook refreshes both copies at the next hook", { skip: noLefthook }, as
   assert.deepEqual(await check(t, consumer), PASSED);
 });
 
-test("without a network the check refuses and names both copies, their dates and the command", async (t) => {
-  const { sources, consumer } = useStaleCopy(t, { old: "ci-workflows" });
-  const heads = headsIn(path.join(consumer, COPIES), "-main");
+test("without a network the check refuses and names both checkouts, their dates and the command", async (t) => {
+  const { sources, consumer } = useStaleCheckout(t, { old: "ci-workflows" });
+  const heads = headsIn(path.join(consumer, CHECKOUTS), "-main");
   renameSync(sources, `${sources}-gone`);
   const { status, diagnostics } = await check(t, consumer);
   assert.equal(status, 1);
   const [{ severity, rule, message, remediation }, ...others] = diagnostics;
-  assert.deepEqual([severity, rule, others], ["error", "copies-do-not-match", []]);
+  assert.deepEqual([severity, rule, others], ["error", "version-skew", []]);
   for (const [index, repository] of REPOSITORIES.entries()) {
-    const copy = `${repository}-main is at ${heads[index].slice(0, 7)}[0-9a-f]* of \\d{4}-\\d\\d-\\d\\dT`;
-    assert.match(message, new RegExp(copy, "u"));
+    const checkout = `${repository}-main is at ${heads[index].slice(0, 7)}[0-9a-f]* of \\d{4}-\\d\\d-\\d\\dT`;
+    assert.match(message, new RegExp(checkout, "u"));
   }
-  assert.match(message, /different age.*Fetching both again failed: fatal: .*new is unknown/su);
+  assert.match(message, /^Version skew: .*Fetching both again failed: fatal: .*new is unknown/su);
   assert.match(remediation, /lefthook install/u);
   assert.deepEqual(readdirSync(path.join(consumer, FETCHED)), ["failure"]);
 });
 
 test("checks share one failed fetch, and a later check fetches again", async (t) => {
-  const { sources, consumer } = useStaleCopy(t, { old: "ci-workflows" });
+  const { sources, consumer } = useStaleCheckout(t, { old: "ci-workflows" });
   renameSync(sources, `${sources}-gone`);
   const results = await Promise.all([1, 2, 3, 4].map(() => check(t, consumer)));
   assert.deepEqual(
@@ -243,12 +243,12 @@ test("newest versions that do not match either are refused as before, after one 
   assert.match(stderr, /new is unknown\. Fix: correct standards\./u);
 });
 
-test("checks of two worktrees at the same time share one refresh and change no copy", async (t) => {
-  const { consumer } = useStaleCopy(t, { old: "ci-workflows" });
+test("checks of two worktrees at the same time share one refresh and change no checkout", async (t) => {
+  const { consumer } = useStaleCheckout(t, { old: "ci-workflows" });
   const other = path.join(path.dirname(consumer), "other");
   git(consumer, "worktree", "add", "--quiet", other);
-  const copies = path.join(consumer, COPIES);
-  const before = headsIn(copies, "-main");
+  const checkouts = path.join(consumer, CHECKOUTS);
+  const before = headsIn(checkouts, "-main");
   const results = await Promise.all(
     [consumer, other, consumer, other].map((worktree) => check(t, consumer, { worktree })),
   );
@@ -257,14 +257,14 @@ test("checks of two worktrees at the same time share one refresh and change no c
     results.flatMap(({ fetched }) => fetched),
     REPOSITORIES,
   );
-  assert.deepEqual(headsIn(copies, "-main"), before);
+  assert.deepEqual(headsIn(checkouts, "-main"), before);
   for (const repository of REPOSITORIES) {
-    assert.equal(git(path.join(copies, `${repository}-main`), "status", "--porcelain"), "");
+    assert.equal(git(path.join(checkouts, `${repository}-main`), "status", "--porcelain"), "");
   }
 });
 
 test("the lock of a stopped check does not block the next one", async (t) => {
-  const { consumer } = useStaleCopy(t, { old: "ci-workflows" });
+  const { consumer } = useStaleCheckout(t, { old: "ci-workflows" });
   const lock = path.join(consumer, FETCHED, "lock");
   mkdirSync(lock, { recursive: true });
   utimesSync(lock, 0, 0);
@@ -272,7 +272,7 @@ test("the lock of a stopped check does not block the next one", async (t) => {
 });
 
 test("a checkout that PREFLIGHT_CI_WORKFLOWS_DIR names is never refreshed", async (t) => {
-  const { consumer } = useStaleCopy(t, { old: "ci-workflows" });
+  const { consumer } = useStaleCheckout(t, { old: "ci-workflows" });
   const named = path.join(useDirectory(t), "ci-workflows");
   writeFiles(named, ciWorkflowsThatKnows("old"));
   const { status, fetched, stderr } = await check(t, consumer, {
@@ -295,7 +295,7 @@ const OLD_VERSIONS = {
 };
 
 for (const [problem, files] of Object.entries(OLD_VERSIONS)) {
-  test(`a copy of ci-workflows that ${problem} is refreshed`, async (t) => {
+  test(`a checkout of ci-workflows that ${problem} is refreshed`, async (t) => {
     const sources = useSources(t);
     const source = path.join(sources, "ci-workflows");
     const isPresent = ([, content]) => content !== undefined;

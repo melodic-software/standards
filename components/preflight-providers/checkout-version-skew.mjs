@@ -22,7 +22,7 @@ const BRANCH = "main";
 // A key reaches ci-workflows before standards, so the later fetch must be ci-workflows:
 // https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#delivery
 const FETCH_ORDER = Object.freeze(["standards", "ci-workflows"]);
-const FETCHED_FOLDER = "matching-copies";
+const FETCHED_FOLDER = "fresh-checkouts";
 const COMPLETE_MARKER = "complete";
 const FAILURE = "failure";
 export const CLONE_LIMIT_MS = 7000;
@@ -34,25 +34,25 @@ const WAIT_MS = 50;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const PROVIDER = "components/preflight-providers/provider.mjs";
 
-const copyName = (repository) => `${repository}-${BRANCH}`;
+const checkoutName = (repository) => `${repository}-${BRANCH}`;
 
 const isSameFolder = (first, second) =>
   existsSync(first) && realpathSync.native(first) === realpathSync.native(second);
 
-export class CopiesDoNotMatchError extends Error {
-  constructor(reason, copiesDir) {
+export class VersionSkewError extends Error {
+  constructor(reason, checkoutsDir) {
     super(reason);
-    this.name = "CopiesDoNotMatchError";
-    this.copiesDir = copiesDir;
+    this.name = "VersionSkewError";
+    this.checkoutsDir = checkoutsDir;
   }
 }
 
-export function findCopiesDir(ciWorkflowsDir) {
-  const copiesDir = path.dirname(ciWorkflowsDir);
+export function findCheckoutsDir(ciWorkflowsDir) {
+  const checkoutsDir = path.dirname(ciWorkflowsDir);
   const isInUse =
-    isSameFolder(path.join(copiesDir, copyName("standards")), getStandardsRoot()) &&
+    isSameFolder(path.join(checkoutsDir, checkoutName("standards")), getStandardsRoot()) &&
     existsSync(path.join(ciWorkflowsDir, ".git"));
-  return isInUse ? copiesDir : "";
+  return isInUse ? checkoutsDir : "";
 }
 
 function git(...args) {
@@ -67,9 +67,9 @@ function git(...args) {
   return stdout.trim();
 }
 
-function describeCopy(copiesDir, repository) {
-  const name = copyName(repository);
-  const commit = git("-C", path.join(copiesDir, name), "log", "-1", "--format=%h of %cI");
+function describeCheckout(checkoutsDir, repository) {
+  const name = checkoutName(repository);
+  const commit = git("-C", path.join(checkoutsDir, name), "log", "-1", "--format=%h of %cI");
   return `${name} is at ${commit}`;
 }
 
@@ -104,12 +104,12 @@ function removeUnused(home) {
   }
 }
 
-function cloneBoth(copiesDir, home, commits) {
+function cloneBoth(checkoutsDir, home, commits) {
   const folder = mkdtempSync(path.join(home, `${commits}-`));
   try {
     for (const repository of FETCH_ORDER) {
-      const copy = path.join(copiesDir, copyName(repository));
-      const url = git("-C", copy, "remote", "get-url", "origin");
+      const checkout = path.join(checkoutsDir, checkoutName(repository));
+      const url = git("-C", checkout, "remote", "get-url", "origin");
       const shallow = ["--quiet", "--depth", "1", "--branch", BRANCH];
       git("clone", ...shallow, "--", url, path.join(folder, repository));
     }
@@ -122,18 +122,18 @@ function cloneBoth(copiesDir, home, commits) {
   return folder;
 }
 
-function makeDueForLefthook(copiesDir) {
+function makeDueForLefthook(checkoutsDir) {
   for (const repository of FETCH_ORDER) {
-    const lastFetch = path.join(copiesDir, copyName(repository), ".git/FETCH_HEAD");
+    const lastFetch = path.join(checkoutsDir, checkoutName(repository), ".git/FETCH_HEAD");
     if (existsSync(lastFetch)) utimesSync(lastFetch, 0, 0);
   }
 }
 
-async function fetchBoth(copiesDir) {
-  const home = path.join(copiesDir, "..", FETCHED_FOLDER);
+async function fetchBoth(checkoutsDir) {
+  const home = path.join(checkoutsDir, "..", FETCHED_FOLDER);
   const lock = path.join(home, "lock");
   const commits = FETCH_ORDER.map((repository) =>
-    git("-C", path.join(copiesDir, copyName(repository)), "rev-parse", "--short=8", "HEAD"),
+    git("-C", path.join(checkoutsDir, checkoutName(repository)), "rev-parse", "--short=8", "HEAD"),
   ).join("-");
   mkdirSync(home, { recursive: true });
   while (!claim(lock)) await sleep(WAIT_MS);
@@ -143,34 +143,36 @@ async function fetchBoth(copiesDir) {
     const failure = path.join(home, FAILURE);
     if (ageOf(failure) < SAME_OUTAGE_MS) throw new Error(readFileSync(failure, "utf8"));
     removeUnused(home);
-    const folder = cloneBoth(copiesDir, home, commits);
-    makeDueForLefthook(copiesDir);
+    const folder = cloneBoth(checkoutsDir, home, commits);
+    makeDueForLefthook(checkoutsDir);
     return folder;
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
 }
 
-function refuse({ checkId, copiesDir, reason, cause }) {
-  const copies = FETCH_ORDER.map((repository) => describeCopy(copiesDir, repository)).join(", ");
+function refuse({ checkId, checkoutsDir, reason, cause }) {
+  const checkouts = FETCH_ORDER.map((repository) =>
+    describeCheckout(checkoutsDir, repository),
+  ).join(", ");
   return makeNotCheckedDiagnostic({
     checkId,
-    rule: "copies-do-not-match",
-    message: `The cached copies of standards and ci-workflows are of different age and do not match: ${copies}. Fetching both again failed: ${cause}. Because of the old copy, the check stopped with: ${reason}`,
+    rule: "version-skew",
+    message: `Version skew: the checkouts of standards and ci-workflows do not match: ${checkouts}. Fetching both again failed: ${cause}. Because of the older checkout, the check stopped with: ${reason}`,
     remediation:
-      "With a network, run: lefthook install. It refreshes both copies. Not a fix: changing standards or ci-workflows, whose newest versions may already match.",
+      "With a network, run: lefthook install. It refreshes both checkouts. Not a fix: changing standards or ci-workflows, whose newest versions may already match.",
   });
 }
 
-export async function runWithMatchingCopies(
-  { message: reason, copiesDir },
+export async function runWithFreshCheckouts(
+  { message: reason, checkoutsDir },
   { checkId, repoRoot, files, baseRef, visibility, env },
 ) {
   let folder;
   try {
-    folder = await fetchBoth(copiesDir);
+    folder = await fetchBoth(checkoutsDir);
   } catch (error) {
-    return { refusal: refuse({ checkId, copiesDir, reason, cause: error.message }) };
+    return { refusal: refuse({ checkId, checkoutsDir, reason, cause: error.message }) };
   }
   const options = ["--repo", repoRoot, "--check", checkId, "--visibility", visibility];
   if (baseRef) options.push("--base", baseRef);

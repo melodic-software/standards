@@ -9,7 +9,7 @@ import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./autom
 import {
   CI_WORKFLOWS_REMEDIATION,
   findInCiWorkflows,
-  stopIfCopiesDoNotMatch,
+  throwOnVersionSkew,
 } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { findBase, resolveBase } from "./git-base.mjs";
@@ -173,7 +173,7 @@ function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engin
   const optionsJson = readOutput(options, OPTIONS_OUTPUT);
   if (resolved.status !== 0 || !optionsJson) {
     const problem = `resolve-run-checks-options failed: ${lastLines(resolved.lines)}`;
-    if (resolved.lines.some(namesStandardsCheckout)) stopIfCopiesDoNotMatch(problem, env, repoRoot);
+    if (resolved.lines.some(namesStandardsCheckout)) throwOnVersionSkew(problem, env, repoRoot);
     throw new Error(problem);
   }
 
@@ -193,7 +193,7 @@ function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engin
     .map((line) => OUTCOME_RE.exec(line)?.groups)
     .filter(Boolean);
   const unreadable = findUnreadableSettings(run, judged);
-  if (unreadable) stopIfCopiesDoNotMatch(unreadable, env, repoRoot);
+  if (unreadable) throwOnVersionSkew(unreadable, env, repoRoot);
   return toDiagnostics(run, judged, { checkId, repoRoot });
 }
 
