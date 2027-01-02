@@ -31,8 +31,6 @@ const OUTPUT_LINES_SHOWN = 5;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 function runNode([script, ...args], env, repoRoot) {
-  // Node writes to a file at once, but process.exit drops what still waits for a pipe:
-  // https://nodejs.org/docs/latest-v24.x/api/process.html#processexitcode
   const logs = ["stdout", "stderr"].map((name) => path.join(env.RUNNER_TEMP, name));
   const descriptors = logs.map((log) => openSync(log, "w"));
   try {
