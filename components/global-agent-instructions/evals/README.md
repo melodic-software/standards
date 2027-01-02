@@ -1,6 +1,6 @@
 # Tests of the global agent rules
 
-They answer one question: is a proposed text of [`instructions.md`](../instructions.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
+They answer one question: is a proposed text of the [global agent instructions](../README.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
 
 ## Process for a rule change
 
