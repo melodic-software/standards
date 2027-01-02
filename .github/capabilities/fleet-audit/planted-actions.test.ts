@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+
+import { listExternalUses } from "#components/runner-policy/external-uses.mts";
 
 import {
   auditPlanted,
@@ -84,8 +89,39 @@ test(
     assert.deepEqual(run.result?.failedChecks, [], run.log);
     assert.match(run.log, /failed to load \S+acme\/broken@/u);
     assert.match(run.log, /::error::pin sweep exited 2/u);
+
+    const withFinding = auditPlanted(t, workflow, {
+      called: {
+        [`${SHA}:action.yml`]: compositeCalling("acme/nested@v4"),
+        [`${NESTED_SHA}:action.yml`]: "name: broken\n",
+      },
+    });
+    assert.deepEqual(withFinding.result?.failedChecks, ["Check nested actions"], withFinding.log);
   },
 );
+
+test("an action called only in a nested parallel block is read", needsZizmor, (t) => {
+  const workflow = workflowCalling("./local").replace(
+    "- uses: ./local",
+    `- parallel: [{ parallel: [{ uses: "acme/called@${SHA}" }] }]`,
+  );
+  const run = auditPlanted(t, workflow, {
+    called: { [`${SHA}:action.yml`]: compositeCalling("acme/nested@v4") },
+  });
+  assert.ok(run.result?.failedChecks.includes("Check nested actions"), run.log);
+});
+
+test("a workflow that is a symbolic link stops the check without showing its target", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "linked-workflow-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, ".github/workflows"), { recursive: true });
+  fs.writeFileSync(path.join(root, "outside"), "secret: [");
+  fs.symlinkSync(path.join(root, "outside"), path.join(root, ".github/workflows/ci.yml"));
+  assert.throws(
+    () => listExternalUses(root),
+    /^Error: \.github\/workflows\/ci\.yml must be a regular file$/u,
+  );
+});
 
 test("an input named uses is not read as a called action", needsZizmor, (t) => {
   const workflow = `${workflowCalling(`acme/called@${SHA}`)}        with: { uses: plain text }\n`;
