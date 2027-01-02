@@ -14,9 +14,9 @@ function findFault(record) {
 }
 
 for (const file of process.argv.slice(2)) {
-  const records = readFileSync(file, "utf8").replace(/\n$/u, "").split("\n");
-  const isEmpty = records.length === 1 && records[0] === "";
-  for (const [index, record] of isEmpty ? [] : records.entries()) {
+  const text = readFileSync(file, "utf8");
+  const records = text === "" ? [] : text.replace(/\n$/u, "").split("\n");
+  for (const [index, record] of records.entries()) {
     const fault = findFault(record);
     if (fault === undefined) continue;
     console.error(`${file}:${index + 1}: ${fault}`);
