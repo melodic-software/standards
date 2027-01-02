@@ -62,7 +62,8 @@ an agent tool. The repository stores none of these texts.
 
 Edit the rule in [`gitleaks-content.toml`](gitleaks-content.toml), the only list of secret patterns:
 the regex, the description and the lowercase `keywords`. Gitleaks tries the regex only on text that
-holds a keyword. Add an invalid test case for each form to `pre-commit-content-kinds.test.sh`.
+holds a keyword. Add a sample value for each form to `KINDS` in
+`pre-commit-content-kinds.test.sh`.
 
 The scan needs Gitleaks. Without it, the hook stops and names the fix.
 

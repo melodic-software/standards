@@ -32,9 +32,9 @@ PERSONAL_FILE=code-tidying.local.yaml
 
 help() {
   cat <<'EOF'
-Read the code-tidying comment settings from the repository's file layers: the org
-baseline, the team file and the personal override, the personal override winning key
-by key. <home> is the bound convention home (reference/config.md), docs/conventions
+Read the code-tidying comment settings from the repository's file layers. Order of
+precedence for each key, highest first: the personal override, the team file, the org
+baseline. <home> is the bound convention home (reference/config.md), docs/conventions
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,

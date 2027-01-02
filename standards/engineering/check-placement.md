@@ -57,9 +57,9 @@ component or a check that one repository writes for itself.
    an authoritative source (vendor documentation or specification), an architecture decision
    record, or an incident or issue. Without a recorded reason, an unresearched ban looks the same
    as an explicit owner decision.
-2. **Add a valid test case.** Next to the invalid test cases, which the check must refuse, add one
-   that it must allow. When a rule targets a tool's files or commands, take it from that tool's
-   official documentation.
+2. **Add a valid test case.** Next to the invalid test cases, which the check must refuse, add an
+   automated one that it must allow. When a rule targets a tool's files or commands, take it from
+   that tool's official documentation.
 
 This requirement is enforced through code review by default rather than a new mechanical check,
 because verifying that a linked source supports a rule and that a valid test case reflects real usage
