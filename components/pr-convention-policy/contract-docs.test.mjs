@@ -156,6 +156,13 @@ test("the guide and the templates take the comment for a person from its entry",
   }
 });
 
+test("the guide leaves the purpose of a feature or a task to the owner", () => {
+  assert.match(
+    renderGuide(policy, contract, issueFields).replaceAll("\n", " "),
+    /only the owner changes `Summary` and `Motivation` of a feature or a task\./u,
+  );
+});
+
 test("the guide defines a section once and names the types that use it", () => {
   const text = renderGuide(policy, {
     headingLevels: [2],
