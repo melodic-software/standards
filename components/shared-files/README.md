@@ -32,7 +32,7 @@ It needs Git and Node, and no packages.
 | Key | Meaning |
 | --- | --- |
 | `tool` | Only beside a copied `shared-files.mjs`: the tool that it starts. Without the starter, leave it out |
-| `repository` | Address of the home. A private home uses the credentials of Git or `gh`; never put one here |
+| `repository` | Address of the home. A private home uses the credentials of Git or `gh`; never put credentials in this address |
 | `commit` | Full commit ID on the home's default branch |
 | `to` | Folder for the files. They keep the paths they have in the home |
 | `paths` | Files and folders to fetch. Links, submodules and tracked `node_modules` or `__pycache__` files are refused |
