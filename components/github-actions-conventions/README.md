@@ -19,7 +19,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 | `pr` | Run on a pull request until it merges. |
 | `post-merge` | Check the default branch after a merge. |
 | `release` | Tag, publish and deploy. |
-| `maintenance` | Scheduled sync, repin, audit, and scan sweeps. |
+| `maintenance` | Scheduled syncs, audits and scans. |
 | `upstream` | Track and take in changes from upstream sources. |
 <!-- lifecycle-phases:end -->
 

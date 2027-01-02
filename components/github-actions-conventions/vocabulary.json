@@ -11,7 +11,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
+    { "name": "maintenance", "purpose": "Scheduled syncs, audits and scans." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
   "stages": [
@@ -24,7 +24,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
+    { "name": "maintenance", "purpose": "Scheduled syncs, audits and scans." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
   "functions": {
@@ -283,7 +283,6 @@
     "refresh",
     "regenerate",
     "relay",
-    "repin",
     "report",
     "request",
     "require",
