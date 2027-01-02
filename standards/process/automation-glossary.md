@@ -10,7 +10,7 @@ One unit of work in a process, such as **Research** or **Diagnosis**. A step is 
 
 ### Ad hoc run
 
-One run of a **Cloud agent** on a task that whoever starts it writes. Other **Lanes** do a job that is fixed in advance.
+One run of a **Cloud agent** on a task that is chosen when the run is started. Other **Lanes** do a job that is fixed in advance.
 
 Avoid: on-demand run.
 
