@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Detect relevant jobs
         id: detect
-        uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
+        uses: melodic-software/ci-workflows/.github/actions/detect-changes@v1
         with:
           merge-queue-selective-ci: ${{ vars.MERGE_QUEUE_SELECTIVE_CI_ENABLED }}
           filters: |
