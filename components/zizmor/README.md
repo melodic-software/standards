@@ -128,15 +128,12 @@ repository's default branch: zizmor and action pins against this file,
 [Dependabot policy](../dependabot-policy/README.md). This catches a ref that
 merged without that check and re-runs the online-only audits
 (`impostor-commit`, `known-vulnerable-actions`, `ref-confusion`) on a pull
-request that merged while the GitHub API was out.
+request that merged while the GitHub API was out. An advisory can also appear after
+the last commit.
 
-A scheduled run skips each repository that passed at its current head. A manual
-dispatch, a Sunday (UTC) run, and the first run after a file in
-`AUDIT_CONFIG_FILES` in
-[`audit-fleet.ts`](../../.github/capabilities/fleet-audit/audit-fleet.ts) or the
-`ci-workflows` `merge-config.mjs` changes audit all of them.
-The selected repositories run in at most two `Audit` batches. Each clone has
-depth 1 with only the root files and `.github`.
+So every run audits every repository, changed or not. The public repositories
+run in at most two `Audit` batches. Each clone has depth 1 with only the root
+files and `.github`.
 
 Private repositories run every day in a job of their own, `Audit Private
 Repositories`, because the log, the outputs and the artifacts of this
@@ -181,6 +178,10 @@ GitHub GraphQL query per file. `sweep.sh` then checks the files against the same
 `unpinned-uses` rule. So `melodic-software/*` may use the tag `v1` there too, and a nested
 action of any other publisher needs a full SHA.
 
+The check also runs zizmor online over the same files and keeps only
+`known-vulnerable-actions`, so it reports a nested action with a published advisory as a
+`VULNERABLE:` line.
+
 The check goes one level down. A Docker image that an action names under
 `runs.image` is not checked. A called action that cannot be read fails the run without an
 issue, because its nested actions are unknown. The same goes for a file that is not a valid
@@ -201,5 +202,5 @@ zizmor's defaults change, which is the trigger to recheck this policy.
 [`planted-actions.test.ts`](../../.github/capabilities/fleet-audit/planted-actions.test.ts)
 plants a called action with a nested tag. The audit reports it, and no longer once the tag is
 a full SHA. [`published-advisory.test.ts`](../../.github/capabilities/fleet-audit/published-advisory.test.ts)
-plants an action version with a published advisory. It asks GitHub with the token in
+plants an action version with a published advisory, called directly and nested. It asks GitHub with the token in
 `PUBLIC_TOKEN`, so it runs with the daily audit and not in pull requests.

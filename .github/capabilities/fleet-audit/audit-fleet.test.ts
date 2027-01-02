@@ -8,15 +8,13 @@ import { type TestContext, test } from "node:test";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
+  type AuditBatch,
   type BatchAuditReport,
   buildFlaggedEntries,
-  computeStandardsAuditHash,
-  mergeAuditState,
   partitionBatches,
   resolveCiWorkflowsCheckout,
-  selectDeltaRepositories,
-  shouldRunFullSweep,
 } from "./audit-fleet.ts";
+import { resolveMergeConfigScript } from "./fleet-plan.ts";
 import { findGoneCallers } from "./retired-callers.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -310,7 +308,7 @@ test("the audit asks to drop an ignore entry only once every sync target is read
   assert.doesNotMatch(unread.problems.join(), /secret-app/u);
 });
 
-test("computeStandardsAuditHash follows the ci-workflows merge script and stops when it is missing", (t) => {
+test("a missing ci-workflows merge script stops the audit and names the fix", (t) => {
   const checkout = makeTemp(t, "audit-fleet-ci-workflows-");
   const previousCheckout = process.env.CI_WORKFLOWS_DIR;
   t.after(() => {
@@ -319,109 +317,16 @@ test("computeStandardsAuditHash follows the ci-workflows merge script and stops 
   });
   process.env.CI_WORKFLOWS_DIR = checkout;
   assert.throws(
-    () => computeStandardsAuditHash(REPO_ROOT),
+    () => resolveMergeConfigScript(REPO_ROOT),
     /merge-config\.mjs: the zizmor config merge script is missing\. Fix: .*CI_WORKFLOWS_DIR/u,
   );
-
-  const script = path.join(
-    checkout,
-    ".github",
-    "actions",
-    "resolve-zizmor-config",
-    "merge-config.mjs",
-  );
-  fs.mkdirSync(path.dirname(script), { recursive: true });
-  fs.writeFileSync(script, "export const version = 1;\n", "utf8");
-  const before = computeStandardsAuditHash(REPO_ROOT);
-  assert.equal(computeStandardsAuditHash(REPO_ROOT), before);
-  fs.writeFileSync(script, "export const version = 2;\n", "utf8");
-  assert.notEqual(computeStandardsAuditHash(REPO_ROOT), before);
 });
 
-test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and the zizmor inputs", (t) => {
-  const root = makeTemp(t, "audit-fleet-hash-");
-  for (const source of [
-    ".github/zizmor.yaml",
-    "components/zizmor",
-    "components/dependabot-policy",
-    "components/runner-policy",
-    ".github/capabilities/fleet-audit",
-  ]) {
-    fs.cpSync(path.join(REPO_ROOT, source), path.join(root, source), {
-      recursive: true,
-      filter: (file) => path.basename(file) !== "node_modules",
-    });
-  }
-  fs.mkdirSync(path.join(root, ".work"));
-  fs.symlinkSync(resolveCiWorkflowsCheckout(REPO_ROOT), path.join(root, ".work/ci-workflows"));
-  let before = computeStandardsAuditHash(root);
-  for (const input of [
-    ".github/zizmor.yaml",
-    "components/zizmor/sweep.sh",
-    "components/dependabot-policy/policy.json",
-    "components/dependabot-policy/policy.schema.json",
-    "components/dependabot-policy/dependabot-policy.schema.json",
-    "components/dependabot-policy/dependabot-policy.mjs",
-    "components/runner-policy/policy-input.mjs",
-    "components/runner-policy/external-uses.mts",
-    ".github/capabilities/fleet-audit/nested-actions.ts",
-  ]) {
-    fs.appendFileSync(path.join(root, input), "\n");
-    const after = computeStandardsAuditHash(root);
-    assert.notEqual(after, before, input);
-    before = after;
-  }
-});
-
-test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or standards config change", () => {
-  const prior = { schemaVersion: 1 as const, standardsConfigHash: "hash-a", passed: {} };
-  const wednesday = new Date("2026-12-16T08:53:00Z");
-  const sunday = new Date("2026-12-20T08:53:00Z");
-
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    false,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "workflow_dispatch",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: sunday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-b",
-    }),
-    true,
-  );
-});
-
-test("selectDeltaRepositories skips unchanged passing repos and partitionBatches makes at most two batches", () => {
+test("partitionBatches puts every repository in one of at most two batches", () => {
   const repos = Array.from({ length: 18 }, (_, index) => ({
     repository: `repo-${String(index + 1).padStart(2, "0")}`,
     sandbox: false,
     installed: true,
-    headSha: `sha-${String(index + 1)}`,
   }));
   const fullBatches = partitionBatches(repos);
   assert.equal(fullBatches.length, 2);
@@ -430,30 +335,14 @@ test("selectDeltaRepositories skips unchanged passing repos and partitionBatches
     18,
   );
 
-  const priorState = {
-    schemaVersion: 1 as const,
-    standardsConfigHash: "hash-a",
-    passed: Object.fromEntries(repos.slice(0, 16).map((repo) => [repo.repository, repo.headSha])),
-  };
-  const delta = selectDeltaRepositories(repos, priorState, false);
+  const few = repos.slice(16);
   assert.deepEqual(
-    delta.map((repo) => repo.repository),
-    ["repo-17", "repo-18"],
-  );
-  const deltaBatches = partitionBatches(delta);
-  assert.deepEqual(
-    deltaBatches.map((batch) => batch.repositories),
-    [delta],
+    partitionBatches(few).map((batch) => batch.repositories),
+    [few],
   );
 });
 
-test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and exclude failing ones", () => {
-  const allRepos = [
-    { repository: "unchanged", sandbox: false, installed: true, headSha: "sha-1" },
-    { repository: "fixed", sandbox: false, installed: true, headSha: "sha-2" },
-    { repository: "broken", sandbox: false, installed: true, headSha: "sha-3" },
-    { repository: "external", sandbox: false, installed: false, headSha: "sha-4" },
-  ];
+test("buildFlaggedEntries flags installed failing repositories and lists the others apart", () => {
   const batchReports = [
     {
       batchId: "1",
@@ -462,7 +351,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
           repository: "broken",
           sandbox: false,
           installed: true,
-          headSha: "sha-3",
           passed: false,
           failedChecks: ["Audit with zizmor"],
         },
@@ -470,7 +358,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
           repository: "external",
           sandbox: false,
           installed: false,
-          headSha: "sha-4",
           passed: false,
           failedChecks: ["Check action pins"],
         },
@@ -479,29 +366,10 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
     {
       batchId: "2",
       results: [
-        {
-          repository: "fixed",
-          sandbox: false,
-          installed: true,
-          headSha: "sha-2",
-          passed: true,
-          failedChecks: [],
-        },
+        { repository: "fixed", sandbox: false, installed: true, passed: true, failedChecks: [] },
       ],
     },
   ];
-  const merged = mergeAuditState({
-    allRepos,
-    priorState: {
-      schemaVersion: 1,
-      standardsConfigHash: "hash-a",
-      passed: { unchanged: "sha-1", broken: "sha-old" },
-    },
-    batchReports,
-    standardsConfigHash: "hash-a",
-  });
-  assert.deepEqual(merged.passed, { unchanged: "sha-1", fixed: "sha-2" });
-
   const { flagged, uninstalled } = buildFlaggedEntries(
     batchReports,
     new Map([["1", "https://example.invalid/jobs/1"]]),
@@ -640,7 +508,6 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
     repository,
     sandbox: false,
     installed,
-    headSha: "sha",
     passed: false,
     failedChecks: ["Check action pins"],
   });
@@ -667,9 +534,6 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
       GITHUB_OUTPUT: "",
       GITHUB_REPOSITORY: "example/repo",
       GITHUB_RUN_ID: "1",
-      REPOSITORIES: "[]",
-      STATE_FILE: "",
-      STATE_OUTPUT_FILE: "",
     },
   });
   assert.equal(result.status, 0, result.stderr);
@@ -721,14 +585,7 @@ function runBatchWithStubs(
   const { result, report } = spawnRunBatch(
     temp,
     "1",
-    [
-      {
-        repository: stubs.repository ?? "sample",
-        sandbox: false,
-        installed: true,
-        headSha: "sha-1",
-      },
-    ],
+    [{ repository: stubs.repository ?? "sample", sandbox: false, installed: true }],
     {
       NODE_OPTIONS: stubs.nodeOptions ?? "",
       DEPENDABOT_TEXT: stubs.dependabot ?? COMPLIANT_DEPENDABOT,
@@ -755,10 +612,10 @@ const PIN_FINDING_STUB = [
   "exit 14",
 ];
 
-test("audit-fleet.ts finalize downloads the batch reports and writes the next state", (t) => {
+test("audit-fleet.ts finalize downloads the batch reports and flags no repository that passed", (t) => {
   const temp = makeTemp(t, "audit-fleet-test-");
   const binDir = path.join(temp, "bin");
-  const repo = { repository: "ok", sandbox: false, installed: true, headSha: "s1" };
+  const repo = { repository: "ok", sandbox: false, installed: true };
   const report = { batchId: "a", results: [{ ...repo, passed: true, failedChecks: [] }] };
   writeStub(binDir, "gh", [
     'printf "%s\\n" "$*" >"$GH_LOG"',
@@ -766,7 +623,6 @@ test("audit-fleet.ts finalize downloads the batch reports and writes the next st
     `printf '%s' '${JSON.stringify(report)}' >"$last/batch-a.json"`,
   ]);
   const ghLog = path.join(temp, "gh.log");
-  const stateFile = path.join(temp, "state", "next.json");
   const result = spawnSync(process.execPath, [SCRIPT, "finalize"], {
     encoding: "utf8",
     env: {
@@ -778,11 +634,7 @@ test("audit-fleet.ts finalize downloads the batch reports and writes the next st
       GH_TOKEN: "stub",
       GITHUB_OUTPUT: "",
       GITHUB_RUN_ID: "7",
-      REPOSITORIES: JSON.stringify([repo]),
       RUNNER_TEMP: temp,
-      STANDARDS_CONFIG_SHA: "hash",
-      STATE_FILE: "",
-      STATE_OUTPUT_FILE: stateFile,
     },
   });
   assert.equal(result.status, 0, result.stderr);
@@ -790,9 +642,91 @@ test("audit-fleet.ts finalize downloads the batch reports and writes the next st
     fs.readFileSync(ghLog, "utf8").trim(),
     `run download 7 --pattern fleet-audit-batch-* --dir ${path.join(temp, "fleet-audit-downloaded")}`,
   );
-  const state = JSON.parse(fs.readFileSync(stateFile, "utf8")) as Record<string, unknown>;
-  assert.equal(state.standardsConfigHash, "hash");
-  assert.deepEqual(state.passed, { ok: "s1" });
+  assert.equal(result.stdout, "flagged=[]\nrepositories=\n");
+});
+
+const ON_A_WEDNESDAY = `--import=data:text/javascript,${encodeURIComponent(
+  `const now = Date.parse("2026-12-16T08:53:00Z");
+globalThis.Date = class extends Date {
+  constructor(...args) { super(...(args.length > 0 ? args : [now])); }
+  static now() { return now; }
+};`,
+)}`;
+
+function runWorkflowStep(
+  temp: string,
+  { job, id }: { job: string; id: string },
+  values: Record<string, string>,
+): Record<string, string> {
+  const workflow = ".github/workflows/maintenance-audit-fleet.yml";
+  const { jobs } = parseYaml(fs.readFileSync(path.join(REPO_ROOT, workflow), "utf8"));
+  const step = jobs[job].steps.find((item: { id?: string }) => item.id === id);
+  const env = Object.entries<string>(step.env).map(([name, text]) => [
+    name,
+    text.replaceAll(/\$\{\{ (.+?) \}\}/gu, (_, expression: string) => values[expression] ?? "stub"),
+  ]);
+  const outputFile = path.join(temp, `${id}-output`);
+  fs.rmSync(outputFile, { force: true });
+  const result = spawnSync("sh", ["-c", step.run], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${path.join(temp, "bin")}:${process.env.PATH ?? ""}`,
+      NODE_OPTIONS: ON_A_WEDNESDAY,
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: outputFile,
+      ...Object.fromEntries(env),
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = fs.readFileSync(outputFile, "utf8").trim().split("\n");
+  return Object.fromEntries(lines.map((line) => line.split(/=(.*)/su)));
+}
+
+test("a weekday run audits a public repository that the run before passed at the same commit", (t) => {
+  const temp = makeTemp(t, "audit-fleet-unchanged-");
+  const reportFile = path.join(temp, "report.json");
+  writeStub(path.join(temp, "bin"), "gh", [
+    'for last in "$@"; do :; done',
+    'case "$*" in',
+    `  *type=public*) echo '{"name":"unchanged","sandbox":false}' ;;`,
+    `  *installation*) echo '{"name":"unchanged","private":false}' ;;`,
+    `  *graphql*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"same-commit"}}}}}' ;;`,
+    `  "run download"*) cp "${reportFile}" "$last/batch-1.json" ;;`,
+    "esac",
+  ]);
+  const collect = () =>
+    runWorkflowStep(
+      temp,
+      { job: "collect-repositories", id: "collect" },
+      { "github.event_name": "schedule", "runner.temp": temp },
+    );
+  const auditedNames = (outputs: Record<string, string>) =>
+    (JSON.parse(outputs.batches ?? "[]") as AuditBatch[]).flatMap(({ repositories }) =>
+      repositories.map(({ repository }) => repository),
+    );
+
+  const before = collect();
+  assert.deepEqual(auditedNames(before), ["unchanged"]);
+  const [batch] = JSON.parse(before.batches ?? "[]") as AuditBatch[];
+  const results = batch?.repositories.map((repo) => ({ ...repo, passed: true, failedChecks: [] }));
+  fs.writeFileSync(reportFile, JSON.stringify({ batchId: "1", results }));
+  runWorkflowStep(
+    temp,
+    { job: "file-issues", id: "flagged" },
+    {
+      "runner.temp": temp,
+      ...Object.fromEntries(
+        Object.entries(before).map(([name, value]) => [
+          `needs.collect-repositories.outputs.${name}`,
+          value,
+        ]),
+      ),
+    },
+  );
+
+  assert.deepEqual(auditedNames(collect()), ["unchanged"]);
 });
 
 test("audit-fleet.ts run-batch fails without flagging a repository that cannot be cloned", (t) => {

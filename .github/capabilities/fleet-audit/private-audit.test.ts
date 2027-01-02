@@ -141,6 +141,35 @@ test("an unpinned nested action of a private repository reaches only its issue, 
   assert.ok(body.includes(`UNPINNED: secret-app: ${NESTED_FILE}:1: planted/nested@v1`), body);
 });
 
+test("a nested action with a published advisory is reported, whatever else zizmor finds in the called action", (t) => {
+  const answer = JSON.stringify({ data: { repository: { object: { text: "name: planted" } } } });
+  const finding = (ident: string) =>
+    `{"ident":"${ident}","locations":[{"symbolic":{"kind":"Primary","annotation":"GHSA-planted","key":{"Local":{"verbatim_path":"%s"}}},"concrete":{"location":{"start_point":{"row":5}},"feature":"uses: planted/nested@v1"}}]}`;
+  const auditNested = (...idents: string[]) =>
+    runAudit(
+      t,
+      "private",
+      {
+        gh: [
+          `case "$*" in *expression=v1:planted-action/action.yml*) echo '${answer}'; exit ;; esac`,
+        ],
+        zizmor: `for last in "$@"; do :; done; case "$last" in *called-actions*) file=$(find "$last" -name action.yml); printf '[${idents.map(finding).join(",")}]' ${idents.map(() => '"$file"').join(" ")}; exit 14 ;; *) echo "[]" ;; esac`,
+      },
+      { PUBLIC_TOKEN: "public", WORKFLOW_TEXT: PRIVATE_CALLER },
+    );
+  const run = auditNested("template-injection", "known-vulnerable-actions");
+  assert.equal(run.status, 1, run.publicText);
+  assert.doesNotMatch(run.publicText, PRIVATE_TEXT);
+  const { body } = JSON.parse(run.issue) as { body: string };
+  assert.match(body, /found findings in: Check nested actions\./u);
+  const line = `VULNERABLE: secret-app: ${NESTED_FILE}:6: uses: planted/nested@v1 (GHSA-planted)`;
+  assert.equal(body.split("GHSA-planted").length, 2, body);
+  assert.ok(body.includes(line), body);
+
+  const other = auditNested("template-injection");
+  assert.equal(other.status, 0, other.publicText);
+});
+
 test("a called action that cannot be read fails the private audit without its name", (t) => {
   const gh = ['case "$*" in *expression=v1:*) echo "planted: HTTP 502" >&2; exit 1 ;; esac'];
   const run = runAudit(t, "private", { gh }, { WORKFLOW_TEXT: PRIVATE_CALLER });
@@ -166,11 +195,10 @@ test("collect keeps private repositories out of its outputs and counts those tha
         'case "$*" in',
         `  *type=public*) echo '{"name":"standards","defaultBranch":"main","sandbox":false}'; exit ;;`,
         `  *installation*) echo '{"name":"standards","private":false}'; echo '{"name":"secret-app","private":true}'; exit ;;`,
-        "  *graphql*) echo '{}'; exit ;;",
         "esac",
       ],
     },
-    { APP_TOKEN: "token", PUBLIC_TOKEN: "token", EVENT_NAME: "schedule", STATE_FILE: "" },
+    { APP_TOKEN: "token", PUBLIC_TOKEN: "token" },
   );
   assert.equal(run.status, 0, run.publicText);
   assert.match(run.publicText, /^batch-count=1$/mu);
