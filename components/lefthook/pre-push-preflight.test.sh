@@ -309,6 +309,61 @@ write_check_defaults "$other_standards" 4321 1234
 assert_eq 'another pre-commit budget reaches pre-commit' 4321 "$(budget_of pre-commit)"
 assert_eq 'another pre-commit budget leaves the pre-push budget alone' 1234 "$(budget_of pre-push)"
 
+own="$work/own-settings"
+mkdir -p "$own/.github"
+own_budgets() {
+  (cd "$own" && printf '%s %s' "$(budget_of pre-commit 2>&1)" "$(budget_of pre-push 2>&1)")
+}
+assert_eq 'without automation.json both hooks keep the shared budget' '4321 1234' "$(own_budgets)"
+
+while IFS='|' read -r name expected settings; do
+  printf '%s' "$settings" >"$own/automation.json"
+  assert_eq "$name" "$expected" "$(own_budgets)"
+done <<'EOF'
+automation.json without the key keeps the shared budgets|4321 1234|{ "checks": { "languages": ["shell"] } }
+an empty object keeps the shared budgets|4321 1234|{ "checks": { "gitHookBudgetMs": {} } }
+an own pre-push budget leaves pre-commit alone|4321 7000|{ "checks": { "gitHookBudgetMs": { "pre-push": 7000 } } }
+an own pre-commit budget leaves pre-push alone|9000 1234|{"checks":{"languages":["shell"],"gitHookBudgetMs":{"pre-commit":9000}},"stages":{}}
+both hooks can have an own budget|9000 7000|{ "checks": { "a": [{ "b": 1 }], "gitHookBudgetMs": { "pre-commit": 9000, "pre-push": 7000 } } }
+the key at the top level is ignored|4321 1234|{ "gitHookBudgetMs": { "pre-push": 7000 }, "checks": {} }
+the key below another section is ignored|4321 1234|{ "checks": {}, "stages": { "gitHookBudgetMs": { "pre-push": 0 } } }
+the key deeper below checks is ignored|4321 1234|{ "checks": { "runChecks": { "gitHookBudgetMs": { "pre-push": 0 } } } }
+checks below another section is ignored|4321 1234|{ "stages": { "checks": { "gitHookBudgetMs": { "pre-push": 0 } } } }
+the key as the text of a value is ignored|4321 1234|{ "checks": { "note": "gitHookBudgetMs", "other": "\"gitHookBudgetMs\": { \"pre-push\": 0 }" } }
+the key outside checks does not hide the one below checks|4321 7000|{ "gitHookBudgetMs": { "pre-push": 1 }, "checks": { "note": "}]", "gitHookBudgetMs": { "pre-push": 7000 } } }
+EOF
+printf '{\r\n\t"checks"\r\n:\r\n{ "gitHookBudgetMs" : {\r\n"pre-push" : 7000\r\n}\r\n}\r\n}\r\n' >"$own/automation.json"
+assert_eq 'an own budget is read across line breaks' '4321 7000' "$(own_budgets)"
+
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 6000 } } }' >"$own/.github/automation.json"
+assert_eq 'automation.json in the root comes before the one in .github' '4321 7000' "$(own_budgets)"
+rm "${own:?}/automation.json"
+assert_eq '.github/automation.json sets an own budget when the root has none' '4321 6000' "$(own_budgets)"
+rm "${own:?}/.github/automation.json"
+
+for refused in '{ "pre-push": 0 }' '{ "pre-push": 1.5 }' '{ "pre-push": "7000" }' '{ "pre-push": null }' \
+  '{ "pre-push": -1 }' '{ "pre-push": { "pre-push": 7000 } }' 7000 '"7000"' null '[{ "pre-push": 7000 }]'; do
+  for file in automation.json .github/automation.json; do
+    printf '{ "checks": { "gitHookBudgetMs": %s } }' "$refused" >"$own/$file"
+    out="$(cd "$own" && budget_of pre-push 2>&1)"
+    rc=$?
+    assert_exit "the own budget $refused in $file is refused" 1 "$rc"
+    assert_contains "the own budget $refused in $file is refused with the file, the key and the fix" "$out" \
+      "$file: checks.gitHookBudgetMs[\"pre-push\"] must be a whole number above 0, so the time budget of this Git hook is unknown. Fix: below checks, write \"gitHookBudgetMs\": { \"pre-push\": <milliseconds> }"
+    rm "${own:?}/${file:?}"
+  done
+done
+
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 7000 } } }' >"$repo/automation.json"
+push_with_other_standards
+assert_exit 'push with an own budget passes' 0 "$rc"
+assert_contains 'gh preflight gets the own pre-push budget of the repository' "$out" 'budget=7000'
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 0 } } }' >"$repo/automation.json"
+push_with_other_standards
+assert_exit 'an unusable own budget stops the push' 1 "$rc"
+assert_contains 'an unusable own budget is named with its file' "$out" 'automation.json: checks.gitHookBudgetMs["pre-push"]'
+rm "${repo:?}/automation.json"
+
 for unusable in '{}' '{ "gitHookBudgetMs": 1234 }' '{ "gitHookBudgetMs": { "pre-commit": 1234 } }' \
   '{ "gitHookBudgetMs": { "pre-commit": 1234 }, "pre-push": 1234 }' \
   '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": "1234" } }' \

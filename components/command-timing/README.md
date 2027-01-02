@@ -27,7 +27,7 @@ A change fails when the median difference of all pairs is above both limits. The
 | `maxSlowdownPercent` | Limit in percent of the time before the change |
 | `gitHooks` | The Git hooks that `time-git-hooks.sh` times |
 
-A time above the [budget of the timed hook](../check-defaults/README.md#git-hook-budget) prints a notice and does not fail, because a CI runner is not a developer computer. The budget has to be checked where people commit.
+A time above the [budget of the timed hook](../check-defaults/README.md#git-hook-budget) prints a notice and does not fail, because a CI runner is not a developer computer. The budget is the one that `automation.json` in `change` sets, else the default. The budget has to be checked where people commit.
 
 ## What is ours, and why
 

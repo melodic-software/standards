@@ -12,13 +12,21 @@ The first place that sets a value wins:
 
 So a repository states only what differs. In a pull request the stricter of the base branch and the change applies, as [ADR 0012 of `ci-workflows`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0012-judge-pull-request-checks-against-the-base-branch-settings.md) describes.
 
+The [Git hook budget](#git-hook-budget) is not an option of `run-checks`, so for it only the last two places count.
+
 `zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow with `options-json`. The input `run-managed-files-guard` only turns `managedFilesGuard` on. `managedFilesGuard` is off here because the repositories that receive synced files switch it on in their caller; the others have nothing to guard or run it in a job of its own.
 
 ## Git hook budget
 
-`gitHookBudgetMs` holds one number for each Git hook, `pre-commit` and `pre-push`: the time in milliseconds that all jobs of this hook may take together. The numbers hold for every repository, so no `automation.json` can change them. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
+`gitHookBudgetMs` holds one number for each Git hook, `pre-commit` and `pre-push`: the time in milliseconds that all jobs of this hook may take together. A repository sets its own number in its `automation.json`, for each hook on its own. This one changes `pre-push` and keeps the default for `pre-commit`:
 
-A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
+```json
+{ "checks": { "gitHookBudgetMs": { "pre-push": 5000 } } }
+```
+
+The working tree decides. `.github/automation.json` counts only when the root has no `automation.json`. A value that is not a whole number above 0 fails; it never falls back to the default. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
+
+A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>` in the root of the repository that is being checked. The function starts no other process. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
 ## Command timing
 

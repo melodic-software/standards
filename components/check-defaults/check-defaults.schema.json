@@ -12,7 +12,7 @@
   "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs", "commandTiming"],
   "properties": {
     "gitHookBudgetMs": {
-      "description": "Longest time in milliseconds that all jobs of a Git hook may take together, for each hook, in every repository.",
+      "description": "Longest time in milliseconds that all jobs of a Git hook may take together, for each hook, where the automation.json of a repository sets no checks.gitHookBudgetMs for it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["pre-commit", "pre-push"],

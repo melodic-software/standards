@@ -18,7 +18,7 @@ test suite of a change runs is [one separate rule](https://github.com/melodic-so
    Rule 4 picks which.
 4. **Start at `pre-commit`, and move a check only when it cannot fit.** `pre-commit` checks only the
    staged files and `pre-push` only the pushed changes. Each hook as a whole has its own
-   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget), which is the same in every repository.
+   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget). The default is the same everywhere, and a repository may set its own number.
    Measure; never guess. When a hook is over its budget, work in this order:
    1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
       change unless its verdict needs it. Repeat until no further gain is left.
