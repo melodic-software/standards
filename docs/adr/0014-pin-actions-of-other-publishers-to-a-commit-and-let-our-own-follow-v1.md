@@ -19,7 +19,7 @@ What gets weaker without the lockfile:
 - A lockfile [also locks nested actions](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles#how-do-lockfiles-compare-with-sha-pinning). A commit pin fixes only the action it names: what that action calls by tag can still move.
 - At run time, a lockfile also rejects a commit that exists only in a fork and a source repository that was replaced. Afterwards only zizmor's `impostor-commit` looks for fork commits, in an audit and not before each run.
 - Dependabot [creates no alerts](https://docs.github.com/en/actions/reference/security/secure-use#monitoring-the-actions-in-your-workflows) for actions pinned to a commit.
-- Our own actions change between two runs of a caller without a pull request there, also in jobs that deploy with production credentials (owner decision 2027-01-02). Only the release App can move `v1`.
+- Our own actions change between two runs of a caller without a pull request there, also in jobs that deploy with production credentials (owner decision). Only the release App can move `v1`.
 
 The [fleet audit](../../components/zizmor/README.md#fleet-sweep) replaces the alerts: it runs zizmor online, with [`known-vulnerable-actions`](https://docs.zizmor.sh/audits/#known-vulnerable-actions). It is not equal to them. zizmor looks up the version through the tags of the pinned commit, so it reports nothing for a commit without a tag. For nested actions, which zizmor does not read, the audit has [a check of its own](../../components/zizmor/README.md#nested-actions): it reports an action whose nested action is not pinned, but does not stop a run. Every run checks every repository, changed or not.
 
