@@ -203,7 +203,7 @@
       "description": "Where images, videos, reports and long logs belong. The one record for pull requests and issues: contract-docs.mjs renders it into the filing guide, and gh preflight reads it for its scaffold and to refuse a body whose evidence is in a wrong place.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["guidance", "exampleGuidance", "places", "wrongPlaces"],
+      "required": ["guidance", "exampleGuidance", "hostedPreview", "places", "wrongPlaces"],
       "properties": {
         "guidance": {
           "description": "The one sentence for every kind. {place}, {command} and {imageCommand} stand for the fields of the kind.",
@@ -214,6 +214,30 @@
           "description": "How a text shows a link or path that is not evidence. gh preflight does not read fenced code blocks.",
           "type": "string",
           "minLength": 1
+        },
+        "hostedPreview": {
+          "description": "When evidence is hosted instead of attached, how it is published, and how long it stays.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule", "command", "availability", "lifetime"],
+          "properties": {
+            "rule": {
+              "type": "string",
+              "minLength": 1
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1
+            },
+            "availability": {
+              "type": "string",
+              "minLength": 1
+            },
+            "lifetime": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         "places": {
           "type": "object",

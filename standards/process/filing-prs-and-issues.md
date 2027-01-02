@@ -142,6 +142,11 @@ It has one place:
 | Pull request | a pull request artifact (extension `github/gh-pr-artifact`; in GitHub Actions, the run publishes what the agent recorded) | `gh pr-artifact publish <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh pr edit <number> --attach ./image.png` |
 | Issue without a pull request | an issue artifact | `gh issue artifact create <number> 'evidence.md#evidence' --attach ./image.png --attach ./video.webm` | `gh issue edit <number> --attach ./image.png` |
 
+Attach what GitHub shows as intended. That includes an HTML page that works under `Preview` of its artifact. Anything else gets a hosted preview, such as an interactive page that does not work there or a playable build. Its link is attached, and the page itself stays attached as the source.
+This publishes an attached HTML page and attaches the link: `gh workflow run on-hosted-preview.yml -f target-kind=<pr|issue> -f target-number=<number> -f artifact-number=<number>`.
+The repository needs the workflow `on-hosted-preview.yml` for it.
+A hosted preview is temporary: `previews.retentionDaysAfterClose` in `automation.json` sets how many days it stays after its issue or pull request closes.
+
 Never use another place:
 
 - **Refused by `gh preflight`:** A release is a version for others to download and use. It is never storage, not even as a draft. A file to keep that an artifact cannot hold, such as audio, a 3D model or an archive, belongs in a repository, in Git LFS when it is large.
