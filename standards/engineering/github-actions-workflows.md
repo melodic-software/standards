@@ -1,6 +1,6 @@
 # GitHub Actions workflow authoring
 
-Organization-wide conventions for authoring GitHub Actions workflows that tooling alone does not decide: runner selection, workflow dependency lockfiles, same-repository references, native step parallelism, and artifact/cache handling. Rules that an executable component already enforces are cited under [Mechanically enforced policy](#mechanically-enforced-policy), not restated here.
+Organization-wide conventions for authoring GitHub Actions workflows that tooling alone does not decide: runner selection, action references, same-repository references, native step parallelism, and artifact/cache handling. Rules that an executable component already enforces are cited under [Mechanically enforced policy](#mechanically-enforced-policy), not restated here.
 
 ## Runner selection
 
@@ -11,7 +11,7 @@ runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
 timeout-minutes: 5
 ```
 
-- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md#role-table) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role.
+- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md#role-table) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role. No repository file grants a wider exception.
 - **Spending:** private repositories use the compute that the plan includes. Only the central routing of the runner roles may add paid compute, up to a cap that the owner approved.
 - **The machine behind a role** is one organization variable per role, set in `melodic-software/github-iac`. Only private repositories can read it. Public repositories and pull requests from forks use the fallback, which is free for public repositories.
 - **Callers of a shared workflow pass no runner.** Each job in the shared workflow already names its role. Only `run-checks.yml` takes an optional `runner-role`, because its size depends on the repository.
@@ -22,25 +22,13 @@ timeout-minutes: 5
 ## Action references
 
 - **Pin an action of another publisher by commit, with its full version as comment** (`actions/checkout@<40-character SHA> # v7.0.1`), in workflows and composite actions alike.
-- **Call our own actions at `@v1` or `@main`.** Keep `@main` while `actions.lock` pins its commit. Without a lockfile use `@v1`, because `@main` would run a commit that no canary has passed.
+- **Call our own actions and shared workflows at `@v1`, never `@main`.** The tag advances only after a trusted canary run passes ([`ci-workflows` ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)).
 
-## Workflow dependency lockfile (`.github/workflows/actions.lock`)
+[ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md) gives the reasons.
 
-Use GitHub's native workflow dependency lockfile (`.github/workflows/actions.lock`, [workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)) to bind step-level action references to full commit SHAs. [ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md) retires it. While a repository still has one:
+## Thin callers
 
-- **Generate and update with `--no-narrow`.** Run `gh actions-lock --no-narrow --no-interactive` (enforced by `components/literal-ban-policy/policy.json` `actions-lock-narrow`) and never edit `.github/workflows/actions.lock` by hand.
-- **Verify lockfile freshness in CI.** Fully onboarded repositories verify the lockfile with `gh actions-lock --verify`; partially onboarded repositories pass `gh actions-lock --verify --no-onboard`.
-- **A major tag of an official vendor passes only under the lockfile.** `require-sha-pins` still accepts the major tag of an official vendor, and zizmor accepts it only in a workflow that the lockfile covers. A composite action (`action.yml`) needs the commit in any case, because a lockfile [does not cover it](https://docs.zizmor.sh/usage/#workflow-lockfiles).
-- **Respect the lockfile's scope boundary.** `actions.lock` pins step-level `uses:` references (including transitive composite actions). Onboarding a workflow calling first-party step-level composite actions at `@main` or `@v1` freezes those step refs in `actions.lock`. The [standards sync](https://github.com/melodic-software/standards/blob/main/distribution/README.md#when-a-repository-is-synced) moves each entry to the commit that its reference names at that time, the head of `main` or the `v1` tag of `ci-workflows`, in each target repository's sync pull request. The new action commits take effect when that pull request merges.
-- **Known `gh actions-lock` caveats.** `gh actions-lock` ignores `.github/dependabot.yml` `cooldown.exclude` filters and emits `local-action` warnings for runtime-staged checkout paths such as `./.base/*`.
-- **A credential action belongs in a `HOSTED_` job (except `AGENT` with `modelCredentials` only).** The lockfile pins its commit; [Runner selection](#runner-selection) and [`runner-roles.json`](https://github.com/melodic-software/standards/blob/main/components/runner-roles/runner-roles.json) decide where it runs. No repository file grants a wider exception.
-
-## Reusable-workflow calls and thin callers
-
-Cross-repository reusable workflow calls (`jobs.<job_id>.uses`) do not create step-level lockfile entries in `.github/workflows/actions.lock` (their workflow entry stays `[]`), eliminating fleet-wide relock churn when `ci-workflows` advances:
-
-- **Call reusable workflows from `ci-workflows` at `@v1`.** The tag advances only after a trusted canary run passes ([`ci-workflows` ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)). `require-sha-pins` and `workflow-contracts` reject `@main` on reusable workflow callers ([ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md)).
-- **Reusable wrappers:** Prefer calling `ci-workflows`'s `workflow_call` wrappers (`pr-check-contract-reusable.yml`, `pr-review-resolve-trigger.yml`) at job level over step-level composite action calls, while preserving every required `pull_request` activity type (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`) on thin callers.
+Prefer calling `ci-workflows`'s `workflow_call` wrappers (`pr-check-contract-reusable.yml`, `pr-review-resolve-trigger.yml`) at job level over step-level composite action calls, while preserving every required `pull_request` activity type (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`) on thin callers.
 
 ## Same-repository references (`uses: $/...`)
 
@@ -93,7 +81,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Canonical runner role defaults and spillover eligibility (`runner-roles.json`) | [`components/runner-roles/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md) |
 | CI budget failover ladder (`runner-tiers.json`) | `melodic-software/github-iac` `config/ci-budget/runner-tiers.json` (org policy SSOT); schema and reconciler in [`ci-workflows` `reconcile-ci-budget-failover`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/reconcile-ci-budget-failover/runner-tiers.schema.json) |
 | Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/workflow-contracts/README.md`](https://github.com/melodic-software/standards/blob/main/components/workflow-contracts/README.md) |
-| Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
+| Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
 | Workflow, job, step, and composite-action naming plus `merge-group-push-duplicate`, `merge-group-missing-schedule` and `cache-key-missing-arch` guardrails (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
 | Columns of the run graph (`run-graph-columns`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |

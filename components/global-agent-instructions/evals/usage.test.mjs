@@ -64,7 +64,14 @@ function inFolder(work) {
         ...[RUN, "--current", rules, "--proposed", rules, "--out", path.join(folder, "out")],
         ...["--cases", IDS.join(","), "--tries", "1", "--workers", "1", ...more],
       ],
-      { encoding: "utf8", env: { ...process.env, PATH: `${folder}:${process.env.PATH}` } },
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${folder}:${process.env.PATH}`,
+          GITHUB_STEP_SUMMARY: path.join(folder, "step-summary.md"),
+        },
+      },
     );
     return {
       status,
@@ -72,6 +79,7 @@ function inFolder(work) {
       calls: read("calls").length,
       rows: read("out/results/results.jsonl").split("\n").filter(Boolean),
       summary: read("out/results/summary.md"),
+      stepSummary: read("step-summary.md"),
     };
   };
   try {
@@ -97,8 +105,10 @@ test("a run does not start when either limit is used above the allowed share", (
 
 test("a run starts at the allowed share, and a person can allow more", () => {
   inFolder((start) => {
-    const { status, rows, log } = start({ usage: [reported(0.2, 0.8)] });
+    const { status, rows, log, stepSummary } = start({ usage: [reported(0.2, 0.8)] });
     assert.deepEqual([status, rows.length], [0, WHOLE_RUN]);
+    const [plan] = /^Planned: 8 agent runs, workers: 1, .*$/mu.exec(log);
+    assert.equal(stepSummary, `${plan}\n\n`);
     assert.match(log, /5-hour limit 20 % used, weekly limit 80 % used/u);
   });
   inFolder((start) => {

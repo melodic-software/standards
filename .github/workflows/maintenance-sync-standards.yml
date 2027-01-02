@@ -13,15 +13,8 @@ on:
           empty means all. Pilot / staged-rollout control.
         type: string
         default: ""
-      advance-own:
-        description: >-
-          Also move each target's locked ci-workflows commit to its current main,
-          when no synced file changes.
-        type: boolean
-        default: false
   schedule:
-    - cron: "17 6 * * 1"
-    - cron: "17 6 * * 0,2-6"
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -63,7 +56,6 @@ jobs:
         id: select
         if: github.event_name != 'workflow_dispatch'
         env:
-          SCHEDULE: ${{ github.event.schedule }}
           PRIVATE_TARGETS_PAUSED: "true"
           GH_TOKEN: ${{ github.token }}
         run: node distribution/compute-sync-targets.mjs
