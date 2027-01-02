@@ -368,7 +368,11 @@ test("a new model opens one complete issue", async () => {
 test("a day without news writes nothing, and the title does not identify the issue", async () => {
   const github = createGitHub();
   await release(github, "claude-opus-5-7");
-  only(github).title = "Renamed by a person";
+  const issue = only(github);
+  issue.title = "Renamed by a person";
+  for (const comment of issue.comments) {
+    comment.body = comment.body.replace("[ ]", "[x]").replaceAll("\n", "\r\n");
+  }
   const { writes } = await release(github, "claude-opus-5-7");
   assert.deepEqual(writes, []);
 });
@@ -422,9 +426,17 @@ test("an update keeps the decision log that a person wrote", async () => {
   only(github).body +=
     "\r\n<details>\r\n<summary>Decision log</summary>\r\n\r\n- Keep the rule on names.\r\n\r\n</details>\r\n";
   await release(github, "claude-opus-5-8");
-  const { body } = only(github);
-  assert.equal(section(body, "Decision log"), "- Keep the rule on names.");
-  assert.deepEqual(validateIssueBody(body, { type: "task" }), []);
+  const issue = only(github);
+  assert.equal(section(issue.body, "Decision log"), "- Keep the rule on names.");
+  assert.deepEqual(validateIssueBody(issue.body, { type: "task" }), []);
+
+  const log = "- First.\n\n### Later\n\n<details>\n\n- Second.\n\n</details>";
+  issue.body = issue.body.replace("- Keep the rule on names.", log);
+  await release(github, "claude-opus-5-9");
+  assert.equal(issue.title, "Re-test the global agent rules on Claude Opus 5.9");
+  assert.equal(issue.body.split(log).length, 2, "a heading or a fold in the log ends nothing");
+  await release(github, "claude-saga-1");
+  assert.equal(issue.body.split(log).length, 2);
 });
 
 test("a model that a person names in the decision log is still new", async () => {

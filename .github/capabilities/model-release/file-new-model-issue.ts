@@ -31,7 +31,7 @@ interface Options {
 const AUTHOR = "github-actions[bot]";
 const MARKER = "<!-- melodic-software/standards on-claude-model-release -->";
 const ACTION_REQUIRED = loadIssueBodyContract().comments.actionRequired;
-const ACTION_REQUIRED_HEADING = `## ${ACTION_REQUIRED.heading}\n`;
+const ACTION_REQUIRED_HEADING = `## ${ACTION_REQUIRED.heading}`;
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 function label({ name, major, minor }: Model): string {
@@ -85,7 +85,7 @@ function renderBody(
 function renderActionRequired(): string {
   const step = ACTION_REQUIRED.lines.find(({ id }) => id === "manual-step")?.label ?? "";
   const criteria = sectionHeading("acceptance-criteria");
-  return `${ACTION_REQUIRED_HEADING}\n- [ ] @${findOwner()} **${step}:** Do the three steps under "${criteria}" in their order.\n`;
+  return `${ACTION_REQUIRED_HEADING}\n\n- [ ] @${findOwner()} **${step}:** Do the three steps under "${criteria}" in their order.\n`;
 }
 
 function hasActionRequired(gh: GhApi, issue: string): boolean {
@@ -95,12 +95,20 @@ function hasActionRequired(gh: GhApi, issue: string): boolean {
   }[][];
   return pages
     .flat()
-    .some(({ body, user }) => user?.login === AUTHOR && body.startsWith(ACTION_REQUIRED_HEADING));
+    .some(
+      ({ body, user }) =>
+        user?.login === AUTHOR && body.split(/\r?\n/u, 1)[0] === ACTION_REQUIRED_HEADING,
+    );
 }
 
-function readSection(body: string, id: "context" | "decision-log"): string | undefined {
-  const heading = sectionHeading(id);
-  return parseBodySections(body).find((section) => section.heading === heading)?.content;
+function readContext(body: string): string {
+  const heading = sectionHeading("context");
+  return parseBodySections(body).find((section) => section.heading === heading)?.content ?? "";
+}
+
+function readDecisionLog(body: string): string | undefined {
+  const [, log] = body.split(`<summary>${sectionHeading("decision-log")}</summary>`);
+  return log?.slice(0, log.lastIndexOf("</details>")).trim();
 }
 
 function applyChange(
@@ -114,7 +122,7 @@ function applyChange(
   const openBody = tracked.find(({ number }) => number === openIssue)?.body ?? "";
   const text = {
     title: `Re-test the global agent rules on ${nameAll(change.current)}`,
-    body: renderBody(change, options, readSection(openBody, "decision-log")),
+    body: renderBody(change, options, readDecisionLog(openBody)),
   };
   let number = openIssue;
   if (number === undefined) {
@@ -154,7 +162,7 @@ export async function fileNewModelIssue(
     tracked.map(({ number, state, body }) => ({
       number,
       isOpen: state === "open",
-      models: parseModels(listIdsInMarkdown(readSection(body, "context") ?? "")),
+      models: parseModels(listIdsInMarkdown(readContext(body))),
       hasActionRequired:
         state === "open" && hasActionRequired(gh, `repos/${repository}/issues/${String(number)}`),
     })),
