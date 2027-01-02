@@ -14,6 +14,7 @@ const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
   .map(([name, meaning]) => `${name} (${meaning})`)
   .join(", ");
 const GO_GENERATE_RE = /^\/\/go:generate\s+(?<command>.*)$/gmu;
+const TOOLS_WITHOUT_PLACE_ENTRIES = new Set(["biome"]);
 const BIOME_JSON_RE = /(?:^|\/)\.?biome\.json$/u;
 
 function isWrittenByGoGenerate(file, repositoryFiles) {
@@ -115,8 +116,12 @@ function describeProblem(item) {
   return `${subject} without a category and a reason. A removed suppression offsets it only in this file, or in another file where this line and the code line it guards are the same.`;
 }
 
-function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }) {
-  if (!isConfig && isWorkflowOrAction(file)) {
+const needsConfigEntry = ({ file, tool, isConfig }) =>
+  !isConfig && !TOOLS_WITHOUT_PLACE_ENTRIES.has(tool) && isWorkflowOrAction(file);
+
+function describeException(item) {
+  const { file, isConfig, isBorrowed, reasonHome, needsLink } = item;
+  if (needsConfigEntry(item)) {
     return 'put an entry for this one place in the config file of the tool, with "<category>: <why>: <link to the evidence>" in the comment directly above the entry';
   }
   if (!isConfig) {
@@ -138,7 +143,7 @@ function describeRemedy(item) {
     ? "name the exact rule, since a suppression of every rule stays blocked, and "
     : "";
   const configMove =
-    item.isConfig || isWorkflowOrAction(item.file) ? "" : " an entry in a config file instead,";
+    item.isConfig || needsConfigEntry(item) ? "" : " an entry in a config file instead,";
   return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, text left in angle brackets, or a reason that is not true.`;
 }
 

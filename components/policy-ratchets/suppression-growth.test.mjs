@@ -589,6 +589,26 @@ test("the message for a workflow leads to an entry that clears every rule", () =
   assert.deepEqual(evaluate("", entry), []);
 });
 
+for (const file of ["settings.yml", WORKFLOW_PATH]) {
+  test(`a Biome directive in ${file} needs a category and a reason`, () => {
+    const evaluate = (...comment) => {
+      const yaml = (...lines) => [...lines, "on: push", ""].join("\n");
+      const files = [{ path: file, content: yaml(...comment) }];
+      const baseFiles = [{ path: file, content: yaml() }];
+      return evaluatePolicyRatchets({ files, baseFiles, changes: { files, baseFiles } })
+        .blockingFindings;
+    };
+    for (const marker of ["biome-ignore", "biome-ignore-all"]) {
+      const [finding, ...others] = evaluate(`# ${marker} format: because`);
+      assert.deepEqual(others, []);
+      assert.equal(finding?.rule, RULE);
+      assert.match(finding.message, /write "<category>: <why>" on the same line/u);
+      assert.match(finding.message, /an entry in a config file instead/u);
+      assert.deepEqual(evaluate(`# ${marker} format: false-positive: an aligned table`), []);
+    }
+  });
+}
+
 for (const folder of ["fixtures", "testdata"]) {
   test(`only the literal-ban markers of a ${folder} folder are counted`, (t) => {
     const file = `scripts/${folder}/label.sh`;
