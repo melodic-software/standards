@@ -121,6 +121,18 @@
         "pull-requests": "read"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-previews.yml": {
+      "allowedInputs": ["provider", "project-name", "dry-run"],
+      "allowedSecrets": {
+        "PREVIEW_DEPLOY_TOKEN": "${{ secrets.PREVIEW_DEPLOY_TOKEN }}",
+        "PREVIEW_DEPLOY_ACCOUNT_ID": "${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
       "allowedInputs": [
         "schedule-path",
