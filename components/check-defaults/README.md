@@ -60,7 +60,7 @@ For Markdown, `ignores` in a `.markdownlint-cli2.jsonc` or `.markdownlint-cli2.y
 These cases need more than a known name:
 
 - A name with a backslash, a control character or a byte that is not UTF-8 fails in every folder, because tools read it as another path.
-- A template (`.tmpl` or `.json.template`) is judged by the extension that is left without all template extensions. Without one, it passes only when the first line after its template lines starts with `#!` and names a program in `interpreters`, or when `exclude` lists its name.
+- A template (`.tmpl`, or a file in `.chezmoitemplates/`) is judged by the extension that is left without all template extensions. Without one, it passes only when the first line after its template lines starts with `#!` and names a program in `interpreters`, or when `exclude` lists its name. A part in `.chezmoitemplates/` needs no extension, because it renders no file of its own.
 - A file without an extension counts as a symbolic link or a submodule only when Git stores it as one.
 - A `.cs` or `.razor` file counts as checked only when its folder or a folder above it has a `.csproj`.
 - A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file. One formatter and one linter must read such a file in the commit hook; the other tools that the language names, such as ast-grep, may read only its extensions.

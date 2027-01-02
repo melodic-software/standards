@@ -4,7 +4,7 @@
   "exclude": [
     {
       "globs": ["**/fixtures/**", "**/testdata/**"],
-      "reason": "Files for tests: a sample may be broken on purpose, and a mistake in a helper program shows only when its test fails."
+      "reason": "Files for tests: a sample may be broken on purpose, so most checks leave them out."
     },
     {
       "globs": ["**/vendor/**"],
@@ -16,6 +16,7 @@
     },
     {
       "globs": ["**/.chezmoitemplates/**"],
+      "content": "template",
       "reason": "A part of a template renders no file of its own, so only the template that includes it has a type."
     },
     {
@@ -36,7 +37,7 @@
       "reason": "The rendered file has no extension, so a test of dotfiles renders the template and checks the result."
     },
     {
-      "globs": ["**/*.tmpl", "**/*.json.template"],
+      "globs": ["**/*.tmpl"],
       "content": "template",
       "reason": "A template is valid only after a tool has rendered it, so no check reads its source."
     },
@@ -157,6 +158,10 @@
     {
       "globs": ["**/*.user-data"],
       "reason": "yamllint refuses the first line #cloud-config, which cloud-init requires, so no check reads the file."
+    },
+    {
+      "globs": ["**/*.service.d/*.conf", "**/*.socket.d/*.conf", "**/*.timer.d/*.conf"],
+      "reason": "Drop-ins of systemd: systemd-analyze reads them in the hook and in CI, but their extension belongs to no language."
     },
     {
       "globs": [

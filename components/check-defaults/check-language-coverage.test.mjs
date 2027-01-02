@@ -377,13 +377,13 @@ test("a template is judged by the type that it renders", () => {
     "bin/setup.sh.tmpl",
     "config/app.JSON.tmpl",
     "images/Dockerfile.tmpl",
-    "app.json.template",
     "etc/sshd_config.tmpl",
     "components/gitleaks/findings.tmpl",
     ".chezmoitemplates/part.sh",
     "src/engine.unknowntype.tmpl",
     "evil.rs.tmpl.tmpl",
     "evil.rs.json.template",
+    ".chezmoitemplates/part.rs",
   ];
   const { findings } = evaluateLanguageCoverage({ files });
   assert.deepEqual(
@@ -391,7 +391,8 @@ test("a template is judged by the type that it renders", () => {
     [
       ["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"],
       ["uncovered-language-extension", "evil.rs.tmpl.tmpl", ".rs"],
-      ["uncovered-language-extension", "evil.rs.json.template", ".rs"],
+      ["uncovered-language-extension", "evil.rs.json.template", ".template"],
+      ["uncovered-language-extension", ".chezmoitemplates/part.rs", ".rs"],
     ],
   );
 });
@@ -407,6 +408,8 @@ test("a template whose name shows no type is judged by the interpreter after its
     "executable_text.tmpl": "{{ if .x }}\nprint(1)\n{{ end }}\n#!/bin/sh\n",
     "executable_plain.tmpl": "print(1)\n",
     ".chezmoitemplates/start": "#!/bin/bash\n",
+    ".chezmoitemplates/body": "{{ .value }}\n",
+    ".chezmoitemplates/ruby": "#!/usr/bin/env ruby\n",
     "executable_setup.sh.tmpl": "#!/usr/bin/env ruby\n",
   };
   const files = Object.keys(contents);
@@ -423,12 +426,13 @@ test("a template whose name shows no type is judged by the interpreter after its
       ["uncovered-script-interpreter", "executable_later.tmpl"],
       ["uncovered-template", "executable_text.tmpl"],
       ["uncovered-template", "executable_plain.tmpl"],
+      ["uncovered-script-interpreter", ".chezmoitemplates/ruby"],
     ],
   );
   for (const { message } of findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
   }
-  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [3, 1]]);
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [3, 2]]);
 });
 
 test("a file without an extension passes only with a covered interpreter or a known name", (t) => {

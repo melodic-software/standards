@@ -5,7 +5,10 @@ import { parseJsonc, readIncludes } from "../lefthook/lib/biome-includes.mjs";
 import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { readWorktreeSettings } from "../lefthook/lib/check-settings.mjs";
 import { listWholeFileExclusions } from "../lefthook/lib/static-analysis-scope.mjs";
-import { scanConfigSuppressions } from "../policy-ratchets/lib/suppression-configs.mjs";
+import {
+  readYamlEntries,
+  scanConfigSuppressions,
+} from "../policy-ratchets/lib/suppression-configs.mjs";
 
 const MARKDOWN_RE = /\.(?:md|markdown)$/iu;
 const MARKDOWNLINT_OPTIONS = [".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml"];
@@ -14,6 +17,9 @@ const REPOSITORY_ROOT = ".";
 const PLAIN_FOLDER_RE = /^(?:\*\*\/)?[^*?[\]{}()!]+$/u;
 const GLOB_MARK_RE = /[*?[\]{}()!]/u;
 const REASON_FORM = '"outside-limit: <why>: <link to the evidence>"';
+
+export const showControlCharacters = (text) =>
+  text.replace(/\p{Cc}/gu, (mark) => `\\u${mark.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 const withoutDots = (text) => text.replaceAll(".", ":");
 
@@ -33,7 +39,7 @@ function describeWithoutReason({ config, setting, pattern, tool }) {
     : "";
   return unexplained(
     config,
-    `${setting} leaves files out with '${pattern}' and gives no reason. Fix: delete the entry so that ${tool} reads the files. Only when a tool or owner outside the file forces it, write ${REASON_FORM} in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
+    `${setting} leaves files out with '${showControlCharacters(pattern)}' and gives no reason. Fix: delete the entry so that ${tool} reads the files. Only when a tool or owner outside the file forces it, write ${REASON_FORM} in the comment directly above the entry${commentHome}. Not a fix: a reason that is not true, or moving the entry to another file.`,
   );
 }
 
@@ -82,7 +88,11 @@ const listStrings = (value) =>
 function parseMarkdownlintOptions(name, text, reasons) {
   if (name.endsWith(".yaml")) {
     const scopes = [...reasons.keys()].filter(Boolean);
-    return { ignores: scopes.length > 0 ? scopes : undefined, globs: [] };
+    const globs = readYamlEntries(text).filter(({ path: [setting] }) => setting === "globs");
+    return {
+      ignores: scopes.length > 0 ? scopes : undefined,
+      globs: globs.map(({ value }) => value),
+    };
   }
   try {
     const { ignores, globs } = parseJsonc(text) ?? {};
@@ -143,7 +153,9 @@ function findIgnoring(file, readFolder) {
 const splitGlobs = (value) => [value ?? []].flat().join(" ").split(/\s+/u).filter(Boolean);
 
 function describeWithoutPlace({ config, setting, pattern }) {
-  const cause = pattern ? `leaves Markdown files out with '${pattern}'` : "leaves Markdown out";
+  const cause = pattern
+    ? `leaves Markdown files out with '${showControlCharacters(pattern)}'`
+    : "leaves Markdown out";
   return unexplained(
     config,
     `${setting} ${cause}, and no reason is possible there. Fix: correct the setting so that markdownlint reads the files. Only when a tool or owner outside the files forces it, name them in "ignores" of .markdownlint-cli2.jsonc instead, with ${REASON_FORM} in the comment directly above the entry. Not a fix: a reason that is not true.`,

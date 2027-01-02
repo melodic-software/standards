@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 import { readRepositoryName, readTrackedModes } from "../max-file-lines/git-changes.mjs";
 import { createBinaryJudge, readMediaTypes } from "./committed-binaries.mjs";
-import { readRepositoryExclude } from "./repository-exclusions.mjs";
+import { readRepositoryExclude, showControlCharacters } from "./repository-exclusions.mjs";
 
 export const DEFAULT_REGISTRY_PATH = path.join(import.meta.dirname, "language-coverage.json");
 
@@ -20,8 +20,7 @@ const HOOK_ROLES = ["formatter", "linter"];
 
 const SCHEMA_VERSION = 2;
 const TEMPLATE = "template";
-const JSON_TEMPLATE_RE = /\.json\.template/iu;
-const TEMPLATE_SUFFIXES_RE = /(?:\.tmpl|\.json\.template)+$/iu;
+const TEMPLATE_SUFFIXES_RE = /(?:\.tmpl)+$/iu;
 const TEMPLATE_SHEBANG_RE =
   /^(?:(?:[ \t]*\{\{(?:(?!\}\})[\s\S])*\}\})*[ \t]*\r?\n)*(?<shebang>#![^\r\n]*)/u;
 const NO_CONTENT = "A symbolic link or a submodule: it has no content of its own.";
@@ -249,29 +248,26 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function nameOfRendered(file) {
-  const name = file.replace(TEMPLATE_SUFFIXES_RE, "");
-  const isPlainJson = JSON_TEMPLATE_RE.test(file) && extractNormalizedExtension(name).ext === "";
-  return isPlainJson ? `${name}.json` : name;
-}
-
 function judgeTemplateWithoutExtension({ file, root, registry }) {
   const head = readHead(path.join(root, file)) ?? "";
   const firstLine = TEMPLATE_SHEBANG_RE.exec(head)?.groups.shebang ?? "";
   const base = path.posix.basename(file);
+  const isPart = !TEMPLATE_SUFFIXES_RE.test(file);
   return (
     judgeInterpreter({ file, base, firstLine, registry }) ??
-    uncovered(
-      "uncovered-template",
-      { file },
-      `its name does not show which type the template renders, and no line that starts with '#!' follows its template lines. Fix: put the extension of the rendered file before the template's own, such as name.sh.tmpl, or, for a name that a tool requires, add it to exclude in melodic-software/standards (components/check-defaults/language-coverage.json) with the reason why it needs no check. Not a fix: a '#!' line for a program that does not run the file.`,
-    )
+    (isPart
+      ? CHECKED
+      : uncovered(
+          "uncovered-template",
+          { file },
+          `its name does not show which type the template renders, and no line that starts with '#!' follows its template lines. Fix: put the extension of the rendered file before the template's own, such as name.sh.tmpl, or, for a name that a tool requires, add it to exclude in melodic-software/standards (components/check-defaults/language-coverage.json) with the reason why it needs no check. Not a fix: a '#!' line for a program that does not run the file.`,
+        ))
   );
 }
 
 function judgeTemplate(context, templateReason) {
   const { file, registry } = context;
-  const rendered = nameOfRendered(file);
+  const rendered = file.replace(TEMPLATE_SUFFIXES_RE, "");
   const { base, ext } = extractNormalizedExtension(rendered);
   const isCovered =
     registry.coveredExtensions.has(ext) || registry.coveredFilenames.has(base.toLowerCase());
@@ -354,10 +350,7 @@ function judgeName(file) {
   if (!UNREADABLE_NAME_RE.test(file)) {
     return undefined;
   }
-  const shown = JSON.stringify(file).replace(
-    /[\u007F-\u009F]/gu,
-    (mark) => `\\u${mark.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  const shown = showControlCharacters(JSON.stringify(file));
   return uncovered(
     "unreadable-file-name",
     { file },

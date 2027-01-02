@@ -79,6 +79,24 @@ test("a YAML file and a file in a folder can leave Markdown out too", async (t) 
   assert.deepEqual(nested.rules, [["unexplained-exclusion", `mail/${CONFIG}`]]);
 });
 
+test("globs in a YAML file can leave Markdown out too", async (t) => {
+  const config = ".markdownlint-cli2.yaml";
+  const files = ["docs/a.md", "README.md"];
+  for (const globs of ['globs: ["!docs/**"]\n', 'globs:\n  - "!docs/**"\n']) {
+    const { rules, stats } = await runGate(t, { files, [config]: globs });
+    assert.deepEqual([rules, stats.checked], [[["unexplained-exclusion", config]], 1], globs);
+  }
+});
+
+test("a pattern cannot start a line of its own in the message", async (t) => {
+  const pattern = "m[a\n::error::text]il/**";
+  for (const options of [{ ignores: [pattern] }, { globs: [`!${pattern}`] }]) {
+    const { findings } = await runGate(t, { files: ["mail/a.md"], [CONFIG]: options });
+    assert.equal(findings.length, 1);
+    assert.doesNotMatch(findings[0].message, /\p{Cc}/u);
+  }
+});
+
 test("a glob in automation.json that leaves Markdown out fails and names the place for a reason", async (t) => {
   const files = ["README.md", "mail/a.md"];
   for (const [settings, pattern] of [
@@ -131,10 +149,11 @@ test("the gate and markdownlint-cli2 agree on the files that a setting leaves ou
   ].map((pattern) => ({ options: { ignores: [pattern] } }));
   const globs = ["!docs/** docs/x.md", "docs/x.md !docs/**", "!docs", "#docs", "!**/one.md"];
   cases.push(...globs.map((extra) => ({ extra })), { options: { globs: ["!docs/**"] } });
-  for (const { options = {}, extra = "" } of cases) {
+  cases.push({ yaml: 'globs: ["!docs/**"]\n' }, { yaml: 'ignores:\n  - "docs/**"\n' });
+  for (const { options = {}, extra = "", yaml } of cases) {
     const contents = {
       ...Object.fromEntries(PAGES.map((page) => [page, "No heading\n"])),
-      [CONFIG]: options,
+      ...(yaml ? { ".markdownlint-cli2.yaml": yaml } : { [CONFIG]: options }),
       [`n/${CONFIG}`]: { ignores: ["one.md"] },
       "rules/.markdownlint.json": { MD013: false },
       "automation.json": automation({ markdownExtraGlobs: extra }),
@@ -152,7 +171,7 @@ test("the gate and markdownlint-cli2 agree on the files that a setting leaves ou
     assert.deepEqual(
       counted,
       PAGES.filter((page) => read.has(page)),
-      JSON.stringify([options, extra]),
+      JSON.stringify([options, extra, yaml]),
     );
   }
 });
