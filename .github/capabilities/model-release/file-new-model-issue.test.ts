@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 
 import {
@@ -96,7 +101,7 @@ function list(key: SourceKey, id: string, text: string = EXCERPTS_OF_2027_01_02[
   const listed = {
     python: text.replace("    Literal[\n", `$&        "${id}",\n`),
     typescript: text.replace("export type Model =\n", `$&  | '${id}'\n`),
-    modelsDev: text.replace('"models":{"claude-opus', `"models":{"${id}":{},"claude-opus`),
+    modelsDev: text.replace('"name":"Anthropic","models":{', `$&"${id}":{},`),
     page: `${text}| Claude API ID | \`${id}\` |\n`,
   }[key];
   assert.notEqual(listed, text, `${id} was added to ${key}`);
@@ -146,6 +151,8 @@ interface FakeIssue {
   created: Record<string, unknown>;
 }
 
+const onePerPage = <T>(items: readonly T[]): T[][] => items.map((item) => [item]);
+
 function createGitHub() {
   const issues: FakeIssue[] = [];
   const writes: string[] = [];
@@ -157,10 +164,10 @@ function createGitHub() {
   };
   const read = (target: string) => {
     const url = new URL(target, "https://api.github.com");
-    if (url.pathname.endsWith("/comments")) return [byNumber(target).comments];
+    if (url.pathname.endsWith("/comments")) return onePerPage(byNumber(target).comments);
     assert.equal(url.searchParams.get("creator"), BOT);
     assert.equal(url.searchParams.get("state"), "all");
-    return [issues.toReversed()];
+    return onePerPage(issues.toReversed());
   };
   const write = (method: string, target: string, body: Record<string, unknown>) => {
     if (target === ISSUES) {
@@ -241,6 +248,7 @@ test("an ID is normalized, and then the whole ID must match", () => {
     ["claude-opus-5-6-think", "claude-opus-5-6"],
     ["claude-opus-5.6-thinking:beta", "claude-opus-5-6"],
     ["claude-saga-1", "claude-saga-1"],
+    ["claude-saga-1-0", "claude-saga-1"],
     ["claude-saga-mini-1-2", "claude-saga-mini-1-2"],
     ["claude-opus-5-6-preview", undefined],
     ["claude-opus-latest", undefined],
@@ -324,7 +332,8 @@ test("a model with limited availability opens no issue and is named in the summa
 
 test("a new model opens one complete issue", async () => {
   const github = createGitHub();
-  await release(github, "claude-opus-5-7");
+  const { summary } = await release(github, "claude-opus-5-7");
+  assert.match(summary, /New: `claude-opus-5-7`\n/u);
   const { body, title, created, comments } = only(github);
   assert.equal(title, "Re-test the global agent rules on Claude Opus 5.7");
   assert.equal(created.type, "Task");
@@ -346,6 +355,7 @@ test("a new model opens one complete issue", async () => {
     order.toSorted((left, right) => left - right),
   );
   assert.match(steps, /Nothing starts by itself/u);
+  assert.ok(section(body, "Context").includes(RUN_URL));
 
   const [comment, ...others] = comments;
   assert.ok(comment !== undefined && others.length === 0);
@@ -366,17 +376,17 @@ test("a day without news writes nothing, and the title does not identify the iss
 test("an issue without the marker is not the issue of this workflow", async () => {
   const github = createGitHub();
   await release(github, "claude-opus-5-7");
-  only(github).body = "Other text about `claude-opus-5-7`";
+  only(github).body = `A quote of another issue: ${only(github).body}`;
   await release(github, "claude-opus-5-7");
   assert.equal(github.issues.length, 2);
 });
 
 test("two models of one day share one issue", async () => {
   const github = createGitHub();
-  await release(github, "claude-opus-5-7", "claude-sonnet-5-7");
+  await release(github, "claude-opus-5-7", "claude-saga-mini-1-2");
   assert.equal(
     only(github).title,
-    "Re-test the global agent rules on Claude Opus 5.7 and Claude Sonnet 5.7",
+    "Re-test the global agent rules on Claude Opus 5.7 and Claude Saga Mini 1.2",
   );
 });
 
@@ -388,7 +398,7 @@ test("two models on different days change the open issue, and only an older vers
   assert.deepEqual(second.writes, [`POST ${target}/comments`, `PATCH ${target}`]);
   const issue = only(github);
   assert.equal(issue.title, "Re-test the global agent rules on Claude Opus 5.7 and Claude Saga 1");
-  assert.match(issue.comments.at(-1)?.body ?? "", /^Claude Saga 1 /u);
+  assert.match(issue.comments.at(-1)?.body ?? "", /^Claude Saga 1 came out\. /u);
   assert.doesNotMatch(issue.body, /Superseded/u);
 
   await release(github, "claude-opus-5-7", "claude-opus-5-8", "claude-saga-1");
@@ -417,6 +427,15 @@ test("an update keeps the decision log that a person wrote", async () => {
   assert.deepEqual(validateIssueBody(body, { type: "task" }), []);
 });
 
+test("a model that a person names in the decision log is still new", async () => {
+  const github = createGitHub();
+  await release(github, "claude-opus-5-7");
+  only(github).body +=
+    "\n<details>\n<summary>Decision log</summary>\n\n- Wait for `claude-opus-6`.\n\n</details>\n";
+  await release(github, "claude-opus-5-7", "claude-opus-6");
+  assert.equal(only(github).title, "Re-test the global agent rules on Claude Opus 6");
+});
+
 test("a new model after the issue was closed opens a new one and leaves the closed one alone", async () => {
   const github = createGitHub();
   await release(github, "claude-opus-5-7");
@@ -429,6 +448,21 @@ test("a new model after the issue was closed opens a new one and leaves the clos
   assert.equal(github.issues.length, 2);
   assert.equal(github.issues[1]?.title, "Re-test the global agent rules on Claude Opus 5.8");
   assert.doesNotMatch(github.issues[1]?.body ?? "", /claude-opus-5-7/u);
+});
+
+test("each earlier issue counts, and a reopened one is used again", async () => {
+  const github = createGitHub();
+  await release(github, "claude-saga-1");
+  const first = only(github);
+  first.state = "closed";
+  await release(github, "claude-opus-5-7");
+  const known = await release(github, "claude-saga-1", "claude-opus-5-7");
+  assert.deepEqual(known.writes, [], "known from the older issue");
+
+  for (const issue of github.issues) issue.state = issue === first ? "open" : "closed";
+  await release(github, "claude-saga-2");
+  assert.equal(first.title, "Re-test the global agent rules on Claude Saga 2");
+  assert.equal(github.issues.length, 2);
 });
 
 test("an old version that reappears writes nothing", async () => {
@@ -478,6 +512,7 @@ test("one source without a model ID fails after the issue for the others was wri
     ["typescript", EXCERPTS_OF_2027_01_02.typescript.replaceAll("| '", "| Name<'")],
     ["modelsDev", "<html>Checking your browser</html>"],
     ["modelsDev", '{"anthropic":{"models":{}}}'],
+    ["modelsDev", "null"],
     ["page", "# Models overview"],
   ] as const) {
     const github = createGitHub();
@@ -530,4 +565,25 @@ test("the sources download at the same time", { timeout: 5000 }, async () => {
     },
   });
   assert.deepEqual(failures, []);
+});
+
+test("the run fails only when a source failed, and names it", (context) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "file-new-model-issue-"));
+  context.after(() => fs.rmSync(directory, { recursive: true }));
+  fs.writeFileSync(path.join(directory, "gh"), "#!/bin/sh\necho '[[]]'\n", { mode: 0o755 });
+  const start = (answers: Record<SourceKey, string>) => {
+    const byUrl = Object.fromEntries(SOURCES.map(({ url }) => [url, textFor(answers, url)]));
+    const stub = `globalThis.fetch = async (url) => new Response(${JSON.stringify(byUrl)}[url]);`;
+    const script = path.join(import.meta.dirname, "file-new-model-issue.ts");
+    const preload = `data:text/javascript,${encodeURIComponent(stub)}`;
+    return spawnSync(process.execPath, ["--import", preload, script], {
+      encoding: "utf8",
+      env: { PATH: directory, GITHUB_REPOSITORY: REPOSITORY, GITHUB_RUN_ID: "1" },
+    });
+  };
+  const good = start(EXCERPTS_OF_2027_01_02);
+  assert.equal(good.status, 0, good.stderr);
+  const bad = start({ ...EXCERPTS_OF_2027_01_02, page: "# Models overview" });
+  assert.equal(bad.status, 1, bad.stderr);
+  assert.match(bad.stdout, /^::error::1 of 4 sources failed: models page: no model ID found\./mu);
 });

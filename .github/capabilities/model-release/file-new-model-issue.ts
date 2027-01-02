@@ -68,8 +68,8 @@ function renderBody(
       "acceptance-criteria": [
         "In this order, for each new model below. Nothing starts by itself.",
         "",
-        "1. [ ] `/doctor prompt-audit` of Claude Code ran on the new model, and its findings are linked here.",
-        `2. [ ] [The test that removes rules](${testGuide}) ran on the new model, and its result is linked here.`,
+        "1. [ ] `/doctor prompt-audit` of Claude Code ran on the new model, and its findings are linked in a comment.",
+        `2. [ ] [The test that removes rules](${testGuide}) ran on the new model, and its result is linked in a comment.`,
         "3. [ ] The owner approved each removal of a rule.",
       ].join("\n"),
       context: [
@@ -98,10 +98,9 @@ function hasActionRequired(gh: GhApi, issue: string): boolean {
     .some(({ body, user }) => user?.login === AUTHOR && body.startsWith(ACTION_REQUIRED_HEADING));
 }
 
-function readDecisionLog(issue: TrackedIssue | undefined): string | undefined {
-  const heading = sectionHeading("decision-log");
-  return parseBodySections(issue?.body ?? "").find((section) => section.heading === heading)
-    ?.content;
+function readSection(body: string, id: "context" | "decision-log"): string | undefined {
+  const heading = sectionHeading(id);
+  return parseBodySections(body).find((section) => section.heading === heading)?.content;
 }
 
 function applyChange(
@@ -112,10 +111,10 @@ function applyChange(
 ): void {
   const issues = `repos/${options.repository}/issues`;
   const { added, openIssue } = change;
-  const decisionLog = readDecisionLog(tracked.find(({ number }) => number === openIssue));
+  const openBody = tracked.find(({ number }) => number === openIssue)?.body ?? "";
   const text = {
     title: `Re-test the global agent rules on ${nameAll(change.current)}`,
-    body: renderBody(change, options, decisionLog),
+    body: renderBody(change, options, readSection(openBody, "decision-log")),
   };
   let number = openIssue;
   if (number === undefined) {
@@ -155,7 +154,7 @@ export async function fileNewModelIssue(
     tracked.map(({ number, state, body }) => ({
       number,
       isOpen: state === "open",
-      models: parseModels(listIdsInMarkdown(body)),
+      models: parseModels(listIdsInMarkdown(readSection(body, "context") ?? "")),
       hasActionRequired:
         state === "open" && hasActionRequired(gh, `repos/${repository}/issues/${String(number)}`),
     })),
@@ -177,7 +176,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   report(summary);
   if (failures.length > 0) {
     failRun(
-      `${String(failures.length)} of ${String(SOURCES.length)} sources failed: ${failures.join("; ")}. The others were compared. Fix: if the next run fails too, correct the address or the pattern of that source in .github/capabilities/model-release/detect-models.ts. Removing the source is not a fix.`,
+      `${String(failures.length)} of ${String(SOURCES.length)} sources failed: ${failures.join("; ")}. The sources that answered were compared. Fix: if the next run fails too, correct the address or the pattern of that source in .github/capabilities/model-release/detect-models.ts. Removing the source is not a fix.`,
     );
   }
 }

@@ -17,7 +17,7 @@ interface Reading {
   readonly download: { readonly text: string } | { readonly failure: string };
 }
 
-const DROPPED_SUFFIXES = /(?:-(?:\d{8}|v\d+|fast|think|thinking))+$/u;
+const DROPPED_SUFFIXES = /(?:-(?:\d{8}|v\d+|0|fast|think|thinking))+$/u;
 const MODEL_ID = /^claude-(?<name>[a-z]+(?:-[a-z]+)*)-(?<major>\d{1,2})(?:-(?<minor>\d{1,2}))?$/u;
 
 const findIds = (pattern: RegExp) => (text: string) =>
@@ -51,7 +51,7 @@ export const SOURCES: readonly Source[] = [
   },
   {
     name: "models page",
-    url: "https://platform.claude.com/docs/en/about-claude/models/overview.md",
+    url: "https://platform.claude.com/docs/en/models/overview.md",
     provesAvailability: true,
     listIds: listIdsInMarkdown,
   },
