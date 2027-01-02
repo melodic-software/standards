@@ -1,9 +1,12 @@
-import { OWN_ACTION_REFS } from "../../github-actions-conventions/first-party-refs.mjs";
+import {
+  DEFAULT_BRANCH_REF,
+  OWN_ACTION_REFS,
+} from "../../github-actions-conventions/first-party-refs.mjs";
 import { isMapping } from "../policy-input.mjs";
 import { finding, MAIN_FLOAT_PREFIX } from "./constants.mjs";
 
 const FLOATING_SHARED_ACTION = new RegExp(
-  `^melodic-software/ci-workflows/(?<path>\\.github/actions/.+)@(?:${OWN_ACTION_REFS.join("|")})$`,
+  `^melodic-software/ci-workflows/(?<path>\\.github/actions/.+)@(?:${[...OWN_ACTION_REFS, DEFAULT_BRANCH_REF].join("|")})$`,
   "iu",
 );
 

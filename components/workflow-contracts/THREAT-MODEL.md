@@ -57,8 +57,9 @@ only at their reviewed Git revision.
    listed in that contract's `approvedShas`; any other ref, an unlisted SHA
    included, is refused. The analyzer performs no network access.
 5. Repository-local calls are left to actionlint, which reads the called file.
-6. Each call of a shared `ci-workflows` action at `@v1` or `@main` is matched to the
-   inputs and outputs that `approvedActionContracts` lists. This keeps the list
+6. Each call of a shared `ci-workflows` action at `@v1` is matched to the
+   inputs and outputs that `approvedActionContracts` lists. So is a call at
+   `@main`, which the `require-sha-pins` ratchet refuses. This keeps the list
    that `ci-workflows` compares its changes with complete; it admits no secret
    and no permission.
 7. Findings and the process exit status cross back to CI. No repository file,
@@ -94,8 +95,9 @@ not duplicate those changing inventories.
   branch protection are the control for that content, accepted by the owner's
   decision to float first-party reusable workflows.
 - First-party composite actions a caller names directly are written `@v1`, which
-  moves only after a canary run. The analyzer also accepts `@main`, which runs
-  whatever that branch points to. A ci-workflows action change reaches a caller
+  moves only after a canary run. The
+  [`require-sha-pins`](../policy-ratchets/README.md#rules) ratchet, not this
+  analyzer, refuses `@main`. A ci-workflows action change reaches a caller
   with no standards review of the action (owner decision). An action contract
   covers names only, not what the action does.
 - An approved SHA is judged against its path's current contract, not the one it

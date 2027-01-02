@@ -32,7 +32,7 @@ Every cross-repository reusable workflow requires an entry in `policy.json#appro
 
 ## Shared action contracts
 
-`policy.json#approvedActionContracts` lists each `ci-workflows` action that some repository calls at `@v1` or `@main`, with the inputs its callers pass (`allowedInputs`) and the outputs they read (`allowedOutputs`). `ci-workflows` cannot read private callers, so it treats this list as one more caller and refuses a change that would break it. A call that the list does not cover fails as `action-contract`, in a workflow and in the repository's own `.github/actions/**/action.yml`.
+`policy.json#approvedActionContracts` lists each `ci-workflows` action that some repository calls at `@v1`, with the inputs its callers pass (`allowedInputs`) and the outputs they read (`allowedOutputs`). A call at `@main`, which [`require-sha-pins`](../policy-ratchets/README.md#rules) refuses, is checked too. `ci-workflows` cannot read private callers, so it treats this list as one more caller and refuses a change that would break it. A call that the list does not cover fails as `action-contract`, in a workflow and in the repository's own `.github/actions/**/action.yml`.
 
 - The list is public: write no repository name in it. An entry says only that some repository uses that name.
 - Whether an input is required stays in the action. A call pinned to a commit is not checked, because a later change does not reach it.

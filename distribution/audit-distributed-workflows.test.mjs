@@ -184,7 +184,7 @@ test("a caller that names a missing ref, workflow or action fails", OPTIONS, (t)
     assert.match(findings[0], problem);
   }
 
-  const action = "melodic-software/ci-workflows/.github/actions/gone@main";
+  const action = "melodic-software/ci-workflows/.github/actions/gone@v1";
   const steps = {
     alone: `      - name: Recover\n        uses: ${action}\n`,
     parallel: `      - parallel:\n          - name: Recover\n            uses: ${action}\n`,
@@ -203,7 +203,7 @@ jobs:
 ${step}`,
     });
     assert.equal(findings.length, 1);
-    assert.match(findings[0], /\.github\/actions\/gone does not exist at main/u);
+    assert.match(findings[0], /\.github\/actions\/gone does not exist at v1/u);
   }
 });
 
@@ -312,7 +312,7 @@ jobs:
   ci-status:
     name: CI Status
     steps:
-      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
+      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@v1
 `;
 
 function fleetFixture(t) {

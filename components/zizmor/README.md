@@ -111,7 +111,10 @@ The local check-cmd takes this file from origin's default branch, as last fetche
 in the standards clone (`STANDARDS_DIR`, else
 `<ghq root>/github.com/melodic-software/standards`). Without `--config`, zizmor
 finds no config in a repository that keeps no copy and audits under its own
-defaults, which flag every first-party `@main` ref.
+defaults, which flag every first-party `@v1` ref.
+
+`ref-pin` accepts any tag or branch, so zizmor cannot tell `@v1` from `@main`. The
+[`require-sha-pins`](../policy-ratchets/README.md#rules) ratchet refuses `@main`.
 
 ## Fleet sweep
 
@@ -185,7 +188,7 @@ action or workflow.
 ## Verification
 
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
-and `fixtures/`. A first-party reusable and a first-party composite action on `@main` and `@v1`, a
+and `fixtures/`. A first-party reusable and a first-party composite action on `@v1`, a
 GitHub action and a third-party action pinned to a commit, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
 synced ignored callers, while the same trigger in another file fails. A vendor or third-party

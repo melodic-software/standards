@@ -213,6 +213,18 @@ test("an allow comment exempts the named rule, except in workflow and action fil
   }
 });
 
+test("an allow comment does not exempt a rule that judges the file name", async (t) => {
+  const allow = (id) => `# literal-ban: allow ${id} false-positive: checks the message\n`;
+  const findings = await scanFixture(t, {
+    ".github/scripts/report-v2.sh": allow("internal-version-qualifier"),
+    ".github/workflows/actions.lock": allow("workflow-lockfile"),
+  });
+  assert.deepEqual(
+    new Set(findings.map(({ rule }) => rule)),
+    new Set(POLICY.rules.filter(({ target }) => target === "path").map(({ id }) => id)),
+  );
+});
+
 test("floating-runner-latest recognizes runner expressions, inline values and lists", () => {
   const rules = compileRules(POLICY).filter(({ id }) => id === "floating-runner-latest");
   for (const [text, expected] of [
