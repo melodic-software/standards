@@ -198,6 +198,15 @@ test("a change that every version accepts passes, and each version runs the thre
   assert.equal(stdout.match(/^the untouched template, .*: fail,/gmu)?.length, 4);
 });
 
+test("two references to one version run its texts once and name both users", () => {
+  const template = RULES_OF_2446.template.replace("In a few sentences.", "In two sentences.");
+  const { status, stdout, stderr } = check(RULES_OF_2446, { [TEMPLATE]: template });
+  assert.equal(status, 0, stdout + stderr);
+  const users = "each repository with the synced caller and melodic-software/ci-workflows";
+  assert.ok(stdout.startsWith(`PR Check Contract ${currentVersion}, used in ${users}\n`), stdout);
+  assert.equal(stdout.match(/^the untouched template, .*: fail,/gmu)?.length, 2);
+});
+
 test("rules that let the untouched template pass fail", () => {
   const { status, stdout, stderr } = check(
     RULES_OF_2446,

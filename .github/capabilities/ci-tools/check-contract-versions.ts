@@ -98,10 +98,17 @@ function checkOutVersions(standards: string, directory: string): Version[] {
     listCalledRefs(standards).map((ref) => [ref, "each repository with the synced caller"]),
   );
   if (users.size > 0) users.set("main", CI_WORKFLOWS);
-  return [...users].map(([ref, user], index) => {
+  const versions = new Map<string, Version>();
+  for (const [index, [ref, user]] of [...users].entries()) {
     const checkout = path.join(directory, String(index));
-    return { commit: checkOutRef(ref, checkout), checkout, users: user };
-  });
+    const commit = checkOutRef(ref, checkout);
+    const known = versions.get(commit);
+    versions.set(
+      commit,
+      known ? { ...known, users: `${known.users} and ${user}` } : { commit, checkout, users: user },
+    );
+  }
+  return [...versions.values()];
 }
 
 function answerPullRequest({ body, template }: ContractCase): string {
