@@ -183,7 +183,8 @@ action of any other publisher needs a full SHA.
 
 The check goes one level down. A Docker image that an action names under
 `runs.image` is not checked. A called action that cannot be read fails the run without an
-issue, because its nested actions are unknown.
+issue, because its nested actions are unknown. The same goes for a file that is not a valid
+action or workflow.
 
 ## Verification
 

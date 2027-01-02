@@ -129,7 +129,7 @@ test("an unpinned nested action of a private repository reaches only its issue, 
         '  *expression=v1:*) echo "planted: secret-app not found" >&2; exit 1 ;;',
         "esac",
       ],
-      pins: `case "$*" in *called-actions*) printf '[{"ident":"unpinned-uses","locations":[{"symbolic":{"kind":"Primary","key":{"Local":{"verbatim_path":"%s"}}},"concrete":{"location":{"start_point":{"row":0}},"feature":"planted/nested@v1"}}]}]' "$(find "\${10}" -name action.yml)"; exit 14 ;; *) echo "[]" ;; esac`,
+      pins: `for last in "$@"; do :; done; case "$*" in *called-actions*) printf '[{"ident":"unpinned-uses","locations":[{"symbolic":{"kind":"Primary","key":{"Local":{"verbatim_path":"%s"}}},"concrete":{"location":{"start_point":{"row":0}},"feature":"planted/nested@v1"}}]}]' "$(find "$last" -name action.yml)"; exit 14 ;; *) echo "[]" ;; esac`,
     },
     { PUBLIC_TOKEN: "public", WORKFLOW_TEXT: PRIVATE_CALLER },
   );

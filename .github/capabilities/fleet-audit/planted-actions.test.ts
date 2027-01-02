@@ -41,6 +41,13 @@ runs:
     - uses: ${uses}
 `;
 
+const CALLED_SCRIPT = `name: called
+description: called
+runs:
+  using: node24
+  main: index.js
+`;
+
 function auditPlanted(
   t: TestContext,
   workflow: string,
@@ -147,15 +154,30 @@ test(
   },
 );
 
+test(
+  "a called action with an invalid file fails the run, also beside a valid one",
+  needsZizmor,
+  (t) => {
+    const workflow = `${workflowCalling(`acme/called@${SHA}`)}      - uses: acme/broken@${NESTED_SHA}\n`;
+    const run = auditPlanted(t, workflow, {
+      called: {
+        [`${SHA}:action.yml`]: CALLED_SCRIPT,
+        [`${NESTED_SHA}:action.yml`]: "name: broken\n",
+      },
+    });
+    assert.equal(run.result?.passed, false, run.log);
+  },
+);
+
 test("an action version with a published advisory is reported, the fixed version is not", {
   skip: needsZizmor.skip || (PUBLIC_TOKEN === "" && "PUBLIC_TOKEN is not set"),
 }, (t) => {
   const audit = (pin: string) =>
     auditPlanted(t, workflowCalling(`tj-actions/changed-files@${pin}`), {
       online: true,
-      called: { [`${pin.slice(0, 40)}:action.yml`]: "name: called\n" },
+      called: { [`${pin.slice(0, 40)}:action.yml`]: CALLED_SCRIPT },
     });
-  const vulnerable = audit("a284dc1814e3fd07f2e34267fc8f81227ed29fb8 # v45.0.7");
+  const vulnerable = audit("4edd678ac3f81e2dc578756871e4d00c19191daf # v45.0.4");
   assert.deepEqual(vulnerable.result?.failedChecks, ["Audit with zizmor"], vulnerable.log);
   assert.match(vulnerable.log, /::error::zizmor: known-vulnerable-actions: /u);
   const fixed = audit("2f7c5bfce28377bc069a65ba478de0a74aa0ca32 # v46.0.1");
