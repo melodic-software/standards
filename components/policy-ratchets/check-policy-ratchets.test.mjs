@@ -635,7 +635,7 @@ jobs:
       PACKED_ENV: \${{ format('{0}:{1}', a, b) }}
     steps:
       - if: \${{ inputs.msg == 'format(''{0}:{1}'', a, b)' && inputs.format('{0}:{1}', a, b) == '' }}
-        uses: melodic-software/ci-workflows/.github/actions/sample@main
+        uses: melodic-software/ci-workflows/.github/actions/sample@v1
         with:
           options-json: \${{ format('{{"a":"{0}","b":"{1}"}}', x, y) }}
       - run: |
