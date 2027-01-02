@@ -122,9 +122,9 @@ Checks:
   only regressions, crashes, security defects, or unmet acceptance criteria as
   blocking (`🔴 Important`); route speculative grammar edge cases on heuristic
   parsers as non-blocking (`🟡 Nit`) for a single follow-up hardening issue.
-- Apply the four-axis default policy (**Risk**, **Architecture**,
-  **Decisions**, **Break-glass**). Judge a change of a review rule by what it
-  means, not by its path: a looser review rule or merge rule waits for the owner
+- Apply the default policy (**Risk**, **Architecture**, **Decisions**). Judge a
+  change of a review rule by what it means, not by its path: a looser review rule
+  or merge rule waits for the owner
   (`standards/review/policy-defaults.md#policy-cascade-and-file-conventions`).
 
 ## Security lane scope
