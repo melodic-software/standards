@@ -74,6 +74,32 @@ test("committed runner-roles.json conforms to runner-roles.schema.json and schem
   });
   assert.equal(validate(agentMissingSecretGroups), false);
 
+  const selfHostedAgentAmbientOnly = withRole(manifest, "SELF_HOSTED_AGENT", (entry) => {
+    delete entry.allowedSecretGroups;
+  });
+  assert.equal(validate(selfHostedAgentAmbientOnly), true);
+
+  const selfHostedAgentSpillover = withRole(manifest, "SELF_HOSTED_AGENT", (entry) => {
+    entry.spilloverEligible = true;
+    entry.capabilities.spilloverEligible = true;
+  });
+  assert.equal(validate(selfHostedAgentSpillover), false);
+
+  const selfHostedAgentGeneralCreds = withRole(manifest, "SELF_HOSTED_AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.equal(validate(selfHostedAgentGeneralCreds), false);
+
+  const selfHostedAgentControlPlane = withRole(manifest, "SELF_HOSTED_AGENT", (entry) => {
+    entry.allowedSecretGroups = ["controlPlaneCredentials"];
+  });
+  assert.equal(validate(selfHostedAgentControlPlane), false);
+
+  const selfHostedAgentWrongBoundary = withRole(manifest, "SELF_HOSTED_AGENT", (entry) => {
+    entry.capabilities.trustBoundary = "soc2-ephemeral-vm-spillover";
+  });
+  assert.equal(validate(selfHostedAgentWrongBoundary), false);
+
   const buildWithSecretGroups = withRole(manifest, "BUILD", (entry) => {
     entry.allowedSecretGroups = ["modelCredentials"];
   });
@@ -201,6 +227,53 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
     /AGENT role must declare credentialsAllowed: false/u,
   );
 
+  const selfHostedAgentAmbientOnly = withRole(base, "SELF_HOSTED_AGENT", (entry) => {
+    delete entry.allowedSecretGroups;
+  });
+  assert.doesNotThrow(() => validateRunnerRolesManifest(selfHostedAgentAmbientOnly));
+
+  const selfHostedAgentSpillover = withRole(base, "SELF_HOSTED_AGENT", (entry) => {
+    entry.spilloverEligible = true;
+    entry.capabilities.spilloverEligible = true;
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(selfHostedAgentSpillover),
+    /SELF_HOSTED_AGENT role must declare spilloverEligible: false/u,
+  );
+
+  const selfHostedAgentGeneralCreds = withRole(base, "SELF_HOSTED_AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(selfHostedAgentGeneralCreds),
+    /SELF_HOSTED_AGENT role must declare credentialsAllowed: false/u,
+  );
+
+  const selfHostedAgentControlPlane = withRole(base, "SELF_HOSTED_AGENT", (entry) => {
+    entry.allowedSecretGroups = ["controlPlaneCredentials"];
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(selfHostedAgentControlPlane),
+    /SELF_HOSTED_AGENT role must restrict allowedSecretGroups strictly to \['modelCredentials'\]/u,
+  );
+
+  const selfHostedAgentWrongBoundary = withRole(base, "SELF_HOSTED_AGENT", (entry) => {
+    entry.capabilities.trustBoundary = "immutable-hosted";
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(selfHostedAgentWrongBoundary),
+    /capabilities\.trustBoundary must be dedicated-self-hosted/u,
+  );
+
+  const missingSelfHostedAgent = structuredClone(base);
+  missingSelfHostedAgent.roles = missingSelfHostedAgent.roles.filter(
+    (item) => item.role !== "SELF_HOSTED_AGENT",
+  );
+  assert.throws(
+    () => validateRunnerRolesManifest(missingSelfHostedAgent),
+    /missing canonical role SELF_HOSTED_AGENT/u,
+  );
+
   const duplicatedAcrossGroups = structuredClone(base);
   duplicatedAcrossGroups.secretGroups.controlPlaneCredentials.secrets.push("ANTHROPIC_API_KEY");
   assert.throws(
@@ -227,7 +300,7 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
 test("runner-roles.mjs CLI supports --root and fails cleanly on invalid arguments", () => {
   const rootRun = runCli("--root", ROOT);
   assert.equal(rootRun.status, 0, rootRun.stderr || rootRun.stdout);
-  assert.match(rootRun.stdout, /5 role\(s\) valid/u);
+  assert.match(rootRun.stdout, /6 role\(s\) valid/u);
 
   const missingArg = runCli("--manifest");
   assert.notEqual(missingArg.status, 0);

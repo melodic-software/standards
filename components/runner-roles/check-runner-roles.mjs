@@ -21,6 +21,7 @@ export const DEFAULT_RUNNER_ROLES_PATH = path.join(import.meta.dirname, "runner-
 const LIGHT_FALLBACK = "ubuntu-slim";
 const STANDARD_FALLBACK = "ubuntu-24.04";
 const ARM_FALLBACK = "ubuntu-24.04-arm";
+const SELF_HOSTED_AGENT_FALLBACK = "self-hosted-agent";
 const SMALL_MACHINE_MINUTES = 15;
 const LIGHT_FALLBACKS = new Set([LIGHT_FALLBACK, STANDARD_FALLBACK]);
 
@@ -37,6 +38,7 @@ export const CHOSEN_ROLE_EXPRESSIONS = new Set([
   CHOSEN_ROLE_PUBLIC_ARM_EXPRESSION,
   CHOSEN_ROLE_ARM_STANDARD_EXPRESSION,
 ]);
+export const AGENT_RUNNER_LABEL_EXPRESSION = `\${{ inputs.runner-label || vars.RUNNER_ROLE_AGENT || '${STANDARD_FALLBACK}' }}`;
 const CHOSEN_ROLE_STATIC_FALLBACK =
   /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| '([^']+)' \}\}$/u;
 const CHOSEN_ROLE_PREFIX =
@@ -203,12 +205,28 @@ function isPlatformCheck(job, text, isPublic) {
   );
 }
 
-function readRole(job, isPublic, catalog) {
+function declaresWorkflowCallInput(workflow, inputName) {
+  return (
+    isMap(workflow?.on?.workflow_call?.inputs) &&
+    Object.hasOwn(workflow.on.workflow_call.inputs, inputName)
+  );
+}
+
+function readRole(workflow, job, isPublic, catalog) {
   const { roles } = catalog;
   const roleNames = [...roles.keys()];
   const text = typeof job["runs-on"] === "string" ? job["runs-on"] : "";
   if (CHOSEN_ROLE_EXPRESSIONS.has(text)) {
     return { role: CALLER_CHOICE };
+  }
+  if (
+    text === AGENT_RUNNER_LABEL_EXPRESSION &&
+    declaresWorkflowCallInput(workflow, "runner-label")
+  ) {
+    const traits = roles.get("AGENT");
+    if (traits) {
+      return { role: { label: "AGENT", traits } };
+    }
   }
   const chosenStatic = CHOSEN_ROLE_STATIC_FALLBACK.exec(text);
   if (chosenStatic) {
@@ -237,7 +255,7 @@ function readRole(job, isPublic, catalog) {
     return { role: null };
   }
   return {
-    problem: `has runs-on ${JSON.stringify(job["runs-on"])}, which names no runner role; write \${{ vars.RUNNER_ROLE_<ROLE> || '${LIGHT_FALLBACK}' }} for LIGHT/HOSTED_LIGHT or '${STANDARD_FALLBACK}' for BUILD/AGENT/HOSTED_BUILD`,
+    problem: `has runs-on ${JSON.stringify(job["runs-on"])}, which names no runner role; write \${{ vars.RUNNER_ROLE_<ROLE> || '${LIGHT_FALLBACK}' }} for LIGHT/HOSTED_LIGHT, '${STANDARD_FALLBACK}' for BUILD/AGENT/HOSTED_BUILD, or '${SELF_HOSTED_AGENT_FALLBACK}' for SELF_HOSTED_AGENT`,
   };
 }
 
@@ -313,8 +331,7 @@ function forwardsDeclaredRole(workflow, job, role) {
   return (
     FORWARDED_RUNNER_ROLE.test(String(role ?? "")) &&
     INTERNAL_HELPER_WORKFLOW.test(String(job.uses ?? "")) &&
-    isMap(workflow?.on?.workflow_call?.inputs) &&
-    Object.hasOwn(workflow.on.workflow_call.inputs, "runner-role")
+    declaresWorkflowCallInput(workflow, "runner-role")
   );
 }
 
@@ -340,7 +357,7 @@ function jobProblems(workflow, job, isPublic, catalog) {
   if (typeof job.uses === "string") {
     return callProblems(workflow, job, catalog);
   }
-  const { problem, role } = readRole(job, isPublic, catalog);
+  const { problem, role } = readRole(workflow, job, isPublic, catalog);
   if (problem) {
     return [problem];
   }

@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  AGENT_RUNNER_LABEL_EXPRESSION,
   CHOSEN_ROLE_EXPRESSIONS,
   checkRunnerRoles,
   DEFAULT_RUNNER_ROLES_PATH,
@@ -31,6 +32,7 @@ const VALID_PRIVATE_VARS = {
   RUNNER_ROLE_LIGHT: "ubuntu-slim",
   RUNNER_ROLE_BUILD: "ubuntu-24.04-arm",
   RUNNER_ROLE_AGENT: "ubuntu-24.04-arm",
+  RUNNER_ROLE_SELF_HOSTED_AGENT: "self-hosted-agent",
   RUNNER_ROLE_HOSTED_LIGHT: "ubuntu-slim",
   RUNNER_ROLE_HOSTED_BUILD: "ubuntu-24.04",
 };
@@ -41,6 +43,7 @@ test("loadRunnerRolesCatalog reads runner-roles.json from its own component dire
   assert.ok(catalog.roles.has("LIGHT"));
   assert.ok(catalog.roles.has("BUILD"));
   assert.ok(catalog.roles.has("AGENT"));
+  assert.ok(catalog.roles.has("SELF_HOSTED_AGENT"));
   assert.ok(catalog.roles.has("HOSTED_LIGHT"));
   assert.ok(catalog.roles.has("HOSTED_BUILD"));
   assert.ok(catalog.modelSecrets.has("ANTHROPIC_API_KEY"));
@@ -71,6 +74,16 @@ test("checkRunnerRoles accepts valid roles, fallbacks, model secrets on AGENT, a
         "    environment: agent-sandbox",
         "    env:",
         `      KEY: ${expr("secrets.ANTHROPIC_API_KEY")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  self-hosted-agent:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    env:",
+        `      KEY: ${expr("secrets.GEMINI_API_KEY")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  self-hosted-agent-local-session:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
         "    steps:",
         "      - run: echo ok",
         "  deploy:",
@@ -159,6 +172,20 @@ test("checkRunnerRoles flags bad roles, fallbacks, secrets, permissions, environ
         `      KEY: ${expr("secrets.APP_PRIVATE_KEY")}`,
         "    steps:",
         "      - run: echo bad",
+        "  self-hosted-agent-control-secret:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'self-hosted-agent'")}`,
+        "    permissions:",
+        "      contents: read",
+        "    env:",
+        `      KEY: ${expr("secrets.APP_PRIVATE_KEY")}`,
+        "    steps:",
+        "      - run: echo bad",
+        "  self-hosted-agent-bad-fallback:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_SELF_HOSTED_AGENT || 'ubuntu-24.04'")}`,
+        "    permissions:",
+        "      contents: read",
+        "    steps:",
+        "      - run: echo bad",
         "  caller:",
         "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1",
         "    with:",
@@ -205,6 +232,20 @@ test("checkRunnerRoles flags bad roles, fallbacks, secrets, permissions, environ
       assert.ok(
         messages.some(
           (m) => m.includes("agent-control-secret") && m.includes("secret APP_PRIVATE_KEY"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) =>
+            m.includes("self-hosted-agent-control-secret") && m.includes("secret APP_PRIVATE_KEY"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) =>
+            m.includes("self-hosted-agent-bad-fallback") &&
+            m.includes("falls back to 'ubuntu-24.04'") &&
+            m.includes("SELF_HOSTED_AGENT falls back to 'self-hosted-agent'"),
         ),
       );
       assert.ok(
@@ -394,6 +435,76 @@ test("checkRunnerRoles permits public ARM64 fallback expressions for caller-chos
           (m) => m.includes("over-timeout") && m.includes("timeout-minutes of 15 or less"),
         ),
       );
+    },
+  );
+});
+
+test("checkRunnerRoles permits AGENT runner-label override only in workflow_call workflows declaring runner-label and enforces AGENT invariants", () => {
+  const validWorkflow = [
+    "name: Execute Agent",
+    "on:",
+    "  workflow_call:",
+    "    inputs:",
+    "      runner-label:",
+    "        type: string",
+    '        default: ""',
+    "permissions:",
+    "  contents: read",
+    "jobs:",
+    "  run-agent:",
+    `    runs-on: ${AGENT_RUNNER_LABEL_EXPRESSION}`,
+    "    environment: agent-sandbox",
+    "    timeout-minutes: 90",
+    "    env:",
+    `      KEY: ${expr("secrets.GEMINI_API_KEY")}`,
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n");
+
+  withTempWorkflows({ "_execute-agent.yml": validWorkflow }, (root) => {
+    assert.deepEqual(
+      checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS }).findings,
+      [],
+    );
+    assert.deepEqual(checkRunnerRoles({ root, isPublic: true }).findings, []);
+  });
+
+  withTempWorkflows(
+    {
+      "_execute-agent.yml": validWorkflow
+        .replace("secrets.GEMINI_API_KEY", "secrets.APP_PRIVATE_KEY")
+        .replace("contents: read", "contents: write"),
+    },
+    (root) => {
+      const messages = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      }).findings.map((finding) => finding.message);
+      assert.equal(messages.length, 1);
+      assert.match(messages[0], /contents: write/u);
+      assert.match(messages[0], /secret APP_PRIVATE_KEY/u);
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "dispatch.yml": validWorkflow.replace("workflow_call:", "workflow_dispatch:"),
+      "undeclared.yml": validWorkflow.replace(
+        '      runner-label:\n        type: string\n        default: ""\n',
+        "",
+      ),
+      "hosted-override.yml": validWorkflow.replace(
+        AGENT_RUNNER_LABEL_EXPRESSION,
+        expr("inputs.runner-label || vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04'"),
+      ),
+    },
+    (root) => {
+      const { findings } = checkRunnerRoles({ root, isPublic: false, checkVariables: false });
+      assert.equal(findings.length, 3);
+      for (const finding of findings) {
+        assert.match(finding.message, /names no runner role/u);
+      }
     },
   );
 });
