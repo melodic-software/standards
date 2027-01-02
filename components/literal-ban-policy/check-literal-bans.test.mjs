@@ -63,7 +63,7 @@ jobs:
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
 labels:
-  - agent-ready
+  - run:implement
 body:
   - type: textarea
     attributes:
