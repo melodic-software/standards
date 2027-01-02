@@ -27,7 +27,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 
 GitHub displays checks as `<caller job name or id> / <called job name or id>`:
 
-- Caller job id = full slot name (`pr-review`); called job id = engine/unit (`claude`, `check-linux`).
+- Caller job id = name of the called workflow: full slot name (`pr-review`), or a private workflow without its prefix (`ci` calls `_ci.yml`); called job id = engine/unit (`claude`, `check-linux`).
 - Other job ids and activity names: kebab-case, verb-first, not starting with a lifecycle phase (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
 - Job `name:`: Title Case honoring `displayWords` (expressions stay intact).
 - Step `name:`: sentence case honoring `properNouns`, acronyms, mixed-case names, and leading lowercase tool/identifier names (backticks and `${{ }}` skipped).
