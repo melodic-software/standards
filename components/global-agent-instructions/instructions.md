@@ -7,7 +7,7 @@
 - **Domain modeling:** Model first; make invalid states unrepresentable.
 - **Generalization:** State rules and terms at the highest actionable level of abstraction. Treat examples as non-normative.
 - **Modularity:** Build cohesive, loosely coupled, deep modules; hide design decisions likely to change. Design for extension; build each extension at its first real use.
-- **Reuse:** Before building, check the platform, then the organization, for work that holds up. Keep a single source of truth per fact and one standard per task; reference, don't copy.
+- **Reuse:** Before building, check the platform, then the organization, for work that holds up. Keep a single source of truth per fact and one standard per task; reference, don't copy. Reusable CLIs belong as modules in the shared tools repository, provisioned onto `PATH`, never as ad-hoc scripts in cache or scratch directories.
 - **Simplicity:** Eliminate accidental complexity; subtract before adding; YAGNI.
 - **User experience:** Put every consumer, human or agent, before implementation convenience.
 
