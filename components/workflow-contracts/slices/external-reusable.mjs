@@ -130,13 +130,10 @@ function callerGrantError(job, contract, workflow) {
 }
 
 function secretsError(inputs, secrets, contract) {
-  const staging = inputs["context-only"];
-  if (staging !== undefined && typeof staging !== "boolean") {
-    return "context-only must be a literal boolean so the caller's secret boundary is known";
-  }
+  const withoutSecrets = contract.modesWithoutSecrets?.has(inputs.mode);
   return exactMapsError(
     secrets,
-    staging ? [{}] : contract.allowedSecrets,
+    withoutSecrets ? [{}] : contract.allowedSecrets,
     "reusable workflow secrets",
   );
 }

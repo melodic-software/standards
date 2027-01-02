@@ -99,6 +99,9 @@ function buildReusableWorkflowContract(
     ...(contract.roles ? { roles: new Set(contract.roles) } : {}),
     ...(contract.roleDefault ? { roleDefault: true } : {}),
     allowedInputs: new Set(contract.allowedInputs),
+    ...(contract.modesWithoutSecrets
+      ? { modesWithoutSecrets: new Set(contract.modesWithoutSecrets) }
+      : {}),
     allowedSecrets: freezeMaps(secretMaps),
     ...(contract.allowedCallerPermissions
       ? { allowedCallerPermissions: freezeMaps(callerPermissionMaps) }
@@ -112,6 +115,11 @@ function buildReusableWorkflowContract(
 }
 
 function parseReusableWorkflowContract(reference, contract, secretPresets) {
+  if (contract.modesWithoutSecrets && !contract.allowedInputs.includes("mode")) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference} requires the mode input for modesWithoutSecrets`,
+    );
+  }
   if (/\/_[^/]+\.ya?ml$/u.test(reference)) {
     throw new ConfigurationError(
       `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,

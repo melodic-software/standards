@@ -7,7 +7,6 @@
       "roleDefault": true,
       "allowedInputs": [
         "capability",
-        "context-only",
         "mode",
         "task-instructions",
         "issue-artifact-ref",
@@ -16,6 +15,7 @@
         "role",
         "options-json"
       ],
+      "modesWithoutSecrets": ["context-only"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
         { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },

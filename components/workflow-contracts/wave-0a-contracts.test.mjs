@@ -306,22 +306,22 @@ test("only explicit context staging omits model secrets and refuses credentials"
     },
   };
   const credential = { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` };
-  for (const [flag, secrets, valid] of [
-    [true, {}, true],
-    [true, credential, false],
-    [false, {}, false],
-    [false, credential, true],
+  for (const [mode, secrets, valid] of [
+    ["context-only", {}, true],
+    ["context-only", credential, false],
+    ["readonly", {}, false],
+    ["readonly", credential, true],
     [undefined, {}, false],
     [undefined, credential, true],
-    ["true", {}, false],
-    [`\${{ inputs.stage }}`, credential, false],
+    [`\${{ inputs.mode }}`, {}, false],
+    [`\${{ inputs.mode }}`, credential, true],
   ]) {
-    const inputs = flag === undefined ? {} : { "context-only": flag };
+    const inputs = mode === undefined ? {} : { mode };
     const findings = await auditCapabilityCaller({ ...call, inputs, secrets });
     assert.equal(
       findings.some(({ rule }) => rule === "reusable-workflow-contract"),
       !valid,
-      JSON.stringify({ flag, secrets, findings }),
+      JSON.stringify({ mode, secrets, findings }),
     );
   }
 });
