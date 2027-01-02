@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { listExternalUses } from "#components/workflow-contracts/external-uses.mts";
 
 import { OWNER } from "../shared/github.ts";
-import { checkOutStandards, git } from "./check-callers.ts";
+import { type Caller, checkOutStandards, clonePublicRepositories, git } from "./check-callers.ts";
 
 const THIS_CHECK = ".github/capabilities/ci-tools/check-contract-versions.ts";
 const POLICY = "components/pr-convention-policy/policy.json";
@@ -28,7 +28,7 @@ esac
 interface Version {
   readonly commit: string;
   readonly checkout: string;
-  readonly users: string;
+  readonly repositories: string[];
 }
 
 interface Rules {
@@ -78,8 +78,9 @@ function listCases(before: string, now: string): ContractCase[] {
   );
 }
 
-function listCalledRefs(standards: string): string[] {
-  const refs = listExternalUses(standards)
+function listRefs({ repository, clone }: Caller): string[] {
+  if (repository === CI_WORKFLOWS) return [git(clone, "rev-parse", "HEAD").trim()];
+  const refs = listExternalUses(clone)
     .filter((use) => `${use.owner}/${use.repo}` === CI_WORKFLOWS && CALLED_CHECK.test(use.path))
     .map(({ ref }) => ref);
   return [...new Set(refs)];
@@ -93,20 +94,20 @@ function checkOutRef(ref: string, directory: string): string {
   return git(directory, "rev-parse", "HEAD").trim();
 }
 
-function checkOutVersions(standards: string, directory: string): Version[] {
-  const users = new Map(
-    listCalledRefs(standards).map((ref) => [ref, "each repository with the synced caller"]),
-  );
-  if (users.size > 0) users.set("main", CI_WORKFLOWS);
+function checkOutVersions(callers: readonly Caller[], directory: string): Version[] {
+  const byRef = new Map<string, string[]>();
+  for (const caller of callers) {
+    for (const ref of listRefs(caller)) {
+      byRef.set(ref, [...(byRef.get(ref) ?? []), caller.repository]);
+    }
+  }
   const versions = new Map<string, Version>();
-  for (const [index, [ref, user]] of [...users].entries()) {
+  for (const [index, [ref, repositories]] of [...byRef].entries()) {
     const checkout = path.join(directory, String(index));
     const commit = checkOutRef(ref, checkout);
     const known = versions.get(commit);
-    versions.set(
-      commit,
-      known ? { ...known, users: `${known.users} and ${user}` } : { commit, checkout, users: user },
-    );
+    if (known) known.repositories.push(...repositories);
+    else versions.set(commit, { commit, checkout, repositories });
   }
   return [...versions.values()];
 }
@@ -170,9 +171,10 @@ function runContractCheck(
 const quoteLog = (log: string): string =>
   log.trimEnd().replaceAll("::", ": :").replaceAll(/^/gmu, "  ");
 
-function findVersions(standards: string, directory: string): Version[] | undefined {
+function findVersions(directory: string, synced: Caller): Version[] | undefined {
   try {
-    return checkOutVersions(standards, directory);
+    const callers = [synced, ...clonePublicRepositories(path.join(directory, "clones"))];
+    return checkOutVersions(callers, path.join(directory, "versions"));
   } catch (error) {
     process.exitCode = 1;
     process.stdout.write(
@@ -187,7 +189,7 @@ function runBefore(version: Version, baseCase: ContractCase, rules: Rules): Verd
   if (result === "pass" || result === "fail") return result;
   process.exitCode = 1;
   process.stdout.write(
-    `${quoteLog(log)}\n::error title=Callers::PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${version.users}, gives no verdict (${result}) even with the rules before this change, as shown above. So this says nothing about the rules. Fix: re-run this job, because a download may have failed. If it fails again, move those repositories to a version that works. Not a fix: removing this check.\n`,
+    `${quoteLog(log)}\n::error title=Callers::PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${version.repositories.join(", ")}, gives no verdict (${result}) even with the rules before this change, as shown above. So this says nothing about the rules. Fix: re-run this job, because a download may have failed. If it fails again, move those repositories to a version that works. Not a fix: removing this check.\n`,
   );
   return undefined;
 }
@@ -197,6 +199,7 @@ function reportVersion(
   cases: readonly ContractCase[],
   { rules, before }: { readonly rules: Rules; readonly before: Verdict },
 ): void {
+  const users = version.repositories.join(", ");
   const wrong: string[] = [];
   for (const contractCase of cases) {
     const { name, expected } = contractCase;
@@ -213,7 +216,7 @@ function reportVersion(
       ? "Fix: keep what that version reads, or first move those repositories to a version that accepts both forms."
       : "It already refused a finished text with the rules before this change, so this change is not the cause. Fix: restore what that version reads, or move those repositories to a version that works.";
   process.stdout.write(
-    `::error title=Callers::With the rules of this change, PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${version.users}, gives the wrong result for ${wrong.join("; ")}, as shown above. ${advice} Not a fix: removing this check.\n`,
+    `::error title=Callers::With the rules of this change, PR Check Contract at ${CI_WORKFLOWS}@${version.commit}, used in ${users}, gives the wrong result for ${wrong.join("; ")}, as shown above. ${advice} Not a fix: removing this check.\n`,
   );
 }
 
@@ -230,12 +233,15 @@ function main(): void {
     const standards = path.join(work, "standards");
     checkOutStandards(base, path.join(standards, base));
     const changed = checkOutStandards("HEAD", path.join(standards, commit));
-    const versions = findVersions(changed, path.join(work, "versions"));
+    const versions = findVersions(work, {
+      repository: `${OWNER}/standards and each repository with its synced caller`,
+      clone: changed,
+    });
     if (!versions) return;
     if (versions.length === 0) {
       process.exitCode = 1;
       process.stdout.write(
-        `::error title=Callers::No workflow of this repository calls PR Check Contract, so this check would prove nothing. Fix: correct the search in ${THIS_CHECK}. Not a fix: removing this check.\n`,
+        `::error title=Callers::No repository calls PR Check Contract, so this check would prove nothing. Fix: correct the search in ${THIS_CHECK}. Not a fix: removing this check.\n`,
       );
       return;
     }
@@ -248,7 +254,9 @@ function main(): void {
     };
     const cases = listCases(before, fs.readFileSync(path.join(changed, TEMPLATE), "utf8"));
     for (const version of versions) {
-      process.stdout.write(`PR Check Contract ${version.commit}, used in ${version.users}\n`);
+      process.stdout.write(
+        `PR Check Contract ${version.commit}, used in ${version.repositories.join(", ")}\n`,
+      );
       const verdict = runBefore(version, baseCase, { standards, commit: base });
       if (verdict) reportVersion(version, cases, { rules: { standards, commit }, before: verdict });
     }
