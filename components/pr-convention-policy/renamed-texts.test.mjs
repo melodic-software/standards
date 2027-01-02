@@ -7,7 +7,7 @@ import { validateContract } from "../issue-body-contract/issue-body.mts";
 import { renderAll as renderIssueTemplates } from "../issue-body-contract/issue-templates.mjs";
 import { loadInputs, renderAll, validateInputs } from "./contract-docs.mjs";
 
-const { policy, contract, issueFields } = await loadInputs();
+const { policy, contract } = await loadInputs();
 
 test("a renamed heading, label and state reach every text without a change in code", () => {
   const renames = {
@@ -30,7 +30,7 @@ test("a renamed heading, label and state reach every text without a change in co
     const { states } = rules;
     const audit = { contract: types, states, runUrl: "https://example.com/run" };
     return {
-      ...renderAll(rules, types, issueFields),
+      ...renderAll(rules, types),
       ...renderIssueTemplates(types),
       fleetAudit: renderFleetAuditIssueBody({
         ...audit,

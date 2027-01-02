@@ -422,7 +422,7 @@ pre-commit:
                     - "**/.github/workflows/*.{yml,yaml}"
                     - ".github/actions/**/action.{yml,yaml}"
                     - "**/.github/actions/**/action.{yml,yaml}"
-                    - ".github/ISSUE_TEMPLATE/*.{yml,yaml}"
+                    - ".github/ISSUE_TEMPLATE/*.{md,yml,yaml}"
                     - "scripts/**"
                     - ".github/scripts/**"
                   fail_text: "Fix the banned pattern at each file:line above following its Fix guidance, or install the missing tool. Not a fix: adding a literal-ban: allow comment without a true reason."
