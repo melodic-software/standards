@@ -100,6 +100,18 @@ test(
   },
 );
 
+test("a nested reference cannot give the runner a log command", needsZizmor, (t) => {
+  const nested = compositeCalling('"acme/nested@##[add-mask]v4"');
+  const broken = `${nested}"::stop-commands::planted": [\n`;
+  for (const text of [nested, broken]) {
+    const run = auditPlanted(t, workflowCalling(`acme/called@${SHA}`), {
+      called: { [`${SHA}:action.yml`]: text },
+    });
+    assert.equal(run.result?.passed, false, run.log);
+    assert.doesNotMatch(run.log, /##\[|^\s*::(?!error::|group::|endgroup::)/mu);
+  }
+});
+
 test("an action called only in a nested parallel block is read", needsZizmor, (t) => {
   const workflow = workflowCalling("./local").replace(
     "- uses: ./local",

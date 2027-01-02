@@ -167,6 +167,10 @@ export function runZizmorOnTarget(
   return "pass";
 }
 
+function disarmLogCommands(text: string): string {
+  return text.replaceAll("##[", "## [").replaceAll(/^(\s*)::/gmu, "$1: :");
+}
+
 export function runPinSweepForDir(
   dir: string,
   zizmorBin: string,
@@ -176,8 +180,8 @@ export function runPinSweepForDir(
     ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
     { encoding: "utf8", env: { ...process.env, ZIZMOR: zizmorBin } },
   );
-  if (res.stderr) process.stderr.write(res.stderr);
-  const output = res.stdout ?? "";
+  process.stderr.write(disarmLogCommands(res.stderr ?? ""));
+  const output = disarmLogCommands(res.stdout ?? "");
   process.stdout.write(output);
   const rc = res.status ?? 2;
   const unpinned = output.split(/\r?\n/u).filter((line) => line.startsWith("UNPINNED: "));
