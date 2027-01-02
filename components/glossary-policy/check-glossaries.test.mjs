@@ -629,9 +629,20 @@ test("Type 1 HTML blocks (<pre>, <script>, <style>) span blank lines and end imm
   );
 });
 
-test("multiword unreferenced-term matching does not join identifiers across code syntax boundaries", async () => {
+test("multiword unreferenced-term matching respects code boundaries, soft wraps, and punctuated terms", async () => {
   const dir = makeTempWorkspace({
-    "README.md": "[Glossary](GLOSSARY.md)\n",
+    "README.md": [
+      "[Glossary](GLOSSARY.md)",
+      "",
+      "Start a wrapped",
+      "prose term in Markdown.",
+      "",
+      "Use Ports & adapters and Service level (SLA) for boundary contracts.",
+      "",
+      "Split across",
+      "",
+      "blank lines does not match.",
+    ].join("\n"),
     "GLOSSARY.md": [
       "# Glossary",
       "",
@@ -642,8 +653,30 @@ test("multiword unreferenced-term matching does not join identifiers across code
       "## Game rule",
       "",
       "A tunable match rule.",
+      "",
+      "## Wrapped prose term",
+      "",
+      "A multiword term split by a Markdown soft line break.",
+      "",
+      "## Comment phrase",
+      "",
+      "A multiword term wrapped across consecutive code comment lines.",
+      "",
+      "## Ports & adapters",
+      "",
+      "Architecture separating core logic from external edges.",
+      "",
+      "## Service level (SLA)",
+      "",
+      "Agreed uptime commitment.",
+      "",
+      "## Across blank",
+      "",
+      "Should not match across a blank line.",
     ].join("\n"),
     "src/room.ts": [
+      "// Describes a comment",
+      "// phrase wrapped across comment lines.",
       "export function run(session: string, passed: boolean) {",
       "  this.#play(session, passed);",
       "  return play(sessionOn(session));",
@@ -655,7 +688,10 @@ test("multiword unreferenced-term matching does not join identifiers across code
     const result = await checkRepository({ repoRoot: dir });
     assert.deepEqual(
       result.findings.map(({ rule, file, line }) => ({ rule, file, line })),
-      [{ rule: "unreferenced-term", file: "GLOSSARY.md", line: 3 }],
+      [
+        { rule: "unreferenced-term", file: "GLOSSARY.md", line: 3 },
+        { rule: "unreferenced-term", file: "GLOSSARY.md", line: 27 },
+      ],
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
