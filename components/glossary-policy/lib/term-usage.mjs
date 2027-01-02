@@ -5,9 +5,8 @@ const WORD_RE = /[\p{L}\p{N}]+/gu;
 const CASE_BOUNDARY = /[\p{Ll}\p{N}](?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu;
 const SEGMENT_BREAK_RE = /[^\p{L}\p{N} \t_.'’/-]+/gu;
 const HAS_SEGMENT_BREAK_RE = /[^\p{L}\p{N} \t_.'’/-]/u;
-const MARKDOWN_SOFT_WRAP_RE =
-  /(?<=[^\r\n])[ \t]*\r?\n[ \t]*(?![ \t]*(?:\r?\n|#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|\||```|~~~))/gu;
-const COMMENT_SOFT_WRAP_RE = /(?<=[^\r\n])[ \t]*\r?\n[ \t]*(?:\/\/|#|\*)[ \t]+/gu;
+const MARKDOWN_BLOCK_START_RE = /^(?:#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|\||```|~~~)/u;
+const COMMENT_CONTINUATION_RE = /^(?:\/\/|#|\*)[ \t]+/u;
 const REGEX_META_RE = /[.*+?^${}()|[\]\\]/gu;
 const WORD_CHAR_START_RE = /^[\p{L}\p{N}]/u;
 const WORD_CHAR_END_RE = /[\p{L}\p{N}]$/u;
@@ -73,8 +72,27 @@ function matchStream(words, patternsByFirst, remaining) {
 }
 
 function normalizeSoftWraps(text, isMarkdown) {
-  if (isMarkdown) return text.replace(MARKDOWN_SOFT_WRAP_RE, " ");
-  return text.replace(COMMENT_SOFT_WRAP_RE, " ");
+  const lines = text.split(/\r?\n/u);
+  if (lines.length <= 1) return text;
+  const out = [lines[0]];
+  let prevBlank = lines[0].trim().length === 0;
+  for (let i = 1; i < lines.length; i += 1) {
+    const trimmed = lines[i].trimStart();
+    if (!trimmed) {
+      out.push("\n", lines[i]);
+      prevBlank = true;
+      continue;
+    }
+    if (isMarkdown && !prevBlank && !MARKDOWN_BLOCK_START_RE.test(trimmed)) {
+      out.push(" ", trimmed);
+    } else if (!isMarkdown && !prevBlank && COMMENT_CONTINUATION_RE.test(trimmed)) {
+      out.push(" ", trimmed.replace(COMMENT_CONTINUATION_RE, ""));
+    } else {
+      out.push("\n", lines[i]);
+    }
+    prevBlank = false;
+  }
+  return out.join("");
 }
 
 function matchLiterals(normalized, literalMatchers, remaining) {
