@@ -88,7 +88,7 @@ export function pinCommentFindings(record) {
             record.file,
             undefined,
             `line ${line}: pin comment claims commit ${token}, but the ` +
-              `reference pins ${sha.slice(0, 12)}; update the provenance ` +
+              `reference pins ${sha.slice(0, 12)}; update the pin ` +
               "comment in the same change as the pin",
           ),
         );

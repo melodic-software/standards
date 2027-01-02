@@ -14,7 +14,7 @@ test("the content of .github/workflow-contracts.json is ignored", async () => {
   assert.deepEqual(await auditRepository({ root }), []);
 });
 
-test("pin provenance is checked inside parallel step blocks", async () => {
+test("pin comments are checked inside parallel step blocks", async () => {
   const root = await repository({
     workflows: {
       "ci.yml": `permissions: read-all
