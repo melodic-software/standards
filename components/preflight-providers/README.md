@@ -11,7 +11,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `runner-roles` | [`check-runner-roles.mjs`](../runner-roles/check-runner-roles.mjs) |
 | `vars-registry` | [`check-vars-registry.mjs`](../configuration-switches/check-vars-registry.mjs) |
 | `policy-ratchets` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
-| `workflow-policies` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
+| `workflow-policies` | [`workflow-contracts.mjs`](../workflow-contracts/workflow-contracts.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
 | `naming-lint` | [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) |
 | `managed-files-guard` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths-index.mjs`](../../distribution/dest-paths-index.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `glossary-policy` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |

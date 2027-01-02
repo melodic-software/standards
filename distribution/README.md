@@ -75,7 +75,7 @@ Every command validates the full manifest first (`apply` reconciles bytes and mo
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@v1` runs `components/runner-policy/` from `standards@main` ([`components/runner-policy/README.md`](../components/runner-policy/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Workflow contracts:** Not synced. `run-checks.yml@v1` runs `components/workflow-contracts/` from `standards@main` ([`components/workflow-contracts/README.md`](../components/workflow-contracts/README.md)). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** Repositories without `.golangci.yml` read this repo's root `.golangci.yml` at run time ([`go.org.yaml`](../docs/conventions/ecosystems/go.org.yaml)); `go-analysis` still syncs a copy to `dotfiles`.
 - **Managed-files guard:** Runs inline in `run-checks.yml@v1` and gates `CI Status` ([`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md)).
 

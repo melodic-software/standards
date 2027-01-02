@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { listExternalUses } from "#components/runner-policy/external-uses.mts";
+import { listExternalUses } from "#components/workflow-contracts/external-uses.mts";
 
 import {
   auditPlanted,

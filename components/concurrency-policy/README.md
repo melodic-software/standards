@@ -3,7 +3,7 @@
 Read-only YAML analyzer ensuring every pull-request-triggered workflow (`pull_request` or `pull_request_target`) declares an approved `concurrency` block, at the top level or, for the [review workflow](#review-workflow), on its review job, so superseding pushes cancel stale runs without canceling `push`/`schedule` runs. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`). Exceptions follow [`concurrency-policy.schema.json`](concurrency-policy.schema.json); security boundaries live in [`THREAT-MODEL.md`](THREAT-MODEL.md).
 
 ```sh
-npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
+npm ci --prefix "$STANDARDS_PATH/components/workflow-contracts"
 npm ci --prefix "$STANDARDS_PATH/components/concurrency-policy"
 node "$STANDARDS_PATH/components/concurrency-policy/concurrency-policy.mjs" --root .
 ```

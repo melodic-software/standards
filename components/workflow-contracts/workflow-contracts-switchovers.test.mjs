@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ConfigurationError } from "./runner-policy.mjs";
 import { SWITCHOVER_MAX_DAYS } from "./slices/constants.mjs";
 import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
 import {
@@ -13,6 +12,7 @@ import {
   SYNC_RUNNER_INPUT_CONTRACT,
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
+import { ConfigurationError } from "./workflow-contracts.mjs";
 
 const { audit, repository } = createTestHarness(test);
 
@@ -438,7 +438,7 @@ test("a switchover fails the day after its date and passes on it", async () => {
       [
         {
           rule: "contract-switchover-expired",
-          file: "runner-policy-policy.json",
+          file: "workflow-contracts-policy.json",
           message: `today (2026-12-09 UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: ${contractPath}.${field} (${field}Until 2026-12-08)`,
         },
       ],
@@ -458,7 +458,7 @@ test("a switchover date may be at most 90 days after today", async () => {
       [
         {
           rule: "contract-switchover-window",
-          file: "runner-policy-policy.json",
+          file: "workflow-contracts-policy.json",
           message: `a switchover date may be at most 90 days after today (2026-11-08 UTC): ${contractPath}.${field}Until 2027-02-07`,
         },
       ],

@@ -15,8 +15,8 @@ import {
   parseUniqueJson,
   readOptionalJson,
   validateAgainstSchema,
-} from "../runner-policy/policy-input.mjs";
-import { YAML_PARSE_OPTIONS } from "../runner-policy/slices/constants.mjs";
+} from "../workflow-contracts/policy-input.mjs";
+import { YAML_PARSE_OPTIONS } from "../workflow-contracts/slices/constants.mjs";
 
 export { ConfigurationError, parseUniqueJson };
 

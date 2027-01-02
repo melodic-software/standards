@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { auditRepository } from "./runner-policy.mjs";
+import { auditRepository } from "./workflow-contracts.mjs";
 
 export const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PRODUCTION_SHA = "99ac2f8c5b09dbb785d4eaf18465cbd96c30290c";
@@ -58,7 +58,7 @@ export function createTestHarness(test) {
   const temporaryRoots = [];
 
   async function consumer(workflows = {}) {
-    const root = await mkdtemp(path.join(tmpdir(), "runner-policy-"));
+    const root = await mkdtemp(path.join(tmpdir(), "workflow-contracts-"));
     temporaryRoots.push(root);
     const directory = path.join(root, ".github", "workflows");
     await mkdir(directory, { recursive: true });
@@ -86,7 +86,7 @@ export function createTestHarness(test) {
           },
     };
     await writeFile(
-      path.join(root, "runner-policy-policy.json"),
+      path.join(root, "workflow-contracts-policy.json"),
       `${JSON.stringify(policy, null, 2)}\n`,
     );
     return root;
@@ -95,7 +95,7 @@ export function createTestHarness(test) {
   function audit(root, options = {}) {
     return auditRepository({
       root,
-      policyPath: path.join(root, "runner-policy-policy.json"),
+      policyPath: path.join(root, "workflow-contracts-policy.json"),
       today: TEST_TODAY,
       ...options,
     });

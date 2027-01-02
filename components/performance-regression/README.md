@@ -1,4 +1,4 @@
-# Command timing
+# Performance regression
 
 Compares the time that a command takes before and after a change, and fails when the change makes it slower. [hyperfine](https://github.com/sharkdp/hyperfine) 2 does the timing.
 
@@ -18,7 +18,7 @@ Compares the time that a command takes before and after a change, and fails when
 
 ## Verdict
 
-A change fails when the median difference of all pairs is above both limits. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `commandTiming`:
+A change fails when the median difference of all pairs is above both limits. The numbers are in [`check-defaults.json`](../check-defaults/check-defaults.json) under `performanceRegression`:
 
 | Key | Meaning |
 | --- | --- |

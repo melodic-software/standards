@@ -28,9 +28,9 @@ The working tree decides. `.github/automation.json` counts only when the root ha
 
 A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>` in the root of the repository that is being checked. It starts jq or Node once, and only when `automation.json` contains the key. When the value cannot be read, the function prints why and fails. Never add a fallback number.
 
-## Command timing
+## Performance regression
 
-`commandTiming` holds the numbers of [command timing](../command-timing/README.md#verdict): how often a command is timed before and after a change, and which slowdown fails.
+`performanceRegression` holds the numbers of the [performance regression](../performance-regression/README.md#verdict) check: how often a command is timed before and after a change, and which slowdown fails.
 
 ## What is not here
 

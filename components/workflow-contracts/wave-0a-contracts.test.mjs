@@ -6,9 +6,9 @@ import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import { ConfigurationError } from "./policy-input.mjs";
-import { auditRepository } from "./runner-policy.mjs";
 import { validatePolicy } from "./slices/policy-validation.mjs";
 import { BASE_POLICY, createTestHarness } from "./test-helpers.mjs";
+import { auditRepository } from "./workflow-contracts.mjs";
 
 const HERE = import.meta.dirname;
 const SCHEMA = JSON.parse(readFileSync(path.join(HERE, "policy.schema.json"), "utf8"));

@@ -75,7 +75,7 @@ export function actionCallFindings({ file, jobId, scope, steps, contracts }) {
       "action-contract",
       file,
       jobId,
-      `approvedActionContracts in melodic-software/standards components/runner-policy/policy.json does not cover this call, so a change in ci-workflows could break it unseen; add there first, then merge this: ${[...new Set(errors)].join("; ")}`,
+      `approvedActionContracts in melodic-software/standards components/workflow-contracts/policy.json does not cover this call, so a change in ci-workflows could break it unseen; add there first, then merge this: ${[...new Set(errors)].join("; ")}`,
     ),
   ];
 }

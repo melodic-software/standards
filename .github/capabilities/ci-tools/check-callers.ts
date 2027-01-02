@@ -366,8 +366,8 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     ["schemas/v1/domain-enums.schema.json"],
   ),
   workflowPolicyCheck(
-    "runner-policy",
-    "components/runner-policy",
+    "workflow-contracts",
+    "components/workflow-contracts",
     ["--json"],
     ["components/github-actions-conventions/first-party-refs.mjs"],
   ),
@@ -377,8 +377,8 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     ["--json"],
     [
       "components/github-actions-conventions/first-party-refs.mjs",
-      "components/runner-policy/policy-input.mjs",
-      "components/runner-policy/slices/constants.mjs",
+      "components/workflow-contracts/policy-input.mjs",
+      "components/workflow-contracts/slices/constants.mjs",
     ],
   ),
 ];
