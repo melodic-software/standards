@@ -106,9 +106,9 @@ To give a repository a caller:
 
 ## Wave 1 private repository cloud automation rollout contract
 
-Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
+Before enrolling private repositories into autonomous cloud automation callers (`issue-triage-caller`, `command-label-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`wipLimit: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
 
-| Private repository | CONWIP `highWater` | Required `excludePaths` | Branch-write note |
+| Private repository | CONWIP `wipLimit` | Required `excludePaths` | Branch-write note |
 | --- | --- | --- | --- |
 | `azure-iac` | `1` | `docs/**`, `eng/**`, `**/packages.lock.json`, `**/package-lock.json` | Security-hold `src/lanes-token-broker/**` |
 | `github-iac` | `1` | `docs/history/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
