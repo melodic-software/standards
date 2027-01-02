@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { closeSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, globSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -200,21 +200,29 @@ function uncovered(rule, { file, extension = "" }, problem) {
   return { finding: { rule, file, extension, message: `${file}: ${problem}` } };
 }
 
+function judgeInterpreter({ file, base, firstLine, registry }) {
+  const interpreter = interpreterOf(firstLine);
+  if (interpreter === null) {
+    return undefined;
+  }
+  const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
+  return isRead
+    ? CHECKED
+    : uncovered(
+        "uncovered-script-interpreter",
+        { file },
+        `its name has no extension of a language and it holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
+      );
+}
+
 function judgeFileWithoutExtension({ file, base, root, registry }) {
   const firstLine = readFirstLine(path.join(root, file));
   if (firstLine === null) {
     return { reason: NO_CONTENT };
   }
-  const interpreter = interpreterOf(firstLine);
-  if (interpreter !== null) {
-    const isRead = registry.coveredInterpreters.has(interpreter) && !base.startsWith(".");
-    return isRead
-      ? CHECKED
-      : uncovered(
-          "uncovered-script-interpreter",
-          { file },
-          `it has no extension and holds code for '${interpreter}', so no formatter, linter or type check reads it. Fix: move the code to a file with its language's extension; if the name must stay, keep a small file under it that only starts or sources that file, and for a name with a leading dot also add it to exclude in melodic-software/standards. Not a fix: removing the first line or moving the file into fixtures/.`,
-        );
+  const verdict = judgeInterpreter({ file, base, firstLine, registry });
+  if (verdict) {
+    return verdict;
   }
   const reason = reasonToExclude(file, registry.exclude);
   return reason === undefined
@@ -234,7 +242,47 @@ function uncoveredExtension(file, extension) {
   );
 }
 
-function judgeFile({ file, root, registry, data }) {
+function judgeTemplate({ file, base, root, registry }) {
+  const rendered = file.slice(0, -TEMPLATE_EXTENSION.length);
+  const { ext } = extractNormalizedExtension(rendered);
+  if (ext === "") {
+    const firstLine = readFirstLine(path.join(root, file));
+    return firstLine?.startsWith("#!")
+      ? judgeInterpreter({ file, base, firstLine, registry })
+      : undefined;
+  }
+  const isKnown =
+    registry.coveredExtensions.has(ext) ||
+    reasonToExclude(rendered, registry.exclude) !== undefined;
+  return isKnown ? undefined : uncoveredExtension(file, ext);
+}
+
+function createProjectLookup(root) {
+  const known = new Map();
+  const isInProject = (folder, glob) => {
+    const key = path.posix.join(folder, glob);
+    if (!known.has(key)) {
+      const parent = path.posix.dirname(folder);
+      const hasProject = globSync(glob, { cwd: path.join(root, folder) }).length > 0;
+      known.set(key, hasProject || (parent !== folder && isInProject(parent, glob)));
+    }
+    return known.get(key);
+  };
+  return isInProject;
+}
+
+function judgeCoveredExtension({ file, ext, registry, isInProject }) {
+  const { projectGlob } = registry.raw.coveredLanguages[registry.coveredExtensions.get(ext)];
+  return !projectGlob || isInProject(path.posix.dirname(file), projectGlob)
+    ? CHECKED
+    : uncovered(
+        "uncovered-project-file",
+        { file, extension: ext },
+        `no ${projectGlob} is in its folder or in a folder above it, so no formatter, linter or compiler check reads it. Fix: move the file into the folder of the project that compiles it, or add that project. Only a file that another program compiles belongs in exclude of standards/components/check-defaults/language-coverage.json, with that reason. Not a fix: a project file that nothing builds, or moving the file into fixtures/.`,
+      );
+}
+
+function judgeFile({ file, root, registry, data, isInProject }) {
   const dataReason = reasonToExclude(file, data);
   if (dataReason !== undefined) {
     return { reason: dataReason };
@@ -252,19 +300,18 @@ function judgeFile({ file, root, registry, data }) {
     return judgeFileWithoutExtension({ file, base, root, registry });
   }
   if (ext === TEMPLATE_EXTENSION) {
-    const rendered = extractNormalizedExtension(base.slice(0, -ext.length)).ext;
-    const isKnown =
-      registry.coveredExtensions.has(rendered) ||
-      reasonToExclude(file.slice(0, -ext.length), registry.exclude) !== undefined;
-    if (rendered !== "" && !isKnown) {
-      return uncoveredExtension(file, rendered);
+    const verdict = judgeTemplate({ file, base, root, registry });
+    if (verdict?.finding) {
+      return verdict;
     }
   }
-  if (registry.coveredExtensions.has(ext)) {
-    return CHECKED;
-  }
   const reason = reasonToExclude(file, registry.exclude);
-  return reason === undefined ? uncoveredExtension(file, ext) : { reason };
+  if (reason !== undefined) {
+    return { reason };
+  }
+  return registry.coveredExtensions.has(ext)
+    ? judgeCoveredExtension({ file, ext, registry, isInProject })
+    : uncoveredExtension(file, ext);
 }
 
 function hasKnownType(file, { coveredExtensions, exclude }) {
@@ -301,11 +348,12 @@ export function evaluateLanguageCoverage({
     isKnownType: (file) => hasKnownType(file, registry),
     isData: (file) => reasonToExclude(file, data) !== undefined,
   });
+  const isInProject = createProjectLookup(root);
   const findings = new Set(unexplained.map(({ finding }) => finding));
   const excluded = {};
   let checked = 0;
   for (const file of tracked) {
-    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data });
+    const verdict = judgeBinary(file) ?? judgeFile({ file, root, registry, data, isInProject });
     const { finding, reason } =
       verdict === CHECKED
         ? (repositoryExclude.find(({ matches }) => matches({ file })) ?? CHECKED)

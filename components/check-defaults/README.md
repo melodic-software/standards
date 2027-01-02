@@ -46,8 +46,8 @@ No repository gets a copy. The action `resolve-run-checks-options` of `melodic-s
 
 [`language-coverage.json`](language-coverage.json) decides for every tracked file: a check reads it, or it is excluded with a reason. [`language-coverage.schema.json`](language-coverage.schema.json) defines the format, and [`check-language-coverage.mjs`](check-language-coverage.mjs) enforces it: a file that is in neither group fails. The check prints how many files are checked, and how many are excluded for each reason.
 
-- **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`.
-- **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded.
+- **`coveredLanguages`** names the formatter, linter, type or compiler check, dead-code scanner and suppression ratchet of each language. Where one is missing, its value is `{ "reason": "..." }`. The schema refuses a language that has no formatter, no linter and no type check: it belongs in `exclude`. A language whose tools read only the files of a project names the project file in `projectGlob`.
+- **`exclude`** lists the files that need no check, as `globs` with a `reason`. The first entry that matches a file gives its reason. A type that a language covers cannot be excluded, but a single file of it can.
 - **`repositoryExclusions`** names the folders of one repository that hold data and no source, in the shape that [`max-file-lines`](../max-file-lines/README.md#policy-contract-policyjson) uses. A file in them may have any type, also a packed or unknown one, but `programs` stay refused. A repository cannot add such an entry itself.
 - **`binaries`** names the media types of compiled code with its installers (`programs`) and of archives (`packedFiles`), as the program `file` reports them from the content. The check refuses such a file in every folder, also in `vendor/` and `fixtures/` and under another name, because nobody can review it. The same holds for binary data that `file` does not know, unless the name has a known type. A file that must stay as its publisher released it is listed in `exceptions` with its download address, SHA-256 and reason; the check compares the checksum.
 
@@ -55,7 +55,8 @@ A file that a repository leaves out of a tool under `checks.staticAnalysis.tools
 
 The same holds for a file that `files.includes` in the repository's Biome file leaves out with `!`. An exclusion that the editor must know too belongs there. Its reason is the comment directly above the entry, in the form that [`no-suppression-growth`](../policy-ratchets/README.md) asks for. An entry without a reason fails once it leaves out a tracked file. An override that switches off only the formatter or the linter leaves the file checked.
 
-Two cases need more than a name:
+Three cases need more than a name:
 
-- A `.tmpl` file fails when the extension before `.tmpl` is unknown.
+- A `.tmpl` file fails when the extension before `.tmpl` is unknown. Without such an extension, a first line that starts with `#!` decides, as in a file without an extension.
+- A `.cs` file counts as checked only when its folder or a folder above it has a `.csproj`.
 - A file without an extension whose first line names a program passes only when a language lists that program in `interpreters`. Only shell does, because the shell checks in the commit hook and in CI are the only ones that read the first line of a file. One formatter and one linter must read such a file in the commit hook; the other tools that the language names, such as ast-grep, may read only its extensions.

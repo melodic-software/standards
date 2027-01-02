@@ -54,6 +54,9 @@ test("the schema refuses a missing check and an exclusion without a reason", () 
     (registry) => {
       registry.nonCodeExtensions = [".rs"];
     },
+    ({ coveredLanguages }) => {
+      coveredLanguages.jq.capabilities.linter = { reason: "Planted." };
+    },
   ]) {
     const registry = readJson(DEFAULT_REGISTRY_PATH);
     spoil(registry);
@@ -215,11 +218,9 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
       "src/index.mjs",
       "pkg/main.go",
       "scripts/tool.py",
-      "src/App.cs",
       "scripts/deploy.ps1",
       "game/play.gd",
       "queries/metrics.sql",
-      "shaders/effect.wgsl",
       "shaders/effect.gdshader",
       "addon/Demo/Demo.toc",
       "assets/texture.tga",
@@ -229,6 +230,61 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
     ],
   });
   assert.deepEqual(findings, []);
+});
+
+test("the first file of a type that no check selects fails", () => {
+  const extensions = [".wgsl", ".scss", ".vue", ".svelte"];
+  const { findings } = evaluateLanguageCoverage({ files: extensions.map((ext) => `src/a${ext}`) });
+  assert.deepEqual(
+    findings.map(({ rule, extension }) => [rule, extension]),
+    extensions.map((extension) => ["uncovered-language-extension", extension]),
+  );
+});
+
+function createRepository(t, contents) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(contents)) {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+  }
+  return root;
+}
+
+test("a C# file counts as checked only with a project in its folder or above it", (t) => {
+  const root = createRepository(t, {
+    "src/App/App.csproj": "<Project />",
+    "src/App/Program.cs": "",
+    "src/App/Pages/Deep/Page.cs": "",
+    "src/Loose.cs": "",
+    "src/Other/Beside.cs": "",
+    "Top.cs": "",
+    "windows/hidden-desktop.cs": "",
+  });
+  const files = [
+    "src/App/Program.cs",
+    "src/App/Pages/Deep/Page.cs",
+    "src/Loose.cs",
+    "src/Other/Beside.cs",
+    "Top.cs",
+    "windows/hidden-desktop.cs",
+  ];
+  const { findings, stats } = evaluateLanguageCoverage({ files, root });
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    ["src/Loose.cs", "src/Other/Beside.cs", "Top.cs"].map((file) => [
+      "uncovered-project-file",
+      file,
+    ]),
+  );
+  for (const { message } of findings) {
+    assert.match(message, /Fix:.*Not a fix:/u);
+  }
+  assert.equal(stats.checked, 2);
+  assert.match(Object.keys(stats.excluded).join("\n"), /^PowerShell compiles .* Add-Type/u);
+
+  writeFileSync(path.join(root, "Top.csproj"), "<Project />");
+  assert.deepEqual(evaluateLanguageCoverage({ files, root }).findings, []);
 });
 
 test("interpreterOf names the program that runs a script", () => {
@@ -272,9 +328,28 @@ test("a template is judged by the type that it renders", () => {
   );
 });
 
+test("a template whose name shows no type is judged by the interpreter in its first line", (t) => {
+  const contents = {
+    "executable_deploy.tmpl": "#!/usr/bin/env ruby\nputs 1\n",
+    "executable_setup.tmpl": "#!/usr/bin/env bash\necho ok\n",
+    "dot_gitconfig.tmpl": "[user]\n",
+    "dot_profile.tmpl": "# shellcheck shell=zsh\n",
+    "executable_later.tmpl": "{{ if .x }}\n#!/usr/bin/env ruby\n{{ end }}\n",
+    "executable_setup.sh.tmpl": "#!/usr/bin/env ruby\n",
+  };
+  const files = Object.keys(contents);
+  const { findings, stats } = evaluateLanguageCoverage({
+    files,
+    root: createRepository(t, contents),
+  });
+  assert.deepEqual(
+    findings.map(({ rule, file }) => [rule, file]),
+    [["uncovered-script-interpreter", "executable_deploy.tmpl"]],
+  );
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [files.length - 1]]);
+});
+
 test("a file without an extension passes only with a covered interpreter or a known name", (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "language-coverage-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
   const contents = {
     "bin/deploy": "#!/usr/bin/env bash\necho ok\n",
     "lib/helpers": "# shellcheck shell=sh\n",
@@ -289,10 +364,7 @@ test("a file without an extension passes only with a covered interpreter or a kn
     "tests/fixtures/tool": "#!/usr/bin/env node\n",
     ".chezmoitemplates/part": "{{ .value }}\n",
   };
-  for (const [name, text] of Object.entries(contents)) {
-    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-    writeFileSync(path.join(root, name), text);
-  }
+  const root = createRepository(t, contents);
   symlinkSync("tool", path.join(root, "bin/link"));
   const files = [...Object.keys(contents), "bin/link", "bin/deleted"];
   const { findings } = evaluateLanguageCoverage({ files, root });
