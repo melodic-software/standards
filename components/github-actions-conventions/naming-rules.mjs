@@ -313,7 +313,7 @@ export function checkJobId(file, id, line, vocabulary, uses) {
   const lifecyclePhase = leadingLifecyclePhase(id, vocabulary);
   if (lifecyclePhase !== undefined) {
     return finding(
-      "warning",
+      "error",
       "job-id-lifecycle-phase",
       file,
       line,
@@ -325,7 +325,7 @@ export function checkJobId(file, id, line, vocabulary, uses) {
     return undefined;
   }
   return finding(
-    "warning",
+    "error",
     "job-id-verb-first",
     file,
     line,
@@ -348,8 +348,8 @@ function isTestJobId(id) {
   return id === "test" || id.startsWith("test-");
 }
 
-function partitionFinding({ file, level, lineCounter }, node, message) {
-  return finding(level, "test-matrix-partition", file, lineOf(lineCounter, node), message);
+function partitionFinding({ file, lineCounter }, node, message) {
+  return finding("error", "test-matrix-partition", file, lineOf(lineCounter, node), message);
 }
 
 function partitionEntryFindings(item, context) {
@@ -489,20 +489,11 @@ function matrixJobNameFindings(
   return findings;
 }
 
-export function testMatrixPartitionFindings({
-  file,
-  id,
-  job,
-  jobName,
-  jobNameNode,
-  lineCounter,
-  vocabulary,
-}) {
+export function testMatrixPartitionFindings({ file, id, job, jobName, jobNameNode, lineCounter }) {
   if (!isTestJobId(id) || job === undefined) {
     return [];
   }
-  const level = vocabulary.partitionNamingLevel ?? "error";
-  const context = { file, id, level, lineCounter };
+  const context = { file, id, lineCounter };
   const strategy = job.get("strategy", true);
   const matrix = isMap(strategy) ? strategy.get("matrix", true) : undefined;
   const { findings, flaggedOverload, hasPartition } = inspectMatrixMap(matrix, context);
@@ -524,15 +515,7 @@ export function stepFindings(file, steps, lineCounter, vocabulary) {
     }
     const problem = checkStepName(String(nameNode.value), vocabulary);
     if (problem !== undefined) {
-      findings.push(
-        finding(
-          vocabulary.displayNameLevel,
-          "step-name",
-          file,
-          lineOf(lineCounter, nameNode),
-          problem,
-        ),
-      );
+      findings.push(finding("error", "step-name", file, lineOf(lineCounter, nameNode), problem));
     }
   }
   return findings;

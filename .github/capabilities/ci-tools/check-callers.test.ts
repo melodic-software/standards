@@ -361,6 +361,7 @@ test("a tightened workflow rule fails, and each caller keeps its own exemptions"
   const repo = copySources("naming-lint", path.join(work, "standards-naming"));
   const vocabulary = JSON.parse(fs.readFileSync(path.join(ROOT, VOCABULARY), "utf8")) as {
     readonly exemptions: readonly object[];
+    readonly verbs: readonly string[];
   };
   const exemption = {
     path: ".github/workflows/pr.yml",
@@ -368,20 +369,22 @@ test("a tightened workflow rule fails, and each caller keeps its own exemptions"
     rules: ["workflow-filename"],
     reason: "fixture",
   };
-  const writeVocabulary = (displayNameLevel: string, exemptions: readonly object[]) => ({
-    [VOCABULARY]: JSON.stringify({ ...vocabulary, displayNameLevel, exemptions }),
+  const writeVocabulary = (change: object) => ({
+    [VOCABULARY]: JSON.stringify({ ...vocabulary, ...change }),
   });
-  commitFiles(repo, writeVocabulary("warning", [...vocabulary.exemptions, exemption]));
+  commitFiles(repo, writeVocabulary({ exemptions: [...vocabulary.exemptions, exemption] }));
   git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
-  commitFiles(repo, writeVocabulary("error", vocabulary.exemptions));
+  const verbs = vocabulary.verbs.filter((verb) => verb !== "build");
+  assert.equal(verbs.length, vocabulary.verbs.length - 1);
+  commitFiles(repo, writeVocabulary({ verbs }));
   fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(repo, "node_modules"));
 
   const { status, stdout, stderr } = runCheck(repo, "octo/caller octo/clean");
   assert.equal(status, 1, stderr);
   const [ofCaller = "", ofClean = ""] = stdout.split(/^naming-lint octo\/clean/mu);
   assert.match(ofCaller, /^ {2}workflow-filename: 0 -> 1, as in \.github\/workflows\/pr\.yml:1/mu);
-  assert.match(ofCaller, /^ {2}job-name: 0 -> 2/mu);
-  assert.match(ofClean, /^ {2}job-name: 0 -> 2/mu);
+  assert.match(ofCaller, /^ {2}job-id-verb-first: 1 -> 2/mu);
+  assert.match(ofClean, /^ {2}job-id-verb-first: 1 -> 2/mu);
   assert.doesNotMatch(ofClean, /workflow-filename/u);
   assert.match(
     ofClean,
