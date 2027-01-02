@@ -5,7 +5,7 @@ import path from "node:path";
 const JSONC_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//gu;
 const JSONC_TRAILING_COMMA_RE = /"(?:\\.|[^"\\])*"|,(\s*[}\]])/gu;
 
-function parseJsonc(source) {
+export function parseJsonc(source) {
   const withoutComments = source.replace(JSONC_COMMENT_RE, (match) =>
     match.startsWith('"') ? match : "",
   );

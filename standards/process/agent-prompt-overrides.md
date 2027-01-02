@@ -19,7 +19,7 @@ Read the matching standard on demand before acting in its domain, and reconcile 
 
 ## Operational invariants
 
-- **Peer overlap before planning, grilling, or editing:** Run `gh preflight peers -R <owner>/<repo>` (plus `--related` when touching coupled repos; if `peers` is not yet installed, fall back to `host-inspect` workspaces + `gh pr list` + `gh issue list --label session-owned`) and emit the observable `Peer overlap:` line (`UNVERIFIED` for any unreachable host/probe).
+- **Peer overlap before planning, grilling, or editing:** Run `gh preflight peers -R <owner>/<repo>` (plus `--related` when touching coupled repos; if `peers` is not yet installed, fall back to `host-inspect` workspaces + `gh pr list`) and emit the observable `Peer overlap:` line (`UNVERIFIED` for any unreachable host/probe).
 - **Local preflight before PRs:** Run [`gh-preflight`](https://github.com/melodic-software/gh-preflight) (`describe`, `check --changed`, `pr create`; org checks plug in via [`components/preflight-providers/`](https://github.com/melodic-software/standards/blob/main/components/preflight-providers/README.md)).
 - **Cost & runner boundaries:** Follow [Runner selection](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md#runner-selection) (name runner roles, never machines, and never add paid compute). Place each local hook or CI check by [check-placement.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#the-rules).
 - **IaC first:** Manage repo settings, Pages, environments, rulesets, labels, and Actions variables in [melodic-software/github-iac](https://github.com/melodic-software/github-iac), not click-ops.

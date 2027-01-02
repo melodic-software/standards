@@ -309,6 +309,21 @@ test("max-file-lines advises to split a file with too many lines, not one with t
   assert.doesNotMatch(advice["clip.bin"] ?? "", /Split/u);
 });
 
+test("max-file-lines warns about an old oversized file in a full run only", async (t) => {
+  const repo = initGitRepo({ "old.js": "f();\n".repeat(1050) });
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  execFileSync("git", ["switch", "-q", "-c", "change"], { cwd: repo, env: GIT_ENV });
+  commitFiles(repo, { "new.js": "g();\n".repeat(1050) });
+  const severities = async (GH_PREFLIGHT_BASE_REF) => {
+    const env = { ...process.env, GH_PREFLIGHT_BASE_REF };
+    const files = ["new.js", "old.js"];
+    const found = await runMaxFileLines({ repoRoot: repo, files, baseRef: "", env });
+    return Object.fromEntries(found.map(({ file, severity }) => [file, severity]));
+  };
+  assert.deepEqual(await severities("main"), { "new.js": "error" });
+  assert.deepEqual(await severities(""), { "new.js": "error", "old.js": "warning" });
+});
+
 test("max-file-lines flags oversized changed files via standards SSOT engine", async () => {
   const oversized = `${Array.from({ length: 1050 }, (_, i) => `const x${i} = ${i};`).join("\n")}\n`;
   const repo = initGitRepo({ "src/small.js": "export const ok = 1;\n" });

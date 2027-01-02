@@ -11,7 +11,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
+    { "name": "maintenance", "purpose": "Scheduled syncs, audits and scans." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
   "stages": [
@@ -24,7 +24,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
+    { "name": "maintenance", "purpose": "Scheduled syncs, audits and scans." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
   "functions": {
@@ -100,6 +100,14 @@
         "purpose": "Check every Markdown link with the network on."
       },
       { "name": "check-upstream-drift" },
+      {
+        "name": "delete-evidence",
+        "purpose": "Delete the evidence of closed pull requests."
+      },
+      {
+        "name": "delete-previews",
+        "purpose": "Delete the hosted previews of closed issues and pull requests."
+      },
       { "name": "discover-gh-extensions" },
       { "name": "file-recurring-issues" },
       { "name": "file-upstream-drift-issues" },
@@ -225,6 +233,7 @@
     "aggregate",
     "analyze",
     "apply",
+    "approve",
     "assess",
     "attest",
     "audit",
@@ -278,7 +287,6 @@
     "refresh",
     "regenerate",
     "relay",
-    "repin",
     "report",
     "request",
     "require",
@@ -286,6 +294,7 @@
     "research",
     "resolve",
     "respond",
+    "return",
     "review",
     "run",
     "scan",
@@ -294,6 +303,7 @@
     "setup",
     "sign",
     "simplify",
+    "stage",
     "sweep",
     "sync",
     "tag",
@@ -424,14 +434,13 @@
     "WinGet Configuration",
     "Windows"
   ],
-  "displayNameLevel": "warning",
-  "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "calledWorkflowColumns": {
-    "ad-hoc-agent": 9,
+    "ad-hoc-agent": 10,
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,
+    "maintenance-delete-previews": 2,
     "maintenance-file-recurring-issues": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,

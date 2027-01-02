@@ -1,6 +1,6 @@
 # Tests of the global agent rules
 
-They answer one question: is a proposed text of [`instructions.md`](../instructions.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
+They answer one question: is a proposed text of the [global agent instructions](../README.md) at least as good as the current one? An agent gets the same task with each text, and a grader that does not know which text the agent had checks the answer.
 
 ## Process for a rule change
 
@@ -8,7 +8,7 @@ They answer one question: is a proposed text of [`instructions.md`](../instructi
 2. If agents already do it without the rule, don't add it.
 3. Test with and without the rule, then repeat on new tasks. A wording that was changed after its tasks were seen counts only when it also passes on tasks by an author who does not know the wording.
 4. Run the whole text through the final test.
-5. Repeat for each new model.
+5. Repeat for each new model. [`on-claude-model-release.yml`](../../../.github/workflows/on-claude-model-release.yml) opens an issue when a Claude model is released.
 
 Write the hypothesis, the threshold and the stop rule down before the first run, and never change them after seeing results.
 
@@ -58,6 +58,10 @@ node components/global-agent-instructions/evals/run.mjs --current current.md --p
 **All results so far are from Claude Opus 5.6**, as the tested agent and as the grader. They say nothing about other models or tools.
 
 A full comparison is more than 1,000 agent runs on a subscription that other automation shares. So `run.mjs` prints how much of the 5-hour and the weekly limit is used, which Claude Code reports with the reply to the first short question. Above `--max-usage-percent` (80 by default, `-f max-usage-percent=<number>` in the cloud) it does not start, and a run that passes it later ends as `unfinished`. Work in progress is finished first, so the usage can end slightly higher. A limit that Claude Code does not report is printed as unknown and not checked. `check-grader.mjs` and `compare-graders.mjs` don't check the usage.
+
+At the start, `run.mjs` logs the planned agent runs, the workers and the expected duration, and after every 20 agent runs the elapsed time, the speed and the expected end; retests add to the plan once they are known. A GitHub warning appears once when the measured speed misses the deadline, but not before each worker had five runs on average, because the speed looks too low until then.
+
+The expected duration assumes 20 s for each agent run with its grading, divided by the number of workers: [5,120 agent runs took 69 minutes](https://github.com/melodic-software/standards/actions/runs/53263779086) with 24 workers on 2027-01-02.
 
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 

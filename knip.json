@@ -4,7 +4,7 @@
     ".": {
       "entry": [
         "components/global-agent-instructions/evals/{check-grader,compare-graders,history,run,withhold-refused}.mjs",
-        "components/lefthook/lib/{automation-conventions-query,biome-run,go-staged,policy-ratchets-staged,ty-staged}.mjs",
+        "components/lefthook/lib/{automation-conventions-query,biome-run,go-staged,json-lines,policy-ratchets-staged,ty-staged}.mjs",
         "components/performance-regression/compare-times.mjs",
         "components/preflight-providers/provider.mjs",
         "components/runner-roles/check-runner-roles.mjs",

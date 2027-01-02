@@ -233,6 +233,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["analyze-telemetry", ["id-token", "issues"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
+    ["maintenance-delete-evidence", ["actions"]],
     ["pr-check-contract", ["pull-requests"]],
     ["report-review-status", ["id-token"]],
     ["recover-red-main", ["id-token", "issues", "pull-requests"]],
@@ -259,6 +260,14 @@ test("each lane checks both switches locally or through a shared workflow", () =
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/verify-trigger.yml@v1`, source);
       continue;
     }
+    if (id === "maintenance-delete-evidence") {
+      assert.equal(
+        job.uses,
+        `${CI_WORKFLOWS}/workflows/maintenance-delete-evidence.yml@v1`,
+        source,
+      );
+      continue;
+    }
     if (id === "resolve-review-trigger") {
       assert.equal(job.uses, `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@v1`, source);
       continue;
@@ -266,6 +275,20 @@ test("each lane checks both switches locally or through a shared workflow", () =
     for (const lane of ["AUTOMATION_LANES_ENABLED", "AUTOMATION_LANES_REPO_ENABLED"]) {
       assert.ok(job.if.includes(`vars.${lane} == 'true'`), `${source}#${id}: ${lane}`);
     }
+  }
+});
+
+test("evidence is deleted only on the schedule or when a person switches the dry run off, and only from main", () => {
+  const jobs = callerJobs.filter(({ id }) => id === "maintenance-delete-evidence");
+  assert.ok(jobs.length > 0);
+  for (const { source, job } of jobs) {
+    assert.equal(job.if, `\${{ github.ref == 'refs/heads/main' }}`, source);
+    const isDryRun = (event, inputs) =>
+      evaluateWorkflowValue(job.with["dry-run"], { github: { event_name: event }, inputs });
+    assert.equal(isDryRun("schedule", {}), false, source);
+    assert.equal(isDryRun("workflow_dispatch", { "dry-run": true }), true, source);
+    assert.equal(isDryRun("workflow_dispatch", { "dry-run": false }), false, source);
+    assert.equal(workflows[source].on.workflow_dispatch.inputs["dry-run"].default, true, source);
   }
 });
 
@@ -642,6 +665,16 @@ test("an implementation without an issue number waits in the allocation group, o
   assert.equal(groupFor({ workflow_run: {} }), "on-work-implement-allocate");
   assert.equal(groupFor({ issue: { number: 7 } }), "on-work-implement-7");
   assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
+});
+
+test("a start for an issue never cancels one that waits, and starts without a number are merged", () => {
+  const { queue } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
+  const queueFor = (event, inputs = {}) => evaluateGroup(queue, { github: { event }, inputs });
+  assert.equal(queueFor({ issue: { number: 7 } }), "max");
+  assert.equal(queueFor({}, { "issue-number": "12" }), "max");
+  assert.equal(queueFor({}, { "issue-number": "" }), "single");
+  assert.equal(queueFor({ action: "closed", issue: { number: 7 } }), "single");
+  assert.equal(queueFor({ workflow_run: {} }), "single");
 });
 
 test("an implementation starts only when verify-trigger answers that it may proceed", () => {

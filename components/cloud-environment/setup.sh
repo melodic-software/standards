@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-30.2'
+SCRIPT_VERSION='2027-01-02.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 STATUS_JSON='/opt/melodic-env-setup-status.json'
@@ -15,7 +15,7 @@ VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/mai
 VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
-AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md'
+AGENT_INSTRUCTIONS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/rendered/cloud.md'
 AGENT_SETTINGS_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-settings/rendered/claude-code.json'
 CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
@@ -568,7 +568,6 @@ install_hooks_in_checkouts() {
 
 GH_EXTENSION_PINS=(
   'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b|linux-arm64|803ec91eeba9b2ac38827e299a79830fe75ca7284f0c28d60e6a2704bb34ed13'
-  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a|linux-arm64|b51f0ba96784950bf945272c7e0d3f9fb4c53d378b37070f8eb6cdbe71b190a8'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126|linux-arm64|f4baf31594981adeaeb0e0dabeb606382feb15697ee1dbe72c29ea3105227d21'
   'melodic-software/gh-preflight|0.20.0|linux-amd64|fc64ced0d1fa5c350f92f3cc4fe14c354d9e65c776f3301553e749eedaabf963|linux-arm64|7db57bca53d4e41f0499fe7cb1b3fc7843b209e912d9812618ae74335543875e'
 )

@@ -14,7 +14,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 - Managed copies are byte- and mode-exact with no templates, transforms, or apply-time merges; per-target differences require separate source files.
 - Root files in `standards` (`README.md`, `REVIEW.md`) carry no manifest ownership labels because `standards` is the canonical source; review lanes read root `REVIEW.md` from `main`.
-- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [security-scan](../components/security-scan/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
+- Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([lychee-online](../components/lychee-online/README.md), [security-scan](../components/security-scan/README.md), [delete-evidence](../components/delete-evidence/README.md), [pr-check-contract](../components/pr-check-contract/README.md), [pr-review](#pr-review-caller-components), [pr-unblock](../components/pr-unblock/README.md), [ad-hoc-agent](../components/ad-hoc-agent/README.md), [command-label](../components/command-label/README.md), [issue-triage](../components/issue-triage/README.md), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -22,7 +22,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 | Start | Targets |
 | --- | --- |
-| Every night, 06:17 UTC | Public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). On Mondays, every public target. Private targets too, unless they are paused. |
+| Every night, 06:17 UTC | Public targets with outdated managed files or a root [`shared-files.json`](../components/shared-files/README.md#commands). Private targets too, unless they are paused. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. |
 
 `PRIVATE_TARGETS_PAUSED` in the workflow pauses the private targets, because a pull request there uses paid Actions minutes. It is on while `WORKFLOWS_DISABLED` pauses the workflows of private repositories. Set it to `"false"` when they run again.
@@ -35,13 +35,11 @@ gh workflow run maintenance-sync-standards.yml -R melodic-software/standards -f 
 
 `targets` takes a comma-separated list. Without `dry-run=false` the run only prints its plan.
 
-The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a synced file reaches a skipped target the next night. A fix in an action reaches it on Monday, because that run skips no target. A manual start brings either sooner. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+The nightly run skips a public target while its open sync pull request has the current files and the newest run of any workflow on it has failed or was cancelled, and syncs the others. A fix that changes a managed file reaches a skipped target the next night. After a fix in a file that `shared-files.json` fetches, or in the target itself, start the sync by hand. After a fix in a `ci-workflows` action or workflow, [re-run all jobs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#behavior-of-reusable-workflows-when-re-running-jobs) of the failed workflow once `v1` has moved. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
 Every hour, [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) keeps one issue here for each public target whose sync pull request has such a run, or is open for more than a day with auto-merge off (unless the target sets `automerge: false`). The issue names and links the failed checks and says how to tell whether the repair belongs here or in the target. A new failed run adds a comment. The issue closes once the pull request passes and can merge, or is gone.
 
 The nightly run checks the tree of a public target or its open sync pull request. During sync, only a root `shared-files.json` gets commit updates, in the same pull request as managed files. Every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand.
-
-A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off; [`apply-sync-components`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/apply-sync-components) reads that input from the start event.
 
 ## Lifecycle
 
@@ -90,6 +88,20 @@ To hold a pull request, mark it as a draft or add `needs-human` or `do-not-merge
 ## pr-review caller components
 
 `pr-review-caller` installs `.github/workflows/on-pull-request-review.yml`, which also reports the review as a commit status that a ruleset can require. See the [PR review caller contract](../components/pr-review/README.md#contract) for trigger resolution.
+
+## delete-evidence callers
+
+A [`delete-evidence` caller](../components/delete-evidence/README.md) deletes the evidence of closed pull requests every day. This command shows whether a repository holds evidence:
+
+```sh
+gh api --paginate "repos/melodic-software/<repository>/actions/artifacts?per_page=100" --jq '.artifacts[].name | select(test("^pr-[0-9]+-evidence"))'
+```
+
+To give a repository a caller:
+
+1. Add it with a free minute to `DELETE_EVIDENCE_START_MINUTES` in [`render-workflow-callers.mjs`](render-workflow-callers.mjs) and run `node distribution/render-workflow-callers.mjs write`.
+2. In [`sync-manifest.yml`](sync-manifest.yml), add the component `delete-evidence-<repository>`, list it under `managed` of the repository, and map its file to `.github/workflows/maintenance-delete-evidence.yml` in `dest-overrides`.
+3. Stage the changes and run `node distribution/dest-paths.mjs write`.
 
 ## Wave 1 private repository cloud automation rollout contract
 

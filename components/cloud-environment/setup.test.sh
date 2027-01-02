@@ -169,9 +169,9 @@ rc=$?
 assert_exit 'a fetched file with the wrong marker is refused (1)' 1 "$rc"
 assert_file_absent 'a refused fetch installs no pages-publish' "$pp_tmp/fresh/pages-publish"
 
-ai_src="$root/components/global-agent-instructions/instructions.md"
+ai_src="$root/components/global-agent-instructions/rendered/cloud.md"
 assert_eq 'setup.sh fetches the agent instructions from their published path' \
-  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/instructions.md' \
+  'https://raw.githubusercontent.com/melodic-software/standards/main/components/global-agent-instructions/rendered/cloud.md' \
   "$(setup_value AGENT_INSTRUCTIONS_URL)"
 ai_tmp="$(mktemp -d "$TEST_TMPDIR/ai_tmp.XXXXXX")" || exit 2
 ai_dest="$ai_tmp/home/.claude/CLAUDE.md"
@@ -299,7 +299,7 @@ assert_eq 'an extension without a file for the machine is reported' \
     checked_on riscv64 2>/dev/null
     cat "$ext_tmp/riscv64.missing"
   )"
-for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
+for ext_pin in 'github/gh-stack' 'github/gh-pr-artifact' 'melodic-software/gh-preflight'; do
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
 done

@@ -112,6 +112,27 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-evidence.yml": {
+      "allowedInputs": ["dry-run"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-previews.yml": {
+      "allowedInputs": ["provider", "project-name", "dry-run"],
+      "allowedSecrets": {
+        "PREVIEW_DEPLOY_TOKEN": "${{ secrets.PREVIEW_DEPLOY_TOKEN }}",
+        "PREVIEW_DEPLOY_ACCOUNT_ID": "${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
       "allowedInputs": [
         "schedule-path",
@@ -275,26 +296,15 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         }
       ],
-      "allowedCallerPermissions": [
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "write"
-        },
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write",
-          "issues": "write",
-          "pull-requests": "write",
-          "statuses": "read"
-        }
-      ],
-      "allowedCallerPermissionsUntil": "2027-01-15"
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "write",
+        "statuses": "read"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "allowedInputs": [
@@ -535,10 +545,6 @@
         "previous-tier",
         "reason"
       ]
-    },
-    "melodic-software/ci-workflows/.github/actions/repin-actions-lock": {
-      "allowedInputs": ["advance-own", "official-policy", "path", "token"],
-      "allowedOutputs": ["changed"]
     },
     "melodic-software/ci-workflows/.github/actions/report-api-budget": {
       "allowedInputs": ["tokens"]

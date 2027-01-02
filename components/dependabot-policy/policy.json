@@ -5,7 +5,7 @@
     "github-actions": {
       "accepted": ["weekly"],
       "reviewed": "2026-11-24",
-      "basis": "Owner decision 2026-11-23 returns github-actions to weekly, since Dependabot moves no first-party ref (owner decision) and the entry now carries only vendor major tags and third-party SHA pins; daily is no longer accepted."
+      "basis": "Owner decision 2026-11-23 returns github-actions to weekly, since Dependabot moves no first-party ref (owner decision) and the entry carries only SHA pins of other publishers; daily is no longer accepted."
     }
   },
   "cooldownDays": {
@@ -13,12 +13,6 @@
     "patch": 7,
     "minor": 7,
     "major": 7
-  },
-  "fastTrack": {
-    "reviewed": "2026-11-15",
-    "basis": "Owner decision 2026-11-11: Anthropic updates land as soon as they publish, and this organization's own releases need no soak from itself. Owner decision 2026-11-15: below 1.0, an own release takes the auto tier when only its second or third version component changes, because an own release comes from this organization's own lanes and CI Status must still pass where it lands. Updated 2026-12-28: ci-workflows reusable workflow callers now consume the canary-promoted @v1 tag while locked step actions advance via standards sync.",
-    "github-actions": ["anthropics/*"],
-    "own": ["melodic-software/*"]
   },
   "maxOpenPullRequests": 5,
   "requireGroups": true,
@@ -29,7 +23,7 @@
       "majorGate": "ai-review",
       "skipAiReview": true,
       "reviewed": "2026-12-20",
-      "basis": "First-party melodic-software packages and actions ship from this organization's own lanes and need no soak or AI review for non-major updates.",
+      "basis": "First-party melodic-software packages and actions ship from this organization's own lanes and need no soak or AI review for non-major updates. Owner decision 2026-11-15: that holds below 1.0 too, when only the second or third version component changes, because CI Status must still pass where the release lands.",
       "ecosystems": {
         "github-actions": ["melodic-software/*"],
         "npm": ["@melodic-software/*"],
@@ -280,23 +274,6 @@
   },
   "autoMerge": {
     "ecosystems": ["github-actions", "npm", "pip", "uv", "nuget", "dotnet-sdk", "gomod", "docker"],
-    "publishers": {
-      "actions/*": {
-        "tier": "auto",
-        "reviewed": "2026-10-08",
-        "basis": "GitHub publishes the Actions platform every repository already runs on, so a non-major release adds no new trust."
-      },
-      "github/*": {
-        "tier": "auto",
-        "reviewed": "2026-10-08",
-        "basis": "GitHub owns the platform these actions run on; its codeql-action publishes immutable releases."
-      },
-      "anthropics/*": {
-        "tier": "auto",
-        "reviewed": "2026-10-08",
-        "basis": "Anthropic publishes the review agents every repository trusts; claude-code-action also pulls oven-sh/setup-bun (SHA-pinned) and installs bun packages and the Claude Code CLI at runtime, so this tier trusts those transitively."
-      }
-    },
     "reviewOnly": [
       {
         "repository": "melodic-software/standards",

@@ -41,12 +41,24 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "label", "repo", "pinnedVersion", "tier", "scorecardCheck"],
+        "required": ["id", "label", "repo", "version", "tier", "scorecardCheck"],
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
           "label": { "type": "string", "minLength": 1 },
           "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-          "pinnedVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$" },
+          "version": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo", "file", "regex"],
+            "properties": {
+              "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+              },
+              "regex": { "type": "string", "pattern": "^\\^.*\\(.+\\).*\\$$" }
+            }
+          },
           "tier": { "type": "string", "enum": ["platform", "third-party"] },
           "scorecardCheck": { "type": "boolean" }
         }

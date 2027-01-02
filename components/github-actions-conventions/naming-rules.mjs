@@ -292,7 +292,12 @@ export function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
   return checkLifecycleSlotFilename(stem, vocabulary);
 }
 
-export function checkJobId(file, id, line, vocabulary) {
+function isNamedAfterCalledWorkflow(id, uses, { privateWorkflows }) {
+  const file = `.github/workflows/${privateWorkflows.prefix}${id}.yml`;
+  return uses === `./${file}` || uses === `$/${file}`;
+}
+
+export function checkJobId(file, id, line, vocabulary, uses) {
   if (!KEBAB.test(id)) {
     return finding("error", "job-id-kebab", file, line, `job id \`${id}\` is not kebab-case`);
   }
@@ -300,14 +305,15 @@ export function checkJobId(file, id, line, vocabulary) {
     vocabulary.reservedJobIds.includes(id) ||
     vocabulary.engines.includes(id) ||
     vocabulary.toolNames.includes(id) ||
-    isSlotName(id, vocabulary)
+    isSlotName(id, vocabulary) ||
+    isNamedAfterCalledWorkflow(id, uses, vocabulary)
   ) {
     return undefined;
   }
   const lifecyclePhase = leadingLifecyclePhase(id, vocabulary);
   if (lifecyclePhase !== undefined) {
     return finding(
-      "warning",
+      "error",
       "job-id-lifecycle-phase",
       file,
       line,
@@ -319,12 +325,12 @@ export function checkJobId(file, id, line, vocabulary) {
     return undefined;
   }
   return finding(
-    "warning",
+    "error",
     "job-id-verb-first",
     file,
     line,
     `job id \`${id}\` does not start with an accepted verb and is not a listed tool, engine ` +
-      "or reserved id; name it for what it does, verb first",
+      "or reserved id, nor the name of the private workflow it calls; name it for what it does, verb first",
   );
 }
 
@@ -342,8 +348,8 @@ function isTestJobId(id) {
   return id === "test" || id.startsWith("test-");
 }
 
-function partitionFinding({ file, level, lineCounter }, node, message) {
-  return finding(level, "test-matrix-partition", file, lineOf(lineCounter, node), message);
+function partitionFinding({ file, lineCounter }, node, message) {
+  return finding("error", "test-matrix-partition", file, lineOf(lineCounter, node), message);
 }
 
 function partitionEntryFindings(item, context) {
@@ -483,20 +489,11 @@ function matrixJobNameFindings(
   return findings;
 }
 
-export function testMatrixPartitionFindings({
-  file,
-  id,
-  job,
-  jobName,
-  jobNameNode,
-  lineCounter,
-  vocabulary,
-}) {
+export function testMatrixPartitionFindings({ file, id, job, jobName, jobNameNode, lineCounter }) {
   if (!isTestJobId(id) || job === undefined) {
     return [];
   }
-  const level = vocabulary.partitionNamingLevel ?? "error";
-  const context = { file, id, level, lineCounter };
+  const context = { file, id, lineCounter };
   const strategy = job.get("strategy", true);
   const matrix = isMap(strategy) ? strategy.get("matrix", true) : undefined;
   const { findings, flaggedOverload, hasPartition } = inspectMatrixMap(matrix, context);
@@ -518,15 +515,7 @@ export function stepFindings(file, steps, lineCounter, vocabulary) {
     }
     const problem = checkStepName(String(nameNode.value), vocabulary);
     if (problem !== undefined) {
-      findings.push(
-        finding(
-          vocabulary.displayNameLevel,
-          "step-name",
-          file,
-          lineOf(lineCounter, nameNode),
-          problem,
-        ),
-      );
+      findings.push(finding("error", "step-name", file, lineOf(lineCounter, nameNode), problem));
     }
   }
   return findings;

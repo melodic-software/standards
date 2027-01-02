@@ -105,6 +105,9 @@ export function resolveBase({ repoRoot, baseRef, env = {} }) {
   return base || (callerBase === "HEAD" ? "" : callerBase);
 }
 
+export const isFullRun = ({ baseRef, env = {} }) =>
+  [baseRef, env[CALLER_BASE_KEY]].every((base) => !String(base ?? "").trim());
+
 export function findBase({ checkId, repoRoot, baseRef, env }) {
   const base = resolveBase({ repoRoot, baseRef, env });
   const isMissing = !base && gitCommitExists(repoRoot, "HEAD");

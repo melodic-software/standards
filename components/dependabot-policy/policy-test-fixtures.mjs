@@ -119,18 +119,6 @@ test.after(async () => {
   await Promise.all(temporaryRoots.map((root) => rm(root, { force: true, recursive: true })));
 });
 
-function updateClasses() {
-  return {
-    cooldownDays: { own: 0, patch: 3, minor: 3, major: 7 },
-    fastTrack: {
-      reviewed: "2026-11-11",
-      basis: "test",
-      "github-actions": ["anthropics/*"],
-      own: ["melodic-software/*"],
-    },
-  };
-}
-
 function minimalTrustTiers() {
   return {
     own: {
@@ -187,7 +175,7 @@ export function minimalPolicy() {
   return {
     schemaVersion: 3,
     scheduleInterval: "weekly",
-    ...updateClasses(),
+    cooldownDays: { own: 0, patch: 3, minor: 3, major: 7 },
     maxOpenPullRequests: 5,
     requireGroups: true,
     trustTiers: minimalTrustTiers(),

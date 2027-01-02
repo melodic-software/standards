@@ -18,8 +18,6 @@
     "activityGrammar",
     "displayWords",
     "properNouns",
-    "displayNameLevel",
-    "partitionNamingLevel",
     "jobNameExceptions",
     "exemptions",
     "apps"
@@ -180,14 +178,6 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^\\S+( \\S+)*$" }
-    },
-    "displayNameLevel": {
-      "description": "Level of the job-name and step-name findings: `warning` while the org's repositories adopt the display-name rules, then `error`.",
-      "enum": ["warning", "error"]
-    },
-    "partitionNamingLevel": {
-      "description": "Level of the test-matrix-partition finding: `warning` while repositories migrate test matrix keys to semantic `partition` slugs, then `error`.",
-      "enum": ["warning", "error"]
     },
     "jobNameExceptions": {
       "description": "Jobs whose display name is fixed by something outside the convention, each with its exact name and the reason.",

@@ -14,6 +14,10 @@ One run of a **Cloud agent** on a task that is chosen when the run is started. O
 
 Avoid: on-demand run.
 
+### Agent client
+
+The interface between a person and their agent sessions. What a person sends through it is a user message and can grant approval.
+
 ### Automation
 
 The organization's system that does repository work without a person driving each step: its **Lanes**, workflows and local loops. `Avoid` covers this sense only; the Factory design pattern keeps its name.
@@ -35,6 +39,10 @@ A coding agent that runs on remote infrastructure instead of a person's computer
 ### Codebase exploration
 
 Reading our own code, configuration and history to learn how something works and why it is so.
+
+### Cross-session message
+
+A message that one agent session sends to another. It never grants approval.
 
 ### Diagnosis
 

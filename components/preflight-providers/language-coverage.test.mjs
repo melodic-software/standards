@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { loadLanguageCoverageRegistry } from "../check-defaults/check-language-coverage.mjs";
 import { runLanguageCoverage } from "./language-coverage.mjs";
+import { loadManifest } from "./provider.mjs";
 
 function createRepository(t, files) {
   const repoRoot = mkdtempSync(path.join(os.tmpdir(), "language-coverage-"));
@@ -49,4 +51,20 @@ test("runLanguageCoverage leaves out a file that the change deletes, but no brok
     diags.map(({ file }) => file),
     ["src/link.rs", "src/native.rs"],
   );
+});
+
+test("the Biome check selects every type that the registry gives to Biome", async () => {
+  const { providers } = await loadManifest();
+  const { matchGlobs } = providers.find(({ id }) => id === "biome");
+  const { coveredLanguages } = loadLanguageCoverageRegistry().raw;
+  const extensions = Object.values(coveredLanguages)
+    .filter(({ capabilities }) =>
+      [capabilities.formatter, capabilities.linter].some((tools) => tools === "biome"),
+    )
+    .flatMap((language) => language.extensions);
+  assert.ok(extensions.includes(".svg"));
+  const missed = extensions
+    .flatMap((extension) => [`a${extension}`, `folder/a${extension}`])
+    .filter((file) => !matchGlobs.some((glob) => path.posix.matchesGlob(file, glob)));
+  assert.deepEqual(missed, []);
 });

@@ -93,9 +93,9 @@ pre-commit:
             runner: sh
             args: "{staged_files}"
             glob:
-              - "*.jq"
-              - "**/*.jq"
-            fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+              - "*.{jq,jsonl}"
+              - "**/*.{jq,jsonl}"
+            fail_text: "Correct the jq syntax or the JSON at each line above, or install the missing tool. In a .jsonl file, every line is one complete JSON value. Not a fix: renaming or excluding the file."
           - name: standards-lint-awk
             tags:
               - lint
@@ -106,7 +106,7 @@ pre-commit:
             glob:
               - "*.awk"
               - "**/*.awk"
-            fail_text: "Correct the Awk syntax at each file:line above, or install the missing tool. Not a fix: renaming the .awk file."
+            fail_text: "Correct the Awk syntax at each file:line above, correct the name of each function that no tracked .awk file defines or stage the .awk file that defines it, or install the missing tool. Not a fix: renaming the .awk file, or an empty function of that name."
           - name: standards-lint-systemd
             tags:
               - lint
@@ -117,7 +117,11 @@ pre-commit:
             glob:
               - "*.{service,socket,timer}"
               - "**/*.{service,socket,timer}"
-            fail_text: "Correct the setting or section that systemd-analyze names above, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
+              - "{service,socket,timer}.d/*.conf"
+              - "**/{service,socket,timer}.d/*.conf"
+              - "*.{service,socket,timer}.d/*.conf"
+              - "**/*.{service,socket,timer}.d/*.conf"
+            fail_text: "Correct the setting or section that systemd-analyze names above, in the unit or in its drop-in file, or install the missing tool. Not a fix: removing the setting when the unit needs it, or renaming the file."
     - name: standards-pipeline
       group:
         piped: true
@@ -174,8 +178,8 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
-                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc,yml,yaml}"
+                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,svg,json,jsonc,code-workspace,yml,yaml}"
+                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,svg,json,jsonc,code-workspace,yml,yaml}"
                   exclude:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
@@ -295,8 +299,8 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{yml,yaml}"
-                    - "**/*.{yml,yaml}"
+                    - "*.{yml,yaml,winget}"
+                    - "**/*.{yml,yaml,winget}"
                   fail_text: 'Correct the YAML at each file:line:column above, or install the missing tool. The name in (parentheses) is the rule, and https://yamllint.readthedocs.io/en/stable/rules.html explains it; (syntax) means that the file is not valid YAML. A text value that contains '': '' or starts with a character such as [, {, *, &, @ or % needs quotes. Only for a template that becomes YAML when another tool renders it, add { "glob": "<path>", "reason": "<why>" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json, in an earlier commit for this check and on the base branch for CI. Not a fix: a yamllint disable comment, or an exclusion of any other file.'
                 - name: standards-actionlint
                   tags:
@@ -343,12 +347,12 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
-                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,svg,json,jsonc,code-workspace}"
+                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,svg,json,jsonc,code-workspace}"
                   exclude:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
-                  fail_text: "Fix the code at each file:line above, or install the missing tool. 'biome explain <rule>' explains the rule of a finding: <rule> is the last part of the lint/<group>/<rule> name beside its file:line. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put 'biome-ignore lint/<group>/<rule>: false-positive: <why>' in a comment above it: '// ...' in JavaScript, TypeScript and .jsonc, '/* ... */' in CSS, '{/* ... */}' between JSX tags, '<!-- ... -->' between HTML tags; plain .json allows none. Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams, an ignore without a true reason, or turning the rule off."
+                  fail_text: "Fix the code at each file:line above, or install the missing tool. 'biome explain <rule>' explains the rule of a finding: <rule> is the last part of the lint/<group>/<rule> name beside its file:line. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put 'biome-ignore lint/<group>/<rule>: false-positive: <why>' in a comment above it: '// ...' in JavaScript, TypeScript and .jsonc, '/* ... */' in CSS, '{/* ... */}' between JSX tags, '<!-- ... -->' between HTML or SVG tags; plain .json allows none. Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams, an ignore without a true reason, or turning the rule off."
                 - name: standards-lint-python
                   tags:
                     - lint
@@ -422,7 +426,7 @@ pre-commit:
                     - "**/.github/workflows/*.{yml,yaml}"
                     - ".github/actions/**/action.{yml,yaml}"
                     - "**/.github/actions/**/action.{yml,yaml}"
-                    - ".github/ISSUE_TEMPLATE/*.{yml,yaml}"
+                    - ".github/ISSUE_TEMPLATE/*.{md,yml,yaml}"
                     - "scripts/**"
                     - ".github/scripts/**"
                   fail_text: "Fix the banned pattern at each file:line above following its Fix guidance, or install the missing tool. Not a fix: adding a literal-ban: allow comment without a true reason."

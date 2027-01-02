@@ -39,7 +39,7 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 - **Architecture:** each tool that `install-git-hook-tools.sh` installs comes in its amd64 or arm64 build, as the machine needs. PowerShell, which only `setup.sh` installs, comes from a package that exists for amd64 only. `stylua` and `selene` have no arm64 pin, because `selene` publishes no arm64 build for Linux and the Lua hook needs both; on arm64 they are reported as missing.
 - **A tool that a new hook requires** must be installed here too: `setup.test.sh` fails until `setup.sh` installs it or the test says where it comes from.
 - **A failed install** prints one line for each missing tool or command and never stops the session. The hook that needs the missing tool then says how to install it. Without lefthook no hook runs at all, so that line names the command that installs it.
-- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools, `gh-actions-lock` and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, PowerShell and PSScriptAnalyzer, which the runner image has. With `gh-preflight` as second argument it installs only that extension.
+- **CI uses the same installer.** [`install-git-hook-tools.sh`](install-git-hook-tools.sh) puts these tools and `gh-preflight` into a folder of its own and fails when one of them is missing. It leaves out Go, PowerShell and PSScriptAnalyzer, which the runner image has. With `gh-preflight` as second argument it installs only that extension.
 - **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
 
 ## Global agent instructions
@@ -87,7 +87,6 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 - **Pinned release assets (amd64 and arm64, SHA-256 verified):**
   - `gh` **2.108.0** (keep in lockstep with `dotfiles` mise and `setup.test.sh`)
   - `github/gh-stack` **0.3.0**
-  - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**
   - `melodic-software/gh-preflight` **0.20.0**
 - **Network prerequisite:** **Full** [network access](https://code.claude.com/docs/en/cloud-environments#access-levels), by the owner decision of 2026-08-22 for the one environment that all repositories share. The exception for an account with sensitive material is in [Set up an account](#set-up-an-account).

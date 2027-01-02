@@ -12,7 +12,7 @@ import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 
 const KIND_BY_EXTENSION = new Map(
   Object.entries({
-    js: "js jsx mjs cjs ts tsx mts cts vue svelte scss json jsonc",
+    js: "js jsx mjs cjs ts tsx mts cts vue svelte scss json jsonc code-workspace",
     css: "css",
     python: "py pyi",
     shell: "sh bash ksh bats",
@@ -20,14 +20,13 @@ const KIND_BY_EXTENSION = new Map(
     go: "go",
     powershell: "ps1 psm1 psd1",
     markdown: "md markdown",
-    html: "html htm",
+    html: "html htm svg",
     ruby: "rb rake gemspec",
     java: "java",
     lua: "lua",
     gdscript: "gd",
     sql: "sql",
-    wgsl: "wgsl",
-    yaml: "yml yaml",
+    yaml: "yml yaml winget",
     toml: "toml",
     hcl: "tf tfvars hcl",
     dockerfile: "dockerfile",
@@ -102,26 +101,9 @@ const ATTRIBUTES = {
     scopeOf: (opening) => (opening.startsWith("@warning_ignore_start") ? WHOLE_FILE : ""),
     readRules: (strings) => strings,
   },
-  wgsl: {
-    tool: "wgsl",
-    pattern: /@?\bdiagnostic\s*\(/gu,
-    isInBrackets: false,
-    scopeOf: (opening) => (opening.startsWith("@") ? "" : WHOLE_FILE),
-    readFromText: (text) => {
-      const open = text.indexOf("(");
-      if (open < 0) return null;
-      const inner = text.slice(open + 1);
-      const comma = inner.indexOf(",");
-      if (comma < 0) return null;
-      if (inner.slice(0, comma).trim() !== "off") return null;
-      let rule = inner.slice(comma + 1).trim();
-      if (rule.endsWith(",")) rule = rule.slice(0, -1).trim();
-      return rule ? [rule] : [];
-    },
-  },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file|gdformat|fmt\s*:\s*off|diagnostic\s*\(/iu;
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file|gdformat|fmt\s*:\s*off/iu;
 
 export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
@@ -286,17 +268,13 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
     );
     const lastRow = findLastLine(window, attribute, { from, depth });
     const scope = attribute.scopeOf ? attribute.scopeOf(opening) : assemblyScope;
-    const rules = attribute.readFromText
-      ? attribute.readFromText(text)
-      : attribute.readRules(strings);
-    if (rules === null) return [];
     return [
       {
         tool: attribute.tool,
         canNameRule: true,
         scope,
         lastLine: lastRow === undefined ? undefined : index + lastRow,
-        rules,
+        rules: attribute.readRules(strings),
         reasonHome: "anywhere",
         reasons: [readReason(justification), reasonInComments],
       },

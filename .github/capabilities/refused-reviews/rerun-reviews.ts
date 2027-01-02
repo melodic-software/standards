@@ -54,6 +54,7 @@ type Kind = "refused" | "lost" | "unchecked";
 interface FoundReview extends Review {
   kind: Kind;
   target: string;
+  reason: string;
 }
 
 interface Run {
@@ -65,6 +66,12 @@ interface Run {
   updated_at: string;
   run_started_at: string;
   run_attempt: number;
+}
+
+interface Job {
+  id: number;
+  name: string;
+  conclusion: string | null;
 }
 
 interface MergeState {
@@ -95,6 +102,7 @@ interface Options {
 
 const REVIEWER = "melodic-automation-lanes";
 const DEPENDABOT = "dependabot[bot]";
+const STATUS_JOB = "CI Status";
 const REVIEW_STATUS = "Pull Request Review";
 const OWN_WORKFLOW = "pr-review-rerun-refused.yml";
 const VERDICT = /<!-- automation-review-pull-request:v1 sha=(\S+) outcome=(\S+)([^>]*)-->/u;
@@ -106,11 +114,7 @@ const SUBJECTS: Record<Kind, string> = {
   lost: "lost review",
   unchecked: "missing check run",
 };
-const REASONS: Record<Kind, string> = {
-  refused: "the AI review was down",
-  lost: "its review ended without a result",
-  unchecked: "PR Require Checks skipped every job for its newest commit",
-};
+const WITHOUT_FAILURE: ReadonlySet<string | null> = new Set(["success", "skipped", "cancelled"]);
 const HOLD_LABELS = new Set(["do-not-merge", "needs-human"]);
 const SEARCH = `query($search: String!, $cursor: String) {
   search(type: ISSUE, query: $search, first: 100, after: $cursor) {
@@ -188,7 +192,7 @@ function readCheckRuns(gh: GhApi, { repository, headRefOid }: PullRequest): Run[
   const { workflow_runs: runs } = gh([
     `repos/${OWNER}/${repository.name}/actions/workflows/pr-require-checks.yml/runs?event=pull_request&head_sha=${headRefOid}&per_page=100`,
   ]) as { workflow_runs: Run[] };
-  return runs;
+  return runs.toSorted((left, right) => right.id - left.id);
 }
 
 const hasFailed = ({ status, conclusion }: Run) =>
@@ -210,22 +214,27 @@ function hasLostReview(
   return newest !== undefined && hasFailed(newest);
 }
 
-function readTarget(gh: GhApi, repository: string, run: Run): string {
-  const wholeRun = `runs/${String(run.id)}`;
-  if (run.status !== "completed" || run.conclusion === "skipped") return wholeRun;
-  const { jobs } = gh([`repos/${OWNER}/${repository}/actions/${wholeRun}/jobs?per_page=100`]) as {
-    jobs: { id: number; name: string }[];
-  };
-  const job = jobs.find(({ name }) => name === "CI Status");
-  if (job === undefined) throw new CannotStart("the run has no job CI Status");
+const toWholeRun = ({ id }: Run) => `runs/${String(id)}`;
+
+function readJobs(gh: GhApi, { repository }: PullRequest, run: Run): Job[] {
+  const { jobs } = gh([
+    `repos/${OWNER}/${repository.name}/actions/${toWholeRun(run)}/jobs?per_page=100`,
+  ]) as { jobs: Job[] };
+  return jobs;
+}
+
+function readTarget(gh: GhApi, pullRequest: PullRequest, run: Run): string {
+  if (run.status !== "completed") return toWholeRun(run);
+  const job = readJobs(gh, pullRequest, run).find(({ name }) => name === STATUS_JOB);
+  if (job === undefined) throw new CannotStart(`the run has no job ${STATUS_JOB}`);
   return `jobs/${String(job.id)}`;
 }
 
 function toReview(
-  { gh, now, settings }: Context,
+  { now, settings }: Context,
   { repository: { name: repository }, number }: PullRequest,
   run: Run,
-): Omit<FoundReview, "kind"> {
+): Review {
   const startedAt = Date.parse(run.run_started_at);
   if (run.status !== "completed" && now - startedAt >= settings.reviewMaxMs) {
     throw new CannotStart("its run does not end");
@@ -236,14 +245,7 @@ function toReview(
   if (now - Date.parse(run.created_at) >= settings.maxRunAgeMs) {
     throw new CannotStart("its run is too old to run again");
   }
-  return {
-    repository,
-    number,
-    startedAt,
-    runId: run.id,
-    attempts: run.run_attempt,
-    target: readTarget(gh, repository, run),
-  };
+  return { repository, number, startedAt, runId: run.id, attempts: run.run_attempt };
 }
 
 function readRefusedReview(
@@ -255,7 +257,14 @@ function readRefusedReview(
   if (run === undefined || hasFailed(run)) {
     throw new CannotStart("the newest run of PR Require Checks has not passed");
   }
-  return { ...toReview(context, pullRequest, run), kind: "refused", refusedAt, resetsAt };
+  return {
+    ...toReview(context, pullRequest, run),
+    kind: "refused",
+    target: readTarget(context.gh, pullRequest, run),
+    reason: "the AI review was down",
+    refusedAt,
+    resetsAt,
+  };
 }
 
 function readLostReview(
@@ -271,10 +280,33 @@ function readLostReview(
       ? run.run_attempt > 1
       : hasLostReview(gh, pullRequest, run.run_started_at, lastReviewStartAt);
   if (!isLost) return undefined;
-  return { ...toReview(context, pullRequest, run), kind: "lost", startedAt: checksEndedAt };
+  return {
+    ...toReview(context, pullRequest, run),
+    kind: "lost",
+    target: readTarget(gh, pullRequest, run),
+    reason: "its review ended without a result",
+    startedAt: checksEndedAt,
+  };
 }
 
 const isSkipped = ({ conclusion }: Run) => conclusion === "skipped";
+
+function wasCancelledBySkippedRun(
+  gh: GhApi,
+  pullRequest: PullRequest,
+  runs: readonly Run[],
+): boolean {
+  const index = runs.findIndex((run) => !isSkipped(run));
+  const run = runs[index];
+  const next = runs[index - 1];
+  if (run === undefined || next === undefined || !hasFailed(run)) return false;
+  if (Date.parse(next.created_at) > Date.parse(run.updated_at)) return false;
+  const jobs = readJobs(gh, pullRequest, run).filter(({ name }) => name !== STATUS_JOB);
+  return (
+    jobs.every(({ conclusion }) => WITHOUT_FAILURE.has(conclusion)) &&
+    [run, ...jobs].some(({ conclusion }) => conclusion === "cancelled")
+  );
+}
 
 const mayLackChecks = (
   { now, settings }: Context,
@@ -290,7 +322,6 @@ function readUncheckedReview(
   context: Context,
   { pullRequest, runs }: Candidate,
 ): FoundReview | undefined {
-  if (!runs.every(isSkipped)) return undefined;
   const { mergeable, mergeable_state, user } = context.gh([
     `repos/${OWNER}/${pullRequest.repository.name}/pulls/${String(pullRequest.number)}`,
   ]) as MergeState;
@@ -307,12 +338,21 @@ function readUncheckedReview(
       "GitHub created no run of PR Require Checks for its newest commit. Fix: push a commit, or close and reopen the pull request.",
     );
   }
+  const cancelled = runs.find((run) => !isSkipped(run));
   if (runs.some(({ run_attempt }) => run_attempt > 1)) {
     throw new CannotStart(
-      "PR Require Checks was started again once and skipped every job again. Fix: push a commit, or convert the pull request to a draft and back.",
+      `PR Require Checks was started again once and ${cancelled ? "was cancelled" : "skipped every job"} again. Fix: push a commit, or convert the pull request to a draft and back.`,
     );
   }
-  return { ...toReview(context, pullRequest, newest), kind: "unchecked" };
+  const run = cancelled ?? newest;
+  return {
+    ...toReview(context, pullRequest, run),
+    kind: "unchecked",
+    target: toWholeRun(run),
+    reason: cancelled
+      ? "a skipped run cancelled the PR Require Checks run of its newest commit"
+      : "PR Require Checks skipped every job for its newest commit",
+  };
 }
 
 const mayBeReviewed = ({ isDraft, labels }: PullRequest) =>
@@ -351,8 +391,13 @@ function examine(
   if (reviewKind === undefined && !mayBeUnchecked) return undefined;
   let kind: Kind = reviewKind ?? "unchecked";
   try {
-    const runs = readCheckRuns(context.gh, pullRequest);
-    if (mayBeUnchecked && runs.every(isSkipped)) kind = "unchecked";
+    const allRuns = readCheckRuns(context.gh, pullRequest);
+    const isUnchecked =
+      mayBeUnchecked &&
+      (allRuns.every(isSkipped) || wasCancelledBySkippedRun(context.gh, pullRequest, allRuns));
+    if (isUnchecked) kind = "unchecked";
+    else if (reviewKind === undefined) return undefined;
+    const runs = isUnchecked ? allRuns : allRuns.filter((run) => !isSkipped(run));
     return { kind, review: readers[kind](context, { pullRequest, runs, verdict }) };
   } catch (error) {
     return { kind, error };
@@ -458,7 +503,7 @@ export function rerunReviews(gh: GhApi, options: Options, settings: Settings) {
     return `${String(found.length + unstartable[kind])}, of them ${countIn(plan.running)} running and ${countIn(plan.start)} to start.`;
   };
   const starts = plan.start.map(
-    ({ kind, repository, number }) => `- ${repository}#${String(number)}: ${REASONS[kind]}.\n`,
+    ({ repository, number, reason }) => `- ${repository}#${String(number)}: ${reason}.\n`,
   );
   const startList = starts.length === 0 ? "" : `\nStarts:\n\n${starts.join("")}`;
   const nextCheck = plan.alarm ? ` Next check: ${formatTime(plan.alarm.until)}.` : "";

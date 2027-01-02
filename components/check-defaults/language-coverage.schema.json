@@ -37,6 +37,10 @@
               "minLength": 1
             }
           },
+          "content": {
+            "description": "What the content must be, or the name does not count as excluded. empty: size 0. binary: the program file calls it binary, or a PDF under the name .pdf, or it is a Git LFS pointer. template: the type that the template renders is checked, or excluded itself.",
+            "enum": ["empty", "binary", "template"]
+          },
           "reason": {
             "$ref": "#/$defs/reason"
           }
@@ -44,7 +48,7 @@
       }
     },
     "repositoryExclusions": {
-      "description": "Folders of one repository that hold data and no source. A file in them may have any type, also a packed or unknown one, but it may not be a program.",
+      "description": "Folders of one repository that hold data and no source. A file in them may have any type, also an archive or an unknown one, but it may not be an executable artifact.",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -72,13 +76,13 @@
       }
     },
     "binaries": {
-      "description": "Compiled programs and packed files, as file --mime-type names them. The check refuses them in every folder.",
+      "description": "Executable artifacts, archives and compressed files, by the media type that file --mime-type reports. The check refuses them in every folder.",
       "type": "object",
       "additionalProperties": false,
       "required": ["programs", "packedFiles", "exceptions"],
       "properties": {
         "programs": {
-          "description": "Compiled code, and the formats that install or carry it. The folders of repositoryExclusions may not hold them either.",
+          "description": "Executable artifacts and installers. The folders of repositoryExclusions may not hold them either.",
           "$ref": "#/$defs/mediaTypes"
         },
         "packedFiles": {
@@ -86,7 +90,7 @@
           "$ref": "#/$defs/mediaTypes"
         },
         "exceptions": {
-          "description": "Files that stay as their publisher released them. The check compares the checksum.",
+          "description": "Unmodified upstream releases. The check compares the digest.",
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -155,7 +159,7 @@
             }
           },
           "interpreters": {
-            "description": "Programs that a file without an extension may name in its first line.",
+            "description": "Interpreters that a shebang or a # shellcheck shell= directive may name in a file without an extension.",
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
@@ -163,6 +167,11 @@
               "type": "string",
               "pattern": "^[a-z][a-z0-9._-]*$"
             }
+          },
+          "projectGlob": {
+            "description": "The project file that the tools need. A file counts as checked only with such a file in its folder or in a folder above it.",
+            "type": "string",
+            "pattern": "^[^/]+$"
           },
           "noCommitHook": {
             "type": "object",
@@ -178,6 +187,12 @@
             }
           },
           "capabilities": {
+            "description": "A language without a formatter, a linter and a type check is not checked: it belongs in exclude.",
+            "anyOf": [
+              { "properties": { "formatter": { "type": "string" } } },
+              { "properties": { "linter": { "type": "string" } } },
+              { "properties": { "typecheck": { "type": "string" } } }
+            ],
             "type": "object",
             "additionalProperties": false,
             "required": ["formatter", "linter", "typecheck", "deadCode", "suppressionRatchet"],

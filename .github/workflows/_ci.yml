@@ -297,6 +297,9 @@ jobs:
             platforms:
               .github/workflows/_pr-policy-checks.yml
               .node-version
+              components/check-defaults/check-defaults.json
+              components/policy-ratchets/test-repository.mjs
+              components/preflight-providers/**
               components/shared-files/**
               components/worktree-reap/**
               harness/*
