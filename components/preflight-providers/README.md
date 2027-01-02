@@ -79,13 +79,23 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
   - `comment-lint` (except its hygiene scan), `pre-commit-content` and the rules of `policy-ratchets` that compare with a base judge only the difference with that base, in a full run too.
   - `gh preflight check --base <ref>` without `--changed` lists every file but sets the variable too, so these checks take it for a run over changed files. Leave out `--base` in a full run.
 - **Repository:** set `PREFLIGHT_REPOSITORY` to `owner/name` when `origin` does not name the repository that `naming-lint`, `managed-files-guard` and `max-file-lines` must judge.
-- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `biome`, `knip`, `gltf` and `static-analysis` run its code. `ty` installs pinned packages with its code. The shared [`lefthook.yml`](../../lefthook.yml) lists it under `remotes` beside this repository, so Lefthook keeps `.git/info/lefthook-remotes/ci-workflows-main` and updates it once a day at the next hook; without a network the last state stays. A branch of `ci-workflows` is judged by its own files. `PREFLIGHT_CI_WORKFLOWS_DIR` names another checkout, for example to check against a change of the same day. Where Lefthook has fetched none, a clone beside this repository is read as it is; without any, all of them except `ty` fail. `biome`, `knip`, `gltf` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
+- **`ci-workflows` checkout:** `automation-schema` and `filter-coverage` read their rules from it, and `biome`, `knip`, `gltf` and `static-analysis` run its code. `ty` installs pinned packages with its code. The shared [`lefthook.yml`](../../lefthook.yml) lists it under `remotes` beside this repository, so Lefthook keeps `.git/info/lefthook-remotes/ci-workflows-main` and updates it once a day at the next hook; without a network the last state stays. After [version skew](#version-skew-between-the-checkouts) against `standards-main`, the check fetches both again. A branch of `ci-workflows` is judged by its own files. `PREFLIGHT_CI_WORKFLOWS_DIR` names another checkout, for example to check against a change of the same day. Where Lefthook has fetched none, a clone beside this repository is read as it is; without any, all of them except `ty` fail. `biome`, `knip`, `gltf` and `static-analysis` judge as CI did at that commit. They read `automation.json`, but not the `options-json` input of a repository's workflow.
 
 A check that a changed file needs fails when its tool is missing, and says how to install it. A missing tool that no changed file needs has no effect. `comment-lint` without `python3` or `pygments` still runs its hygiene scan.
 
 `ty` needs `uv` to see the packages that a `requirements.txt` beside the file or a `uv.lock` above it pins, as CI does. When they cannot be installed, it reports their imports as `Not checked`, with the command to install them: as errors when `uv` or the `ci-workflows` checkout is missing, and as warnings after a failed download. It still fails on every other type error.
 
 In a worktree without `node_modules`, `knip`, and in a run over changed files also `biome`, install the packages of the lockfile once and keep them in `static-analysis-packages` in the Git folder that all worktrees share. An install after a changed lockfile removes what no check used for seven days.
+
+## Version skew between the checkouts
+
+Lefthook refreshes `standards-main` and `ci-workflows-main` each on its own clock, and `gh-preflight` refreshes only `standards-main`. So one checkout can hold a setting or name a file that the other does not know yet. [`checkout-version-skew.mjs`](checkout-version-skew.mjs) handles this version skew when a check fails because of it:
+
+1. It fetches the newest `standards`, then the newest `ci-workflows`, into a new folder in `.git/info/fresh-checkouts`. A new key [reaches `ci-workflows` first](../check-defaults/README.md#delivery), so this order gives a pair that matches.
+2. It runs the check once more, entirely from the new folder, and reports only that result.
+3. It marks both checkouts as due, so Lefthook refreshes them at the next hook.
+
+It never changes the files of a checkout, because another worktree may be reading them. Checks that fail at the same moment share one fetch, and for 15 seconds also a failed one. A check that passes or reports findings fetches nothing. Without a network the check fails, names the commit and date of each checkout, and says to run `lefthook install`, which refreshes both. A checkout that `PREFLIGHT_CI_WORKFLOWS_DIR` or `CI_WORKFLOWS_DIR` names is never refreshed. The next refresh deletes folders older than a day.
 
 ## Validation
 

@@ -162,6 +162,10 @@
       "reason": "A small helper: a tool for this language costs more than it finds."
     },
     {
+      "globs": ["**/hidden-desktop.cs"],
+      "reason": "PowerShell compiles the file through Add-Type. It belongs to no project, so no .NET check reads it."
+    },
+    {
       "globs": ["**/*.cmd"],
       "reason": "Starters for Windows: they only call another program."
     }
@@ -348,26 +352,6 @@
         "suppressionRatchet": "policy-ratchets"
       }
     },
-    "scss-vue-svelte": {
-      "extensions": [".scss", ".vue", ".svelte"],
-      "noCommitHook": {
-        "formatter": {
-          "biome": "No repository has such a file, so the hook globs leave them out."
-        },
-        "linter": {
-          "biome": "No repository has such a file, so the hook globs leave them out."
-        }
-      },
-      "capabilities": {
-        "formatter": "biome",
-        "linter": "biome",
-        "typecheck": {
-          "reason": "No repository has such a file."
-        },
-        "deadCode": "knip",
-        "suppressionRatchet": "policy-ratchets"
-      }
-    },
     "python": {
       "extensions": [".py", ".pyi"],
       "capabilities": {
@@ -390,6 +374,7 @@
     },
     "dotnet": {
       "extensions": [".cs"],
+      "projectGlob": "*.csproj",
       "noCommitHook": {
         "formatter": {
           "dotnet-format": "Too slow for a commit hook."
@@ -408,6 +393,7 @@
     },
     "razor": {
       "extensions": [".razor"],
+      "projectGlob": "*.csproj",
       "noCommitHook": {
         "formatter": {
           "dotnet-format": "Too slow for a commit hook."
@@ -564,24 +550,6 @@
         },
         "deadCode": {
           "reason": "No chosen tool finds unused functions."
-        },
-        "suppressionRatchet": "policy-ratchets"
-      }
-    },
-    "wgsl": {
-      "extensions": [".wgsl"],
-      "capabilities": {
-        "formatter": {
-          "reason": "A further tool costs more than it finds: only games have shaders, and few."
-        },
-        "linter": {
-          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which reports every mistake in syntax and types."
-        },
-        "typecheck": {
-          "reason": "The test shaders.test.ts of each game compiles its shaders with WebGPU, which checks the types."
-        },
-        "deadCode": {
-          "reason": "No chosen tool finds unused shader functions."
         },
         "suppressionRatchet": "policy-ratchets"
       }

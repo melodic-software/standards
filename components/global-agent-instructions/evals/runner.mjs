@@ -140,6 +140,8 @@ export async function runBothTexts({ cases, tries, rows, trial, options }) {
   if (stopped || first.length < cases.length || tries.length !== FIRST_TRIES) {
     return { stopped, first, fell, retests: [] };
   }
-  const stoppedLater = await runJobs(openJobs(fell, retestTries, rows), trial, options);
+  const retestJobs = openJobs(fell, retestTries, rows);
+  options.onRetests?.(retestJobs.length);
+  const stoppedLater = await runJobs(retestJobs, trial, options);
   return { stopped: stoppedLater, first, fell, retests: countTries(fell, retestTries, rows) };
 }
