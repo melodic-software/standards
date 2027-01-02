@@ -214,32 +214,32 @@ async function runWorkflowPolicies({ repoRoot, files }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const [runnerPolicy, concurrencyPolicy] = await Promise.all([
-    importEngine("../runner-policy/runner-policy.mjs"),
+  const [workflowContracts, concurrencyPolicy] = await Promise.all([
+    importEngine("../workflow-contracts/workflow-contracts.mjs"),
     importEngine("../concurrency-policy/concurrency-policy.mjs"),
   ]);
-  const [runnerFindings, concurrencyFindings] = await Promise.all([
-    runnerPolicy.auditRepository({ root: repoRoot }),
+  const [contractFindings, concurrencyFindings] = await Promise.all([
+    workflowContracts.auditRepository({ root: repoRoot }),
     concurrencyPolicy.auditRepository({ root: repoRoot }),
   ]);
 
   const matchedSet = Array.isArray(files) ? new Set(files) : null;
   const concurrencyConfigChanged = matchedSet?.has(".github/concurrency-policy.json") ?? false;
-  const keepRunner = (item) => matchedSet === null || !item.file || matchedSet.has(item.file);
+  const keepContract = (item) => matchedSet === null || !item.file || matchedSet.has(item.file);
   const keepConcurrency = (item) =>
     matchedSet === null || concurrencyConfigChanged || !item.file || matchedSet.has(item.file);
 
   const diagnostics = [];
-  for (const item of runnerFindings.filter(keepRunner)) {
+  for (const item of contractFindings.filter(keepContract)) {
     diagnostics.push(
       makeDiagnostic({
         checkId: "workflow-policies",
-        rule: `runner-policy:${item.rule}`,
+        rule: `workflow-contracts:${item.rule}`,
         severity: "error",
         file: item.file,
         message: `${item.job ? `(${item.job}) ` : ""}${item.message}`,
         remediation:
-          "Align workflow job/action references with components/runner-policy/policy.json.",
+          "Align workflow job/action references with components/workflow-contracts/policy.json.",
       }),
     );
   }

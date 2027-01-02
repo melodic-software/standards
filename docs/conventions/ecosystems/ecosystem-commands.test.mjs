@@ -556,12 +556,12 @@ const FAULTS = [
 function plant(file, [original, planted]) {
   assert.ok(
     existsSync(path.join(ROOT, file)),
-    `${file} is missing, so its commands reach no reader. Fix: restore it from Git. Not a fix: deleting the planted faults that use it.`,
+    `${file} is missing, so its commands reach no reader. Fix: restore it from Git. Not a fix: deleting the invalid test cases that use it.`,
   );
   const text = readRoot(file);
   assert.ok(
     text.includes(original),
-    `${file} no longer holds ${original}, so this planted fault changes nothing. Fix: plant the same fault in the current text. Not a fix: deleting the planted fault.`,
+    `${file} no longer holds ${original}, so this invalid test case changes nothing. Fix: update it to the current text. Not a fix: deleting it.`,
   );
   return text.replaceAll(original, () => planted);
 }

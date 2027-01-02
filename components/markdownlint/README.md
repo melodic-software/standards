@@ -23,7 +23,7 @@ The ci-workflows `markdownlint` composite and the melodic-software/standards lef
 | --- | --- | --- |
 | Default | nothing | this file alone |
 | Extension | root `.markdownlint-cli2.jsonc` with only the rules it adds | both apply |
-| Partial override | root `.markdownlint-cli2.jsonc` with only the rules it changes | the repository's value wins per rule; a top-level option such as `ignores` it sets replaces this file's whole |
+| Partial override | root `.markdownlint-cli2.jsonc` with only the rules it changes | the repository's rules override this file's; a top-level option such as `ignores` it sets replaces this file's whole |
 | Complete override | a config that sets every rule this file sets, or (CI) a config at another path passed as the composite's `config` input | that file's rules |
 
 ## Why the home payload is a sibling, not the same file

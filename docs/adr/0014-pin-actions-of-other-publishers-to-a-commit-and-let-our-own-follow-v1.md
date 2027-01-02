@@ -21,7 +21,7 @@ What gets weaker without the lockfile:
 - Dependabot [creates no alerts](https://docs.github.com/en/actions/reference/security/secure-use#monitoring-the-actions-in-your-workflows) for actions pinned to a commit.
 - Our own actions change between two runs of a caller without a pull request there.
 
-The [fleet audit](../../components/zizmor/README.md#fleet-sweep) replaces the alerts: it runs zizmor online, with [`known-vulnerable-actions`](https://docs.zizmor.sh/audits/#known-vulnerable-actions). It is not equal to them. zizmor looks up the version through the tags of the pinned commit, so it reports nothing for a commit without a tag, and it does not look into nested actions. A public repository that passed and did not change is checked again only in the weekly full run.
+The [fleet audit](../../components/zizmor/README.md#fleet-sweep) replaces the alerts: it runs zizmor online, with [`known-vulnerable-actions`](https://docs.zizmor.sh/audits/#known-vulnerable-actions). It is not equal to them. zizmor looks up the version through the tags of the pinned commit, so it reports nothing for a commit without a tag. For nested actions, which zizmor does not read, the audit has [a check of its own](../../components/zizmor/README.md#nested-actions): it reports an action whose nested action is not pinned, but does not stop a run. A public repository that passed and did not change is checked again only in the weekly full run.
 
 By decision, updates of platform vendors take no cooldown; updates of other publishers wait 7 days. The [Dependabot policy](../../components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests) says who belongs to which tier.
 
@@ -29,4 +29,4 @@ In `ci-workflows`, `github-iac` requires a commit for every action.
 
 ## Confirmation
 
-Enforced by [`.github/zizmor.yaml`](../../.github/zizmor.yaml), [`require-sha-pins`](../../components/policy-ratchets/lib/sha-pins.mjs) and [`runner-policy`](../../components/runner-policy/README.md).
+Enforced by [`.github/zizmor.yaml`](../../.github/zizmor.yaml), [`require-sha-pins`](../../components/policy-ratchets/lib/sha-pins.mjs) and [`runner-policy`](../../components/workflow-contracts/README.md).

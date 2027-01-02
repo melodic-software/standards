@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { devNull } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -21,6 +22,8 @@ const STANDARDS_ROOT = getStandardsRoot();
 const COMMENT_LINT_DIR = path.join(STANDARDS_ROOT, "components/lefthook/comment-lint");
 const SETTINGS_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-settings.sh");
 const WORKTREE_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-lint.sh");
+const JUDGE_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-lint.py");
+const JUDGE_WITHOUT_PYGMENTS = 3;
 const CI_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-lint-ci.sh");
 const LEVEL_OFF = "off";
 const LEVEL_BLOCK = "block";
@@ -77,14 +80,16 @@ function resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env) {
 }
 
 function checkPythonPygments(env) {
-  const res = spawnSync("python3", ["-c", "import pygments"], {
+  const judgeNothing = ["--posture", "necessary", "--root", ".", "--ranges", devNull];
+  const res = spawnSync("python3", [JUDGE_SCRIPT, ...judgeNothing], {
     encoding: "utf8",
     env: buildScriptEnv(env),
+    input: "",
   });
   if (res.error?.code === "ENOENT") {
     return { available: false, reason: "python3 is not available on PATH." };
   }
-  if (res.status !== 0) {
+  if (res.status === JUDGE_WITHOUT_PYGMENTS) {
     return { available: false, reason: "python3 cannot import pygments." };
   }
   return { available: true };

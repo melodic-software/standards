@@ -4,24 +4,21 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import type { listExternalUses } from "#components/workflow-contracts/external-uses.mts";
+
 import { OWNER } from "../shared/github.ts";
 import { readSyncTargets } from "../shared/private-repositories.ts";
 import {
   type AuditBatch,
-  type AuditState,
   type BatchAuditReport,
   buildFlaggedEntries,
-  computeStandardsAuditHash,
   DEPENDABOT_CHECK,
-  mergeAuditState,
+  NESTED_CHECK,
   PINS_CHECK,
   partitionBatches,
   type RepoAuditResult,
   type RepoRecord,
-  readOptionalState,
   resolveCiWorkflowsCheckout,
-  selectDeltaRepositories,
-  shouldRunFullSweep,
   ZIZMOR_CHECK,
 } from "./fleet-plan.ts";
 import { runPrivateAudit } from "./private-audit.ts";
@@ -30,23 +27,19 @@ import {
   cloneRepository,
   resolveZizmorConfigPath,
   runDependabotPolicy,
+  runNestedActionCheck,
   runPinSweepForDir,
   runZizmorOnTarget,
 } from "./repo-checks.ts";
 
 export {
   type AuditBatch,
-  type AuditState,
   type BatchAuditReport,
   buildFlaggedEntries,
-  computeStandardsAuditHash,
-  mergeAuditState,
   partitionBatches,
   type RepoAuditResult,
   type RepoRecord,
   resolveCiWorkflowsCheckout,
-  selectDeltaRepositories,
-  shouldRunFullSweep,
 };
 
 function writeOutput(key: string, value: string): void {
@@ -60,36 +53,6 @@ function appendSummary(markdown: string): void {
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
   }
-}
-
-function fetchHeadShas(repos: readonly { name: string }[], token: string): Map<string, string> {
-  const shas = new Map<string, string>();
-  if (repos.length === 0 || !token) return shas;
-  const aliases = repos.map((repo, index) => {
-    const alias = `r${String(index)}`;
-    const escaped = repo.name.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-    return `${alias}: repository(owner: "melodic-software", name: "${escaped}") { defaultBranchRef { target { oid } } }`;
-  });
-  const query = `query { ${aliases.join(" ")} }`;
-  const res = spawnSync("gh", ["api", "graphql", "-f", `query=${query}`], {
-    encoding: "utf8",
-    env: { ...process.env, GH_TOKEN: token },
-  });
-  if (res.status !== 0 || !res.stdout) return shas;
-  try {
-    const payload = JSON.parse(res.stdout) as {
-      data?: Record<string, { defaultBranchRef?: { target?: { oid?: string } } | null } | null>;
-    };
-    for (const [index, repo] of repos.entries()) {
-      const oid = payload.data?.[`r${String(index)}`]?.defaultBranchRef?.target?.oid;
-      if (typeof oid === "string" && oid.length > 0) {
-        shas.set(repo.name, oid);
-      }
-    }
-  } catch {
-    return shas;
-  }
-  return shas;
 }
 
 function parseJsonLines<T>(raw: string): T[] {
@@ -109,7 +72,7 @@ function collectRepositories(): void {
       "--paginate",
       "orgs/melodic-software/repos?type=public&per_page=100",
       "--jq",
-      '.[] | select(.archived | not) | {name, defaultBranch: .default_branch, sandbox: (any(.topics[]?; . == "sandbox"))}',
+      '.[] | select(.archived | not) | {name, sandbox: (any(.topics[]?; . == "sandbox"))}',
     ],
     { encoding: "utf8", env: { ...process.env, GH_TOKEN: publicToken } },
   );
@@ -124,7 +87,7 @@ function collectRepositories(): void {
     ],
     { encoding: "utf8", env: { ...process.env, GH_TOKEN: appToken } },
   );
-  const pub = parseJsonLines<{ name: string; defaultBranch?: string; sandbox: boolean }>(pubRaw);
+  const pub = parseJsonLines<{ name: string; sandbox: boolean }>(pubRaw);
   const inst = parseJsonLines<{ name: string; private: boolean }>(instRaw);
   const installedNames = new Set(inst.map((repo) => repo.name));
   const syncTargets = readSyncTargets();
@@ -132,39 +95,19 @@ function collectRepositories(): void {
     (repo) => repo.private && !syncTargets.includes(`${OWNER}/${repo.name}`),
   ).length;
 
-  const publicShas = fetchHeadShas(pub, publicToken);
-
   const repos: RepoRecord[] = pub.map((repo) => ({
     repository: repo.name,
     sandbox: repo.sandbox,
     installed: installedNames.has(repo.name),
-    defaultBranch: repo.defaultBranch,
-    headSha: publicShas.get(repo.name) ?? "",
   }));
 
-  const standardsConfigHash = computeStandardsAuditHash(process.cwd());
-  const priorState = readOptionalState(process.env.STATE_FILE || "");
-  const fullSweep = shouldRunFullSweep({
-    eventName: process.env.EVENT_NAME || "",
-    now: process.env.NOW_ISO ? new Date(process.env.NOW_ISO) : new Date(),
-    forceFullSweep: process.env.FORCE_FULL_SWEEP === "true",
-    priorState,
-    standardsConfigHash,
-  });
-  const selected = selectDeltaRepositories(repos, priorState, fullSweep);
-  const batches = partitionBatches(selected);
+  const batches = partitionBatches(repos);
 
-  const skippedCount = repos.length - selected.length;
   process.stdout.write(
-    `Public repositories: ${String(repos.length)}; ` +
-      `full-sweep=${String(fullSweep)}; auditing ${String(selected.length)} in ${String(batches.length)} batch(es) ` +
-      `(skipped ${String(skippedCount)} unchanged)\n`,
+    `Public repositories: ${String(repos.length)} in ${String(batches.length)} batch(es)\n`,
   );
-  writeOutput("repositories", JSON.stringify(repos));
   writeOutput("batches", JSON.stringify(batches));
   writeOutput("batch-count", String(batches.length));
-  writeOutput("standards-config-sha", standardsConfigHash);
-  writeOutput("full-sweep", String(fullSweep));
   writeOutput("unlisted-private", String(unlistedPrivate));
 }
 
@@ -177,12 +120,13 @@ interface AuditTools {
   readonly zizmorBin: string;
   readonly cloneToken: string;
   readonly zizmorToken: string;
+  readonly listUses: typeof listExternalUses;
 }
 
 function auditClone(
   repo: RepoRecord,
   { dir, paths }: ReturnType<typeof cloneRepository>,
-  { zizmorBin, zizmorToken }: AuditTools,
+  { zizmorBin, cloneToken, zizmorToken, listUses }: AuditTools,
   record: (check: string, outcome: CheckOutcome) => void,
 ): void {
   if (paths.length > 0) {
@@ -190,6 +134,13 @@ function auditClone(
     record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
   }
   record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
+  record(
+    NESTED_CHECK,
+    runNestedActionCheck(() => listUses(dir), repo.repository, zizmorBin, {
+      publicToken: zizmorToken,
+      ownToken: cloneToken,
+    }),
+  );
   record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo));
 }
 
@@ -220,7 +171,6 @@ function auditRepository(repo: RepoRecord, tools: AuditTools): RepoAuditResult {
     repository: repo.repository,
     sandbox: repo.sandbox,
     installed: repo.installed,
-    headSha: repo.headSha,
     passed: failedChecks.length === 0 && !executionFailed,
     failedChecks,
   };
@@ -238,7 +188,10 @@ function writeBatchSummary(batchId: string, results: readonly RepoAuditResult[])
   );
 }
 
-function runBatch(): number {
+async function runBatch(): Promise<number> {
+  const { listExternalUses: listUses } = await import(
+    "#components/workflow-contracts/external-uses.mts"
+  );
   const batchId = process.env.BATCH_ID || "batch";
   const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
   const cloneToken = process.env.CLONE_TOKEN || process.env.PUBLIC_TOKEN || "";
@@ -246,6 +199,7 @@ function runBatch(): number {
     zizmorBin: process.env.ZIZMOR || "",
     cloneToken,
     zizmorToken: process.env.PUBLIC_TOKEN || cloneToken,
+    listUses,
   };
   const reportDir = path.join(process.env.RUNNER_TEMP || "/tmp", "fleet-audit-reports");
   fs.mkdirSync(reportDir, { recursive: true });
@@ -328,18 +282,9 @@ function resolveResultsDir(token: string): string {
 
 function finalizeAudit(): void {
   const token = process.env.GH_TOKEN || "";
-  const allRepos = JSON.parse(process.env.REPOSITORIES || "[]") as RepoRecord[];
-  const standardsConfigHash = process.env.STANDARDS_CONFIG_SHA || "";
-  const priorState = readOptionalState(process.env.STATE_FILE || "");
-  const stateOutputFile = process.env.STATE_OUTPUT_FILE || "";
   const resultsDir = resolveResultsDir(token);
 
   const batchReports = collectBatchReports(resultsDir);
-  const nextState = mergeAuditState({ allRepos, priorState, batchReports, standardsConfigHash });
-  if (stateOutputFile) {
-    fs.mkdirSync(path.dirname(stateOutputFile), { recursive: true });
-    fs.writeFileSync(stateOutputFile, `${JSON.stringify(nextState, null, 2)}\n`, "utf8");
-  }
 
   const hasIssueFailures = batchReports.some((batch) =>
     batch.results.some((item) => item.failedChecks.length > 0),
@@ -362,7 +307,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2] ?? "";
   if (cmd === "collect") collectRepositories();
   else if (cmd === "resolve-zizmor-config") resolveZizmorConfig();
-  else if (cmd === "run-batch") process.exitCode = runBatch();
+  else if (cmd === "run-batch") process.exitCode = await runBatch();
   else if (cmd === "finalize") finalizeAudit();
   else if (cmd === "private") runPrivateAudit(import.meta.filename);
   else throw new Error(`Unknown audit-fleet subcommand '${cmd}'`);

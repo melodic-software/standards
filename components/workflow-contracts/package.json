@@ -1,5 +1,5 @@
 {
-  "name": "@melodic-software/runner-policy-runtime",
+  "name": "@melodic-software/workflow-contracts-runtime",
   "version": "0.0.0",
   "private": true,
   "type": "module",

@@ -40,13 +40,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Give the tests user Git settings that cannot sign
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Check Lua and install its tools
-        uses: melodic-software/ci-workflows/.github/actions/check-lua@main
+        uses: melodic-software/ci-workflows/.github/actions/check-lua@v1
         with:
           config-dir: components/lua
       - name: Test the Lua settings
@@ -66,27 +66,27 @@ jobs:
       GOLANGCI_LINT_VERSION: 2.16.0
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Give the tests user Git settings that cannot sign
         run: bash harness/shell/write-unusable-git-settings.sh "$HOME/.gitconfig"
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
       - name: Set up .NET
         if: ${{ !cancelled() && inputs.run-dotnet }}
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           cache: true
           cache-dependency-path: "**/packages.lock.json"
       - name: Check out the ci-workflows tool versions
         if: ${{ !cancelled() && inputs.run-python }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -106,23 +106,23 @@ jobs:
               save-cache: ${{ github.ref == 'refs/heads/main' }}
           - name: Set up Go
             if: ${{ !cancelled() && inputs.run-go }}
-            uses: actions/setup-go@v7
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
             with:
               go-version: ${{ env.GO_VERSION }}
               cache: false
           - name: Install gitleaks
             if: ${{ !cancelled() && inputs.run-lefthook }}
-            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@v1
             with:
               install-only: "true"
           - name: Install shfmt
             if: ${{ !cancelled() && inputs.run-lefthook }}
-            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+            uses: melodic-software/ci-workflows/.github/actions/shfmt@v1
             with:
               install-only: "true"
           - name: Install typos
             if: ${{ !cancelled() && inputs.run-lefthook }}
-            uses: melodic-software/ci-workflows/.github/actions/typos@main
+            uses: melodic-software/ci-workflows/.github/actions/typos@v1
             with:
               options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
       - parallel:
@@ -142,14 +142,14 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts go
       - name: Build .NET
         if: ${{ !cancelled() && inputs.run-dotnet }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
+        uses: melodic-software/ci-workflows/.github/actions/dotnet-build@v1
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           project: components/dotnet-analysis/fixtures/good/good.csproj
           cache: "true"
       - name: Verify .NET whitespace
         if: ${{ !cancelled() && inputs.run-dotnet }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main
+        uses: melodic-software/ci-workflows/.github/actions/dotnet-format@v1
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           project: components/dotnet-analysis/fixtures/good/good.csproj
@@ -163,12 +163,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -184,4 +184,4 @@ jobs:
       - name: Compare the time of the shared git hooks before and after the change
         env:
           AI_AGENT: ci
-        run: bash components/command-timing/time-git-hooks.sh "$RUNNER_TEMP/hook-trees" . HEAD^1 HEAD --hooks-from-tree
+        run: bash components/performance-regression/time-git-hooks.sh "$RUNNER_TEMP/hook-trees" . HEAD^1 HEAD --hooks-from-tree

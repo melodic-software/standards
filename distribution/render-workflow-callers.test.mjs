@@ -11,6 +11,8 @@ import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.m
 import { evaluateExpression, formatExpression } from "./workflow-expression.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
+const OWN_REFERENCE_AT_V1 =
+  /^melodic-software\/ci-workflows\/\.github\/(?:workflows|actions)\/.+@v1$/u;
 const RUNNER_ROLES = JSON.parse(
   await readFile(new URL("../components/runner-roles/runner-roles.json", import.meta.url), "utf8"),
 );
@@ -71,7 +73,7 @@ test("no caller names a machine or passes a runner", () => {
   }
 });
 
-test("callers start with no permissions, close the cache and use workflows at @v1 and actions at @main", () => {
+test("callers start with no permissions, close the cache and use our own workflows and actions at @v1", () => {
   for (const { source, text, workflow } of callers) {
     assert.deepEqual(workflow.permissions, {}, source);
     for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -81,9 +83,7 @@ test("callers start with no permissions, close the cache and use workflows at @v
     const uses = [...text.matchAll(/^\s+uses: (.*)$/gmu)].map(([, reference]) => reference);
     assert.ok(uses.length > 0, source);
     for (const reference of uses) {
-      const reusable = reference.startsWith(`${CI_WORKFLOWS}/workflows/`);
-      assert.ok(reusable || reference.startsWith(`${CI_WORKFLOWS}/actions/`), reference);
-      assert.ok(reference.endsWith(reusable ? "@v1" : "@main"), reference);
+      assert.match(reference, OWN_REFERENCE_AT_V1, source);
     }
   }
 });
@@ -476,7 +476,19 @@ const adHocInputsOf = (inputs) => {
   return { ...values, "options-json": JSON.parse(values["options-json"]) };
 };
 
-test("an ad hoc run forwards each dispatch input to its own agent input", () => {
+test("the run name of an ad hoc run starts with the task title and ends with the mode", () => {
+  const nameOf = (inputs) =>
+    workflows[AD_HOC_CALLER]["run-name"].replace(/\$\{\{.+?\}\}/gu, (expression) =>
+      evaluateWorkflowValue(expression, { inputs }),
+    );
+  assert.equal(
+    nameOf({ task_title: "Find all dead links", mode: "verify" }),
+    "Find all dead links [mode=verify]",
+  );
+  assert.equal(nameOf({ task_title: "", mode: "" }), "On Ad Hoc Agent [mode=readonly]");
+});
+
+test("an ad hoc run forwards each dispatch input but the title to its own agent input", () => {
   const inputs = {
     capability: "tidy-code",
     mode: "verify",
@@ -490,8 +502,8 @@ test("an ad hoc run forwards each dispatch input to its own agent input", () => 
     prefetch_urls: "https://docs.example/a\nhttps://docs.example/b",
     base_branch: "release",
   };
-  const declared = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
-  assert.deepEqual(Object.keys(inputs), Object.keys(declared));
+  const { task_title: _title, ...forwarded } = workflows[AD_HOC_CALLER].on.workflow_dispatch.inputs;
+  assert.deepEqual(Object.keys(inputs), Object.keys(forwarded));
   assert.deepEqual(adHocInputsOf(inputs), {
     capability: "tidy-code",
     mode: "verify",

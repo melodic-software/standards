@@ -1,15 +1,35 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { fillPlaceholders, placeholdersIn } from "../pr-convention-policy/placeholders.mts";
+import { type ContentState, loadStates, missingTexts } from "../pr-convention-policy/states.mts";
+
 export type RequirementStage = "filing" | "ready" | "never";
 export type IssueTypeKey = "bug" | "feature" | "task";
+
+interface IssueLineDefinition {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly missing?: string;
+}
 
 export interface IssueSectionDefinition {
   readonly heading: string;
   readonly requiredFrom: RequirementStage;
-  readonly description: string;
+  readonly description?: string;
+  readonly missing?: string;
+  readonly lines?: readonly IssueLineDefinition[];
   readonly folded?: boolean;
 }
+
+interface IssueCommentDefinition {
+  readonly heading: string;
+  readonly description: string;
+  readonly lines: readonly IssueLineDefinition[];
+}
+
+export type SectionValue = string | Readonly<Record<string, string>>;
 
 export interface IssueTypeDefinition {
   readonly name: string;
@@ -22,6 +42,8 @@ export interface IssueTypeDefinition {
 export interface IssueBodyContract {
   readonly schemaVersion: number;
   readonly headingLevels: readonly number[];
+  readonly templateComment: string;
+  readonly comments: { readonly actionRequired: IssueCommentDefinition };
   readonly sections: Readonly<Record<string, IssueSectionDefinition>>;
   readonly types: Readonly<Record<string, IssueTypeDefinition>>;
 }
@@ -29,15 +51,16 @@ export interface IssueBodyContract {
 export const CONTRACT_PATH: string = path.join(import.meta.dirname, "contract.json");
 
 const REQUIREMENT_STAGES = new Set<string>(["filing", "ready", "never"]);
-const DEFAULT_HEADING_LEVELS: readonly number[] = [2, 3];
 const DEFAULT_REQUIRED_STAGES: readonly RequirementStage[] = ["filing", "ready"];
 const NO_RESPONSE_SENTINEL = "_No response_";
+const ACTION_REQUIRED_LINE_IDS = ["decision", "manual-step"] as const;
+const LINE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const TEMPLATE_NAME_RE = /^[a-z0-9-]+\.md$/u;
 const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 const CLOSE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
 const ATX_HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/u;
 const DETAILS_OPEN_RE = /^ {0,3}<details>[ \t]*$/u;
-const SUMMARY_LINE_RE = /^ {0,3}<summary>.*<\/summary>[ \t]*$/u;
+const SUMMARY_LINE_RE = /^ {0,3}<summary>(.*)<\/summary>[ \t]*$/u;
 const DETAILS_CLOSE_RE = /^ {0,3}<\/details>[ \t]*$/u;
 
 let cachedDefaultContract: IssueBodyContract | undefined;
@@ -49,14 +72,13 @@ interface FenceState {
 
 interface RawSection {
   readonly heading: string;
-  readonly level: number;
+  readonly level: number | undefined;
   readonly lines: string[];
-  readonly wrappedInDetails: boolean;
 }
 
 interface ParsedSection {
   heading: string;
-  level: number;
+  level: number | undefined;
   content: string;
 }
 
@@ -80,7 +102,67 @@ function lookupOwn<T>(record: Readonly<Record<string, T>>, key: string): T | und
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-function validateSectionDefinition(section: unknown, at: string, errors: string[]): void {
+function validateCommentText(value: unknown, at: string, errors: string[]): void {
+  if (!isFilledString(value)) {
+    errors.push(`${at} is required`);
+  } else if (value.includes("-->")) {
+    errors.push(`${at} must not close an HTML comment`);
+  }
+}
+
+function validateGuidance(
+  { description, missing }: Record<string, unknown>,
+  at: string,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
+  if (description !== undefined) {
+    validateCommentText(description, `${at}.description`, errors);
+  }
+  if (missing !== undefined && !allowedMissing.includes(missing)) {
+    errors.push(`${at}.missing must be one of ${allowedMissing.join(", ")}`);
+  }
+}
+
+function validateLines(
+  lines: unknown,
+  at: string,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
+  if (!Array.isArray(lines) || lines.length === 0) {
+    errors.push(`${at} must be a non-empty array`);
+    return;
+  }
+  const ids = new Set<unknown>();
+  const labels = new Set<unknown>();
+  for (const [index, line] of lines.entries()) {
+    const lineAt = `${at}[${String(index)}]`;
+    if (!isRecord(line)) {
+      errors.push(`${lineAt} must be an object`);
+      continue;
+    }
+    if (typeof line.id !== "string" || !LINE_ID_RE.test(line.id)) {
+      errors.push(`${lineAt}.id must be lower-case words joined by hyphens`);
+    } else if (ids.has(line.id)) {
+      errors.push(`${at} repeats the id ${line.id}`);
+    }
+    ids.add(line.id);
+    validateCommentText(line.label, `${lineAt}.label`, errors);
+    validateGuidance(line, lineAt, allowedMissing, errors);
+    if (labels.has(line.label)) {
+      errors.push(`${at} repeats a label`);
+    }
+    labels.add(line.label);
+  }
+}
+
+function validateSectionDefinition(
+  section: unknown,
+  at: string,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
   if (!isRecord(section)) {
     errors.push(`${at} must be an object`);
     return;
@@ -88,10 +170,11 @@ function validateSectionDefinition(section: unknown, at: string, errors: string[
   if (!isFilledString(section.heading)) {
     errors.push(`${at}.heading is required`);
   }
-  if (!isFilledString(section.description)) {
-    errors.push(`${at}.description is required`);
-  } else if (section.description.includes("-->")) {
-    errors.push(`${at}.description must not close an HTML comment`);
+  validateGuidance(section, at, allowedMissing, errors);
+  if (section.lines !== undefined) {
+    validateLines(section.lines, `${at}.lines`, allowedMissing, errors);
+  } else if (section.description === undefined) {
+    errors.push(`${at} needs a description or lines`);
   }
   if (typeof section.requiredFrom !== "string" || !REQUIREMENT_STAGES.has(section.requiredFrom)) {
     errors.push(`${at}.requiredFrom must be one of filing, ready, never`);
@@ -163,8 +246,48 @@ function validateTypeDefinition(
   validateTypeSections(typeDef.sections, sections, at, errors);
 }
 
+function validateActionRequired(
+  comments: unknown,
+  allowedMissing: readonly unknown[],
+  errors: string[],
+): void {
+  const at = "comments.actionRequired";
+  const comment = isRecord(comments) ? comments.actionRequired : undefined;
+  if (!isRecord(comment)) {
+    errors.push(`${at} must be an object`);
+    return;
+  }
+  const { heading, description, lines } = comment;
+  validateCommentText(heading, `${at}.heading`, errors);
+  validateCommentText(description, `${at}.description`, errors);
+  validateLines(lines, `${at}.lines`, allowedMissing, errors);
+  const ids = Array.isArray(lines) ? lines.filter(isRecord).map(({ id }) => id) : [];
+  for (const id of ACTION_REQUIRED_LINE_IDS) {
+    if (!ids.includes(id)) {
+      errors.push(`${at}.lines has no line ${id}`);
+    }
+  }
+}
+
+function validateCommentNames(
+  sections: Readonly<Record<string, unknown>>,
+  comments: unknown,
+  errors: string[],
+): void {
+  const known = new Set(isRecord(comments) ? Object.keys(comments).map((key) => `{${key}}`) : []);
+  for (const [key, section] of Object.entries(sections)) {
+    if (!isRecord(section) || typeof section.description !== "string") continue;
+    for (const name of placeholdersIn(section.description)) {
+      if (!known.has(name)) {
+        errors.push(`sections.${key}.description names ${name}, which is not a comment`);
+      }
+    }
+  }
+}
+
 function validateContractSections(
   rawSections: unknown,
+  allowedMissing: readonly unknown[],
   errors: string[],
 ): Readonly<Record<string, unknown>> {
   if (!isRecord(rawSections)) {
@@ -172,7 +295,7 @@ function validateContractSections(
     return {};
   }
   for (const [key, section] of Object.entries(rawSections)) {
-    validateSectionDefinition(section, `sections.${key}`, errors);
+    validateSectionDefinition(section, `sections.${key}`, allowedMissing, errors);
   }
   return rawSections;
 }
@@ -198,7 +321,10 @@ function validateContractTypes(
   }
 }
 
-export function validateContract(contract: unknown): string[] {
+export function validateContract(
+  contract: unknown,
+  states: readonly ContentState[] = loadStates(),
+): string[] {
   if (!isRecord(contract)) {
     return ["root must be an object"];
   }
@@ -213,7 +339,11 @@ export function validateContract(contract: unknown): string[] {
   if (!validHeadingLevels) {
     errors.push("headingLevels must be a non-empty array of integers from 1 to 6");
   }
-  const rawSections = validateContractSections(contract.sections, errors);
+  validateCommentText(contract.templateComment, "templateComment", errors);
+  const allowedMissing = missingTexts(states);
+  validateActionRequired(contract.comments, allowedMissing, errors);
+  const rawSections = validateContractSections(contract.sections, allowedMissing, errors);
+  validateCommentNames(rawSections, contract.comments, errors);
   validateContractTypes(contract.types, rawSections, errors);
   return errors;
 }
@@ -255,16 +385,41 @@ export function loadIssueBodyContract(filePath?: string): IssueBodyContract {
   return contract;
 }
 
+export function sectionHeading(
+  key: string,
+  contract: Pick<IssueBodyContract, "sections"> = loadIssueBodyContract(),
+): string {
+  const section = lookupOwn(contract.sections, key);
+  if (section === undefined) {
+    throw new Error(`Unknown section "${key}" in issue body contract`);
+  }
+  return section.heading;
+}
+
+export function withCommentNames(
+  section: IssueSectionDefinition,
+  { comments }: Pick<IssueBodyContract, "comments">,
+): IssueSectionDefinition {
+  if (section.description === undefined) {
+    return section;
+  }
+  const headings = Object.fromEntries(
+    Object.entries(comments).map(([key, { heading }]) => [key, heading]),
+  );
+  return { ...section, description: fillPlaceholders(section.description, headings) };
+}
+
 function assertValidSectionInputs(
   type: IssueTypeKey,
   allowedKeys: ReadonlySet<string>,
-  sections: Readonly<Record<string, string>>,
+  sections: Readonly<Record<string, SectionValue>>,
 ): void {
   for (const [key, value] of Object.entries(sections)) {
     if (!allowedKeys.has(key)) {
       throw new Error(`Unknown section "${key}" for issue type "${type}"`);
     }
-    if (typeof value !== "string" || value.trim().length === 0) {
+    const texts = typeof value === "string" ? [value] : Object.values(value);
+    if (texts.length === 0 || !texts.every(isFilledString)) {
       throw new Error(`Section "${key}" for issue type "${type}" must not be empty`);
     }
   }
@@ -279,10 +434,28 @@ export function formatContractSection(
   headingLevel: number,
   body: string,
 ): string {
-  const block = `${"#".repeat(headingLevel)} ${section.heading}\n\n${body}`;
   return section.folded === true
-    ? `<details>\n<summary>${section.heading}</summary>\n\n${block}\n\n</details>`
-    : block;
+    ? `<details>\n<summary>${section.heading}</summary>\n\n${body}\n\n</details>`
+    : `${"#".repeat(headingLevel)} ${section.heading}\n\n${body}`;
+}
+
+function formatSectionValue(section: IssueSectionDefinition, value: SectionValue): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  const lines = section.lines ?? [];
+  const unknown = Object.keys(value).find((key) => !lines.some(({ id }) => id === key));
+  if (unknown !== undefined) {
+    throw new Error(`Unknown line "${unknown}" in section "${section.heading}"`);
+  }
+  return lines
+    .flatMap(({ id, label }) => {
+      const text = lookupOwn(value, id)?.trim();
+      if (text === undefined) return [];
+      return [text.includes("\n") ? `**${label}:**\n\n${text}\n` : `**${label}:** ${text}`];
+    })
+    .join("\n")
+    .trim();
 }
 
 function renderOrderedSections(args: {
@@ -290,7 +463,7 @@ function renderOrderedSections(args: {
   readonly type: IssueTypeKey;
   readonly sectionKeys: readonly string[];
   readonly headingLevel: number;
-  readonly sections: Readonly<Record<string, string>>;
+  readonly sections: Readonly<Record<string, SectionValue>>;
 }): string[] {
   const { contract, type, sectionKeys, headingLevel, sections } = args;
   const rendered: string[] = [];
@@ -306,7 +479,9 @@ function renderOrderedSections(args: {
       }
       continue;
     }
-    rendered.push(formatContractSection(sectionDef, headingLevel, rawValue.trim()));
+    rendered.push(
+      formatContractSection(sectionDef, headingLevel, formatSectionValue(sectionDef, rawValue)),
+    );
   }
   return rendered;
 }
@@ -314,7 +489,7 @@ function renderOrderedSections(args: {
 export function renderContractIssueBody(options: {
   readonly type: IssueTypeKey;
   readonly marker?: string;
-  readonly sections: Readonly<Record<string, string>>;
+  readonly sections: Readonly<Record<string, SectionValue>>;
   readonly contract?: IssueBodyContract;
 }): string {
   const contract = options.contract ?? loadIssueBodyContract();
@@ -352,17 +527,21 @@ function lastNonBlankIndex(lines: readonly string[], fromIndex: number): number 
   return -1;
 }
 
-function stripTrailingDetailsOpener(lines: string[]): boolean {
-  const summaryIndex = lastNonBlankIndex(lines, lines.length - 1);
-  if (summaryIndex < 1 || !SUMMARY_LINE_RE.test(lines[summaryIndex] ?? "")) {
-    return false;
+function takeFoldedHeading(
+  line: string,
+  precedingLines: string[],
+  foldedHeadings: ReadonlySet<string>,
+): string | undefined {
+  const heading = SUMMARY_LINE_RE.exec(line)?.[1]?.trim();
+  if (heading === undefined || !foldedHeadings.has(normalizeHeading(heading))) {
+    return undefined;
   }
-  const detailsIndex = lastNonBlankIndex(lines, summaryIndex - 1);
-  if (detailsIndex < 0 || !DETAILS_OPEN_RE.test(lines[detailsIndex] ?? "")) {
-    return false;
+  const detailsIndex = lastNonBlankIndex(precedingLines, precedingLines.length - 1);
+  if (!DETAILS_OPEN_RE.test(precedingLines[detailsIndex] ?? "")) {
+    return undefined;
   }
-  lines.splice(detailsIndex);
-  return true;
+  precedingLines.splice(detailsIndex);
+  return heading;
 }
 
 function stripTrailingDetailsCloser(lines: string[]): void {
@@ -412,9 +591,14 @@ function parseAtxHeading(
 
 function scanBody(
   body: string,
-  headingLevels: readonly number[],
+  contract: IssueBodyContract,
 ): { readonly sections: ParsedSection[]; readonly hasNoResponse: boolean } {
-  const allowedLevels = new Set(headingLevels);
+  const allowedLevels = new Set(contract.headingLevels);
+  const foldedHeadings = new Set(
+    Object.values(contract.sections)
+      .filter(({ folded }) => folded === true)
+      .map(({ heading }) => normalizeHeading(heading)),
+  );
   const lines = body.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
   const rawSections: RawSection[] = [];
   const preambleLines: string[] = [];
@@ -444,13 +628,13 @@ function scanBody(
 
     const heading = parseAtxHeading(line, allowedLevels);
     if (heading !== null) {
-      const wrappedInDetails = stripTrailingDetailsOpener(targetLines);
-      rawSections.push({
-        heading: heading.heading,
-        level: heading.level,
-        lines: [],
-        wrappedInDetails,
-      });
+      rawSections.push({ ...heading, lines: [] });
+      continue;
+    }
+
+    const foldedHeading = takeFoldedHeading(line, targetLines, foldedHeadings);
+    if (foldedHeading !== undefined) {
+      rawSections.push({ heading: foldedHeading, level: undefined, lines: [] });
       continue;
     }
 
@@ -458,7 +642,7 @@ function scanBody(
   }
 
   const sections = rawSections.map((section) => {
-    if (section.wrappedInDetails) {
+    if (section.level === undefined) {
       stripTrailingDetailsCloser(section.lines);
     }
     return {
@@ -473,9 +657,9 @@ function scanBody(
 
 export function parseBodySections(
   body: string,
-  headingLevels: readonly number[] = DEFAULT_HEADING_LEVELS,
-): { heading: string; level: number; content: string }[] {
-  return scanBody(body, headingLevels).sections;
+  contract: IssueBodyContract = loadIssueBodyContract(),
+): { heading: string; level: number | undefined; content: string }[] {
+  return scanBody(body, contract).sections;
 }
 
 function collectTypeSectionRules(
@@ -565,7 +749,7 @@ export function validateIssueBody(
     requiredStages,
     errors,
   );
-  const { sections, hasNoResponse } = scanBody(body, contract.headingLevels);
+  const { sections, hasNoResponse } = scanBody(body, contract);
   const seen = indexParsedSections(sections, allowedHeadings, options.type, errors);
   checkRequiredSections(requiredSections, seen, errors);
 

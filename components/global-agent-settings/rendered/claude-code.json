@@ -1,5 +1,11 @@
 {
   "autoCompactEnabled": true,
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Pushing a new version tag to a melodic-software repository is allowed when the tagged commit is on main and its checks passed; the tag starts that repository's release workflow. Moving or deleting an existing tag is not covered."
+    ]
+  },
   "availableModels": ["opus", "sonnet", "fable"],
   "disableClaudeAiConnectors": true,
   "enableArtifact": true,

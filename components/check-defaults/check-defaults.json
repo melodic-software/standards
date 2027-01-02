@@ -39,8 +39,8 @@
     "jq": true,
     "gltf": true
   },
-  "gitHookBudgetMs": 3000,
-  "commandTiming": {
+  "gitHookBudgetMs": { "pre-commit": 3000, "pre-push": 3000 },
+  "performanceRegression": {
     "pairs": 20,
     "maxSlowdownSeconds": 0.2,
     "maxSlowdownPercent": 2,

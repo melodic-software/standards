@@ -224,7 +224,7 @@ test("an override of the repository applies to the old content too", (t) => {
   assertPasses(commitHook(rootDir, { [FILE]: "alert(1);\nexport const a = 1;\n" }), "1");
 });
 
-test("a finding that Biome makes only with other files is left to the push check and CI", (t) => {
+test("a finding that Biome makes only with other files is left to the pre-push hook and CI", (t) => {
   const file = "src/use.ts";
   const rootDir = useConsumer(t, {
     "src/go.ts":

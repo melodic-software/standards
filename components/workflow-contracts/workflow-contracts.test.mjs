@@ -3,13 +3,13 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
 import {
   auditRepository,
   ConfigurationError,
   parseArguments,
   parseUniqueJson,
-} from "./runner-policy.mjs";
-import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
+} from "./workflow-contracts.mjs";
 
 const { consumer } = createTestHarness(test);
 
@@ -54,13 +54,13 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
 });
 
 test("the command reports findings as JSON and in its exit code", async () => {
-  const cliPath = fileURLToPath(new URL("./runner-policy.mjs", import.meta.url));
+  const cliPath = fileURLToPath(new URL("./workflow-contracts.mjs", import.meta.url));
   const run = (root, ...options) =>
     spawnSync(process.execPath, [cliPath, "--root", root, ...options], { encoding: "utf8" });
 
   const clean = await consumer({ "ci.yml": HOSTED_WORKFLOW });
   const { status, stdout } = run(clean);
-  assert.deepEqual([status, stdout], [0, "Runner policy passed.\n"]);
+  assert.deepEqual([status, stdout], [0, "Workflow contracts passed.\n"]);
 
   const refused = await consumer({
     "ci.yml": "jobs:\n  call:\n    uses: other/repository/.github/workflows/x.yml@main\n",

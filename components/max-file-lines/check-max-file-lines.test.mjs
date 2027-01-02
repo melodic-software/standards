@@ -762,7 +762,7 @@ test("a new or changed file over the byte cap fails, also in an excluded folder"
     "max-file-bytes-exceeded tests/fixtures/dump.svg",
   ];
   assert.deepEqual(failures("--files", ...files), expected);
-  assert.deepEqual(failures(...BASE), [], "the commit check judges what is not committed yet");
+  assert.deepEqual(failures(...BASE), [], "the pre-commit hook judges what is not committed yet");
   git("commit", "-q", "-m", "media");
   assert.deepEqual(failures(...BASE), expected);
   assert.deepEqual(check(...BASE).guidance, []);

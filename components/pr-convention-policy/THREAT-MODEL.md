@@ -24,8 +24,7 @@
 - A compromised policy merge could weaken conventions fleet-wide until
   reverted; mitigation is the same reviewed merge path as every other standards
   component.
-- Title/body validation does not prove linked issues exist, only that the
-  markers are present.
+- Title/body validation does not prove that a linked issue exists.
 - The patterns find known forms of a wrong place in a body. They read no comment and no review, and
   they do not recognize evidence on a branch.
 

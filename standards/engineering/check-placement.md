@@ -17,12 +17,12 @@ test suite of a change runs is [one separate rule](https://github.com/melodic-so
    in-between states the author is about to change, and pulls an agent into fixes nobody asked for.
    Rule 4 picks which.
 4. **Start at `pre-commit`, and move a check only when it cannot fit.** `pre-commit` checks only the
-   staged files and `pre-push` only the pushed changes. Each hook as a whole has the same
-   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget) in every repository.
+   staged files and `pre-push` only the pushed changes. Each hook as a whole has its own
+   [time budget](https://github.com/melodic-software/standards/blob/main/components/check-defaults/README.md#git-hook-budget). A repository can override the default.
    Measure; never guess. When a hook is over its budget, work in this order:
    1. Find the slowest check and make it faster. First make sure that it reads nothing outside the
       change unless its verdict needs it. Repeat until no further gain is left.
-   2. Only then move that check to `pre-push`, which has its own budget of the same size. This is rare.
+   2. Only then move that check to `pre-push`, which has its own budget. This is rare.
    3. If it does not fit there either, leave it to CI, and record the measurement. In a private
       repository, where CI can be switched off, `checks.prePrCommand` runs it too.
 5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
@@ -45,7 +45,7 @@ test suite of a change runs is [one separate rule](https://github.com/melodic-so
    environment variable that skips formatter and lint entries installed by a Claude Code plugin.
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
-9. **Every blocking check records a reason and proves an allowed case.** See
+9. **Every blocking check records a reason and has a valid test case.** See
    [Justifying a blocking check](#justifying-a-blocking-check) below.
 
 ## Justifying a blocking check
@@ -57,12 +57,12 @@ component or a check that one repository writes for itself.
    an authoritative source (vendor documentation or specification), an architecture decision
    record, or an incident or issue. Without a recorded reason, an unresearched ban looks the same
    as an explicit owner decision.
-2. **Test an allowed case.** Next to the test for inputs the check must refuse, add an automated
-   test for a valid input it must allow. When a rule targets a tool's files or commands, take the
-   allowed case from that tool's official documentation.
+2. **Add a valid test case.** Next to the invalid test cases, which the check must refuse, add an
+   automated one that it must allow. When a rule targets a tool's files or commands, take it from
+   that tool's official documentation.
 
 This requirement is enforced through code review by default rather than a new mechanical check,
-because verifying that a linked source supports a rule and that an allowed case reflects real usage
+because verifying that a linked source supports a rule and that a valid test case reflects real usage
 requires reviewer judgment.
 
 ## What a failing check says
@@ -71,5 +71,5 @@ A finding gives, in this order: the location (path and line); what is wrong; a r
 makes this check pass; and, only if one exists, the exception with the condition that allows it. Add
 a list of what is not a fix only where people really use a false fix, such as a raised limit.
 
-Test the stated fix, not the words of the message: plant the violation, do what the message says,
+Test the stated fix, not the words of the message: take an invalid test case, do what the message says,
 and see the check pass.

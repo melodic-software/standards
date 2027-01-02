@@ -1,7 +1,6 @@
-const fill = (text, values) =>
-  text.replaceAll(/\{(\w+)\}/gu, (_, name) => values[name] ?? `{${name}}`);
+import { fillPlaceholders, placeholdersIn } from "./placeholders.mts";
 
-export const evidenceGuidance = ({ guidance, places }, kind) => fill(guidance, places[kind]);
+const evidenceGuidance = ({ guidance, places }, kind) => fillPlaceholders(guidance, places[kind]);
 
 const REPOSITORY = "owner/repository";
 
@@ -28,7 +27,7 @@ export function validateEvidence({ evidence, body }, contract) {
     );
   }
   for (const kind of Object.keys(evidence.places)) {
-    const [unknown] = /\{\w+\}/u.exec(evidenceGuidance(evidence, kind)) ?? [];
+    const [unknown] = placeholdersIn(evidenceGuidance(evidence, kind));
     if (unknown) {
       errors.push(`policy.json evidence.guidance names ${unknown}, which places.${kind} lacks`);
     }

@@ -4,7 +4,7 @@
 
 ## Precedence
 
-The first place that sets a value wins:
+Highest first:
 
 1. `options-json` in the calling workflow
 2. the repository's `automation.json`
@@ -12,17 +12,25 @@ The first place that sets a value wins:
 
 So a repository states only what differs. In a pull request the stricter of the base branch and the change applies, as [ADR 0012 of `ci-workflows`](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0012-judge-pull-request-checks-against-the-base-branch-settings.md) describes.
 
+The [Git hook budget](#git-hook-budget) is not an option of `run-checks`, so for it only the last two places count.
+
 `zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow with `options-json`. The input `run-managed-files-guard` only turns `managedFilesGuard` on. `managedFilesGuard` is off here because the repositories that receive synced files switch it on in their caller; the others have nothing to guard or run it in a job of its own.
 
 ## Git hook budget
 
-`gitHookBudgetMs` is the time in milliseconds that all jobs of one Git hook, such as `pre-commit`, may take together. It holds for every repository, so no `automation.json` can change it. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
+`gitHookBudgetMs` holds one number for each Git hook, `pre-commit` and `pre-push`: the time in milliseconds that all jobs of this hook may take together. A repository can override the default of one hook or both in its `automation.json`. This example overrides `pre-push` and keeps the default of `pre-commit`:
 
-A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <variable>`. When the value cannot be read, the function prints why and fails. Never add a fallback number.
+```json
+{ "checks": { "gitHookBudgetMs": { "pre-push": 5000 } } }
+```
 
-## Command timing
+The working tree decides. `.github/automation.json` counts only when the root has no `automation.json`. A value that is not a whole number above 0 fails; it never falls back to the default. [Check placement](../../standards/engineering/check-placement.md#the-rules) says what to do when a hook takes longer.
 
-`commandTiming` holds the numbers of [command timing](../command-timing/README.md#verdict): how often a command is timed before and after a change, and which slowdown fails.
+A Bash script sources [`git-hook-budget.sh`](git-hook-budget.sh) and calls `read_git_hook_budget_ms <hook> <variable>` in the root of the repository that is being checked. It starts jq or Node once, and only when `automation.json` contains the key. When the value cannot be read, the function prints why and fails. Never add a fallback number.
+
+## Performance regression
+
+`performanceRegression` holds the numbers of the [performance regression](../performance-regression/README.md#verdict) check: how often a command is timed before and after a change, and which slowdown fails.
 
 ## What is not here
 

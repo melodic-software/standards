@@ -6,12 +6,6 @@ import { fingerprint, loadCases } from "./cases.mjs";
 
 const HISTORY = path.join(import.meta.dirname, "history.jsonl");
 
-const RARELY_FAILING_PASS_RATE = 0.9;
-const CHANCE_OF_NO_FAILURE = 0.05;
-const ENOUGH_TRIES = Math.round(
-  Math.log(CHANCE_OF_NO_FAILURE) / Math.log(RARELY_FAILING_PASS_RATE),
-);
-
 export function readJsonLines(file) {
   return existsSync(file)
     ? readFileSync(file, "utf8")
@@ -22,9 +16,8 @@ export function readJsonLines(file) {
 }
 
 function stateOf(count) {
-  if (!count || count.tries < ENOUGH_TRIES) return "unmeasured";
-  if (count.passes === count.tries) return "always-passes";
-  return count.passes === 0 ? "always-fails" : "tells-apart";
+  if (!count) return "never-ran";
+  return Math.min(count.passes, count.tries - count.passes) >= 2 ? "tells-apart" : "steady";
 }
 
 /** Results of another agent or model, or of an earlier wording of the case, do not count. */
@@ -39,9 +32,22 @@ export function statesOf(cases, history, { agent, model }) {
   );
 }
 
-export function selectCases(cases, history, tested) {
+/** The cases that are known to tell texts apart, and every case of `changedTopics`, the file names of the changed rules without `.json`. */
+export function selectCases(cases, history, { changedTopics, ...tested }) {
+  const topics = new Set(changedTopics);
+  if (topics.size === 0) {
+    throw new Error("No topic was named. Name those of the changed rules, or run all cases.");
+  }
+  const unknown = [...topics].filter((name) => !cases.some(({ topic }) => topic === name));
+  if (unknown.length > 0) throw new Error(`No case file has the name ${unknown.join(", ")}.`);
   const states = statesOf(cases, history, tested);
-  return cases.filter(({ id }) => ["tells-apart", "unmeasured"].includes(states.get(id)));
+  const neverRan = cases.filter(({ id }) => states.get(id) === "never-ran");
+  if (neverRan.length > cases.length / 2) {
+    throw new Error(
+      `${neverRan.length} of ${cases.length} cases never ran on ${tested.agent} with ${tested.model}. Run all cases.`,
+    );
+  }
+  return cases.filter(({ id, topic }) => topics.has(topic) || states.get(id) === "tells-apart");
 }
 
 export function addResults(cases, history, rows) {

@@ -37,7 +37,7 @@ function reusableWorkflowContract(uses, policy) {
   if (!contract) {
     return {
       reason:
-        "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/runner-policy/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
+        "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/workflow-contracts/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
     };
   }
   const allowedRefs = allowedFirstPartyRefs(parsed.workflow);

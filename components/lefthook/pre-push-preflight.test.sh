@@ -283,13 +283,10 @@ assert_exit 'push from a linked worktree passes when a check creates a repositor
 assert_eq 'a check that creates a repository leaves the main clone usable' \
   false "$(git config --file "$repo/.git/config" core.bare)"
 assert_exit 'the repository of the check is created where the check asked for it' 0 \
-  "$(
-    [[ -d "$work/elsewhere/.git" ]]
-    echo $?
-  )"
+  "$([[ -d "$work/elsewhere/.git" ]] && echo 0 || echo 1)"
 
 other_standards="$work/other-standards"
-write_check_defaults "$other_standards" 1234
+write_check_defaults "$other_standards" 5678 1234
 mkdir -p "$other_standards/components/lefthook"
 cp -R "$root/components/lefthook/lib" "$other_standards/components/lefthook/"
 push_with_other_standards() {
@@ -298,13 +295,105 @@ push_with_other_standards() {
 }
 push_with_other_standards
 assert_exit 'push with another shared budget passes' 0 "$rc"
-assert_contains 'gh preflight gets the budget from check-defaults.json' "$out" 'budget=1234'
+assert_contains 'gh preflight gets the pre-push budget from check-defaults.json' "$out" 'budget=1234'
 
-for unusable in '{}' '{ "gitHookBudgetMs": "1234" }' '{ "gitHookBudgetMs": 0 }' '{ "gitHookBudgetMs": 1.5 }' ''; do
+budget_of() {
+  local budget=""
+  (
+    source "$other_standards/components/check-defaults/git-hook-budget.sh"
+    read_git_hook_budget_ms "$1" budget && printf '%s' "$budget"
+  )
+}
+assert_eq 'another pre-push budget leaves the pre-commit budget alone' 5678 "$(budget_of pre-commit)"
+write_check_defaults "$other_standards" 4321 1234
+assert_eq 'another pre-commit budget reaches pre-commit' 4321 "$(budget_of pre-commit)"
+assert_eq 'another pre-commit budget leaves the pre-push budget alone' 1234 "$(budget_of pre-push)"
+
+overrides="$work/overrides"
+mkdir -p "$overrides/.github"
+budgets() {
+  (cd "$overrides" && printf '%s %s' "$(budget_of pre-commit 2>&1)" "$(budget_of pre-push 2>&1)")
+}
+assert_eq 'without automation.json both hooks keep the default' '4321 1234' "$(budgets)"
+
+while IFS='|' read -r name expected settings; do
+  printf '%s' "$settings" >"$overrides/automation.json"
+  assert_eq "$name" "$expected" "$(budgets)"
+done <<'EOF'
+automation.json without the key keeps the defaults|4321 1234|{ "checks": { "languages": ["shell"] } }
+an empty object keeps the defaults|4321 1234|{ "checks": { "gitHookBudgetMs": {} } }
+an override of pre-push keeps the default of pre-commit|4321 7000|{ "checks": { "gitHookBudgetMs": { "pre-push": 7000 } } }
+an override of pre-commit keeps the default of pre-push|9000 1234|{ "checks": { "gitHookBudgetMs": { "pre-commit": 9000 } } }
+both hooks can be overridden|9000 7000|{ "checks": { "gitHookBudgetMs": { "pre-commit": 9000, "pre-push": 7000 } } }
+the key at the top level is ignored|4321 1234|{ "gitHookBudgetMs": { "pre-push": 7000 }, "checks": {} }
+the key below another section is ignored|4321 1234|{ "checks": {}, "stages": { "gitHookBudgetMs": { "pre-push": 0 } } }
+EOF
+
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 7000 } } }' >"$overrides/automation.json"
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 6000 } } }' >"$overrides/.github/automation.json"
+assert_eq 'automation.json in the root comes before the one in .github' '4321 7000' "$(budgets)"
+printf '{}' >"$overrides/automation.json"
+assert_eq 'automation.json in the root without the key still hides the one in .github' '4321 1234' "$(budgets)"
+rm "${overrides:?}/automation.json"
+assert_eq '.github/automation.json overrides the default when the root has none' '4321 6000' "$(budgets)"
+rm "${overrides:?}/.github/automation.json"
+
+for refused in '{ "pre-push": 0 }' '{ "pre-push": 1.5 }' '{ "pre-push": "7000" }' '{ "pre-push": null }' \
+  '{ "pre-push": -1 }' '{ "pre-push": [7000] }' 7000 '"7000"' null '[{ "pre-push": 7000 }]'; do
+  for file in automation.json .github/automation.json; do
+    printf '{ "checks": { "gitHookBudgetMs": %s } }' "$refused" >"$overrides/$file"
+    out="$(cd "$overrides" && budget_of pre-push 2>&1)"
+    rc=$?
+    assert_exit "the override $refused in $file is refused" 1 "$rc"
+    assert_contains "the override $refused in $file is refused with the file, the key and the fix" "$out" \
+      "$file: checks.gitHookBudgetMs[\"pre-push\"] must be a whole number above 0, so the time budget of this Git hook is unknown. Fix: below checks, write \"gitHookBudgetMs\": { \"pre-push\": <milliseconds> }"
+    rm "${overrides:?}/${file:?}"
+  done
+done
+printf '{ "checks": { "gitHookBudgetMs": ' >"$overrides/automation.json"
+out="$(cd "$overrides" && budget_of pre-push 2>&1)"
+assert_exit 'an automation.json that does not parse is refused' 1 "$?"
+assert_contains 'an automation.json that does not parse is named with its fix' "$out" 'automation.json does not parse.'
+printf '{}' >"$overrides/automation.json"
+chmod a-r "$overrides/automation.json"
+if [[ ! -r "$overrides/automation.json" ]]; then
+  out="$(cd "$overrides" && budget_of pre-push 2>&1)"
+  assert_exit 'an automation.json without read permission is refused' 1 "$?"
+  assert_contains 'an automation.json without read permission is named with its fix' "$out" 'Fix: chmod u+r automation.json'
+fi
+
+jq_log="$work/jq-calls.log"
+printf '#!/bin/sh\necho call >>"%s"\nexec "%s" "$@"\n' "$jq_log" "$(real_tool::path jq)" >"$work/counted-jq"
+chmod +x "$work/counted-jq"
+printf '{ "checks": {} }' >"$repo/automation.json"
+push_with_other_standards
+assert_exit 'without the key a push needs neither jq nor Node' 0 "$rc"
+assert_contains 'without the key gh preflight gets the default' "$out" 'budget=1234'
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 7000 } } }' >"$repo/automation.json"
+push_with_other_standards
+assert_exit 'an override that neither jq nor Node can read stops the push' 1 "$rc"
+assert_contains 'an override that cannot be read says what to install' "$out" 'automation.json was not read, because neither jq nor node is on PATH'
+mv "$work/counted-jq" "$fake_bin/jq"
+push_with_other_standards
+assert_exit 'push with an override passes' 0 "$rc"
+assert_contains 'gh preflight gets the override' "$out" 'budget=7000'
+assert_eq 'a push starts jq once' call "$(cat "$jq_log")"
+printf '{ "checks": { "gitHookBudgetMs": { "pre-push": 0 } } }' >"$repo/automation.json"
+push_with_other_standards
+assert_exit 'an unusable override stops the push' 1 "$rc"
+assert_contains 'an unusable override is named with its file' "$out" 'automation.json: checks.gitHookBudgetMs["pre-push"]'
+rm "${repo:?}/automation.json" "${fake_bin:?}/jq"
+
+for unusable in '{}' '{ "gitHookBudgetMs": 1234 }' '{ "gitHookBudgetMs": { "pre-commit": 1234 } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234 }, "pre-push": 1234 }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": "1234" } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": 0 } }' \
+  '{ "gitHookBudgetMs": { "pre-commit": 1234, "pre-push": 1.5 } }' ''; do
   printf '%s' "$unusable" >"$other_standards/components/check-defaults/check-defaults.json"
   push_with_other_standards
   assert_exit "check-defaults.json with the content '$unusable' stops the push" 1 "$rc"
-  assert_contains "check-defaults.json with the content '$unusable' is named with its fix" "$out" 'has no whole number above 0 as gitHookBudgetMs'
+  assert_contains "check-defaults.json with the content '$unusable' is named with its fix" "$out" 'has no whole number above 0 for pre-push in gitHookBudgetMs'
+  assert_contains "check-defaults.json with the content '$unusable' is refused with the command that repairs it" "$out" 'checkout HEAD -- check-defaults.json'
 done
 
 [[ $FAILED -eq 0 ]] || exit 1

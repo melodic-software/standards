@@ -22,12 +22,10 @@ jobs:
       deployment: false
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
-    cache-mode: read
+    cache-mode: none
     outputs:
       batches: ${{ steps.collect.outputs.batches }}
       batch-count: ${{ steps.collect.outputs.batch-count }}
-      repositories: ${{ steps.collect.outputs.repositories }}
-      standards-config-sha: ${{ steps.collect.outputs.standards-config-sha }}
       unlisted-private: ${{ steps.collect.outputs.unlisted-private }}
     env:
       HAS_APP_CREDENTIAL: >-
@@ -35,29 +33,22 @@ jobs:
             && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
           owner: melodic-software
           permission-metadata: read
-
-      - name: Restore prior audit state
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
 
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
@@ -65,23 +56,11 @@ jobs:
           echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so private repositories cannot be checked."
           exit 1
 
-      - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@v7
-        with:
-          repository: melodic-software/ci-workflows
-          ref: main
-          path: .work/ci-workflows
-          sparse-checkout: .github/actions/resolve-zizmor-config
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Collect installation repositories and build delta batches
+      - name: Collect installation repositories and build batches
         id: collect
         env:
-          EVENT_NAME: ${{ github.event_name }}
           PUBLIC_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
         run: node .github/capabilities/fleet-audit/audit-fleet.ts collect
 
   audit:
@@ -98,34 +77,34 @@ jobs:
         include: ${{ fromJSON(needs.collect-repositories.outputs.batches) }}
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool
-        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@v1
         with:
           paths: .github/workflows/pr-automerge-dependabot-fleet.yml
           token: ${{ github.token }}
           options-json: '{"config":".github/zizmor.yaml"}'
 
       - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -145,7 +124,7 @@ jobs:
 
       - name: Upload batch audit report
         if: ${{ !cancelled() && steps.batch.outputs.report-path != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fleet-audit-batch-${{ matrix.batch_id }}
           path: ${{ steps.batch.outputs.report-path }}
@@ -163,34 +142,34 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
             components/dependabot-policy/package-lock.json
-            components/runner-policy/package-lock.json
+            components/workflow-contracts/package-lock.json
 
       - name: Install the Dependabot policy analyzer's dependencies
         run: |
           npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/workflow-contracts --ignore-scripts --no-audit --no-fund
 
       - name: Install zizmor
         id: zizmor_tool
-        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@v1
         with:
           paths: .github/workflows/pr-automerge-dependabot-fleet.yml
           token: ${{ github.token }}
           options-json: '{"config":".github/zizmor.yaml"}'
 
       - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -207,7 +186,7 @@ jobs:
 
       - name: Mint an App token that reads the private repositories and writes their issues
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -225,6 +204,12 @@ jobs:
           ZIZMOR: ${{ steps.zizmor_tool.outputs.zizmor-path }}
         run: node .github/capabilities/fleet-audit/audit-fleet.ts private
 
+      - name: Prove that the audit reports a published advisory
+        if: ${{ !cancelled() }}
+        env:
+          PUBLIC_TOKEN: ${{ github.token }}
+        run: node --test --config-file=harness/node-test.config.json .github/capabilities/fleet-audit/published-advisory.test.ts
+
   file-issues:
     name: File Issues
     needs: [collect-repositories, audit]
@@ -239,43 +224,26 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
-      - name: Restore prior audit state
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
-
-      - name: Finalize audit state and select flagged repositories
+      - name: Select flagged repositories
         id: flagged
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORIES: ${{ needs.collect-repositories.outputs.repositories }}
-          STANDARDS_CONFIG_SHA: ${{ needs.collect-repositories.outputs.standards-config-sha }}
           BATCH_COUNT: ${{ needs.collect-repositories.outputs.batch-count }}
-          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
-          STATE_OUTPUT_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
         run: node .github/capabilities/fleet-audit/audit-fleet.ts finalize
-
-      - name: Save updated audit state
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token
         if: steps.flagged.outputs.repositories != ''
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}

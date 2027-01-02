@@ -7,7 +7,8 @@ const ABSENT = 1;
 const MALFORMED = 2;
 const UNUSABLE = 4;
 const MISPLACED = 5;
-const READERS = new Set(["get", "list", "get_line", "list_lines"]);
+const POSITIVE_INTEGER = "get_positive_integer";
+const READERS = new Set(["get", "list", "get_line", "list_lines", POSITIVE_INTEGER]);
 const BYTE_ORDER_MARK = /^\uFEFF/;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
@@ -40,12 +41,13 @@ function readRoot() {
   }
 }
 
-function findValue(root, { keyPath, isStrict }) {
+function findValue(root, { keyPath, isStrict, isNullAbsent }) {
   if (root.status) return root;
   if (!isObject(root.value)) return { status: isStrict ? MALFORMED : ABSENT };
   let { value } = root;
   for (const key of keyPath.split(".")) {
-    if (isStrict && value !== null && !isObject(value)) return { status: MISPLACED };
+    const isMisplaced = isStrict && !isObject(value) && !(isNullAbsent && value === null);
+    if (isMisplaced) return { status: MISPLACED };
     if (!isObject(value) || !Object.hasOwn(value, key)) return { status: ABSENT };
     value = value[key];
   }
@@ -71,12 +73,18 @@ function readScalar(value, isStrict) {
   return isText || isNumberOrBoolean(value) ? { lines: [String(value)] } : { status: ABSENT };
 }
 
+function readPositiveInteger(value) {
+  return Number.isInteger(value) && value > 0 ? { lines: [String(value)] } : { status: UNUSABLE };
+}
+
 function answer(root, query) {
   const [reader, keyPath] = query.split(":");
   if (!READERS.has(reader) || !keyPath) return { status: MALFORMED };
   const isStrict = reader.includes("_");
-  const { status, value } = findValue(root, { keyPath, isStrict });
+  const isNullAbsent = reader !== POSITIVE_INTEGER;
+  const { status, value } = findValue(root, { keyPath, isStrict, isNullAbsent });
   if (status) return { status };
+  if (reader === POSITIVE_INTEGER) return readPositiveInteger(value);
   return reader.startsWith("list") ? readList(value, isStrict) : readScalar(value, isStrict);
 }
 

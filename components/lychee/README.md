@@ -19,19 +19,19 @@ A repository keeps no copy. The `lychee-offline` composite and the online
 reusable read this repository's `lychee.toml`
 at run time, and a repository changes it only by stating its difference.
 Lychee 0.24.0 and later read `--config` repeatedly and merge the files, later
-ones winning ([CLI docs][2], read 2026-11-24); the readers pass this file
+ones overriding ([CLI docs][2], read 2026-11-24); the readers pass this file
 first and the repository's own second.
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | this file alone |
 | Extension | root `lychee.toml` with only the added `exclude`, `exclude_path` or `remap` entries | both files' entries apply; an array in the repository's file adds to this one's and cannot remove an entry from it |
-| Partial override | root `lychee.toml` with only the changed scalar keys (`hidden`, `include_fragments`, `max_retries`, ...) | the repository's value wins; every other key stays this file's |
+| Partial override | root `lychee.toml` with only the changed scalar keys (`hidden`, `include_fragments`, `max_retries`, ...) | the repository's values override this file's; the other keys stay |
 | Complete override | a ruleset at another path, passed as the reader's `config` input (`lychee-offline` `config:`, the reusable's `config:`) | that file alone; nothing here applies |
 
-Precedence, lowest to highest: this file, the repository's root
-`lychee.toml`, then command-line flags (a reader's `exclude` input becomes
-`--exclude-path` and adds to both files' lists). A `.lycheeignore` in the
+Order of precedence, highest first: command-line flags (a reader's `exclude`
+input becomes `--exclude-path` and adds to both files' lists), the repository's
+root `lychee.toml`, this file. A `.lycheeignore` in the
 working directory adds URL excludes in every mode; it is the place for an
 exact-URL exception one repository alone cites. `lychee.test.sh` proves the
 extension, partial-override, complete-override and `.lycheeignore` cases

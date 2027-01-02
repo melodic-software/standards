@@ -89,7 +89,7 @@ function fakeGh(github: FakeGitHub) {
       const entries = inRepository(field("name")).map(
         ({ file: name, text, isTruncated = false }) => ({ name, object: { text, isTruncated } }),
       );
-      return { entries: [...entries, { name: "actions.lock", object: blob("version: 1") }] };
+      return { entries: [...entries, { name: "README.md", object: blob("# Workflows") }] };
     }
     const item = inRepository(field("name")).find(({ file: name }) => file.endsWith(`/${name}`));
     return blob(item?.earlierText ?? item?.text ?? "");

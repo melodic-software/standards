@@ -68,7 +68,6 @@
       }
     ],
     "post-merge": [
-      { "name": "detect-silent-revert" },
       {
         "name": "sweep-comments",
         "purpose": "File late review comments as issues."
@@ -101,9 +100,7 @@
         "purpose": "Check every Markdown link with the network on."
       },
       { "name": "check-upstream-drift" },
-      { "name": "delete-stale-branches" },
       { "name": "discover-gh-extensions" },
-      { "name": "file-dead-links" },
       { "name": "file-recurring-issues" },
       { "name": "file-upstream-drift-issues" },
       { "name": "monitor-signals" },
@@ -112,10 +109,6 @@
         "purpose": "Reconcile private CI budget spillover tiers and support isolated repository canary drills."
       },
       { "name": "reconcile-pr-creation-policy" },
-      {
-        "name": "repin-actions-lock",
-        "purpose": "Advance .github/workflows/actions.lock on a weekly schedule so pinned first-party and official action commits do not freeze stale."
-      },
       { "name": "run-review-evals" },
       {
         "name": "run-rule-evals",
@@ -410,7 +403,9 @@
     "Codex",
     "Dependabot",
     "Docker",
+    "Edge",
     "Gemini",
+    "Git",
     "Gitleaks",
     "Go",
     "Lefthook",
@@ -437,8 +432,6 @@
     "bump-pinned-versions": 2,
     "explore": 5,
     "implement-work-item": 7,
-    "maintenance-delete-stale-branches": 2,
-    "maintenance-file-dead-links": 2,
     "maintenance-file-recurring-issues": 2,
     "pr-automerge-dependabot-fleet": 2,
     "pr-review-report-status": 4,

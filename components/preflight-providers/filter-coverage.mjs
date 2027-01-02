@@ -5,7 +5,7 @@ import process from "node:process";
 
 import { parse } from "yaml";
 
-import { flatSteps } from "../runner-policy/slices/action-calls.mjs";
+import { flatSteps } from "../workflow-contracts/slices/action-calls.mjs";
 import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { resolveBase } from "./git-base.mjs";

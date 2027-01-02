@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const TEST_GIT_SETTINGS = "harness/shell/with-test-git-settings.sh";
+const PINNED_PYGMENTS_BIN = "/tmp/pygments-venv/bin";
 const NODE_TEST = ["--test", "--config-file=harness/node-test.config.json"];
 
 export interface ParallelCommandTask {
@@ -96,7 +97,7 @@ async function runParallelChecked(tasks: readonly ParallelCommandTask[]): Promis
 
 async function installPolicyDeps(): Promise<void> {
   const packages = [
-    "components/runner-policy",
+    "components/workflow-contracts",
     "components/concurrency-policy",
     "components/dependabot-policy",
     "components/pr-convention-policy",
@@ -116,8 +117,8 @@ async function installPolicyDeps(): Promise<void> {
 
 async function runPolicySuites(): Promise<void> {
   const scripts = [
-    "test:runner-policy",
-    "lint:runner-policy",
+    "test:workflow-contracts",
+    "lint:workflow-contracts",
     "test:concurrency-policy",
     "lint:concurrency-policy",
     "test:dependabot-policy",
@@ -145,8 +146,14 @@ async function runPolicySuites(): Promise<void> {
     "test:catalogs",
     "lint:catalogs",
   ];
+  const env = { PATH: `${PINNED_PYGMENTS_BIN}:${process.env.PATH ?? ""}` };
   await runParallelChecked(
-    scripts.map((script) => ({ label: script, cmd: "npm", args: ["run", "--silent", script] })),
+    scripts.map((script) => ({
+      label: script,
+      cmd: "npm",
+      args: ["run", "--silent", script],
+      ...(script === "test:preflight-providers" ? { env } : {}),
+    })),
   );
 }
 
@@ -243,19 +250,15 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("node", [
-    ...NODE_TEST,
-    "distribution/compute-sync-targets.test.mjs",
-    "distribution/relock-pull-request.test.mjs",
-  ]);
+  run("node", [...NODE_TEST, "distribution/compute-sync-targets.test.mjs"]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("node", [...NODE_TEST, "components/trusted-actors/trusted-actors.test.mjs"]);
   run("node", [
     ...NODE_TEST,
     "components/check-defaults/check-defaults.test.mjs",
     "components/check-defaults/check-language-coverage.test.mjs",
-    "components/command-timing/compare-times.test.mjs",
-    "components/command-timing/time-git-hooks.test.mjs",
+    "components/performance-regression/compare-times.test.mjs",
+    "components/performance-regression/time-git-hooks.test.mjs",
   ]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);
@@ -392,26 +395,31 @@ function installPythonTools(tools: ReadonlyArray<keyof typeof PYTHON_TOOL_PINS>)
   return homeBin;
 }
 
-function installPolicySuiteTools(): void {
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
-  installPythonTools(["ruff", "ty"]);
-}
-
-function runPythonLane(): void {
-  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
-  run("uv", ["venv", "/tmp/pygments-venv"]);
+function installPinnedPygments(): void {
+  run("uv", ["venv", path.dirname(PINNED_PYGMENTS_BIN)]);
   run("uv", [
     "pip",
     "install",
     "--python",
-    "/tmp/pygments-venv/bin/python",
+    path.join(PINNED_PYGMENTS_BIN, "python"),
     "--only-binary=:all:",
     "--require-hashes",
     "--requirement",
     "components/lefthook/comment-lint/requirements.txt",
   ]);
-  const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
+}
+
+function installPolicySuiteTools(): void {
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "lychee"]);
+  installPythonTools(["ruff", "ty"]);
+  installPinnedPygments();
+}
+
+function runPythonLane(): void {
+  const homeBin = installPythonTools(["ruff", "complexipy", "ty"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "scc"]);
+  installPinnedPygments();
+  const env = { PATH: `${PINNED_PYGMENTS_BIN}:${homeBin}:${process.env.PATH || ""}` };
   run(
     "bash",
     [
