@@ -11,7 +11,10 @@ import { parseArgs } from "node:util";
 import { parse as parseYaml } from "yaml";
 
 import { loadIssueFieldsManifest } from "../../components/issue-fields/fields.mjs";
-import { listTrackedFiles } from "../../components/literal-ban-policy/check-literal-bans.mjs";
+import {
+  GIT_MAX_BUFFER,
+  listTrackedFiles,
+} from "../../components/literal-ban-policy/check-literal-bans.mjs";
 import { checkSkippedTestsFailInCi } from "./skipped-tests.mjs";
 
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
@@ -415,7 +418,7 @@ async function listComponentNames(root, { useGit = true } = {}) {
         "--",
         "components",
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", maxBuffer: GIT_MAX_BUFFER },
     );
     const names = new Set();
     for (const rel of stdout.split("\0")) {

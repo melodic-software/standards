@@ -463,6 +463,20 @@ test("component structure check ignores gitignored leftover directories in a git
   });
 });
 
+test("component structure check handles a components listing over 1 MiB", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, { "components/alpha/README.md": "# alpha\n" });
+    execFileSync("git", ["-C", dir, "init", "-q"]);
+    execFileSync("git", ["-C", dir, "add", "components/alpha/README.md"]);
+    const input = Array.from(
+      { length: 6000 },
+      (_, index) => `100644 ${"1".repeat(40)}\tcomponents/alpha/${"a".repeat(200)}${index}\n`,
+    ).join("");
+    execFileSync("git", ["-C", dir, "update-index", "--index-info"], { input });
+    assert.deepEqual(await checkComponentStructureAndPins(dir), []);
+  });
+});
+
 test("pin check judges every version mention in a README", async () => {
   await withTempRepo(async (dir) => {
     await writeFixtureFiles(dir, {
