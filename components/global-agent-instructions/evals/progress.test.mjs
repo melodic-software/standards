@@ -35,7 +35,7 @@ const warningsIn = (lines) => lines.filter((line) => line.startsWith("::warning:
 test("a slow comparison shows the plan, its progress and one warning", () => {
   const lines = follow({ runs: 800, workers: 4, deadlineMinutes: 310, secondsBetweenRuns: 30 });
   assert.deepEqual(lines.slice(0, 3), [
-    "Planned: 800 agent runs, workers: 4, expected duration: 50 min (15 s for each run). Retests come on top.",
+    "Planned: 800 agent runs, workers: 4, expected duration: 1 h 7 min (20 s for each run). Retests come on top.",
     "20 of 800 agent runs, 10 min elapsed, 2.0 runs per minute, expected end 2027-01-02 14:40 UTC, weekly limit 20 % used",
     "::warning::The comparison will probably end unfinished: at 2.0 runs per minute it needs until 2027-01-02 14:40 UTC, but its deadline is 2027-01-02 13:10 UTC.",
   ]);
@@ -77,9 +77,9 @@ test("earlier runs count in the totals but not in the speed", () => {
 });
 
 test("the duration follows from the runs, the workers and the speed", () => {
-  assert.equal(expectedDuration(1200, 6), 50 * MINUTE);
-  assert.equal(expectedDuration(1200, 24), 12.5 * MINUTE);
-  assert.match(describePlan({ runs: 2400, earlier: 0, workers: 4 }), /duration: 2 h 30 min /u);
+  assert.equal(expectedDuration(900, 6), 50 * MINUTE);
+  assert.equal(expectedDuration(900, 24), 12.5 * MINUTE);
+  assert.match(describePlan({ runs: 2400, earlier: 0, workers: 4 }), /duration: 3 h 20 min /u);
   assert.deepEqual(measureSpeed({ finished: 30, left: 60, startedAt: 0, now: 10 * MINUTE }), {
     elapsed: 10 * MINUTE,
     perMinute: 3,

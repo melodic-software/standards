@@ -61,7 +61,7 @@ A full comparison is more than 1,000 agent runs on a subscription that other aut
 
 At the start, `run.mjs` logs the planned agent runs, the workers and the expected duration, and after every 20 agent runs the elapsed time, the speed and the expected end; retests add to the plan once they are known. A GitHub warning appears once when the measured speed misses the deadline, but not before each worker had five runs on average, because the speed looks too low until then.
 
-The expected duration assumes 15 s for each agent run with its grading, divided by the number of workers. That is the average of two runs of 2026-12-31 with 6 workers: [1,176 agent runs in 3,338 s](https://github.com/melodic-software/standards/actions/runs/52890104039), 17 s of a worker each, and [532 in 1,066 s](https://github.com/melodic-software/standards/actions/runs/52943617866), 12 s each.
+The expected duration assumes 20 s for each agent run with its grading, divided by the number of workers: [5,120 agent runs took 69 minutes](https://github.com/melodic-software/standards/actions/runs/53263779086) with 24 workers on 2027-01-02.
 
 An unfinished run counts no failures. Start it again with the same `--out`, or in the cloud with the same inputs and `-f earlier-run-id=<run id>`, and it goes on where it stopped. Read some answers in `answers/answers.jsonl` before you trust a result.
 
