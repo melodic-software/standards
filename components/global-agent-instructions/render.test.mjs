@@ -63,6 +63,7 @@ test("rules of one place go under their section in alphabetical order", () => {
 test("a rule name that is used twice, and a line that is no rule, are refused", () => {
   assert.throws(() => merge(SHARED, "## Design\n\n- **Approval:** Twice.\n"), /already have/u);
   assert.throws(() => parse("## Work\n\n- **A:** One.\n- **A:** Two.\n"), /new rule/u);
+  assert.throws(() => parse("## X\n\n- **A:** One.\n\n## Y\n\n- **A:** Two.\n"), /new rule/u);
   assert.throws(() => parse("- **A:** Without a section.\n"), /in a section/u);
   assert.throws(() => parse("## Work\n\nFree text.\n"), /new rule/u);
 });

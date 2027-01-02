@@ -11,6 +11,7 @@ const byName = (a, b) => a.localeCompare(b, "en");
 /** Gives a map from section to a map from rule name to its line. */
 export function parse(markdown) {
   const sections = new Map();
+  const names = new Set();
   let rules;
   for (const line of markdown.split("\n").filter(Boolean)) {
     const section = /^## (\S.*)$/u.exec(line)?.[1];
@@ -18,7 +19,8 @@ export function parse(markdown) {
     if (section && !sections.has(section)) {
       rules = new Map();
       sections.set(section, rules);
-    } else if (rule && rules && !rules.has(rule)) {
+    } else if (rule && rules && !names.has(rule)) {
+      names.add(rule);
       rules.set(rule, line);
     } else {
       throw new Error(`Not a new section or a new rule (- **Name:** text) in a section: ${line}`);
