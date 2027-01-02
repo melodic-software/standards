@@ -188,9 +188,7 @@ function privateCallFindings(id, uses, line, { exemptions, file, vocabulary }) {
 
 function jobNameFindings(id, jobName, line, { file, vocabulary }) {
   const problem = checkJobName(id, jobName, vocabulary);
-  return problem === undefined
-    ? []
-    : [finding(vocabulary.displayNameLevel, "job-name", file, line, problem)];
+  return problem === undefined ? [] : [finding("error", "job-name", file, line, problem)];
 }
 
 const jobIdOf = (pair) => String(pair.key?.value ?? pair.key);
@@ -210,15 +208,7 @@ function jobFindings(pair, workflow) {
     ...(idFinding === undefined ? [] : [idFinding]),
     ...privateCallFindings(id, uses, usesLine, workflow),
     ...jobNameFindings(id, jobName, lineOf(lineCounter, jobNameNode ?? pair.key), workflow),
-    ...testMatrixPartitionFindings({
-      file,
-      id,
-      job,
-      jobName,
-      jobNameNode,
-      lineCounter,
-      vocabulary,
-    }),
+    ...testMatrixPartitionFindings({ file, id, job, jobName, jobNameNode, lineCounter }),
     ...stepFindings(file, steps, lineCounter, vocabulary),
     ...checkStepGuardrails(steps, { file, lineCounter, repository, vocabulary }),
   ];

@@ -431,8 +431,6 @@
     "WinGet Configuration",
     "Windows"
   ],
-  "displayNameLevel": "warning",
-  "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "calledWorkflowColumns": {
     "ad-hoc-agent": 10,
