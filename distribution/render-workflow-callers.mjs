@@ -73,6 +73,53 @@ jobs:
 `;
 }
 
+export const DELETE_EVIDENCE_START_MINUTES = {
+  ".github": 3,
+  "agent-prompts": 10,
+  "automation-console": 17,
+  "claude-code-account-rotation": 24,
+  "gh-preflight": 31,
+  "pr-pipeline-sandbox": 38,
+  tools: 59,
+};
+
+export const deleteEvidenceSource = (repository) =>
+  `components/delete-evidence/targets/${repository.replace(/^\./u, "")}.yml`;
+
+function renderDeleteEvidence(minute) {
+  return `name: Maintenance Delete Evidence
+
+on:
+  schedule:
+    - cron: "${minute} 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Report what would be deleted and delete nothing.
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: \${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  maintenance-delete-evidence:
+    name: Evidence
+    if: \${{ github.ref == 'refs/heads/${DEFAULT_BRANCH}' }}
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/maintenance-delete-evidence.yml")}
+    with:
+      dry-run: \${{ github.event_name != 'schedule' && inputs.dry-run }}
+`;
+}
+
 function renderPrCheckContract(runner) {
   return `name: PR Check Contract
 
@@ -385,6 +432,12 @@ export function renderAllCallers() {
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-implement/on-work-implement.yml": workImplement,
+    ...Object.fromEntries(
+      Object.entries(DELETE_EVIDENCE_START_MINUTES).map(([repository, minute]) => [
+        deleteEvidenceSource(repository),
+        renderDeleteEvidence(minute),
+      ]),
+    ),
   };
 }
 

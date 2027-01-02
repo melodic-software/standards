@@ -112,6 +112,15 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-evidence.yml": {
+      "allowedInputs": ["dry-run"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
       "allowedInputs": [
         "schedule-path",
