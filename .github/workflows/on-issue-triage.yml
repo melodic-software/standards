@@ -46,7 +46,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@v1
     with:
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
-      options-json: ${{ format('{{"role":"issue-lane","skip-handoff-artifact":true,"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: ${{ format('{{"role":"issue-lane","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
