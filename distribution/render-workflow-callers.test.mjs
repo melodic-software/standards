@@ -11,6 +11,8 @@ import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.m
 import { evaluateExpression, formatExpression } from "./workflow-expression.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
+const OWN_REFERENCE_AT_V1 =
+  /^melodic-software\/ci-workflows\/\.github\/(?:workflows|actions)\/.+@v1$/u;
 const RUNNER_ROLES = JSON.parse(
   await readFile(new URL("../components/runner-roles/runner-roles.json", import.meta.url), "utf8"),
 );
@@ -71,7 +73,7 @@ test("no caller names a machine or passes a runner", () => {
   }
 });
 
-test("callers start with no permissions, close the cache and use workflows at @v1 and actions at @main", () => {
+test("callers start with no permissions, close the cache and use our own workflows and actions at @v1", () => {
   for (const { source, text, workflow } of callers) {
     assert.deepEqual(workflow.permissions, {}, source);
     for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -81,9 +83,7 @@ test("callers start with no permissions, close the cache and use workflows at @v
     const uses = [...text.matchAll(/^\s+uses: (.*)$/gmu)].map(([, reference]) => reference);
     assert.ok(uses.length > 0, source);
     for (const reference of uses) {
-      const reusable = reference.startsWith(`${CI_WORKFLOWS}/workflows/`);
-      assert.ok(reusable || reference.startsWith(`${CI_WORKFLOWS}/actions/`), reference);
-      assert.ok(reference.endsWith(reusable ? "@v1" : "@main"), reference);
+      assert.match(reference, OWN_REFERENCE_AT_V1, source);
     }
   }
 });

@@ -54,7 +54,7 @@ workflows:
         - 'actions/setup-node@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-check-contract.yml':
-        - 'melodic-software/ci-workflows@main'
+        - 'melodic-software/ci-workflows@v1'
     '.github/workflows/pr-require-checks.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-review-rerun-refused.yml':
@@ -128,3 +128,8 @@ dependencies:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
             - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
             - 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73'
+    'melodic-software/ci-workflows@v1':
+        ref: 'v1'
+        commit: 'sha1-20ecd34d16e9a15138ac3e9a730bb5ae1b2923e7'
+        owner_id: 58273638
+        repo_id: 1277198087
