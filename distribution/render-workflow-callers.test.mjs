@@ -6,6 +6,8 @@ import { test } from "node:test";
 
 import { parse, stringify } from "yaml";
 
+import { loadVocabulary } from "../components/github-actions-conventions/naming-lint.mjs";
+import { checkJobId } from "../components/github-actions-conventions/naming-rules.mjs";
 import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
 import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 import { evaluateExpression, formatExpression } from "./workflow-expression.mjs";
@@ -210,6 +212,7 @@ test("each caller forwards exactly the secrets it needs", () => {
     ["explore", claudeSecrets],
     ["research", claudeSecrets],
     ["implement-work-item", claudeSecrets],
+    ["select-work-item", claudeSecrets],
   ]);
   const claudeTokenByJob = new Map([
     ["review-pull-request", "REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"],
@@ -233,6 +236,7 @@ test("each caller job holds only the write permissions it needs", () => {
     ["analyze-telemetry", ["id-token", "issues"]],
     ["explore", ["id-token", "issues"]],
     ["implement-work-item", ["id-token"]],
+    ["select-work-item", ["id-token"]],
     ["maintenance-delete-evidence", ["actions"]],
     ["pr-check-contract", ["pull-requests"]],
     ["report-review-status", ["id-token"]],
@@ -591,9 +595,11 @@ test("triage starts each investigation by its own result and both by the result 
 
 test("a closed issue starts the next item of the queue and never the closed one", () => {
   assert.deepEqual(workflows[WORK_IMPLEMENT_CALLER].on.issues, { types: ["labeled", "closed"] });
-  const { "verify-trigger": verify, "implement-work-item": implement } = jobsOf(
-    "components/work-implement/on-work-implement.yml",
-  );
+  const {
+    "verify-trigger": verify,
+    "implement-work-item": implement,
+    "select-work-item": select,
+  } = jobsOf("components/work-implement/on-work-implement.yml");
   const startOf = (name, event, inputs = {}) => {
     const contexts = {
       inputs,
@@ -602,10 +608,16 @@ test("a closed issue starts the next item of the queue and never the closed one"
       needs: { "verify-trigger": { outputs: { proceed: "true" } } },
     };
     const trusted = evaluateWorkflowValue(verify.with["options-json"], contexts);
+    const runsImplement = Boolean(evaluateExpression(implement.if, contexts));
+    const runsSelect = Boolean(evaluateExpression(select.if, contexts));
+    assert.ok(!(runsImplement && runsSelect), "implement and select must be mutually exclusive");
+    const active = runsImplement ? implement : runsSelect ? select : undefined;
+    const rawIssue = active ? active.with["issue-number"] : "";
     return {
-      starts: Boolean(evaluateExpression(implement.if, contexts)),
-      issue: evaluateWorkflowValue(implement.with["issue-number"], contexts),
-      group: evaluateGroup(implement.concurrency.group, contexts),
+      starts: Boolean(active),
+      issue: rawIssue.includes("${{") ? evaluateWorkflowValue(rawIssue, contexts) : rawIssue,
+      group: active ? evaluateGroup(active.concurrency.group, contexts) : "",
+      queue: active ? active.concurrency.queue : "",
       bots: JSON.parse(trusted)["bot-sender-ids"],
     };
   };
@@ -614,8 +626,14 @@ test("a closed issue starts the next item of the queue and never the closed one"
   const lanesApp = { login: "melodic-automation-lanes[bot]", id: 2 };
   const syncApp = { login: "melodic-standards-sync[bot]", id: 4 };
   const otherApp = { login: "other[bot]", id: 3 };
-  const queue = { starts: true, issue: "", group: "on-work-implement-allocate", bots: "" };
-  const item = { starts: true, issue: "7", group: "on-work-implement-7", bots: "" };
+  const queue = {
+    starts: true,
+    issue: "",
+    group: "on-work-implement-allocate",
+    queue: "single",
+    bots: "",
+  };
+  const item = { starts: true, issue: "7", group: "on-work-implement-7", queue: "max", bots: "" };
   const closed = { action: "closed", issue };
   const labeled = { action: "labeled", issue, label: { name: "run:implement" } };
 
@@ -629,6 +647,7 @@ test("a closed issue starts the next item of the queue and never the closed one"
   assert.equal(startOf("issues", { ...labeled, label: { name: "bug" } }).starts, false);
   assert.deepEqual(startOf("workflow_run", { action: "completed" }), queue);
   assert.deepEqual(startOf("workflow_dispatch", {}, { "issue-number": "7" }), item);
+  assert.deepEqual(startOf("workflow_dispatch", {}, { "issue-number": "" }), queue);
 });
 
 test("a repair that follows a check started by hand counts as an automatic start", () => {
@@ -659,33 +678,60 @@ for (const source of [
 }
 
 test("an implementation without an issue number waits in the allocation group, one with a number in the group of its issue", () => {
-  const { group } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
-  const groupFor = (event, inputs = {}) => evaluateGroup(group, { github: { event }, inputs });
-  assert.equal(groupFor({}, { "issue-number": "" }), "on-work-implement-allocate");
-  assert.equal(groupFor({ workflow_run: {} }), "on-work-implement-allocate");
+  const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
+  const groupFor = (event, inputs = {}) =>
+    evaluateGroup(jobs["implement-work-item"].concurrency.group, { github: { event }, inputs });
+  assert.equal(jobs["select-work-item"].concurrency.group, "on-work-implement-allocate");
   assert.equal(groupFor({ issue: { number: 7 } }), "on-work-implement-7");
   assert.equal(groupFor({}, { "issue-number": "12" }), "on-work-implement-12");
 });
 
-test("a start for an issue never cancels one that waits, and starts without a number are merged", () => {
-  const { queue } = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].concurrency;
-  const queueFor = (event, inputs = {}) => evaluateGroup(queue, { github: { event }, inputs });
-  assert.equal(queueFor({ issue: { number: 7 } }), "max");
-  assert.equal(queueFor({}, { "issue-number": "12" }), "max");
-  assert.equal(queueFor({}, { "issue-number": "" }), "single");
-  assert.equal(queueFor({ action: "closed", issue: { number: 7 } }), "single");
-  assert.equal(queueFor({ workflow_run: {} }), "single");
+test("a start for an issue uses static queue max and starts without a number use static queue single", () => {
+  const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
+  assert.equal(jobs["implement-work-item"].concurrency.queue, "max");
+  assert.equal(jobs["select-work-item"].concurrency.queue, "single");
+});
+
+test("every caller concurrency.queue is a static vendor.github-workflows enum value", () => {
+  const allowed = new Set(["single", "max"]);
+  const withQueue = callerJobs.filter(({ job }) => job.concurrency?.queue !== undefined);
+  assert.ok(withQueue.length > 0);
+  const invalid = withQueue
+    .filter(({ job }) => !allowed.has(job.concurrency.queue))
+    .map(({ source, id, job }) => `${source}#${id}: ${JSON.stringify(job.concurrency.queue)}`);
+  assert.deepEqual(invalid, []);
+});
+
+test("every distributed caller job id satisfies the workflow naming vocabulary", async () => {
+  const vocabulary = await loadVocabulary();
+  const findings = callerJobs
+    .map(({ source, id, job }) => checkJobId(source, id, 1, vocabulary, job.uses))
+    .filter((item) => item !== undefined);
+  assert.deepEqual(findings, []);
 });
 
 test("an implementation starts only when verify-trigger answers that it may proceed", () => {
-  const condition = jobsOf(WORK_IMPLEMENT_CALLER)["implement-work-item"].if;
-  const startsAfter = (proceed) =>
-    evaluateExpression(condition, {
-      github: { event_name: "issues", event: { label: { name: "run:implement" } } },
-      needs: { "verify-trigger": { outputs: { proceed } } },
-    });
-  assert.equal(startsAfter("true"), true);
-  assert.equal(startsAfter("false"), false);
+  const jobs = jobsOf(WORK_IMPLEMENT_CALLER);
+  const startsImplement = (proceed) =>
+    Boolean(
+      evaluateExpression(jobs["implement-work-item"].if, {
+        github: { event_name: "issues", event: { label: { name: "run:implement" } } },
+        inputs: {},
+        needs: { "verify-trigger": { outputs: { proceed } } },
+      }),
+    );
+  const startsSelect = (proceed) =>
+    Boolean(
+      evaluateExpression(jobs["select-work-item"].if, {
+        github: { event_name: "workflow_run", event: { action: "completed" } },
+        inputs: {},
+        needs: { "verify-trigger": { outputs: { proceed } } },
+      }),
+    );
+  assert.equal(startsImplement("true"), true);
+  assert.equal(startsImplement("false"), false);
+  assert.equal(startsSelect("true"), true);
+  assert.equal(startsSelect("false"), false);
 });
 
 test("the implement caller names run:implement as the app label and passes the labeled issue on", () => {
