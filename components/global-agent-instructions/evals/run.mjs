@@ -8,7 +8,8 @@ import { createAgent, createGrader } from "./agents.mjs";
 import { fingerprint, loadCases, pickCases } from "./cases.mjs";
 import { compare, FIRST_TRIES, isLoss, ships } from "./final-test.mjs";
 import { readHistory, readJsonLines, selectCases } from "./history.mjs";
-import { createTrial, firstTries, runBothTexts } from "./runner.mjs";
+import { createProgress, describePlan } from "./progress.mjs";
+import { createTrial, firstTries, openJobs, runBothTexts } from "./runner.mjs";
 import { createUsageMeter } from "./usage.mjs";
 
 const EXIT_CODES = { ships: 0, "does-not-ship": 1, partial: 0, unfinished: 3 };
@@ -68,6 +69,12 @@ function openRun(directory, inputs) {
     throw new Error(`${file} belongs to a run with other texts, cases, tries, agent or model.`);
   }
   return run;
+}
+
+function announce(plan) {
+  console.warn(plan);
+  const { GITHUB_STEP_SUMMARY: stepSummary } = process.env;
+  if (stepSummary) appendFileSync(stepSummary, `${plan}\n\n`);
 }
 
 function decide({ stopped, first, fell, retests }, { cases }) {
@@ -145,7 +152,16 @@ const run = openRun(results, {
 });
 const resultsFile = path.join(results, "results.jsonl");
 const rows = readJsonLines(resultsFile);
-const planned = cases.length * Number(values.tries) * 2;
+const tries = firstTries(Number(values.tries));
+const workers = Number(values.workers);
+const plan = { runs: openJobs(cases, tries, rows).length, earlier: rows.length, workers };
+announce(describePlan(plan));
+const progress = createProgress({
+  ...plan,
+  endsAt,
+  describeUsage: usage.describe,
+  log: console.warn,
+});
 const trial = createTrial({
   askAgent,
   askGrader: usage.watch(createGrader(values["grader-model"])),
@@ -158,20 +174,19 @@ const trial = createTrial({
     const kept = { run, id, arm, try: number, reason, answer };
     appendFileSync(path.join(answers, "answers.jsonl"), `${JSON.stringify(kept)}\n`);
     appendFileSync(resultsFile, `${JSON.stringify(row)}\n`);
-    if (rows.length % 20 === 0) {
-      console.warn(`${rows.length} of ${planned} agent runs, ${usage.describe()}`);
-    }
+    progress.finishRun();
   },
 });
 const outcome = await runBothTexts({
   cases,
-  tries: firstTries(Number(values.tries)),
+  tries,
   rows,
   trial,
   options: {
-    workers: Number(values.workers),
+    workers,
     endsAt,
     overUsage: usage.reasonToStop,
+    onRetests: progress.addRetests,
     onError: ({ entry, arm }, message) => console.error(`${entry.id} ${arm}: ${message}`),
   },
 });
