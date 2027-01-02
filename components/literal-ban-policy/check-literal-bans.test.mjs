@@ -70,6 +70,7 @@ body:
       placeholder: _No response_
 `,
     ".github/scripts/runner-v2.mjs": "export {};\n",
+    ".github/workflows/actions.lock": "version: 'v0.0.3'\n",
     "tests/bad.spec.ts": "await page.waitForTimeout(500);\n",
     "biome.jsonc": '{ "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json" }\n',
   });

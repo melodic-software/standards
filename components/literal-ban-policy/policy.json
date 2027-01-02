@@ -58,6 +58,16 @@
       "sourceStandard": "components/issue-body-contract/README.md"
     },
     {
+      "id": "workflow-lockfile",
+      "target": "path",
+      "pattern": "^\\.github/workflows/actions\\.lock$",
+      "pathGlobs": [".github/workflows/**"],
+      "message": "A workflow lockfile makes zizmor accept every tag it lists.",
+      "fixGuidance": "Delete `.github/workflows/actions.lock` and pin each action of another publisher by commit per standards/engineering/github-actions-workflows.md in melodic-software/standards.",
+      "notAFix": "another path for the lockfile, or an exception.",
+      "sourceStandard": "standards/engineering/github-actions-workflows.md"
+    },
+    {
       "id": "actions-cache-downgrade",
       "target": "content",
       "pattern": "actions/cache(?:/restore|/save)?@v[1-5]\\b",

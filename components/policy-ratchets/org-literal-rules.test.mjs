@@ -40,6 +40,10 @@ const REMEDIES = {
     { path: FORM, content: "placeholder: _No response_\n" },
     { path: FORM, content: "placeholder: The command and its output\n" },
   ],
+  "workflow-lockfile": [
+    { path: ".github/workflows/actions.lock", content: "version: 'v0.0.3'\n" },
+    step("uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"),
+  ],
   "actions-cache-downgrade": [step("uses: actions/cache@v5"), step("uses: actions/cache@v6")],
   "single-value-eval-run-label": [
     step("if: github.event.label.name == 'eval: run'"),
