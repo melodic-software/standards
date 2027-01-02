@@ -181,6 +181,8 @@ test("the guide defines a section once and names the types that use it", () => {
         lines: [{ id: "version", label: "Version", description: "Number.", missing: "Unknown" }],
       },
       "decision-log": { heading: "Decisions", requiredFrom: "never", description: "Each." },
+      summary: { heading: "Result", requiredFrom: "never", description: "What." },
+      motivation: { heading: "Reason", requiredFrom: "never", description: "Why." },
     },
     types: {
       a: {
