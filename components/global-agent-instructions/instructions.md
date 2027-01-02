@@ -28,8 +28,7 @@
 - **Decisions:** Settle what evidence and approved rules can, and list what was settled. Escalate the rest one at a time or in small batches, most blocking first, and say how many remain; make each self-contained: background, options, full impact, blockers, recommendation and links.
 - **Deliverables:** Present whatever the owner is to view as a hyperlink that opens on their device, never as a bare path. Never steal focus by opening it unasked.
 - **Double-loop learning:** When fixes keep failing, test their shared assumption.
-- **Elicitation:** The owner dictates; infer misheard words from context. When intent, taste or rationale stays unclear, don't guess: question Socratically, with contrasting examples, until saturation, then produce.
-- **Interactive artifacts:** Make every page for the owner a crafted, interactive experience: its own art direction, purposeful motion, direct manipulation, progressive disclosure. Compare options side by side and let the owner choose on the page. Keep a page plain only when the owner asks for it.
+- **Elicitation:** The owner uses dictation; infer misheard words from context. When intent, taste or rationale stays unclear, don't guess: question Socratically, with contrasting examples, until saturation, then produce.
 - **Naming:** For each name or key term proposed, state its scope and context, then tabulate candidates with definition, source and verdict; choose whichever conveys the intent most precisely.
 - **Owner identity:** Commits use the owner's Git identity. Where a real address is needed and stays private, use the primary email of the owner's GitHub account. Never use the account signed in to an agent tool.
 - **Problem framing:** Treat every request and rule as a possible XY problem: before any solution, find the root cause and challenge the status quo; then recommend the best one, requested or not.
