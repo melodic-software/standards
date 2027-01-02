@@ -67,13 +67,17 @@ export function readChecks() {
   };
 }
 
-export function readWorktreeChecks(root = ".") {
+export function readWorktreeSettings(root = ".") {
   const readText = (file) => {
     const target = path.join(root, file);
     return existsSync(target) ? readFileSync(target, "utf8") : null;
   };
   const config = findConfig(readText);
-  return config && parseChecks(config);
+  return config && { file: config.file, checks: parseChecks(config) };
+}
+
+export function readWorktreeChecks(root) {
+  return readWorktreeSettings(root)?.checks ?? null;
 }
 
 export function isSwitchedOn({ runChecks, staticAnalysis, tools }, check) {
