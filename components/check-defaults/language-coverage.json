@@ -393,6 +393,7 @@
     },
     "razor": {
       "extensions": [".razor"],
+      "projectGlob": "*.csproj",
       "noCommitHook": {
         "formatter": {
           "dotnet-format": "Too slow for a commit hook."

@@ -251,28 +251,28 @@ function createRepository(t, contents) {
   return root;
 }
 
-test("a C# file counts as checked only with a project in its folder or above it", (t) => {
+test("a C# or Razor file counts as checked only with a project in its folder or above it", (t) => {
   const root = createRepository(t, {
     "src/App/App.csproj": "<Project />",
     "src/App/Program.cs": "",
-    "src/App/Pages/Deep/Page.cs": "",
+    "src/App/Pages/Deep/Page.razor": "",
     "src/Loose.cs": "",
-    "src/Other/Beside.cs": "",
+    "src/Other/Beside.razor": "",
     "Top.cs": "",
     "windows/hidden-desktop.cs": "",
   });
   const files = [
     "src/App/Program.cs",
-    "src/App/Pages/Deep/Page.cs",
+    "src/App/Pages/Deep/Page.razor",
     "src/Loose.cs",
-    "src/Other/Beside.cs",
+    "src/Other/Beside.razor",
     "Top.cs",
     "windows/hidden-desktop.cs",
   ];
   const { findings, stats } = evaluateLanguageCoverage({ files, root });
   assert.deepEqual(
     findings.map(({ rule, file }) => [rule, file]),
-    ["src/Loose.cs", "src/Other/Beside.cs", "Top.cs"].map((file) => [
+    ["src/Loose.cs", "src/Other/Beside.razor", "Top.cs"].map((file) => [
       "uncovered-project-file",
       file,
     ]),

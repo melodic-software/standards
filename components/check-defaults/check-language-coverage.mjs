@@ -278,7 +278,7 @@ function judgeCoveredExtension({ file, ext, registry, isInProject }) {
     : uncovered(
         "uncovered-project-file",
         { file, extension: ext },
-        `no ${projectGlob} is in its folder or in a folder above it, so no formatter, linter or compiler check reads it. Fix: move the file into the folder of the project that compiles it, or add that project. Only a file that another program compiles belongs in exclude of standards/components/check-defaults/language-coverage.json, with that reason. Not a fix: a project file that nothing builds, or moving the file into fixtures/.`,
+        `no ${projectGlob} is in its folder or in a folder above it, so the formatter, the analyzers and the compiler that need a project do not read it. Fix: move the file into the folder of the project that compiles it, or add that project. Only a file that another program compiles belongs in exclude of standards/components/check-defaults/language-coverage.json, with that reason. Not a fix: a project file that nothing builds, or moving the file into fixtures/.`,
       );
 }
 
