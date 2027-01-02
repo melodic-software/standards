@@ -6,7 +6,6 @@ import { parse } from "yaml";
 
 import { REUSABLE_WORKFLOW_PREFIX } from "../github-actions-conventions/first-party-refs.mjs";
 import { PLATFORM_LABELS } from "../runner-roles/check-runner-roles.mjs";
-import { auditRepository } from "./runner-policy.mjs";
 import {
   createTestHarness,
   HISTORICAL_CONTRACTS,
@@ -15,6 +14,7 @@ import {
   REPINE_LANE_SHA_V0_22_1,
   REPINE_LANE_SHA_V0_22_2,
 } from "./test-helpers.mjs";
+import { auditRepository } from "./workflow-contracts.mjs";
 
 const { audit, consumer, repository } = createTestHarness(test);
 

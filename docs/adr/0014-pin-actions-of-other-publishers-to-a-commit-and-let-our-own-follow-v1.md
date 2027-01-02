@@ -29,4 +29,4 @@ In `ci-workflows`, `github-iac` requires a commit for every action.
 
 ## Confirmation
 
-Enforced by [`.github/zizmor.yaml`](../../.github/zizmor.yaml), [`require-sha-pins`](../../components/policy-ratchets/lib/sha-pins.mjs) and [`runner-policy`](../../components/runner-policy/README.md).
+Enforced by [`.github/zizmor.yaml`](../../.github/zizmor.yaml), [`require-sha-pins`](../../components/policy-ratchets/lib/sha-pins.mjs) and [`runner-policy`](../../components/workflow-contracts/README.md).

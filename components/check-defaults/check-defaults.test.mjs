@@ -33,7 +33,12 @@ const validDefaults = () => ({
   staticAnalysis: { mode: "enforcing" },
   runChecks: Object.fromEntries(toggles.map((toggle) => [toggle, true])),
   gitHookBudgetMs: { "pre-commit": 1, "pre-push": 1 },
-  commandTiming: { pairs: 1, maxSlowdownSeconds: 1, maxSlowdownPercent: 1, gitHooks: ["pre-push"] },
+  performanceRegression: {
+    pairs: 1,
+    maxSlowdownSeconds: 1,
+    maxSlowdownPercent: 1,
+    gitHooks: ["pre-push"],
+  },
 });
 
 const problemsIn = (candidate) =>

@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import type { listExternalUses } from "#components/runner-policy/external-uses.mts";
+import type { listExternalUses } from "#components/workflow-contracts/external-uses.mts";
 
 import { OWNER } from "../shared/github.ts";
 import { readSyncTargets } from "../shared/private-repositories.ts";
@@ -190,7 +190,7 @@ function writeBatchSummary(batchId: string, results: readonly RepoAuditResult[])
 
 async function runBatch(): Promise<number> {
   const { listExternalUses: listUses } = await import(
-    "#components/runner-policy/external-uses.mts"
+    "#components/workflow-contracts/external-uses.mts"
   );
   const batchId = process.env.BATCH_ID || "batch";
   const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];

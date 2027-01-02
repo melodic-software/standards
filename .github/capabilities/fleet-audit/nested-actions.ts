@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { ExternalUse } from "#components/runner-policy/external-uses.mts";
+import type { ExternalUse } from "#components/workflow-contracts/external-uses.mts";
 
 import { callGhApi, OWNER } from "../shared/github.ts";
 

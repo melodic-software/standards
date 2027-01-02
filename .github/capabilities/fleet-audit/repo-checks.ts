@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import type { ExternalUse } from "#components/runner-policy/external-uses.mts";
+import type { ExternalUse } from "#components/workflow-contracts/external-uses.mts";
 
 import { findPlace, type ZizmorFinding } from "../shared/zizmor-findings.ts";
 import { DEPENDABOT_ANALYZER, type RepoRecord, resolveMergeConfigScript } from "./fleet-plan.ts";

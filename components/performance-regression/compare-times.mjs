@@ -91,7 +91,7 @@ function main() {
   });
   const [command] = positionals;
   const defaults = JSON.parse(readFileSync(DEFAULTS, "utf8"));
-  const limits = defaults.commandTiming;
+  const limits = defaults.performanceRegression;
   const repository = path.join(values.trees, "change");
   const budget = readBudgetMs(values.hook, repository, defaults.gitHookBudgetMs) / MS_PER_SECOND;
   const { base, change, seconds, percent, isSlower } = judge(

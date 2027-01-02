@@ -59,7 +59,7 @@ function copyScriptWithBudgets(gitHookBudgetMs) {
   const components = path.join(temp, "components");
   for (const component of [
     "check-defaults",
-    "command-timing",
+    "performance-regression",
     "lefthook/lib",
     "literal-ban-policy/lib",
     "max-file-lines",
@@ -70,7 +70,7 @@ function copyScriptWithBudgets(gitHookBudgetMs) {
   const defaultsFile = path.join(components, "check-defaults", "check-defaults.json");
   const defaults = JSON.parse(readFileSync(defaultsFile, "utf8"));
   writeFileSync(defaultsFile, JSON.stringify({ ...defaults, gitHookBudgetMs }));
-  return path.join(components, "command-timing", "time-git-hooks.sh");
+  return path.join(components, "performance-regression", "time-git-hooks.sh");
 }
 
 function stubTimes(times) {
