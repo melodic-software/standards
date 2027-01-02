@@ -397,6 +397,9 @@ A new issue opens with its \`Work status\` field unset, which is the triage floo
 it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
 it.
 ${workStatusSummary}
+After filing, only the owner changes \`${sectionHeading("summary", contract)}\` and \`${sectionHeading("motivation", contract)}\` of a
+feature or a task.
+
 The sections, each defined once:
 
 ${issueSections}

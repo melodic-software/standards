@@ -164,6 +164,9 @@ it.
 
 The canonical `Work status` values (SSOT: [`fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json)) are `needs-triage`, `confirmed`, `needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `ready`, `agent-ready`, `needs-human`, `deferred`. For the two-stage intake and admission funnel and direct owner fast-path rules, see [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#axis-2-trusted-lane-admission-and-holds-work-status).
 
+After filing, only the owner changes `Summary` and `Motivation` of a
+feature or a task.
+
 The sections, each defined once:
 
 - `Summary` (required when filing; every type):
