@@ -10,12 +10,29 @@ compile() {
   jq "$@" </dev/null 2>&1 >/dev/null
 }
 
+check_json_lines() {
+  name=$1
+  # shellcheck disable=SC2016 # false-positive: $line and $number are jq variables
+  errors=$(jq -nrR --arg file "$name" 'foreach inputs as $line (0; . + 1; . as $number
+    | $line | try (fromjson | empty) catch "\($file):\($number): \(split(" (while parsing")[0])")' <"$1" 2>&1) || errors="$name: $errors"
+  [ -n "$errors" ] || return 0
+  printf '%s\n' "$errors" >&2
+  return 1
+}
+
 status=0
 vars_file=$scratch/variables
 files=$scratch/files
 tr '\0' '\n' <"$in_scope" >"$files"
 while IFS= read -r file; do
   [ -f "$file" ] || continue
+  case "$file" in
+    *.jsonl)
+      check_json_lines "$file" || status=1
+      continue
+      ;;
+    *) ;;
+  esac
   grep -oE '\$[A-Za-z_][A-Za-z0-9_]*' "$file" 2>/dev/null | sed 's/^\$//' | sort -u >"$vars_file"
   set --
   while IFS= read -r var; do

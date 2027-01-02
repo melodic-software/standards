@@ -222,14 +222,62 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
       "game/play.gd",
       "queries/metrics.sql",
       "shaders/effect.gdshader",
-      "addon/Demo/Demo.toc",
-      "assets/texture.tga",
+      "assets/icon.svg",
+      "demo.code-workspace",
+      "setup/machine.winget",
+      "data/records.jsonl",
       "docs/guide.md",
       "config/settings.toml",
       "assets/icon.webp",
     ],
   });
   assert.deepEqual(findings, []);
+});
+
+test("a file that npm or NuGet locks counts as excluded, and other JSON as checked", () => {
+  const files = ["package-lock.json", "src/packages.lock.json", "package.json"];
+  const { findings, stats } = evaluateLanguageCoverage({ files });
+  assert.deepEqual(findings, []);
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [1, [2]]);
+});
+
+test("a text file that a program reads has a reason of its own", () => {
+  const files = [
+    "notes.txt",
+    "requirements-dev.txt",
+    "BannedSymbols.production.txt",
+    "default-filters.txt",
+    "preferences.txt",
+    "mail-condition.template.txt",
+  ];
+  const { stats } = evaluateLanguageCoverage({ files });
+  assert.equal(Object.keys(stats.excluded).length, files.length);
+});
+
+test("code does not pass under the name of a settings file", () => {
+  const files = ["tool.pl", "config.in", "config.cfg", "data.xml", "app.config", "a.mod", "a.sum"];
+  const { findings } = evaluateLanguageCoverage({ files });
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    files,
+  );
+});
+
+function listReasons(value) {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) =>
+    key === "reason" ? [child] : listReasons(child),
+  );
+}
+
+test("every reason is one sentence and names no date, because nobody repeats a measurement", () => {
+  const reasons = listReasons(readJson(DEFAULT_REGISTRY_PATH));
+  assert.ok(reasons.length > 0);
+  for (const reason of reasons) {
+    assert.match(reason, /^[^\n]+\.$/u);
+    assert.doesNotMatch(reason, /\.\s+\p{Lu}/u);
+    assert.doesNotMatch(reason, /\b20\d\d\b/u);
+  }
 });
 
 test("the first file of a type that no check selects fails", () => {
