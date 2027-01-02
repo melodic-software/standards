@@ -3,6 +3,9 @@ test-cmd: "bash harness/shell/run-tests.sh components/go-analysis/go-analysis.te
 check-cmd: null
 fix-cmd: null
 code-fix-cmd: null
+requires:
+  check-cmd: null
+  code-fix-cmd: null
 gates: []
 install-hint: "go: GO_VERSION in .github/workflows/_pr-language-checks.yml (https://go.dev/dl/)\ngolangci-lint: GOLANGCI_LINT_VERSION in .github/capabilities/ci-tools/install-tool.ts (https://golangci-lint.run/docs/welcome/install/)"
 notes: "No check, module discovery or gate: every go.mod is a fixture, and the suite asserts the result of each one, failures of the bad ones included. Without go or golangci-lint the suite exits 0 and prints a skipped count; a skipped count is not a pass."
