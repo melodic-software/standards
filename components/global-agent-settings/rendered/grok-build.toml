@@ -1,0 +1,67 @@
+[claude_compat]
+imported = true
+
+[compat.claude]
+agents = false
+hooks = false
+mcps = false
+rules = false
+skills = false
+
+[compat.codex]
+hooks = false
+skills = false
+
+[compat.cursor]
+rules = false
+
+[managed_mcps]
+enabled = false
+gateway_tools_enabled = false
+
+[models]
+allowed_models = [
+  "grok-*",
+  "cursor-grok-*",
+  "composer-*",
+]
+
+[ui]
+permission_mode = "auto"
+
+[memory_v2]
+enabled = false
+
+[permission]
+deny = [
+  "Read(**/.aws/**)",
+  "Read(**/.azure/msal_token_cache.*)",
+  "Read(**/.claude/.credentials.json)",
+  "Read(**/.codex/auth.json)",
+  "Read(**/.config/gh/hosts.yml)",
+  "Read(**/.env)",
+  "Read(**/.env.*.local)",
+  "Read(**/.env.dev)",
+  "Read(**/.env.development)",
+  "Read(**/.env.local)",
+  "Read(**/.env.prod)",
+  "Read(**/.env.production)",
+  "Read(**/.env.staging)",
+  "Read(**/.env.test)",
+  "Read(**/.envrc)",
+  "Read(**/.grok/auth.json)",
+  "Read(**/.grok/mcp_credentials.json)",
+  "Read(**/.pulumi/credentials.json)",
+  "Read(**/.ssh/**)",
+  "Read(**/*.key)",
+  "Read(**/*.p12)",
+  "Read(**/*.pem)",
+  "Read(**/*.pfx)",
+  "Read(**/*.ppk)",
+  "Read(**/GitHub CLI/hosts.yml)",
+  "Bash(gh *pr *merge *--admin*)",
+  "Bash(gh *api *pulls/*/merge*)",
+  "Bash(gh *api *mergePullRequest*)",
+  "Bash(git credential fill*)",
+  "Bash(git -* credential fill*)",
+]

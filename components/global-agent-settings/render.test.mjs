@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { RENDERED, renderAll } from "./render.mjs";
+import { RENDERED, readPreferences, renderAll } from "./render.mjs";
 
 const contentOf = (name, text) => (name.endsWith(".json") ? JSON.parse(text) : text);
 
@@ -81,4 +81,31 @@ test("Claude Code publishes no artifact pages and keeps its folder for temporary
 test("Antigravity CLI gets no rule that could never match", () => {
   const { deny } = JSON.parse(renderAll()["antigravity.json"]).permissions;
   assert.deepEqual(deny, ["command(gh pr merge --admin)", "command(git credential fill)"]);
+});
+
+test("the Grok Build command line refuses the shared commands and files", () => {
+  const settings = renderAll()["grok-build.toml"];
+  for (const line of [
+    "[memory_v2]\nenabled = false",
+    '[ui]\npermission_mode = "auto"',
+    '"Bash(gh *pr *merge *--admin*)"',
+    '"Bash(git -* credential fill*)"',
+    '"Read(**/.ssh/**)"',
+    '"Read(**/.grok/auth.json)"',
+  ]) {
+    assert.ok(settings.includes(line), line);
+  }
+});
+
+test("the Grok Build command line loads no configuration of other tools or of the account", () => {
+  const settings = renderAll()["grok-build.toml"];
+  assert.match(settings, /\[compat\.claude\]\n(?:\w+ = false\n){5}/u);
+  assert.match(settings, /\[compat\.codex\]\n(?:\w+ = false\n){2}/u);
+  assert.match(settings, /\[managed_mcps\]\n(?:\w+ = false\n){2}/u);
+});
+
+test("the Grok Build desktop app steers auto-review away from each refused command", () => {
+  const { autoRun } = JSON.parse(renderAll()["grok-build-desktop.json"]);
+  assert.equal(autoRun.block_instructions.length, readPreferences().refusedCommands.length);
+  assert.ok(autoRun.block_instructions[0].includes("`gh pr merge` with `--admin`"));
 });

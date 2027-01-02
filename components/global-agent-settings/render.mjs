@@ -4,6 +4,7 @@ import path from "node:path";
 import { render as antigravity } from "./adapters/antigravity.mjs";
 import { render as claudeCode } from "./adapters/claude-code.mjs";
 import { render as codex } from "./adapters/codex.mjs";
+import { render as grokBuild } from "./adapters/grok-build.mjs";
 
 export const RENDERED = path.join(import.meta.dirname, "rendered");
 
@@ -13,7 +14,10 @@ export function readPreferences() {
 }
 
 export function renderAll(preferences = readPreferences()) {
-  return Object.assign({}, ...[antigravity, claudeCode, codex].map((adapt) => adapt(preferences)));
+  return Object.assign(
+    {},
+    ...[antigravity, claudeCode, codex, grokBuild].map((adapt) => adapt(preferences)),
+  );
 }
 
 if (import.meta.main) {

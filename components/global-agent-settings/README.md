@@ -8,18 +8,20 @@
 - **Native settings:** `native` holds settings that only one tool has, in that tool's own format.
 - **Rendered files:** [`rendered/`](rendered) holds one file per tool and format, so a reader needs no program. A test fails when they are stale.
 
-| Preference | Claude Code | Codex | Antigravity CLI |
-| --- | --- | --- | --- |
-| `answerLength` | `outputStyle` | `model_verbosity` | Not translated |
-| `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated |
-| `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) |
-| `refusedCommands` | Deny rules, also with options between the words | Not translated: [its rules](https://learn.chatgpt.com/docs/agent-configuration/rules) compare only the first words, so they would miss calls | Deny rules that match only the first words. A command refused by another argument than an option is left out |
+| Preference | Claude Code | Codex | Antigravity CLI | Grok Build CLI | Grok Build desktop |
+| --- | --- | --- | --- | --- | --- |
+| `answerLength` | `outputStyle` | `model_verbosity` | Not translated | Not translated | Not translated |
+| `memoryAcrossSessions` | `autoMemoryEnabled` | `features.memories` | Not translated | `memory_v2.enabled` | Not translated |
+| `unreadableFiles` | `Read` deny rules | Not translated | Not translated: [rules take paths, not patterns](https://antigravity.google/docs/permissions) | `Read` deny rules | Not translated: [the global ignore list](https://docs.grok.com/build/agents-window/reference/ignore-file#global-ignore-files) is set only in the app |
+| `refusedCommands` | Deny rules, also with options between the words | Not translated: [its rules](https://learn.chatgpt.com/docs/agent-configuration/rules) compare only the first words, so they would miss calls | Deny rules that match only the first words. A command refused by another argument than an option is left out | Deny rules, also with options between the words | Hints to auto-review, which [steer and do not enforce](https://docs.grok.com/build/agents-window/reference/permissions#autorun-configuration) |
 
 **Claude Code refuses merges through the API**, because these calls can skip required checks without a warning, depending on the rights of the login. `gh pr merge` without `--admin` respects the checks. The rules prevent mistakes; they are no security boundary, because a script can still make the call. Codex and Antigravity CLI do not refuse them. A `gh` command that only quotes such a call is refused too: pass the text with `--body-file`.
 
 **Workflows make the releases**, and no setting refuses one made by hand. Pushing a new version tag starts such a workflow, so [auto mode](https://code.claude.com/docs/en/auto-mode-config) of Claude Code allows it in this organization's repositories when the tagged commit is on main and its checks passed. Images, videos, reports and logs have [their own place](../../standards/process/filing-prs-and-issues.md#evidence).
 
 **Claude Code publishes no artifact pages**, because a deny rule refuses the `Artifact` tool. `enableArtifact` stays `true`: with `false`, a session also loses [its folder for temporary files](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory), and agents leave files all over `/tmp`.
+
+**Grok Build has two files**, because its command line and its desktop app read different ones. `grok-build.toml` goes into `~/.grok/config.toml`, and `grok-build-desktop.json` into `~/.cursor/permissions.json`. The command line offers only the models that the subscription includes, and reads no instructions, skills, hooks, MCP servers, plugins or allow rules of Claude Code or Codex, and no MCP servers of the account. It still applies the deny rules in Claude Code's settings, which no setting turns off. `grok inspect` 2.0.31 reports `[claude_compat]` as unrecognized, although the key works. The command line also skips `.cursor/rules`, so that a copy of the instructions for the desktop app is not loaded twice.
 
 ## What belongs elsewhere
 
