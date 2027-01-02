@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 export const TOOL_REPOSITORY = "https://homes.test/tools";
 export const PARTS_REPOSITORY = "https://homes.test/parts";
 export const TOOL_PATH = "components/shared-files/fetch-shared-files.mjs";
-export const STARTER_PATH = "components/shared-files/shared-files.mjs";
+export const WRAPPER_PATH = "components/shared-files/shared-files.mjs";
 export const PARTS_FOLDER = ".shared-files/parts";
 export const BUTTON = `${PARTS_FOLDER}/ui/button.js`;
 const EMPTY_FILE = path.join(import.meta.dirname, "no-such-git-config");
@@ -70,7 +70,7 @@ function createTemplate() {
   process.once("exit", () => fs.rmSync(folder, { recursive: true, force: true }));
   const toolCommit = createRepository(path.join(folder, "tools"), {
     [TOOL_PATH]: read("fetch-shared-files.mjs"),
-    [STARTER_PATH]: read("shared-files.mjs"),
+    [WRAPPER_PATH]: read("shared-files.mjs"),
   });
   const firstCommit = createRepository(path.join(folder, "parts"), {
     "ui/button.js": "first\r\n",

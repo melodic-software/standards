@@ -58,9 +58,7 @@ test("the Biome check selects every type that the registry gives to Biome", asyn
   const { matchGlobs } = providers.find(({ id }) => id === "biome");
   const { coveredLanguages } = loadLanguageCoverageRegistry().raw;
   const extensions = Object.values(coveredLanguages)
-    .filter(({ capabilities }) =>
-      [capabilities.formatter, capabilities.linter].some((tools) => tools === "biome"),
-    )
+    .filter(({ tools }) => [tools.formatter, tools.linter].includes("biome"))
     .flatMap((language) => language.extensions);
   assert.ok(extensions.includes(".svg"));
   const missed = extensions

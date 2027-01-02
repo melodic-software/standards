@@ -234,7 +234,7 @@ test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDEN
     ]) {
       const findings = await auditLiveCaller({ ...spec, ...badCase });
       assert.ok(
-        findings.some(({ rule }) => rule === "runner-target-contract"),
+        findings.some(({ rule }) => rule === "reusable-workflow-contract"),
         `${spec.name} must reject ${badCase.label}`,
       );
     }
@@ -251,7 +251,7 @@ test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDEN
         secrets: oauthSecrets(prefix),
       });
       assert.ok(
-        staleWriteFindings.some(({ rule }) => rule === "runner-target-contract"),
+        staleWriteFindings.some(({ rule }) => rule === "reusable-workflow-contract"),
         `${spec.name} must reject stale contents:write / issues:write / pull-requests:write permissions`,
       );
     }
@@ -350,7 +350,7 @@ test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDEN
       secrets: badStageCase.secrets,
     });
     assert.ok(
-      findings.some(({ rule }) => rule === "runner-target-contract"),
+      findings.some(({ rule }) => rule === "reusable-workflow-contract"),
       `${MULTI_ROLE_STAGE_NAME} must reject ${badStageCase.label}`,
     );
   }
@@ -362,12 +362,12 @@ test("all single-role AI capabilities admit role OAuth+fallback and AGENT_CREDEN
     secrets: oauthSecrets("AUTOMATIONS"),
   });
   assert.ok(
-    retiredStageFindings.some(({ rule }) => rule === "runner-target-contract"),
+    retiredStageFindings.some(({ rule }) => rule === "reusable-workflow-contract"),
     "retired run-agent-stage.yml must be rejected by live policy.json",
   );
 });
 
-test("allowedSecretsMode alternatives stays permanent past 2027 while switchover deadlines and role guards still enforce", async () => {
+test("allowedSecretsMode alternatives stays permanent past 2027 while parallel change deadlines and role guards still enforce", async () => {
   const explorePath = "melodic-software/ci-workflows/.github/workflows/explore.yml";
   const assertPolicyRejected = (mutate, expected) => {
     const policy = structuredClone(BASE_POLICY);
@@ -428,7 +428,9 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   const bridged = structuredClone(BASE_POLICY);
   bridged.approvedReusableWorkflowContracts[explorePath].allowedUntil = "2027-02-28";
   assert.deepEqual(
-    validatePolicy(bridged).approvedReusableWorkflowContracts.get(explorePath).switchovers.at(-1),
+    validatePolicy(bridged)
+      .approvedReusableWorkflowContracts.get(explorePath)
+      .parallelChanges.at(-1),
     {
       field: "allowedUntil",
       dateField: "allowedUntil",
@@ -478,7 +480,7 @@ test("review-pull-request.yml callers can no longer pass the removed block-outsi
     ...caller,
     inputs: { ...inputs, "block-outside-reads": true },
   });
-  const contractFindings = findings.filter(({ rule }) => rule === "runner-target-contract");
+  const contractFindings = findings.filter(({ rule }) => rule === "reusable-workflow-contract");
   assert.equal(contractFindings.length, 1, JSON.stringify(findings));
   assert.match(contractFindings[0].message, /block-outside-reads/u);
 });

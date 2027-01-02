@@ -2,8 +2,8 @@ import { ConfigurationError, isMapping } from "../policy-input.mjs";
 import {
   EXACT_NAMED_SECRET_EXPRESSION,
   finding,
+  PARALLEL_CHANGE_MAX_DAYS,
   roleSecretPrefix,
-  SWITCHOVER_MAX_DAYS,
   secretRolesForMap,
   utcDay,
 } from "./constants.mjs";
@@ -47,7 +47,7 @@ export function exactMapsError(actual, allowedMaps, location) {
   return `${location} must be exactly one of ${allowedMaps.map((map) => JSON.stringify(map)).join(", ")}`;
 }
 
-export function switchoverDeadline(contract, reference, field, maps) {
+export function parallelChangeDeadline(contract, reference, field, maps) {
   const dateField = `${field}Until`;
   const location = `reusable workflow contract ${reference}.${dateField}`;
   if (field === "allowedSecrets" && contract.allowedSecretsMode === "alternatives") {
@@ -73,7 +73,7 @@ export function switchoverDeadline(contract, reference, field, maps) {
   }
   if (!Object.hasOwn(contract, dateField)) {
     throw new ConfigurationError(
-      `${location} is required while ${field} lists more than one map: the date the old map is removed, at most ${SWITCHOVER_MAX_DAYS} days out`,
+      `${location} is required while ${field} lists more than one map: the date the old map is removed, at most ${PARALLEL_CHANGE_MAX_DAYS} days out`,
     );
   }
   const day = utcDay(contract[dateField]);
@@ -83,32 +83,35 @@ export function switchoverDeadline(contract, reference, field, maps) {
   return Object.freeze({ field, dateField, date: contract[dateField], day });
 }
 
-function groupSwitchovers(contracts, todayDay) {
-  const expiredSwitchovers = [];
+function groupParallelChanges(contracts, todayDay) {
+  const expiredParallelChanges = [];
   const expiredSunsets = [];
   const tooFar = [];
-  const switchovers = [...contracts].flatMap(([reference, contract]) =>
-    contract.switchovers.map((switchover) => ({ reference, ...switchover })),
+  const parallelChanges = [...contracts].flatMap(([reference, contract]) =>
+    contract.parallelChanges.map((parallelChange) => ({ reference, ...parallelChange })),
   );
-  for (const { reference, field, dateField, date, day } of switchovers) {
+  for (const { reference, field, dateField, date, day } of parallelChanges) {
     if (todayDay > day && field === "allowedUntil") {
       expiredSunsets.push(`${reference} (${dateField} ${date})`);
     } else if (todayDay > day) {
-      expiredSwitchovers.push(`${reference}.${field} (${dateField} ${date})`);
-    } else if (day - todayDay > SWITCHOVER_MAX_DAYS) {
+      expiredParallelChanges.push(`${reference}.${field} (${dateField} ${date})`);
+    } else if (day - todayDay > PARALLEL_CHANGE_MAX_DAYS) {
       tooFar.push(`${reference}.${dateField} ${date}`);
     }
   }
-  return { expiredSwitchovers, expiredSunsets, tooFar };
+  return { expiredParallelChanges, expiredSunsets, tooFar };
 }
 
-export function switchoverFindings(contracts, today, policyFile) {
-  const { expiredSwitchovers, expiredSunsets, tooFar } = groupSwitchovers(contracts, utcDay(today));
+export function parallelChangeFindings(contracts, today, policyFile) {
+  const { expiredParallelChanges, expiredSunsets, tooFar } = groupParallelChanges(
+    contracts,
+    utcDay(today),
+  );
   const findings = [];
   const expiryMessages = [];
-  if (expiredSwitchovers.length > 0) {
+  if (expiredParallelChanges.length > 0) {
     expiryMessages.push(
-      `today (${today} UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: ${expiredSwitchovers.join(", ")}`,
+      `today (${today} UTC) is past the parallel change date while more than one map is still listed; remove the old map and its date field: ${expiredParallelChanges.join(", ")}`,
     );
   }
   if (expiredSunsets.length > 0) {
@@ -118,16 +121,16 @@ export function switchoverFindings(contracts, today, policyFile) {
   }
   if (expiryMessages.length > 0) {
     findings.push(
-      finding("contract-switchover-expired", policyFile, undefined, expiryMessages.join("; ")),
+      finding("parallel-change-expired", policyFile, undefined, expiryMessages.join("; ")),
     );
   }
   if (tooFar.length > 0) {
     findings.push(
       finding(
-        "contract-switchover-window",
+        "parallel-change-window",
         policyFile,
         undefined,
-        `a switchover date may be at most ${SWITCHOVER_MAX_DAYS} days after today (${today} UTC): ${tooFar.join(", ")}`,
+        `a parallel change date may be at most ${PARALLEL_CHANGE_MAX_DAYS} days after today (${today} UTC): ${tooFar.join(", ")}`,
       ),
     );
   }

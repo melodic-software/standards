@@ -18,10 +18,10 @@ import {
   PARTS_FOLDER,
   PARTS_REPOSITORY,
   redirect,
-  STARTER_PATH,
   setUp,
   TOOL_PATH,
   TOOL_REPOSITORY,
+  WRAPPER_PATH,
   write,
 } from "./shared-files-fixture.mjs";
 
@@ -494,19 +494,19 @@ describe("check-commits", () => {
     assertFails(runTrustedTool(), new RegExp(`Not on the default branch .*${dishonest}`, "u"));
   });
 
-  test("refuses a changed copy of the starter, but not other line ends", (t) => {
+  test("refuses a changed copy of the wrapper, but not other line ends", (t) => {
     const it = setUp(t);
-    const starter = it.read("shared-files.mjs");
-    write(it.consumer, { "shared-files.mjs": starter.replaceAll("\n", "\r\n") });
+    const wrapper = it.read("shared-files.mjs");
+    write(it.consumer, { "shared-files.mjs": wrapper.replaceAll("\n", "\r\n") });
     assertSucceeds(it.run(["check-commits"]));
-    write(it.consumer, { "shared-files.mjs": `${starter}// mine\n` });
+    write(it.consumer, { "shared-files.mjs": `${wrapper}// mine\n` });
     assertFails(it.run(["check-commits"]), /differs from the original/u);
   });
 });
 
-describe("without a copied starter", () => {
+describe("without a copied wrapper", () => {
   const TOOL = path.join(import.meta.dirname, "fetch-shared-files.mjs");
-  const setUpWithoutStarter = (t) => {
+  const setUpWithoutWrapper = (t) => {
     const it = setUp(t);
     const { homes } = JSON.parse(it.read("shared-files.json"));
     write(it.consumer, { "shared-files.json": JSON.stringify({ homes }) });
@@ -523,7 +523,7 @@ describe("without a copied starter", () => {
   };
 
   test("fetches, checks and updates the manifest of the current folder", (t) => {
-    const it = setUpWithoutStarter(t);
+    const it = setUpWithoutWrapper(t);
     assertSucceeds(it.run());
     assert.equal(it.read(BUTTON), "first\r\n");
     assertSucceeds(it.run("check-commits"));
@@ -537,23 +537,23 @@ describe("without a copied starter", () => {
     assertFails(it.run(), /run node .*fetch-shared-files\.mjs/u);
   });
 
-  test("shows changes from and to a manifest with a starter", (t) => {
-    const it = setUpWithoutStarter(t);
-    const withStarter = it.run("changes", "HEAD");
-    assertSucceeds(withStarter);
-    assert.match(withStarter.stdout, /tool: .* \(added\) -> /u);
+  test("shows changes from and to a manifest with a wrapper", (t) => {
+    const it = setUpWithoutWrapper(t);
+    const withWrapper = it.run("changes", "HEAD");
+    assertSucceeds(withWrapper);
+    assert.match(withWrapper.stdout, /tool: .* \(added\) -> /u);
     commit(it.consumer, {});
     assert.match(it.run("changes", "HEAD").stdout, /No pinned commit changes/u);
   });
 
-  test("refuses a starter that the manifest names no tool for", (t) => {
-    const it = setUpWithoutStarter(t);
+  test("refuses a wrapper that the manifest names no tool for", (t) => {
+    const it = setUpWithoutWrapper(t);
     write(it.consumer, { "shared-files.mjs": "" });
     assertFails(it.run("check-commits"), /names no tool for it/u);
   });
 
   test("names the home that an update could not read", (t) => {
-    const it = setUpWithoutStarter(t);
+    const it = setUpWithoutWrapper(t);
     git(it.parts, "rm", "--quiet", "-r", "ui");
     commit(it.parts, { "other.txt": "" });
     assertFails(it.run("update"), new RegExp(`${PARTS_FOLDER}: .*does not have: ui`, "su"));
@@ -583,12 +583,12 @@ describe("changes", () => {
     assert.deepEqual(fs.readdirSync(path.join(it.consumer, ".shared-files/.tool/unfinished")), []);
   });
 
-  test("shows the proposed tool and its starter without running them", (t) => {
+  test("shows the proposed tool and its wrapper without running them", (t) => {
     const it = setUp(t);
     const before = git(it.tools, "rev-parse", "HEAD");
     const after = commit(it.tools, {
       [TOOL_PATH]: 'throw new Error("proposed tool");\n',
-      [STARTER_PATH]: 'throw new Error("proposed starter");\n',
+      [WRAPPER_PATH]: 'throw new Error("proposed wrapper");\n',
       "components/shared-files/README.md": "unrelated",
     });
     const ref = it.propose(({ tool }) => {
@@ -598,7 +598,7 @@ describe("changes", () => {
     assertSucceeds(result);
     assert.ok(result.stdout.includes(`tool: ${TOOL_REPOSITORY} ${before} -> ${after}`));
     assert.match(result.stdout, /\+throw .*proposed tool/u);
-    assert.match(result.stdout, /\+throw .*proposed starter/u);
+    assert.match(result.stdout, /\+throw .*proposed wrapper/u);
     assert.doesNotMatch(result.stdout, /unrelated|homes\.test\/parts/u);
     assert.equal(it.has(`.shared-files/.tool/source/${after}`), false);
   });
@@ -710,7 +710,7 @@ describe("changes", () => {
     assert.doesNotMatch(result.stdout, /unlisted|second/u);
   });
 
-  test("reads the manifest beside the starter in a subfolder", (t) => {
+  test("reads the manifest beside the wrapper in a subfolder", (t) => {
     const it = setUp(t);
     for (const name of ["shared-files.mjs", "shared-files.json", ".gitignore"]) {
       write(it.consumer, { [`app/${name}`]: it.read(name) });

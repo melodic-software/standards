@@ -20,15 +20,15 @@ node "$STANDARDS_PATH/components/workflow-contracts/workflow-contracts.mjs" --ro
 
 ## Reusable workflow contracts
 
-Every cross-repository reusable workflow requires an entry in `policy.json#approvedReusableWorkflowContracts` keyed by bare path (`owner/repo/.github/workflows/<file>.yml`). First-party `melodic-software/ci-workflows/` paths match at `@v1` or a full-length commit SHA in `approvedShas`; all other repos require a full-length commit SHA in `approvedShas`. A call that breaks its contract fails as `runner-target-contract`.
+Every cross-repository reusable workflow requires an entry in `policy.json#approvedReusableWorkflowContracts` keyed by bare path (`owner/repo/.github/workflows/<file>.yml`). First-party `melodic-software/ci-workflows/` paths match at `@v1` or a full-length commit SHA in `approvedShas`; all other repos require a full-length commit SHA in `approvedShas`. A call that breaks its contract fails as `reusable-workflow-contract`.
 
 - **`allowedInputs`:** the only inputs a caller may pass. A caller may omit any of them; the workflow itself says which are required.
-- **`allowedSecrets`:** the exact map, or a list of maps. `secrets: inherit`, a missing or extra secret, and any other expression fail. Two maps are temporary (`allowedSecretsMode: "switchover"`, the default, with `allowedSecretsUntil`) or permanent (`"alternatives"`, for example OAuth or a bring-your-own `AGENT_CREDENTIAL`, with no date).
+- **`allowedSecrets`:** the exact map, or a list of maps. `secrets: inherit`, a missing or extra secret, and any other expression fail. Two maps are temporary (`allowedSecretsMode: "parallel-change"`, the default, with `allowedSecretsUntil`) or permanent (`"alternatives"`, for example OAuth or a bring-your-own `AGENT_CREDENTIAL`, with no date).
 - **`allowedCallerPermissions`:** the exact permission map, for a workflow that writes. Its secrets map `NAME: ${{ secrets.NAME }}`, or `NAME: ${{ secrets.<ROLE>_NAME }}` when the contract declares a literal `role` (or `roleDefault: true`) or a `roles` allowlist.
 - **`minimumCallerPermissions`:** a `read`-only floor.
 - A contract without `allowedCallerPermissions` lists no write, so a caller that grants `write-all` or any `write` scope fails.
 - **Repository-local calls (`./.github/workflows/<file>.yml` or `$/.github/workflows/<file>.yml`):** [actionlint](../actionlint/README.md) compares them with the inputs, secrets and permissions that the called file declares, and zizmor reports `secrets: inherit` ([`secrets-inherit`](https://docs.zizmor.sh/audits/#secrets-inherit)).
-- **`pin-provenance-drift`:** a trailing comment on a `uses:` pinned to a full-length commit SHA (including nested `parallel:` steps) that looks like a short or full SHA must match a prefix of the pinned SHA.
+- **`pin-comment-mismatch`:** a trailing comment on a `uses:` pinned to a full-length commit SHA (including nested `parallel:` steps) that looks like a short or full SHA must match a prefix of the pinned SHA.
 
 ## Shared action contracts
 
@@ -47,7 +47,7 @@ Changes inside `ci-workflows` that preserve caller inputs, secrets, and permissi
 
 1. **New input:** Add to `policy.json` first before callers pass it.
 2. **Removed/renamed input:** Remove from all callers (verified via org-wide search) -> remove from `policy.json` -> remove from reusable.
-3. **Secrets or `allowedCallerPermissions` change:** For a switchover, list both maps in `policy.json` with a UTC `YYYY-MM-DD` `allowedSecretsUntil` / `allowedCallerPermissionsUntil` deadline (<=90 days; fails closed after expiry; forbidden on single-entry lists), migrate all callers, then remove the old map and date. Permanent multi-mode secret contracts use `"allowedSecretsMode": "alternatives"` and forbid `allowedSecretsUntil`. Dropping a write waiver entirely needs no switchover.
+3. **Secrets or `allowedCallerPermissions` change:** For a parallel change, list both maps in `policy.json` with a UTC `YYYY-MM-DD` `allowedSecretsUntil` / `allowedCallerPermissionsUntil` deadline (<=90 days; fails closed after expiry; forbidden on single-entry lists), migrate all callers, then remove the old map and date. Permanent multi-mode secret contracts use `"allowedSecretsMode": "alternatives"` and forbid `allowedSecretsUntil`. Dropping a write waiver entirely needs no parallel change.
 4. **New reusable path or shared action:** Add contract entry before first caller lands.
 
 Steps 1, 2 and 4 hold for shared actions and their outputs too.

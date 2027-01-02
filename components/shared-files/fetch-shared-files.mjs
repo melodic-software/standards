@@ -6,8 +6,8 @@ import process from "node:process";
 import { isDeepStrictEqual } from "node:util";
 
 export const MANIFEST = "shared-files.json";
-export const STARTER = "shared-files.mjs";
-const START_COMMAND = import.meta.main ? `node ${process.argv[1]}` : `node ${STARTER}`;
+export const WRAPPER = "shared-files.mjs";
+const START_COMMAND = import.meta.main ? `node ${process.argv[1]}` : `node ${WRAPPER}`;
 const RECORD = ".fetched.json";
 const TOOL_FOLDER = ".shared-files/.tool";
 const PREVIOUS_FOLDER = `${TOOL_FOLDER}/previous`;
@@ -57,7 +57,7 @@ const USAGE = `Usage: ${START_COMMAND} [fetch | check-commits | changes <ref> | 
 
   fetch          puts the files that ${MANIFEST} names in their folders; the default
   check-commits  for CI; fails when a pinned commit is not on its home's default branch,
-                 or when ${STARTER} differs from the original
+                 or when ${WRAPPER} differs from the original
   changes <ref>  shows what would change from the working ${MANIFEST} to the one at <ref>
   update         pins the newest default branch commit where the listed files differ;
                  only reports a home with a digest, because its files need a review
@@ -487,26 +487,26 @@ Merge the change there, then pin the commit that the merge made.`);
   });
 }
 
-const starterPath = (tool) => path.posix.join(path.posix.dirname(tool.path), STARTER);
+const wrapperPath = (tool) => path.posix.join(path.posix.dirname(tool.path), WRAPPER);
 
-function checkStarter(root, tool) {
+function checkWrapper(root, tool) {
   if (!tool) {
-    if (!fs.existsSync(path.join(root, STARTER))) return `${STARTER}: not used here`;
-    throw new Error(`${STARTER} is here, but ${MANIFEST} names no tool for it. Delete the file, or
+    if (!fs.existsSync(path.join(root, WRAPPER))) return `${WRAPPER}: not used here`;
+    throw new Error(`${WRAPPER} is here, but ${MANIFEST} names no tool for it. Delete the file, or
 record the tool that it starts.`);
   }
-  const original = `${tool.commit}:${starterPath(tool)}`;
+  const original = `${tool.commit}:${wrapperPath(tool)}`;
   const expected = inUnfinishedFolder(root, (store) => {
     fetchFromHome(store, tool.repository, [tool.commit]);
     return git(store, ["show", original], { encoding: "utf8" });
   });
-  if (matchesStarter(root, expected)) return `${STARTER}: same as the original`;
-  throw new Error(`${STARTER} differs from the original. Copy it again from ${tool.repository}, at
+  if (matchesWrapper(root, expected)) return `${WRAPPER}: same as the original`;
+  throw new Error(`${WRAPPER} differs from the original. Copy it again from ${tool.repository}, at
 ${original}`);
 }
 
-function matchesStarter(root, expected) {
-  const file = path.join(root, STARTER);
+function matchesWrapper(root, expected) {
+  const file = path.join(root, WRAPPER);
   return (
     fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() &&
     fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n") === expected
@@ -533,7 +533,7 @@ function manifestAt(root, ref) {
 function sourcesByFolder({ tool, homes }) {
   const sources = homes.map((home) => [home.to, home]);
   if (!tool) return new Map(sources);
-  const source = { ...tool, to: "tool", paths: [tool.path, starterPath(tool)] };
+  const source = { ...tool, to: "tool", paths: [tool.path, wrapperPath(tool)] };
   return new Map([[TOOL_FOLDER, source], ...sources]);
 }
 
@@ -626,7 +626,7 @@ function withNewCommits(contents, manifest, commits) {
   return updated;
 }
 
-function replaceRecords(root, folder, contents, starter) {
+function replaceRecords(root, folder, contents, wrapper) {
   const stage = (name, data) => {
     const staged = path.join(folder, name);
     const { mode } = fs.lstatSync(path.join(root, name));
@@ -634,25 +634,25 @@ function replaceRecords(root, folder, contents, starter) {
     return staged;
   };
   const manifest = stage(MANIFEST, contents);
-  const original = path.join(root, STARTER);
+  const original = path.join(root, WRAPPER);
   const backup = path.join(folder, "previous");
-  if (starter) {
+  if (wrapper) {
     fs.copyFileSync(original, backup);
-    fs.renameSync(stage(STARTER, starter), original);
+    fs.renameSync(stage(WRAPPER, wrapper), original);
   }
   try {
     fs.renameSync(manifest, path.join(root, MANIFEST));
   } catch (error) {
-    if (starter) fs.renameSync(backup, original);
+    if (wrapper) fs.renameSync(backup, original);
     throw error;
   }
 }
 
-function newStarter(root, store, tool, latest) {
-  if (!fs.existsSync(path.join(root, STARTER))) return;
-  const read = (commit) => git(store, ["cat-file", "blob", `${commit}:${starterPath(tool)}`]);
+function newWrapper(root, store, tool, latest) {
+  if (!fs.existsSync(path.join(root, WRAPPER))) return;
+  const read = (commit) => git(store, ["cat-file", "blob", `${commit}:${wrapperPath(tool)}`]);
   const before = read(tool.commit);
-  if (!matchesStarter(root, before.toString("utf8"))) return;
+  if (!matchesWrapper(root, before.toString("utf8"))) return;
   const after = read(latest);
   if (!before.equals(after)) return after;
 }
@@ -728,7 +728,7 @@ export function update(
     const commits = new Map();
     const summary = [];
     const problems = [];
-    let starter;
+    let wrapper;
     const [reviewed, moving] = [sources.filter(isReviewed), sources.filter((s) => !isReviewed(s))];
     for (const change of changedSources(folder, moving, deadline)) {
       const { destination, source, latest, store, problem } = change;
@@ -738,12 +738,12 @@ export function update(
       }
       commits.set(destination, latest.commit);
       summary.push(sourceHeading(source, latest));
-      if (destination === TOOL_FOLDER) starter = newStarter(root, store, source, latest.commit);
+      if (destination === TOOL_FOLDER) wrapper = newWrapper(root, store, source, latest.commit);
     }
     const files = [];
     if (commits.size) {
-      replaceRecords(root, folder, withNewCommits(contents, manifest, commits), starter);
-      files.push(MANIFEST, ...(starter ? [STARTER] : []));
+      replaceRecords(root, folder, withNewCommits(contents, manifest, commits), wrapper);
+      files.push(MANIFEST, ...(wrapper ? [WRAPPER] : []));
     }
     const notices = reviewNotices(folder, reviewed, deadline).map(({ to, ...notice }) => ({
       entry: entries.get(to),
@@ -771,7 +771,7 @@ const COMMANDS = {
   "check-commits": (root, manifest, earlier) => {
     const byRepository = Map.groupBy(sourcesByFolder(manifest), ([, { repository }]) => repository);
     return [
-      () => checkStarter(root, manifest.tool),
+      () => checkWrapper(root, manifest.tool),
       ...[...byRepository].map(
         ([repository, sources]) =>
           () =>

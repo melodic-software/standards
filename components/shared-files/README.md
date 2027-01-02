@@ -7,7 +7,7 @@ It needs Git and Node, and no packages.
 ## Set up a repository
 
 1. Write `shared-files.json` with the `homes`.
-2. Decide [who brings the tool](#how-a-repository-gets-the-tool). Only for the copied starter: add
+2. Decide [who brings the tool](#how-a-repository-gets-the-tool). Only for the copied wrapper: add
    `tool` to the manifest, and copy [`shared-files.mjs`](shared-files.mjs) beside it.
 3. Add `/.shared-files/` to the `.gitignore` beside it.
 
@@ -31,7 +31,7 @@ It needs Git and Node, and no packages.
 
 | Key | Meaning |
 | --- | --- |
-| `tool` | Only beside a copied `shared-files.mjs`: the tool that it starts. Without the starter, leave it out |
+| `tool` | Only beside a copied `shared-files.mjs`: the tool that it starts. Without the wrapper, leave it out |
 | `repository` | Address of the home. A private home uses the credentials of Git or `gh`; never put credentials in this address |
 | `commit` | Full commit ID on the home's default branch |
 | `to` | Folder for the files. They keep the paths they have in the home |
@@ -45,7 +45,7 @@ It needs Git and Node, and no packages.
 | `node shared-files.mjs` | Fetches what is not there yet. Needs no network when all is there. Several can start at once |
 | `node shared-files.mjs check-commits` | In CI: fails when a commit is not on its home's default branch, or when the copied `shared-files.mjs` differs from the original |
 | `node shared-files.mjs changes <ref>` | Shows the diffs for the files and tool named by the working manifest and the one at `<ref>` |
-| `node shared-files.mjs update` | Pins the latest default branch commit only where listed files changed and updates an unedited starter with the tool. A home with a `digest` stays as it is. When it is behind, the command says so: review its files, then update both by hand |
+| `node shared-files.mjs update` | Pins the latest default branch commit only where listed files changed and updates an unedited wrapper with the tool. A home with a `digest` stays as it is. When it is behind, the command says so: review its files, then update both by hand |
 
 Reviewers run `changes` on `main` so the trusted tool shows changes to the tool itself.
 
@@ -72,7 +72,7 @@ node "${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standard
 In a workflow, use the action `melodic-software/ci-workflows/.github/actions/download-shared-files`.
 Both take the tool from `main`; the files still come from the pinned commit.
 
-Where neither exists, copy the starter. `shared-files.mjs` reads the tool from Git at the pinned
+Where neither exists, copy the wrapper. `shared-files.mjs` reads the tool from Git at the pinned
 commit, so each repository chooses when to take a new version, and the same command works on every
 machine and in CI. Ways that do not work:
 

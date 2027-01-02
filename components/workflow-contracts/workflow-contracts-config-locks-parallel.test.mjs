@@ -14,7 +14,7 @@ test("the content of .github/workflow-contracts.json is ignored", async () => {
   assert.deepEqual(await auditRepository({ root }), []);
 });
 
-test("pin provenance is checked inside parallel step blocks", async () => {
+test("pin comments are checked inside parallel step blocks", async () => {
   const root = await repository({
     workflows: {
       "ci.yml": `permissions: read-all
@@ -27,7 +27,7 @@ jobs:
 `,
     },
   });
-  assert.deepEqual(await auditRules(root), ["pin-provenance-drift"]);
+  assert.deepEqual(await auditRules(root), ["pin-comment-mismatch"]);
 });
 
 test("actionlint checks repository-local calls, so the policy accepts them", async () => {
@@ -110,7 +110,7 @@ test("live canonical workflow contracts admit callers that name no runner and re
     const root = await consumer({ "caller.yml": renderCaller(caller) });
     assert.deepEqual(
       (await auditRepository({ root })).map(({ rule }) => rule),
-      ["runner-target-contract"],
+      ["reusable-workflow-contract"],
       label,
     );
   };

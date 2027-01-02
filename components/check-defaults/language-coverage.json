@@ -245,7 +245,7 @@
     }
   ],
   "binaries": {
-    "programs": [
+    "executables": [
       "application/java-archive",
       "application/vnd.android.package-archive",
       "application/vnd.debian.binary-package",
@@ -270,7 +270,7 @@
       "application/x-sharedlib",
       "application/x-xar"
     ],
-    "packedFiles": [
+    "archives": [
       "application/gzip",
       "application/vnd.rar",
       "application/x-7z-compressed",
@@ -373,7 +373,7 @@
     "shell": {
       "extensions": [".sh", ".bash"],
       "interpreters": ["sh", "bash", "dash"],
-      "capabilities": {
+      "tools": {
         "formatter": "shfmt",
         "linter": "shellcheck+ast-grep",
         "typecheck": {
@@ -385,7 +385,7 @@
     },
     "javascript": {
       "extensions": [".js", ".cjs", ".mjs", ".jsx"],
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "biome+ast-grep",
         "typecheck": {
@@ -397,7 +397,7 @@
     },
     "typescript": {
       "extensions": [".ts", ".cts", ".mts", ".tsx"],
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "biome+ast-grep",
         "typecheck": "tsc",
@@ -407,7 +407,7 @@
     },
     "css-html": {
       "extensions": [".css", ".html", ".htm"],
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "biome",
         "typecheck": {
@@ -421,7 +421,7 @@
     },
     "svg": {
       "extensions": [".svg"],
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "biome",
         "typecheck": {
@@ -435,7 +435,7 @@
     },
     "python": {
       "extensions": [".py", ".pyi"],
-      "capabilities": {
+      "tools": {
         "formatter": "ruff",
         "linter": "ruff+ast-grep",
         "typecheck": "ty",
@@ -445,7 +445,7 @@
     },
     "go": {
       "extensions": [".go"],
-      "capabilities": {
+      "tools": {
         "formatter": "gofmt",
         "linter": "golangci-lint+ast-grep",
         "typecheck": "go-vet",
@@ -456,7 +456,7 @@
     "dotnet": {
       "extensions": [".cs"],
       "projectGlob": "*.csproj",
-      "noCommitHook": {
+      "noPreCommitHook": {
         "formatter": {
           "dotnet-format": "Too slow for a pre-commit hook."
         },
@@ -464,7 +464,7 @@
           "roslyn": "Needs a .NET build, too slow for a pre-commit hook."
         }
       },
-      "capabilities": {
+      "tools": {
         "formatter": "dotnet-format",
         "linter": "roslyn+ast-grep",
         "typecheck": "dotnet-build",
@@ -475,7 +475,7 @@
     "razor": {
       "extensions": [".razor"],
       "projectGlob": "*.csproj",
-      "noCommitHook": {
+      "noPreCommitHook": {
         "formatter": {
           "dotnet-format": "Too slow for a pre-commit hook."
         },
@@ -483,7 +483,7 @@
           "roslyn": "Needs a .NET build, too slow for a pre-commit hook."
         }
       },
-      "capabilities": {
+      "tools": {
         "formatter": "dotnet-format",
         "linter": "roslyn",
         "typecheck": "dotnet-build",
@@ -493,7 +493,7 @@
     },
     "powershell": {
       "extensions": [".ps1", ".psm1", ".psd1"],
-      "capabilities": {
+      "tools": {
         "formatter": "psscriptanalyzer",
         "linter": "psscriptanalyzer",
         "typecheck": "psscriptanalyzer",
@@ -503,7 +503,7 @@
     },
     "lua": {
       "extensions": [".lua"],
-      "capabilities": {
+      "tools": {
         "formatter": "stylua",
         "linter": "selene+ast-grep",
         "typecheck": {
@@ -516,7 +516,7 @@
     "docker": {
       "extensions": [".dockerfile"],
       "filenames": ["Dockerfile"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "No formatter is chosen, so formatting is not checked."
         },
@@ -532,7 +532,7 @@
     },
     "jq": {
       "extensions": [".jq"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "jqfmt deletes comments, so formatting is not checked (https://github.com/noperator/jqfmt/issues/19)."
         },
@@ -548,12 +548,12 @@
     },
     "gltf": {
       "extensions": [".glb", ".gltf"],
-      "noCommitHook": {
+      "noPreCommitHook": {
         "linter": {
           "gltf-validator": "Not in pipeline.yaml: the pre-push hook and CI run it."
         }
       },
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "The program that exports a model decides its layout."
         },
@@ -571,7 +571,7 @@
     },
     "sql": {
       "extensions": [".sql"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "The linter already enforces the formatting, and sqruff fix corrects it."
         },
@@ -587,7 +587,7 @@
     },
     "awk": {
       "extensions": [".awk"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "gawk --pretty-print changes the order of the code, so formatting is not checked."
         },
@@ -605,7 +605,7 @@
     },
     "systemd": {
       "extensions": [".service", ".socket", ".timer"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "No formatter with a command line is chosen, so formatting is not checked."
         },
@@ -623,7 +623,7 @@
     },
     "gdscript": {
       "extensions": [".gd"],
-      "capabilities": {
+      "tools": {
         "formatter": "gdformat",
         "linter": "gdlint",
         "typecheck": {
@@ -637,12 +637,12 @@
     },
     "markdown": {
       "extensions": [".md", ".markdown"],
-      "noCommitHook": {
+      "noPreCommitHook": {
         "linter": {
           "lychee": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
         }
       },
-      "capabilities": {
+      "tools": {
         "formatter": "markdownlint-cli2",
         "linter": "markdownlint-cli2+lychee",
         "typecheck": {
@@ -654,12 +654,12 @@
     },
     "yaml": {
       "extensions": [".yml", ".yaml"],
-      "noCommitHook": {
+      "noPreCommitHook": {
         "linter": {
           "zizmor": "Not in pipeline.yaml: the opt-in lefthook/native-extras.yaml hook runs it."
         }
       },
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
@@ -669,7 +669,7 @@
     },
     "winget": {
       "extensions": [".winget"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "Biome does not read this extension, so formatting is not checked."
         },
@@ -683,7 +683,7 @@
     },
     "json": {
       "extensions": [".json", ".jsonc", ".code-workspace"],
-      "capabilities": {
+      "tools": {
         "formatter": "biome",
         "linter": "biome",
         "typecheck": "schema",
@@ -695,7 +695,7 @@
     },
     "json-lines": {
       "extensions": [".jsonl"],
-      "capabilities": {
+      "tools": {
         "formatter": {
           "reason": "Each record must stay on one line, so there is no formatting to choose."
         },
@@ -713,7 +713,7 @@
     },
     "toml": {
       "extensions": [".toml"],
-      "capabilities": {
+      "tools": {
         "formatter": "tombi",
         "linter": "tombi",
         "typecheck": "tombi",

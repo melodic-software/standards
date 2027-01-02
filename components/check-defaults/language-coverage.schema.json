@@ -79,13 +79,13 @@
       "description": "Executable artifacts, archives and compressed files, by the media type that file --mime-type reports. The check refuses them in every folder.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["programs", "packedFiles", "exceptions"],
+      "required": ["executables", "archives", "exceptions"],
       "properties": {
-        "programs": {
+        "executables": {
           "description": "Executable artifacts and installers. The folders of repositoryExclusions may not hold them either.",
           "$ref": "#/$defs/mediaTypes"
         },
-        "packedFiles": {
+        "archives": {
           "description": "Archives and compressed files. The folders of repositoryExclusions may hold them.",
           "$ref": "#/$defs/mediaTypes"
         },
@@ -141,7 +141,7 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["extensions", "capabilities"],
+        "required": ["extensions", "tools"],
         "properties": {
           "extensions": {
             "type": "array",
@@ -173,7 +173,7 @@
             "type": "string",
             "pattern": "^[^/]+$"
           },
-          "noCommitHook": {
+          "noPreCommitHook": {
             "type": "object",
             "additionalProperties": false,
             "minProperties": 1,
@@ -186,7 +186,7 @@
               }
             }
           },
-          "capabilities": {
+          "tools": {
             "description": "A language without a formatter, a linter and a type check is not checked: it belongs in exclude.",
             "anyOf": [
               { "properties": { "formatter": { "type": "string" } } },
@@ -198,19 +198,19 @@
             "required": ["formatter", "linter", "typecheck", "deadCode", "suppressionRatchet"],
             "properties": {
               "formatter": {
-                "$ref": "#/$defs/capability"
+                "$ref": "#/$defs/toolsOrReason"
               },
               "linter": {
-                "$ref": "#/$defs/capability"
+                "$ref": "#/$defs/toolsOrReason"
               },
               "typecheck": {
-                "$ref": "#/$defs/capability"
+                "$ref": "#/$defs/toolsOrReason"
               },
               "deadCode": {
-                "$ref": "#/$defs/capability"
+                "$ref": "#/$defs/toolsOrReason"
               },
               "suppressionRatchet": {
-                "$ref": "#/$defs/capability"
+                "$ref": "#/$defs/toolsOrReason"
               }
             }
           }
@@ -232,7 +232,7 @@
       "type": "string",
       "pattern": "\\S"
     },
-    "capability": {
+    "toolsOrReason": {
       "description": "The tools, joined by +, or the reason why there is none.",
       "oneOf": [
         {

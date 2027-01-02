@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SWITCHOVER_MAX_DAYS } from "./slices/constants.mjs";
-import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
+import { PARALLEL_CHANGE_MAX_DAYS } from "./slices/constants.mjs";
+import { parallelChangeFindings } from "./slices/maps-and-permissions.mjs";
 import {
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
+  PARALLEL_CHANGE_UNTIL,
   pathOf,
   REUSABLE_REFERENCE,
-  SWITCHOVER_UNTIL,
   SYNC_RUNNER_INPUT_CONTRACT,
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
@@ -22,21 +22,30 @@ test("one finding names every expired date and another every date too far ahead"
     return { field, dateField, date, day: Date.parse(date) / 86_400_000 };
   };
   const contracts = new Map([
-    ["a", { switchovers: [at("allowedSecrets", "2026-01-01"), at("allowedUntil", "2026-01-02")] }],
-    ["b", { switchovers: [at("allowedUntil", "2026-01-03"), at("allowedSecrets", "2026-01-10")] }],
-    ["c", { switchovers: [at("allowedSecrets", "2028-01-01")] }],
+    [
+      "a",
+      { parallelChanges: [at("allowedSecrets", "2026-01-01"), at("allowedUntil", "2026-01-02")] },
+    ],
+    [
+      "b",
+      { parallelChanges: [at("allowedUntil", "2026-01-03"), at("allowedSecrets", "2026-01-10")] },
+    ],
+    ["c", { parallelChanges: [at("allowedSecrets", "2028-01-01")] }],
   ]);
   const today = "2026-01-10";
   assert.deepEqual(
-    switchoverFindings(contracts, today, "policy.json").map(({ rule, message }) => [rule, message]),
+    parallelChangeFindings(contracts, today, "policy.json").map(({ rule, message }) => [
+      rule,
+      message,
+    ]),
     [
       [
-        "contract-switchover-expired",
-        "today (2026-01-10 UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: a.allowedSecrets (allowedSecretsUntil 2026-01-01); today (2026-01-10 UTC) is past the temporary bridge sunset date; retire and delete the bridge contract: a (allowedUntil 2026-01-02), b (allowedUntil 2026-01-03)",
+        "parallel-change-expired",
+        "today (2026-01-10 UTC) is past the parallel change date while more than one map is still listed; remove the old map and its date field: a.allowedSecrets (allowedSecretsUntil 2026-01-01); today (2026-01-10 UTC) is past the temporary bridge sunset date; retire and delete the bridge contract: a (allowedUntil 2026-01-02), b (allowedUntil 2026-01-03)",
       ],
       [
-        "contract-switchover-window",
-        `a switchover date may be at most ${SWITCHOVER_MAX_DAYS} days after today (2026-01-10 UTC): c.allowedSecretsUntil 2028-01-01`,
+        "parallel-change-window",
+        `a parallel change date may be at most ${PARALLEL_CHANGE_MAX_DAYS} days after today (2026-01-10 UTC): c.allowedSecretsUntil 2028-01-01`,
       ],
     ],
   );
@@ -45,8 +54,8 @@ test("one finding names every expired date and another every date too far ahead"
 const MIGRATION_OLD_MAP = { contents: "read", "pull-requests": "write" };
 const MIGRATION_NEW_MAP = { ...MIGRATION_OLD_MAP, "id-token": "write" };
 
-const switchoverDate = (field, maps) =>
-  Array.isArray(maps) && maps.length > 1 ? { [`${field}Until`]: SWITCHOVER_UNTIL } : {};
+const parallelChangeDate = (field, maps) =>
+  Array.isArray(maps) && maps.length > 1 ? { [`${field}Until`]: PARALLEL_CHANGE_UNTIL } : {};
 
 async function callerPermissionRepository(allowedCallerPermissions, permissions) {
   return repository({
@@ -55,7 +64,7 @@ async function callerPermissionRepository(allowedCallerPermissions, permissions)
         allowedInputs: [],
         allowedSecrets: {},
         allowedCallerPermissions,
-        ...switchoverDate("allowedCallerPermissions", allowedCallerPermissions),
+        ...parallelChangeDate("allowedCallerPermissions", allowedCallerPermissions),
       },
     },
     workflows: {
@@ -88,8 +97,8 @@ test("a caller matching no listed caller permission map fails, naming every map"
     [MIGRATION_OLD_MAP, MIGRATION_NEW_MAP],
     "contents: read\n      issues: write",
   );
-  const findings = (await audit(root)).filter(({ rule }) => rule === "runner-target-contract");
-  assert.equal(findings.length, 1, "exactly one runner-target-contract finding");
+  const findings = (await audit(root)).filter(({ rule }) => rule === "reusable-workflow-contract");
+  assert.equal(findings.length, 1, "exactly one reusable-workflow-contract finding");
   assert.ok(
     findings[0].message.includes(
       'reusable workflow caller permissions must be exactly one of {"contents":"read","pull-requests":"write"}, {"contents":"read","pull-requests":"write","id-token":"write"}',
@@ -112,7 +121,7 @@ test("a superset, subset, or access drift of any listed caller permission map fa
       permissions,
     );
     assert.ok(
-      (await audit(root)).some(({ rule }) => rule === "runner-target-contract"),
+      (await audit(root)).some(({ rule }) => rule === "reusable-workflow-contract"),
       permissions,
     );
   }
@@ -142,7 +151,7 @@ test("the single-map caller permission form keeps its exact match and wording", 
     const findings = await audit(await callerPermissionRepository(MIGRATION_NEW_MAP, permissions));
     assert.ok(
       findings.some(
-        ({ rule, message }) => rule === "runner-target-contract" && message.includes(expected),
+        ({ rule, message }) => rule === "reusable-workflow-contract" && message.includes(expected),
       ),
       `${permissions}: ${JSON.stringify(findings)}`,
     );
@@ -190,7 +199,7 @@ async function callerSecretRepository(allowedSecrets, secretLines) {
       [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: {
         ...SYNC_RUNNER_INPUT_CONTRACT,
         allowedSecrets,
-        ...switchoverDate("allowedSecrets", allowedSecrets),
+        ...parallelChangeDate("allowedSecrets", allowedSecrets),
       },
     },
     workflows: {
@@ -207,7 +216,7 @@ ${secretLines}`,
 
 async function secretContractFindings(allowedSecrets, secretLines) {
   return (await audit(await callerSecretRepository(allowedSecrets, secretLines))).filter(
-    ({ rule }) => rule === "runner-target-contract",
+    ({ rule }) => rule === "reusable-workflow-contract",
   );
 }
 
@@ -229,7 +238,7 @@ test("a caller matching no listed secret map fails, naming every map", async () 
     [SECRET_MIGRATION_OLD_MAP, SECRET_MIGRATION_NEW_MAP],
     MISMATCHED_SECRET_LINES,
   );
-  assert.equal(findings.length, 1, "exactly one runner-target-contract finding");
+  assert.equal(findings.length, 1, "exactly one reusable-workflow-contract finding");
   assert.ok(
     findings[0].message.includes(
       `reusable workflow secrets must be exactly one of {"app-client-id":"\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}","app-private-key":"\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"}, {"app-client-id":"\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}","app-private-key":"\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}","fallback-private-key":"\${{ secrets.STANDARDS_SYNC_FALLBACK_PRIVATE_KEY }}"}`,
@@ -322,7 +331,7 @@ test("every listed secret map of a privileged contract must map each secret to i
           { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` },
           { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.OTHER_TOKEN }}` },
         ],
-        allowedSecretsUntil: SWITCHOVER_UNTIL,
+        allowedSecretsUntil: PARALLEL_CHANGE_UNTIL,
         allowedCallerPermissions: { contents: "write" },
       },
     },
@@ -340,7 +349,7 @@ test("a contract without caller permissions accepts either listed secret map and
         [pathOf(REUSABLE_REFERENCE)]: {
           allowedInputs: [],
           allowedSecrets: [SECRET_MIGRATION_OLD_MAP, SECRET_MIGRATION_NEW_MAP],
-          allowedSecretsUntil: SWITCHOVER_UNTIL,
+          allowedSecretsUntil: PARALLEL_CHANGE_UNTIL,
         },
       },
       workflows: {
@@ -361,14 +370,14 @@ ${secretLines}`,
   assert.ok(
     findings.some(
       ({ rule, message }) =>
-        rule === "runner-target-contract" &&
+        rule === "reusable-workflow-contract" &&
         message.includes("reusable workflow secrets must be exactly one of"),
     ),
     JSON.stringify(findings),
   );
 });
 
-const SWITCHOVER_FIELDS = [
+const PARALLEL_CHANGE_FIELDS = [
   {
     field: "allowedSecrets",
     path: pathOf(SYNC_RUNNER_INPUT_REFERENCE),
@@ -385,19 +394,19 @@ const SWITCHOVER_FIELDS = [
   },
 ];
 
-function switchoverContracts(scenario, until, maps = [scenario.oldMap, scenario.newMap]) {
+function parallelChangeContracts(scenario, until, maps = [scenario.oldMap, scenario.newMap]) {
   const { field, path: contractPath, contract } = scenario;
   return { [contractPath]: contract({ [field]: maps, [`${field}Until`]: until }) };
 }
 
-const switchoverRepository = (...fields) =>
-  repository({ contracts: switchoverContracts(...fields) });
+const parallelChangeRepository = (...fields) =>
+  repository({ contracts: parallelChangeContracts(...fields) });
 
-test("a list of more than one map requires its switchover date", async () => {
-  for (const scenario of SWITCHOVER_FIELDS) {
+test("a list of more than one map requires its parallel change date", async () => {
+  for (const scenario of PARALLEL_CHANGE_FIELDS) {
     const { field, path: contractPath } = scenario;
     await assert.rejects(
-      async () => audit(await switchoverRepository(scenario)),
+      async () => audit(await parallelChangeRepository(scenario)),
       (error) =>
         error instanceof ConfigurationError &&
         error.message.includes(
@@ -408,15 +417,15 @@ test("a list of more than one map requires its switchover date", async () => {
   }
 });
 
-test("a switchover date on a single map or one-entry list is rejected", async () => {
-  for (const scenario of SWITCHOVER_FIELDS) {
+test("a parallel change date on a single map or one-entry list is rejected", async () => {
+  for (const scenario of PARALLEL_CHANGE_FIELDS) {
     const { field, path: contractPath, newMap } = scenario;
     for (const [shape, value] of [
       ["single map", newMap],
       ["one-entry list", [newMap]],
     ]) {
       await assert.rejects(
-        async () => audit(await switchoverRepository(scenario, SWITCHOVER_UNTIL, value)),
+        async () => audit(await parallelChangeRepository(scenario, PARALLEL_CHANGE_UNTIL, value)),
         (error) =>
           error instanceof ConfigurationError &&
           error.message.includes(
@@ -428,18 +437,18 @@ test("a switchover date on a single map or one-entry list is rejected", async ()
   }
 });
 
-test("a switchover fails the day after its date and passes on it", async () => {
-  for (const scenario of SWITCHOVER_FIELDS) {
+test("a parallel change fails the day after its date and passes on it", async () => {
+  for (const scenario of PARALLEL_CHANGE_FIELDS) {
     const { field, path: contractPath } = scenario;
-    const root = await switchoverRepository(scenario, "2026-12-08");
+    const root = await parallelChangeRepository(scenario, "2026-12-08");
     assert.deepEqual(await audit(root, { today: "2026-12-08" }), [], `${field} on its date`);
     assert.deepEqual(
       await audit(root, { today: "2026-12-09" }),
       [
         {
-          rule: "contract-switchover-expired",
+          rule: "parallel-change-expired",
           file: "workflow-contracts-policy.json",
-          message: `today (2026-12-09 UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: ${contractPath}.${field} (${field}Until 2026-12-08)`,
+          message: `today (2026-12-09 UTC) is past the parallel change date while more than one map is still listed; remove the old map and its date field: ${contractPath}.${field} (${field}Until 2026-12-08)`,
         },
       ],
       `${field} the day after`,
@@ -447,19 +456,19 @@ test("a switchover fails the day after its date and passes on it", async () => {
   }
 });
 
-test("a switchover date may be at most 90 days after today", async () => {
-  for (const scenario of SWITCHOVER_FIELDS) {
+test("a parallel change date may be at most 90 days after today", async () => {
+  for (const scenario of PARALLEL_CHANGE_FIELDS) {
     const { field, path: contractPath } = scenario;
-    const atCap = await switchoverRepository(scenario, "2027-02-06");
+    const atCap = await parallelChangeRepository(scenario, "2027-02-06");
     assert.deepEqual(await audit(atCap, { today: "2026-11-08" }), [], `${field} at 90 days`);
-    const pastCap = await switchoverRepository(scenario, "2027-02-07");
+    const pastCap = await parallelChangeRepository(scenario, "2027-02-07");
     assert.deepEqual(
       await audit(pastCap, { today: "2026-11-08" }),
       [
         {
-          rule: "contract-switchover-window",
+          rule: "parallel-change-window",
           file: "workflow-contracts-policy.json",
-          message: `a switchover date may be at most 90 days after today (2026-11-08 UTC): ${contractPath}.${field}Until 2027-02-07`,
+          message: `a parallel change date may be at most 90 days after today (2026-11-08 UTC): ${contractPath}.${field}Until 2027-02-07`,
         },
       ],
       `${field} at 91 days`,
@@ -467,17 +476,17 @@ test("a switchover date may be at most 90 days after today", async () => {
   }
 });
 
-test("every expired switchover is named in one finding", async () => {
+test("every expired parallel change is named in one finding", async () => {
   const root = await repository({
     contracts: Object.assign(
       {},
-      ...SWITCHOVER_FIELDS.map((scenario) => switchoverContracts(scenario, "2026-12-08")),
+      ...PARALLEL_CHANGE_FIELDS.map((scenario) => parallelChangeContracts(scenario, "2026-12-08")),
     ),
   });
   const findings = await audit(root, { today: "2027-01-01" });
   assert.equal(findings.length, 1, JSON.stringify(findings));
-  assert.equal(findings[0].rule, "contract-switchover-expired");
-  for (const { field, path: contractPath } of SWITCHOVER_FIELDS) {
+  assert.equal(findings[0].rule, "parallel-change-expired");
+  for (const { field, path: contractPath } of PARALLEL_CHANGE_FIELDS) {
     assert.ok(
       findings[0].message.includes(`${contractPath}.${field} (${field}Until 2026-12-08)`),
       findings[0].message,
@@ -485,14 +494,14 @@ test("every expired switchover is named in one finding", async () => {
   }
 });
 
-test("a switchover date must be a real calendar date", async () => {
-  const [scenario] = SWITCHOVER_FIELDS;
+test("a parallel change date must be a real calendar date", async () => {
+  const [scenario] = PARALLEL_CHANGE_FIELDS;
   for (const [date, expected] of [
     ["2026-02-30", "allowedSecretsUntil must be a real calendar date (YYYY-MM-DD)"],
     ["2026-2-3", "allowedSecretsUntil"],
   ]) {
     await assert.rejects(
-      async () => audit(await switchoverRepository(scenario, date)),
+      async () => audit(await parallelChangeRepository(scenario, date)),
       (error) => error instanceof ConfigurationError && error.message.includes(expected),
       date,
     );

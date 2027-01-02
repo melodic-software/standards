@@ -71,7 +71,7 @@ test("the command reports findings as JSON and in its exit code", async () => {
   assert.equal(ok, false);
   assert.deepEqual(
     findings.map(({ file, job, rule }) => [file, job, rule]),
-    [[".github/workflows/ci.yml", "call", "runner-target-contract"]],
+    [[".github/workflows/ci.yml", "call", "reusable-workflow-contract"]],
   );
 
   assert.equal(run(clean, "--policy=missing.json").status, 2);

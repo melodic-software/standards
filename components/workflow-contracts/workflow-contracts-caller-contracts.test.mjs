@@ -27,13 +27,13 @@ test("a caller must grant exactly the reviewed permission map", async () => {
   const exact = "{ contents: read, pull-requests: write, id-token: write }";
   for (const [permissions, expected] of [
     [exact, []],
-    ["write-all", ["runner-target-contract"]],
-    ["{ contents: read, pull-requests: write }", ["runner-target-contract"]],
+    ["write-all", ["reusable-workflow-contract"]],
+    ["{ contents: read, pull-requests: write }", ["reusable-workflow-contract"]],
     [
       "{ contents: read, pull-requests: write, id-token: write, issues: write }",
-      ["runner-target-contract"],
+      ["reusable-workflow-contract"],
     ],
-    [exact.replace("contents: read", "contents: write"), ["runner-target-contract"]],
+    [exact.replace("contents: read", "contents: write"), ["reusable-workflow-contract"]],
   ]) {
     const root = await reviewRepository(REVIEW_CONTRACT, {
       "claude-review.yml": `permissions: read-all
@@ -71,7 +71,7 @@ jobs:
   assert.ok(
     (await audit(root)).some(
       ({ rule, message }) =>
-        rule === "runner-target-contract" &&
+        rule === "reusable-workflow-contract" &&
         message.includes("reusable workflow secrets.CLAUDE_CODE_OAUTH_TOKEN must be exactly"),
     ),
   );
@@ -123,7 +123,7 @@ jobs:
 
 test("a privileged contract that declares a role accepts that role's prefixed secret", async () => {
   const root = await reviewRepository(roleContract(), { "intake.yml": roleCaller("automations") });
-  assert.ok(!(await audit(root)).some(({ rule }) => rule === "runner-target-contract"));
+  assert.ok(!(await audit(root)).some(({ rule }) => rule === "reusable-workflow-contract"));
 });
 
 test("a role-prefixed secret is refused for another role or with no declared role", async () => {
@@ -146,7 +146,7 @@ test("a caller must pass the contract's role as a literal", async () => {
   assert.ok(
     (await audit(root)).some(
       ({ rule, message }) =>
-        rule === "runner-target-contract" && message.includes("must receive role: automations"),
+        rule === "reusable-workflow-contract" && message.includes("must receive role: automations"),
     ),
   );
 });
@@ -269,7 +269,7 @@ test("a caller granting less than the minimum is rejected", async () => {
     const root = await minimumPermissionRepository(minimum, minimumPermissionCaller(granted));
     assert.ok(
       (await audit(root)).some(
-        ({ rule, message }) => rule === "runner-target-contract" && message.includes(expected),
+        ({ rule, message }) => rule === "reusable-workflow-contract" && message.includes(expected),
       ),
       label,
     );
@@ -311,7 +311,7 @@ test("a caller must not grant a write that the contract does not list", async ()
         (await audit(root)).map(({ rule, message }) => [rule, message]),
         [
           [
-            "runner-target-contract",
+            "reusable-workflow-contract",
             `the reviewed contract lists no write permission, so the caller must not grant ${granted}`,
           ],
         ],
@@ -329,7 +329,7 @@ test("a caller with no explicit permissions cannot prove a minimum", async () =>
   assert.ok(
     (await audit(root)).some(
       ({ rule, message }) =>
-        rule === "runner-target-contract" &&
+        rule === "reusable-workflow-contract" &&
         message.includes(
           `reusable workflow caller permissions must be an explicit mapping or read-all to prove the reviewed minimum {"actions":"read"}`,
         ),
@@ -349,7 +349,7 @@ test("a caller without its own permissions inherits the workflow's, and its own 
       workflowPermissions: "{ actions: read }",
     }),
   );
-  assert.deepEqual(await auditRules(replaced), ["runner-target-contract"]);
+  assert.deepEqual(await auditRules(replaced), ["reusable-workflow-contract"]);
 });
 
 test("a minimum caller permission scope must name a real read grant", async () => {
@@ -439,7 +439,7 @@ jobs:
   const findings = await audit(root);
   assert.deepEqual(
     findings.map(({ rule }) => rule),
-    ["runner-target-contract"],
+    ["reusable-workflow-contract"],
   );
   assert.ok(
     findings.some(({ message }) =>
@@ -475,7 +475,7 @@ jobs:
   ]) {
     const findings = await auditCaller(permissions, extraInputs);
     assert.equal(findings.length, 1);
-    assert.equal(findings[0].rule, "runner-target-contract");
+    assert.equal(findings[0].rule, "reusable-workflow-contract");
     assert.match(findings[0].message, reason);
   }
 });

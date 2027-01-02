@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   MANIFEST as SHARED_FILES,
-  STARTER,
   update,
+  WRAPPER,
 } from "../components/shared-files/fetch-shared-files.mjs";
 import {
   INDEX_RELATIVE_PATH,
@@ -146,8 +146,8 @@ function emitManagedMappings(validated, target) {
   }
   const updated = process.env[UPDATED_FILES]?.split(",");
   if (updated?.includes(SHARED_FILES)) {
-    const starter = updated.includes(STARTER) ? ` and refreshes \`${STARTER}\`` : "";
-    process.stdout.write(`\nAlso updates the pinned commits in \`${SHARED_FILES}\`${starter}.\n`);
+    const wrapper = updated.includes(WRAPPER) ? ` and refreshes \`${WRAPPER}\`` : "";
+    process.stdout.write(`\nAlso updates the pinned commits in \`${SHARED_FILES}\`${wrapper}.\n`);
   }
   const removed = process.env[REMOVED_COPIES]?.split(",") ?? [];
   if (removed.length > 0) {
@@ -313,16 +313,16 @@ function updateSharedFiles(targetRoot, target) {
   let files;
   try {
     preflightDestination(targetRoot, SHARED_FILES);
-    preflightDestination(targetRoot, STARTER);
+    preflightDestination(targetRoot, WRAPPER);
     const updated = update(targetRoot, { mayFetch });
     files = updated.files;
     for (const { entry } of updated.problems) {
       warn(
-        `did not update ${entry} in ${SHARED_FILES}. Its repository no longer has a listed path. Run 'node ${STARTER} update' there to see which.`,
+        `did not update ${entry} in ${SHARED_FILES}. Its repository no longer has a listed path. Run 'node ${WRAPPER} update' there to see which.`,
       );
     }
     for (const { entry, state } of updated.notices) {
-      warn(`${entry} in ${SHARED_FILES} ${state}. Run 'node ${STARTER} update' there for details.`);
+      warn(`${entry} in ${SHARED_FILES} ${state}. Run 'node ${WRAPPER} update' there for details.`);
     }
   } catch {
     warn(
