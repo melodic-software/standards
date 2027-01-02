@@ -222,14 +222,73 @@ test("evaluateLanguageCoverage passes cleanly on covered and excluded files", ()
       "game/play.gd",
       "queries/metrics.sql",
       "shaders/effect.gdshader",
-      "addon/Demo/Demo.toc",
-      "assets/texture.tga",
+      "assets/icon.svg",
+      "demo.code-workspace",
+      "setup/machine.winget",
+      "data/records.jsonl",
       "docs/guide.md",
       "config/settings.toml",
       "assets/icon.webp",
     ],
   });
   assert.deepEqual(findings, []);
+});
+
+test("the settings files that the hooks and their documentation prescribe pass", (t) => {
+  const contents = {
+    ".sqruff": "[sqruff]\ndialect = postgres\n",
+    ".lycheeignore": "https://example.com/\n",
+    ".gitleaksignore": "abc:file:rule:1\n",
+  };
+  const root = createRepository(t, contents);
+  const { findings } = evaluateLanguageCoverage({ files: Object.keys(contents), root });
+  assert.deepEqual(findings, []);
+});
+
+test("a file that npm or NuGet locks counts as excluded, and other JSON as checked", () => {
+  const files = ["package-lock.json", "src/packages.lock.json", "package.json"];
+  const { findings, stats } = evaluateLanguageCoverage({ files });
+  assert.deepEqual(findings, []);
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [1, [2]]);
+});
+
+test("a text file that a program reads has a reason of its own", () => {
+  const files = [
+    "notes.txt",
+    "requirements-dev.txt",
+    "BannedSymbols.production.txt",
+    "default-filters.txt",
+    "preferences.txt",
+    "mail-condition.template.txt",
+  ];
+  const { stats } = evaluateLanguageCoverage({ files });
+  assert.equal(Object.keys(stats.excluded).length, files.length);
+});
+
+test("code does not pass under the name of a settings file", () => {
+  const files = ["tool.pl", "config.in", "config.cfg", "data.xml", "app.config", "a.mod", "a.sum"];
+  const { findings } = evaluateLanguageCoverage({ files });
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    files,
+  );
+});
+
+function listReasons(value) {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) =>
+    key === "reason" ? [child] : listReasons(child),
+  );
+}
+
+test("every reason is one sentence and names no date, because nobody repeats a measurement", () => {
+  const reasons = listReasons(readJson(DEFAULT_REGISTRY_PATH));
+  assert.ok(reasons.length > 0);
+  for (const reason of reasons) {
+    assert.match(reason, /^[^\n]+\.$/u);
+    assert.doesNotMatch(reason, /\.\s+\p{Lu}/u);
+    assert.doesNotMatch(reason, /\b20\d\d\b/u);
+  }
 });
 
 test("the first file of a type that no check selects fails", () => {
@@ -325,7 +384,6 @@ test("a template is judged by the type that it renders", () => {
     "src/engine.unknowntype.tmpl",
     "evil.rs.tmpl.tmpl",
     "evil.rs.json.template",
-    ".chezmoitemplates/evil.rs",
   ];
   const { findings } = evaluateLanguageCoverage({ files });
   assert.deepEqual(
@@ -334,7 +392,6 @@ test("a template is judged by the type that it renders", () => {
       ["uncovered-language-extension", "src/engine.unknowntype.tmpl", ".unknowntype"],
       ["uncovered-language-extension", "evil.rs.tmpl.tmpl", ".rs"],
       ["uncovered-language-extension", "evil.rs.json.template", ".rs"],
-      ["uncovered-language-extension", ".chezmoitemplates/evil.rs", ".rs"],
     ],
   );
 });
@@ -343,7 +400,7 @@ test("a template whose name shows no type is judged by the interpreter after its
   const contents = {
     "executable_deploy.tmpl": "#!/usr/bin/env ruby\nputs 1\n",
     "executable_setup.tmpl": "#!/usr/bin/env bash\necho ok\n",
-    "dot_gitconfig.tmpl": "[user]\n",
+    "dot_toolrc.tmpl": "[user]\n",
     "dot_profile.tmpl": "# shellcheck shell=zsh\n",
     "executable_later.tmpl": "{{- if .x -}}\n#!/usr/bin/env python3\n{{ end }}\n",
     "executable_late.tmpl": "{{- /* two\nlines */ -}}\n\n{{ if .x }}\n#!/bin/sh\n{{ end }}\n",
@@ -361,7 +418,7 @@ test("a template whose name shows no type is judged by the interpreter after its
     findings.map(({ rule, file }) => [rule, file]),
     [
       ["uncovered-script-interpreter", "executable_deploy.tmpl"],
-      ["uncovered-template", "dot_gitconfig.tmpl"],
+      ["uncovered-template", "dot_toolrc.tmpl"],
       ["uncovered-template", "dot_profile.tmpl"],
       ["uncovered-script-interpreter", "executable_later.tmpl"],
       ["uncovered-template", "executable_text.tmpl"],
@@ -371,7 +428,7 @@ test("a template whose name shows no type is judged by the interpreter after its
   for (const { message } of findings) {
     assert.match(message, /Fix:.*Not a fix:/u);
   }
-  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [4]]);
+  assert.deepEqual([stats.checked, Object.values(stats.excluded)], [0, [3, 1]]);
 });
 
 test("a file without an extension passes only with a covered interpreter or a known name", (t) => {
@@ -401,7 +458,6 @@ test("a file without an extension passes only with a covered interpreter or a kn
       ["uncovered-script-interpreter", "bin/tool"],
       ["uncovered-script-interpreter", "bin/report"],
       ["uncovered-filename", "Makefile"],
-      ["uncovered-template", ".chezmoitemplates/part"],
     ],
   );
   for (const { message } of findings) {

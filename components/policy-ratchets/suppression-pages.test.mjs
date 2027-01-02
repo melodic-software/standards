@@ -85,7 +85,7 @@ const FOUND = {
   ],
 };
 for (const [name, [lines, expected]] of Object.entries(FOUND)) {
-  for (const file of ["page.html", "page.htm"]) {
+  for (const file of ["page.html", "page.htm", "drawing.svg"]) {
     test(`${file} reads ${name}`, () => {
       assert.deepEqual(inline(file, ...lines), expected);
     });

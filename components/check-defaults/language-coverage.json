@@ -4,29 +4,54 @@
   "exclude": [
     {
       "globs": ["**/fixtures/**", "**/testdata/**"],
-      "reason": "Test data: the test needs the file exactly as it is, mistakes included."
+      "reason": "Files for tests: a sample may be broken on purpose, and a mistake in a helper program shows only when its test fails."
     },
     {
-      "globs": ["**/vendor/**", "**/node_modules/**"],
-      "reason": "Third-party code, kept as its publisher released it."
+      "globs": ["**/vendor/**"],
+      "reason": "Third-party code stays as its publisher released it, and a package manifest of our own beside it is not checked."
     },
     {
-      "globs": ["**/*.tmpl", "**/*.json.template", "**/.chezmoitemplates/**"],
+      "globs": ["**/package-lock.json", "**/packages.lock.json"],
+      "reason": "npm or NuGet writes the file in its own layout, so nobody edits it by hand."
+    },
+    {
+      "globs": ["**/.chezmoitemplates/**"],
+      "reason": "A part of a template renders no file of its own, so only the template that includes it has a type."
+    },
+    {
+      "globs": [
+        "**/allowed_signers.tmpl",
+        "**/dot_gitconfig.tmpl",
+        "**/dot_zprofile.tmpl",
+        "**/dot_zshenv.tmpl",
+        "**/dot_zshrc.tmpl",
+        "**/executable_cloud-agent.tmpl",
+        "**/executable_elevenlabs.tmpl",
+        "**/executable_firecrawl.tmpl",
+        "**/executable_github-wait.tmpl",
+        "**/executable_mmdc.tmpl",
+        "**/private_dot_ssh/private_authorized_keys.tmpl",
+        "**/private_dot_ssh/private_config.tmpl"
+      ],
+      "reason": "The rendered file has no extension, so a test of dotfiles renders the template and checks the result."
+    },
+    {
+      "globs": ["**/*.tmpl", "**/*.json.template"],
       "content": "template",
-      "reason": "A template is valid only after a tool has rendered it."
+      "reason": "A template is valid only after a tool has rendered it, so no check reads its source."
+    },
+    {
+      "globs": ["**/*-condition.template.txt", "**/.chezmoiignore", "**/.chezmoiremove"],
+      "reason": "A template is valid only after a tool has rendered it, so no check reads its source."
     },
     {
       "globs": [
         "**/*.epub",
-        "**/*.jpeg",
         "**/*.jpg",
         "**/*.mp3",
         "**/*.mp4",
-        "**/*.ogg",
         "**/*.pdf",
         "**/*.png",
-        "**/*.tga",
-        "**/*.ttf",
         "**/*.wav",
         "**/*.webp",
         "**/*.woff2"
@@ -35,20 +60,32 @@
       "reason": "Binary: an image, font, sound, video or document has no text to check."
     },
     {
-      "globs": ["**/*.svg"],
-      "reason": "Drawings: Biome found no mistake in them, and formatting only rewrites what a drawing program exported."
+      "globs": ["**/*requirements*.txt", "**/requirements.in"],
+      "reason": "Python packages: pip and uv stop at a line that they cannot read."
     },
     {
-      "globs": ["**/*.txt", "**/*.vtt"],
-      "reason": "Plain text has no syntax to check."
+      "globs": ["**/BannedSymbols*.txt"],
+      "reason": "The .NET analyzer ignores a symbol that it cannot find, so a misspelled name bans nothing."
+    },
+    {
+      "globs": ["**/default-filters.txt"],
+      "reason": "Path patterns for a workflow: no check finds a pattern that matches nothing."
+    },
+    {
+      "globs": ["**/preferences.txt"],
+      "reason": "Firefox settings: no check finds a misspelled name."
+    },
+    {
+      "globs": ["**/*.vtt"],
+      "reason": "Captions: no tool in use checks their times or layout."
+    },
+    {
+      "globs": ["**/*.txt"],
+      "reason": "Text for people, or a plain list with one entry on each line, has no syntax to check."
     },
     {
       "globs": ["**/*.managed", "**/*.sha256"],
       "reason": "Stored test data or expected output: a test reads or compares it."
-    },
-    {
-      "globs": ["**/*.jsonl"],
-      "reason": "JSON Lines: a program writes the records, and jq found no mistake in them."
     },
     {
       "globs": ["**/*.tsv"],
@@ -56,67 +93,93 @@
     },
     {
       "globs": [
-        "**/*.config",
         "**/*.csproj",
-        "**/*.globalconfig",
         "**/*.props",
         "**/*.slnx",
-        "**/*.targets"
+        "**/*.targets",
+        "**/nuget.config",
+        "**/private_NuGet.Config"
       ],
-      "reason": "The .NET build reads the file and stops at an error. CSharpier found only differences in layout."
+      "reason": "The .NET build stops at malformed XML but ignores a misspelled name."
+    },
+    {
+      "globs": ["**/*.globalconfig"],
+      "reason": "The .NET compiler ignores a misspelled rule or severity, and no check reports it."
+    },
+    {
+      "globs": ["**/SonarLint.xml"],
+      "reason": "Parameters for the Sonar analyzers: no check compares the names with those that the analyzers know."
+    },
+    {
+      "globs": ["**/.editorconfig"],
+      "reason": "editorconfig-checker reads the file but does not report a misspelled key."
+    },
+    {
+      "globs": ["**/*.npmrc"],
+      "reason": "npm only warns about a key that it does not know."
+    },
+    {
+      "globs": ["**/git/perf.inc", "**/git/worktree-root.inc"],
+      "reason": "Git settings: Git stops at wrong syntax but ignores a key that it does not know."
+    },
+    {
+      "globs": ["**/.sqruff", "**/sqruff.cfg"],
+      "reason": "sqruff stops at wrong syntax but ignores a key that it does not know."
+    },
+    {
+      "globs": ["**/.shellcheckrc"],
+      "reason": "ShellCheck reports a key that it does not know, but not a misspelled check name."
+    },
+    {
+      "globs": ["**/*.sources", "**/52unattended-upgrades-updates"],
+      "reason": "APT stops at wrong syntax but ignores a name that it does not know."
+    },
+    {
+      "globs": ["**/sshd_config"],
+      "reason": "The SSH server refuses to start with a setting that it does not know, and no check runs before that."
+    },
+    {
+      "globs": ["**/.chezmoiversion", "**/.node-version"],
+      "reason": "Only a version number: the tool that reads it stops when it cannot use that version."
+    },
+    {
+      "globs": ["**/CODEOWNERS"],
+      "reason": "GitHub skips a wrong line and shows the error only on the page of the file."
+    },
+    {
+      "globs": ["**/*.ere"],
+      "reason": "A search pattern: grep reports a syntax error in it, and no check runs before that."
+    },
+    {
+      "globs": ["**/*.winget.fragments"],
+      "reason": "Parts that a script joins into a WinGet file: no check reads them alone."
+    },
+    {
+      "globs": ["**/*.user-data"],
+      "reason": "yamllint refuses the first line #cloud-config, which cloud-init requires, so no check reads the file."
     },
     {
       "globs": [
-        "**/*.cfg",
-        "**/*.code-workspace",
         "**/*.conf",
-        "**/*.env",
-        "**/*.ere",
-        "**/*.fragments",
-        "**/*.godot",
-        "**/*.import",
-        "**/*.in",
-        "**/*.inc",
-        "**/*.npmrc",
-        "**/*.sources",
-        "**/*.tscn",
-        "**/*.uid",
-        "**/*.uproject",
-        "**/*.user-data",
-        "**/*.version",
-        "**/*.xml",
-        "**/.chezmoiversion",
-        "**/.coveragerc",
-        "**/.editorconfig",
-        "**/.node-version",
-        "**/.npmrc",
-        "**/.python-version",
-        "**/.shellcheckrc",
-        "**/.sqruff",
-        "**/52unattended-upgrades-updates",
-        "**/CODEOWNERS",
+        "**/.pulumi.version",
+        "**/afterburner-profile.cfg",
+        "**/defaults.env",
         "**/dot_minttyrc",
-        "**/sshd_config",
+        "**/plugin.cfg",
         "**/wslconfig"
       ],
-      "reason": "Settings or input of one program, which reports an error in them itself."
+      "reason": "Settings of one program: no check reads them, so a mistake shows only when that program loads them, if at all."
     },
     {
       "globs": ["**/codex.rules"],
       "reason": "Command rules for Codex, in Starlark: no check in use reads this language, and Codex reports a syntax error when it loads the file."
     },
     {
-      "globs": ["**/*.winget"],
-      "reason": "YAML under a name of its own: yamllint found nothing in these files."
-    },
-    {
       "globs": ["**/*.hujson"],
-      "reason": "Biome does not read this extension."
+      "reason": "Biome does not read this extension, so no check finds a syntax error."
     },
     {
       "globs": [
-        "**/.chezmoiignore",
-        "**/.chezmoiremove",
         "**/.git-blame-ignore-revs",
         "**/.gitattributes",
         "**/.gitignore",
@@ -127,7 +190,7 @@
         "**/git/attributes",
         "**/ignore"
       ],
-      "reason": "A list of paths, patterns or commits, one on each line."
+      "reason": "A list of paths, patterns or commits: no check finds an entry that matches nothing."
     },
     {
       "globs": ["**/.gitkeep", "**/empty_dot_hushlogin"],
@@ -141,32 +204,28 @@
     {
       "globs": [
         "**/*.asc",
-        "**/*.hex",
+        "**/*.kbx.hex",
         "**/authorized_keys",
         "**/github_known_hosts",
         "**/*known_hosts.fleet"
       ],
-      "reason": "Public keys: the program that uses them verifies them."
+      "reason": "Public keys: the program that uses them rejects a damaged one."
     },
     {
-      "globs": ["**/*.lock", "**/*.mod", "**/*.sum"],
+      "globs": ["**/uv.lock", "**/*mise.lock", "**/go.mod", "**/go.sum"],
       "reason": "The package tool writes the file and verifies it."
     },
     {
-      "globs": ["**/*.gdshader"],
-      "reason": "Only the Godot engine compiles this type. No run in GitHub Actions has Godot, so a mistake shows when somebody opens the scene."
+      "globs": ["**/*.gdshader", "**/*.tscn"],
+      "reason": "Only the Godot engine reads this type and no shared check runs it, so a mistake shows when somebody opens the scene."
     },
     {
-      "globs": ["**/*.toc"],
-      "reason": "World of Warcraft addon manifest: no shared linter exists; repository tests parse and validate it."
-    },
-    {
-      "globs": ["**/*.pl"],
-      "reason": "A small helper: a tool for this language costs more than it finds."
+      "globs": ["**/worktree-live-targets.pl"],
+      "reason": "A small Perl helper: the test of its component runs it, but no linter reads it."
     },
     {
       "globs": ["**/hidden-desktop.cs"],
-      "reason": "PowerShell compiles the file through Add-Type. It belongs to no project, so no .NET check reads it."
+      "reason": "PowerShell compiles the file through Add-Type outside any project, so no .NET check reads it."
     },
     {
       "globs": ["**/gitleaks/findings.tmpl"],
@@ -181,12 +240,7 @@
     {
       "repo": "melodic-software/asset-library",
       "globs": ["assets/*/versions/**"],
-      "reason": "Stored versions of media and their source files. They never change, and most have types that no check here can read."
-    },
-    {
-      "repo": "melodic-software/dotfiles",
-      "globs": ["**/*.tmpl", ".chezmoitemplates/**"],
-      "reason": "A test of the repository renders every template with its parts, and refuses one whose output no check reads."
+      "reason": "Stored versions of media and their source files never change, and no check here can read most of their types."
     }
   ],
   "binaries": {
@@ -334,7 +388,7 @@
         "formatter": "biome",
         "linter": "biome+ast-grep",
         "typecheck": {
-          "reason": "No shared check. tsc reads the types only in a repository that sets checkJs, or in a file with @ts-check, because most functions have no type comments."
+          "reason": "tsc reads the types only in a repository that sets checkJs, or in a file with @ts-check."
         },
         "deadCode": "knip",
         "suppressionRatchet": "policy-ratchets"
@@ -360,6 +414,20 @@
         },
         "deadCode": {
           "reason": "No chosen tool finds unused styles or markup."
+        },
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "svg": {
+      "extensions": [".svg"],
+      "capabilities": {
+        "formatter": "biome",
+        "linter": "biome",
+        "typecheck": {
+          "reason": "The format has no types."
+        },
+        "deadCode": {
+          "reason": "No chosen tool finds unused shapes or definitions."
         },
         "suppressionRatchet": "policy-ratchets"
       }
@@ -449,7 +517,7 @@
       "filenames": ["Dockerfile"],
       "capabilities": {
         "formatter": {
-          "reason": "A further tool costs more than it finds."
+          "reason": "No formatter is chosen, so the layout is not checked."
         },
         "linter": "hadolint",
         "typecheck": {
@@ -465,7 +533,7 @@
       "extensions": [".jq"],
       "capabilities": {
         "formatter": {
-          "reason": "None is usable: jqfmt, the only one found on 30 December 2026, deletes comments (https://github.com/noperator/jqfmt/issues/19)."
+          "reason": "jqfmt deletes comments, so the layout is not checked (https://github.com/noperator/jqfmt/issues/19)."
         },
         "linter": "jq",
         "typecheck": {
@@ -504,7 +572,7 @@
       "extensions": [".sql"],
       "capabilities": {
         "formatter": {
-          "reason": "Default pre-commit formatting stays off because sqruff formatting is dialect-dependent; repositories that declare a dialect in .sqruff can run sqruff fix."
+          "reason": "The linter already enforces the layout, and sqruff fix corrects it."
         },
         "linter": "sqruff",
         "typecheck": {
@@ -520,14 +588,14 @@
       "extensions": [".awk"],
       "capabilities": {
         "formatter": {
-          "reason": "gawk --pretty-print is not a formatter: it moves functions and rewrites nearly every file."
+          "reason": "gawk --pretty-print changes the order of the code, so the layout is not checked."
         },
         "linter": "gawk",
         "typecheck": {
           "reason": "Awk has no static types."
         },
         "deadCode": {
-          "reason": "No chosen tool finds unused functions."
+          "reason": "gawk --lint reports every library function that one program does not call, so unused functions are not checked."
         },
         "suppressionRatchet": {
           "reason": "gawk has no comment that switches a finding off."
@@ -538,7 +606,7 @@
       "extensions": [".service", ".socket", ".timer"],
       "capabilities": {
         "formatter": {
-          "reason": "None has a command line: systemd-lsp, the only one found on 30 December 2026, formats only inside an editor (https://github.com/JFryy/systemd-lsp)."
+          "reason": "No formatter with a command line is chosen, so the layout is not checked."
         },
         "linter": "systemd-analyze",
         "typecheck": {
@@ -579,9 +647,7 @@
         "typecheck": {
           "reason": "The format has no types."
         },
-        "deadCode": {
-          "reason": "Unused parts have no meaning in this format."
-        },
+        "deadCode": "markdownlint-cli2",
         "suppressionRatchet": "policy-ratchets"
       }
     },
@@ -596,14 +662,26 @@
         "formatter": "biome",
         "linter": "yamllint+actionlint+zizmor",
         "typecheck": "schema",
-        "deadCode": {
-          "reason": "Unused parts have no meaning in this format."
+        "deadCode": "yamllint",
+        "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "winget": {
+      "extensions": [".winget"],
+      "capabilities": {
+        "formatter": {
+          "reason": "Biome does not read this extension, so the layout is not checked."
         },
+        "linter": "yamllint",
+        "typecheck": {
+          "reason": "No check in use compares the file with the schema of WinGet."
+        },
+        "deadCode": "yamllint",
         "suppressionRatchet": "policy-ratchets"
       }
     },
     "json": {
-      "extensions": [".json", ".jsonc"],
+      "extensions": [".json", ".jsonc", ".code-workspace"],
       "capabilities": {
         "formatter": "biome",
         "linter": "biome",
@@ -612,6 +690,24 @@
           "reason": "Unused parts have no meaning in this format."
         },
         "suppressionRatchet": "policy-ratchets"
+      }
+    },
+    "json-lines": {
+      "extensions": [".jsonl"],
+      "capabilities": {
+        "formatter": {
+          "reason": "Each record must stay on one line, so there is no layout to choose."
+        },
+        "linter": "jq",
+        "typecheck": {
+          "reason": "No check in use compares the records with a schema."
+        },
+        "deadCode": {
+          "reason": "Unused parts have no meaning in this format."
+        },
+        "suppressionRatchet": {
+          "reason": "The format has no comments, so no finding can be switched off."
+        }
       }
     },
     "toml": {
