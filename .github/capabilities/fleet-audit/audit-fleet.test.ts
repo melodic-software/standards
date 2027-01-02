@@ -344,7 +344,7 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     ".github/zizmor.yaml",
     "components/zizmor",
     "components/dependabot-policy",
-    "components/runner-policy",
+    "components/workflow-contracts",
     ".github/capabilities/fleet-audit",
   ]) {
     fs.cpSync(path.join(REPO_ROOT, source), path.join(root, source), {
@@ -362,8 +362,8 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
     "components/dependabot-policy/policy.schema.json",
     "components/dependabot-policy/dependabot-policy.schema.json",
     "components/dependabot-policy/dependabot-policy.mjs",
-    "components/runner-policy/policy-input.mjs",
-    "components/runner-policy/external-uses.mts",
+    "components/workflow-contracts/policy-input.mjs",
+    "components/workflow-contracts/external-uses.mts",
     ".github/capabilities/fleet-audit/nested-actions.ts",
   ]) {
     fs.appendFileSync(path.join(root, input), "\n");

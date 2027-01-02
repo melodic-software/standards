@@ -9,10 +9,10 @@
       "enum": ["auto", "enforcing", "advisory"]
     }
   },
-  "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs", "commandTiming"],
+  "required": ["staticAnalysis", "runChecks", "gitHookBudgetMs", "performanceRegression"],
   "properties": {
     "gitHookBudgetMs": {
-      "description": "Longest time in milliseconds that all jobs of a Git hook may take together, for each hook, in every repository.",
+      "description": "Longest time in milliseconds that all jobs of a Git hook may take together, for each hook. A repository can override it with checks.gitHookBudgetMs in its automation.json.",
       "type": "object",
       "additionalProperties": false,
       "required": ["pre-commit", "pre-push"],
@@ -21,7 +21,7 @@
         "pre-push": { "type": "integer", "minimum": 1 }
       }
     },
-    "commandTiming": {
+    "performanceRegression": {
       "description": "How a command is timed before and after a change, and which slowdown fails. Both limits must be passed.",
       "type": "object",
       "additionalProperties": false,

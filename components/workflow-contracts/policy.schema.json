@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://standards.melodic.software/runner-policy/policy.schema.json",
-  "title": "Runner policy",
+  "$id": "https://standards.melodic.software/workflow-contracts/policy.schema.json",
+  "title": "Workflow contracts",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "approvedReusableWorkflowContracts", "approvedActionContracts"],

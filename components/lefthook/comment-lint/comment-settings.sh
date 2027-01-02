@@ -294,7 +294,7 @@ AUTOMATION_UNREADABLE=""
 UNREADABLE_PROBLEM="it is not a regular file that can be read"
 UNREADABLE_FIX="replace it with a regular, readable file that holds one JSON object"
 find_automation() {
-  local path="$root/$AUTOMATION_FILE" text=""
+  local path="$root/$AUTOMATION_FILE"
   [[ -f "$LIB/automation-conventions.sh" ]] && [[ -e "$path" || -L "$path" ]] || return 0
   AUTOMATION_COPIES=("$path")
   if [[ ! -f "$path" || -L "$path" || ! -r "$path" ]]; then
@@ -307,8 +307,7 @@ find_automation() {
   # shellcheck source=../lib/automation-conventions.sh
   . "$LIB/automation-conventions.sh"
   for path in "${AUTOMATION_COPIES[@]}"; do
-    { IFS= read -r -d '' text <"$path"; } 2>/dev/null
-    [[ "$text" != *'"commentPolicy"'* ]] || AUTOMATION_HAS_POLICY=1
+    if automation_conventions_contains "$path" '"commentPolicy"'; then AUTOMATION_HAS_POLICY=1; fi
   done
 }
 find_automation

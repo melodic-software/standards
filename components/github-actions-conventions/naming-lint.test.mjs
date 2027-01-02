@@ -116,9 +116,7 @@ test("a repository that follows the conventions has no findings in enforcing mod
       ]),
       "pr-review.yml": workflow("pr-review", ["pr-review"]),
       "pr-run-checks-go.yml": workflow("pr-run-checks-go", ["check-linux"]),
-      "post-merge-detect-silent-revert.yml": workflow("post-merge-detect-silent-revert", [
-        "detect-silent-revert",
-      ]),
+      "post-merge-sweep-comments.yml": workflow("post-merge-sweep-comments", ["sweep-comments"]),
       "intake-triage.yml": workflow("intake-triage", ["claude"]),
     },
     actions: [
@@ -284,7 +282,7 @@ test("a stem's Title Case form capitalizes each word and upper-cases the acronym
   for (const [stem, expected] of [
     ["pr-run-checks-go", "PR Run Checks Go"],
     ["maintenance-check-ci-status", "Maintenance Check CI Status"],
-    ["post-merge-detect-silent-revert", "Post Merge Detect Silent Revert"],
+    ["post-merge-sweep-comments", "Post Merge Sweep Comments"],
     ["work-check-api-wip", "Work Check API WIP"],
     ["release-deploy-oidc", "Release Deploy OIDC"],
     ["release-publish-nuget-dotnet", "Release Publish NuGet .NET"],
@@ -444,7 +442,6 @@ test("slot names the pull request pipeline model relies on parse as lifecycle ph
     "pr-automerge",
     "post-merge-verify",
     "post-merge-sweep-comments",
-    "post-merge-detect-silent-revert",
   ]) {
     assert.notEqual(parseSlotName(name, vocabulary).function, undefined, name);
   }

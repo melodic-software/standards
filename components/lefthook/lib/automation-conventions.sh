@@ -2,7 +2,7 @@
 
 _ac_valid_path() {
   case "$1" in
-    "" | .* | *. | *..* | *[!A-Za-z0-9_.]*) return 1 ;;
+    "" | .* | *. | *..* | *[!A-Za-z0-9_.-]*) return 1 ;;
     *) return 0 ;;
   esac
 }
@@ -122,6 +122,21 @@ automation_conventions_get_line() {
 
 automation_conventions_list_lines() {
   _ac_query list_lines "$@"
+}
+
+automation_conventions_get_positive_integer() {
+  _ac_query get_positive_integer "$@"
+}
+
+automation_conventions_contains() {
+  [ -f "$1" ] && [ -r "$1" ] || return 1
+  while IFS= read -r _ac_line || [ -n "$_ac_line" ]; do
+    case "$_ac_line" in
+      *"$2"*) return 0 ;;
+      *) ;;
+    esac
+  done <"$1"
+  return 1
 }
 
 _ac_unread_cause() {

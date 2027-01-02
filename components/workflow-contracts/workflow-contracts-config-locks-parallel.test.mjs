@@ -3,14 +3,14 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { auditRepository } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness, HOSTED_WORKFLOW, SHA } from "./test-helpers.mjs";
+import { auditRepository } from "./workflow-contracts.mjs";
 
 const { auditRules, consumer, repository } = createTestHarness(test);
 
-test("a leftover .github/runner-policy.json is ignored", async () => {
+test("the content of .github/workflow-contracts.json is ignored", async () => {
   const root = await consumer({ "ci.yml": HOSTED_WORKFLOW });
-  await writeFile(path.join(root, ".github", "runner-policy.json"), "not JSON\n");
+  await writeFile(path.join(root, ".github", "workflow-contracts.json"), "not JSON\n");
   assert.deepEqual(await auditRepository({ root }), []);
 });
 

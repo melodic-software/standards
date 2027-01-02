@@ -44,8 +44,8 @@ const AUDIT_CONFIG_FILES = [
   "components/dependabot-policy/dependabot-policy.schema.json",
   "components/dependabot-policy/policy.json",
   "components/dependabot-policy/policy.schema.json",
-  "components/runner-policy/policy-input.mjs",
-  "components/runner-policy/external-uses.mts",
+  "components/workflow-contracts/policy-input.mjs",
+  "components/workflow-contracts/external-uses.mts",
   ".github/capabilities/fleet-audit/nested-actions.ts",
 ] as const;
 const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";

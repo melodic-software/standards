@@ -38,7 +38,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 export const STARTED_TOOLS = ["actionlint", "check-jsonschema", "node", "yamllint", "zizmor"];
 export const POLICY_FILES = [
-  "components/runner-policy/runner-policy.mjs",
+  "components/workflow-contracts/workflow-contracts.mjs",
   "components/concurrency-policy/concurrency-policy.mjs",
   "components/github-actions-conventions/naming-lint.mjs",
 ];

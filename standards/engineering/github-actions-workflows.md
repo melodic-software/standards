@@ -39,7 +39,7 @@ Use GitHub's native workflow dependency lockfile (`.github/workflows/actions.loc
 
 Cross-repository reusable workflow calls (`jobs.<job_id>.uses`) do not create step-level lockfile entries in `.github/workflows/actions.lock` (their workflow entry stays `[]`), eliminating fleet-wide relock churn when `ci-workflows` advances:
 
-- **Call reusable workflows from `ci-workflows` at `@v1`.** The tag advances only after a trusted canary run passes ([`ci-workflows` ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)). `require-sha-pins` and `runner-policy` reject `@main` on reusable workflow callers ([ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md)).
+- **Call reusable workflows from `ci-workflows` at `@v1`.** The tag advances only after a trusted canary run passes ([`ci-workflows` ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)). `require-sha-pins` and `workflow-contracts` reject `@main` on reusable workflow callers ([ADR 0014](https://github.com/melodic-software/standards/blob/main/docs/adr/0014-pin-actions-of-other-publishers-to-a-commit-and-let-our-own-follow-v1.md)).
 - **Reusable wrappers:** Prefer calling `ci-workflows`'s `workflow_call` wrappers (`pr-check-contract-reusable.yml`, `pr-review-resolve-trigger.yml`) at job level over step-level composite action calls, while preserving every required `pull_request` activity type (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`) on thin callers.
 
 ## Same-repository references (`uses: $/...`)
@@ -73,7 +73,7 @@ GitHub does not document how it draws a matrix. A skipped call that is drawn as 
 Use GitHub Actions' native `parallel:` step blocks to run independent, non-mutating steps concurrently inside one job (for example read-only linters, independent unit tests, or independent self-checks) without paying extra runner startup and checkout overhead:
 
 - Keep steps sequential when they mutate shared workspace state, install overlapping toolchains on shared paths, or depend on outputs produced by an earlier step in the same group.
-- Policy and naming gates inspect nested `parallel:` blocks recursively ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md), [`github-actions-conventions` README](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)).
+- Policy and naming gates inspect nested `parallel:` blocks recursively ([`workflow-contracts` README](https://github.com/melodic-software/standards/blob/main/components/workflow-contracts/README.md), [`github-actions-conventions` README](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)).
 
 ## Artifacts and caching
 
@@ -92,7 +92,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 | The runner role of every job (`check-runner-roles`) | [`check-runner-roles`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-runner-roles/action.yml) |
 | Canonical runner role defaults and spillover eligibility (`runner-roles.json`) | [`components/runner-roles/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md) |
 | CI budget failover ladder (`runner-tiers.json`) | `melodic-software/github-iac` `config/ci-budget/runner-tiers.json` (org policy SSOT); schema and reconciler in [`ci-workflows` `reconcile-ci-budget-failover`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/reconcile-ci-budget-failover/runner-tiers.schema.json) |
-| Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
+| Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/workflow-contracts/README.md`](https://github.com/melodic-software/standards/blob/main/components/workflow-contracts/README.md) |
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
 | Workflow, job, step, and composite-action naming plus `merge-group-push-duplicate`, `merge-group-missing-schedule` and `cache-key-missing-arch` guardrails (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
