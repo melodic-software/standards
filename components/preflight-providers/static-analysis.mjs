@@ -14,7 +14,11 @@ import process from "node:process";
 
 import { findRepositoryFile } from "../lefthook/lib/biome-layers.mjs";
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
-import { CI_WORKFLOWS_REMEDIATION, findInCiWorkflows } from "./ci-workflows-checkout.mjs";
+import {
+  CI_WORKFLOWS_REMEDIATION,
+  findInCiWorkflows,
+  throwOnVersionSkew,
+} from "./ci-workflows-checkout.mjs";
 import { makeDiagnostic, makeNotCheckedDiagnostic } from "./diagnostic.mjs";
 import { findBase, isFullRun, resolveBase } from "./git-base.mjs";
 
@@ -80,6 +84,19 @@ function explainNotJudged(tool, lines) {
     [`${tool}:`, `${tool} (`].some((prefix) => line.replace(LEVEL_RE, "").startsWith(prefix)),
   );
   return lastLines(ofTool.length > 0 ? ofTool : lines);
+}
+
+const namesStandardsCheckout = (text) =>
+  [getStandardsRoot(), JSON.stringify(getStandardsRoot()).slice(1, -1)].some((root) =>
+    text.includes(root),
+  );
+
+function findUnreadableSettings({ status, lines }, outcomes) {
+  const stopped = status !== 0 && outcomes.length === 0 ? lines : [];
+  const notJudged = outcomes
+    .filter(({ outcome }) => !JUDGED_OUTCOMES.has(outcome))
+    .map(({ tool }) => explainNotJudged(tool, lines));
+  return [...stopped, ...notJudged].find(namesStandardsCheckout);
 }
 
 function toDiagnostics({ status, lines }, outcomes, { checkId, repoRoot }) {
@@ -175,7 +192,9 @@ function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engin
   );
   const optionsJson = readOutput(options, OPTIONS_OUTPUT);
   if (resolved.status !== 0 || !optionsJson) {
-    throw new Error(`resolve-run-checks-options failed: ${lastLines(resolved.lines)}`);
+    const problem = `resolve-run-checks-options failed: ${lastLines(resolved.lines)}`;
+    if (resolved.lines.some(namesStandardsCheckout)) throwOnVersionSkew(problem, env, repoRoot);
+    throw new Error(problem);
   }
 
   const outcomes = output("outcomes");
@@ -193,6 +212,8 @@ function runEngine({ checkId, tools, repoRoot, files, base, env, resolver, engin
     .split("\n")
     .map((line) => OUTCOME_RE.exec(line)?.groups)
     .filter(Boolean);
+  const unreadable = findUnreadableSettings(run, judged);
+  if (unreadable) throwOnVersionSkew(unreadable, env, repoRoot);
   return toDiagnostics(run, judged, { checkId, repoRoot });
 }
 

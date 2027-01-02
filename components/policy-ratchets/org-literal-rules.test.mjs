@@ -24,6 +24,7 @@ const runsOn = (label) => ({
 });
 
 const ALIAS_SCRIPT = { path: SCRIPT, content: 'seal "$SCAN_SEAL_PUBLIC_KEY"\n' };
+const REMOVAL = "rm -rf $(cat paths.txt)\n";
 
 const REMEDIES = {
   "switch-numeric-boolean": [
@@ -39,9 +40,9 @@ const REMEDIES = {
     { path: FORM, content: "placeholder: _No response_\n" },
     { path: FORM, content: "placeholder: The command and its output\n" },
   ],
-  "actions-lock-narrow": [
-    step("run: gh actions-lock --no-interactive"),
-    step("run: gh actions-lock --no-narrow --no-interactive"),
+  "workflow-lockfile": [
+    { path: ".github/workflows/actions.lock", content: "version: 'v0.0.3'\n" },
+    step("uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"),
   ],
   "actions-cache-downgrade": [step("uses: actions/cache@v5"), step("uses: actions/cache@v6")],
   "single-value-eval-run-label": [
@@ -70,7 +71,7 @@ const REMEDIES = {
     { path: SCRIPT, content: "gh issue artifact upload 42 report.md\n" },
   ],
   "rm-command-substitution": [
-    { path: SCRIPT, content: "rm -rf $(cat paths.txt)\n" },
+    { path: SCRIPT, content: REMOVAL },
     { path: SCRIPT, content: 'rm -rf "$scratch_dir"\n' },
   ],
   "remote-script-pipe-powershell": [
@@ -173,7 +174,6 @@ const EVASIVE_SPELLINGS = {
     { path: WORKFLOW, content: "          - os: windows-latest\n" },
   ],
   "actions-cache-downgrade": [{ path: ACTION, content: "    - uses: actions/cache@v4\n" }],
-  "actions-lock-narrow": [{ path: ACTION, content: "      run: gh actions-lock\n" }],
 };
 
 test("another spelling of a banned literal is the same finding", () => {
@@ -184,7 +184,6 @@ test("another spelling of a banned literal is the same finding", () => {
 
 test("text that only looks like a banned literal is no finding", () => {
   for (const content of [
-    "gh actions-lock \\\n  --no-narrow \\\n  --no-interactive\n",
     "CGO_ENABLED=0 go build ./...\n",
     "/*\n * SCAN_SEAL_PUBLIC_KEY is not allowed\n */\n",
   ]) {
@@ -195,9 +194,9 @@ test("text that only looks like a banned literal is no finding", () => {
 test("a finding in a continued command names the line that holds it", () => {
   const linesOf = (content) =>
     evaluate({ path: SCRIPT, content }).blockingFindings.map(({ line }) => line);
-  assert.deepEqual(linesOf("true\ngh \\\n  actions-lock\n"), [2]);
-  assert.deepEqual(linesOf("true && \\\n  gh actions-lock\n"), [2]);
-  assert.deepEqual(linesOf("# note \\\ngh actions-lock\n"), [2]);
+  assert.deepEqual(linesOf("true\nrm -rf \\\n  $(cat paths.txt)\n"), [2]);
+  assert.deepEqual(linesOf(`true && \\\n  ${REMOVAL}`), [2]);
+  assert.deepEqual(linesOf(`# note \\\n${REMOVAL}`), [2]);
 });
 
 test("a finding on a CRLF line is reported", () => {
@@ -230,23 +229,23 @@ test("an exception covers one rule in one path", () => {
   assert.deepEqual(blockedRules(evaluate(ALIAS_SCRIPT, exempt(hit[0], SCRIPT))), []);
   assert.deepEqual(blockedRules(evaluate(ALIAS_SCRIPT, exempt(hit[0], "scripts/b.sh"))), hit);
   assert.deepEqual(
-    blockedRules(evaluate(ALIAS_SCRIPT, exempt("actions-lock-narrow", SCRIPT))),
+    blockedRules(evaluate(ALIAS_SCRIPT, exempt("rm-command-substitution", SCRIPT))),
     hit,
   );
 });
 
 test("a batch preserves policy, file and line order after path exceptions", () => {
-  const content = `gh actions-lock\n${ALIAS_SCRIPT.content.repeat(2)}`;
+  const content = `test "$LANES_ENABLED" = 1\n${ALIAS_SCRIPT.content.repeat(2)}`;
   const fixture = "scripts/fixtures/a.sh";
   const script = { path: SCRIPT.replace("/", "\\"), content };
   const { blockingFindings } = evaluate(script, {
     fixtureFiles: [{ path: fixture, content }],
-    ratchets: { bannedLiteralExceptions: { "actions-lock-narrow": { [SCRIPT]: REASON } } },
+    ratchets: { bannedLiteralExceptions: { "switch-numeric-boolean": { [SCRIPT]: REASON } } },
   });
   assert.deepEqual(
     blockingFindings.map(({ rule, file, line }) => [rule, file, line]),
     [
-      ["actions-lock-narrow", fixture, 1],
+      ["switch-numeric-boolean", fixture, 1],
       ["legacy-switch-alias", SCRIPT, 2],
       ["legacy-switch-alias", SCRIPT, 3],
       ["legacy-switch-alias", fixture, 2],
@@ -291,7 +290,7 @@ for (const [name, rule, reason, problem] of [
 }
 
 test("auto mode blocks a new literal even where another rule had an old finding", () => {
-  const old = { path: SCRIPT, content: "gh actions-lock\n" };
+  const old = { path: SCRIPT, content: REMOVAL };
   const autoRun = (head) => evaluate(head, { baseFiles: [old], ratchets: { mode: "auto" } });
   assert.deepEqual(blockedRules(autoRun(old)), []);
   assert.deepEqual(blockedRules(autoRun({ ...old, content: ALIAS_SCRIPT.content })), [

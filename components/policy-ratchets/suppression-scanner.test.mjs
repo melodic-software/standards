@@ -83,12 +83,6 @@ const DIRECTIVES = [
   ["a.sql", "SELECT 1 /* noqa: LT01 */", "sqruff LT01"],
   ["a.sql", "-- noqa: disable=CP01", "sqruff CP01 in the whole file"],
   ["a.sql", "-- noqa", "sqruff -"],
-  [
-    "a.wgsl",
-    "diagnostic(off, derivative_uniformity);",
-    "wgsl derivative_uniformity in the whole file",
-  ],
-  ["a.wgsl", "@diagnostic(off, derivative_uniformity) fn main() {}", "wgsl derivative_uniformity"],
   ["a.md", "<!-- markdownlint-disable-next-line MD013 -->", "markdownlint MD013"],
   ["a.md", "<!-- MARKDOWNLINT-DISABLE MD034 -->", "markdownlint MD034 in the whole file"],
   ["a.yml", "a: b # yamllint disable-line rule:line-length", "yamllint line-length"],
@@ -131,22 +125,13 @@ test("a literal-ban marker that the literal-ban check does not read is no suppre
   assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
 });
 
-test("GDScript, SQL, and WGSL ignore suppression text inside strings and ordinary comments", () => {
+test("GDScript and SQL ignore suppression text inside strings and ordinary comments", () => {
   assert.deepEqual(inline("a.gd", 'var s = "# gdlint: ignore=max-line-length"'), []);
   assert.deepEqual(inline("a.gd", 'var w = "@warning_ignore(\\"unused_variable\\")"'), []);
   assert.deepEqual(inline("a.gd", "# regular comment about gdlint"), []);
   assert.deepEqual(inline("a.sql", "SELECT '-- noqa: CP01' AS note;"), []);
   assert.deepEqual(inline("a.sql", "-- ordinary SQL comment"), []);
-  assert.deepEqual(inline("a.wgsl", "// diagnostic(off, derivative_uniformity)"), []);
-  assert.deepEqual(inline("a.wgsl", "diagnostic(warning, derivative_uniformity);"), []);
   assert.deepEqual(inline("a.sql", "-- noqa: disable=all"), ["1 sqruff - in the whole file"]);
-  assert.deepEqual(inline("a.wgsl", "diagnostic(", "  off,", "  derivative_uniformity,", ");"), [
-    "1 wgsl derivative_uniformity in the whole file",
-  ]);
-  assert.deepEqual(
-    inline("a.wgsl", "@diagnostic(", "  off,", "  derivative_uniformity", ")", "fn main() {}"),
-    ["1 wgsl derivative_uniformity"],
-  );
 });
 
 test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {
@@ -155,8 +140,8 @@ test("a literal-ban marker counts only when it names a rule of the literal-ban p
     inline("a.yaml", `fail_text: "Not a fix: a ${allow} comment without a reason."`),
     [],
   );
-  assert.deepEqual(inline("a.sh", `# ${allow} actions-lock-narrow x`), [
-    "1 literal-ban actions-lock-narrow",
+  assert.deepEqual(inline("a.sh", `# ${allow} legacy-switch-alias x`), [
+    "1 literal-ban legacy-switch-alias",
   ]);
 });
 

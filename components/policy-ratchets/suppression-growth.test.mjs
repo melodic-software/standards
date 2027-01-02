@@ -50,7 +50,7 @@ test("a new suppression without a category and a reason blocks at its own line",
   assert.deepEqual(blockedPlaces(t, { base, head }), ["a.sh:2"]);
 });
 
-test("GDScript, SQL, and WGSL suppressions block without a reason and pass with one", (t) => {
+test("GDScript and SQL suppressions block without a reason and pass with one", (t) => {
   const cases = [
     [
       "a.gd",
@@ -72,13 +72,6 @@ test("GDScript, SQL, and WGSL suppressions block without a reason and pass with 
       "SELECT 1 -- noqa: CP01\n",
       "SELECT 1 -- noqa: CP01 false-positive: vendor keyword casing\n",
       "query.sql:1",
-    ],
-    [
-      "shader.wgsl",
-      "fn main() {}\n",
-      "@diagnostic(off, derivative_uniformity) fn main() {}\n",
-      "// outside-limit: screen-space quad guarantees uniform control flow\n@diagnostic(off, derivative_uniformity) fn main() {}\n",
-      "shader.wgsl:1",
     ],
   ];
   for (const [file, baseContent, unexplained, explained, expectedPlace] of cases) {

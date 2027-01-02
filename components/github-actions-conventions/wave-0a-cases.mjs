@@ -184,11 +184,11 @@ jobs:
   const deniedRoot = await makeTempRepo({
     ".github/workflows/on-pull-request.yml": caller(
       "On Pull Request",
-      "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main",
+      "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@v1",
     ),
     ".github/workflows/on-issue-ready.yml": caller(
       "On Issue Ready",
-      "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@main",
+      "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@v1",
     ),
     ".github/workflows/pr-require-checks.yml": `name: PR Require Checks
 on: pull_request
@@ -228,10 +228,10 @@ permissions: {}
 jobs:
   verify-trigger:
     name: Verify Trigger
-    uses: melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@v1
   run-agent:
     name: Run Agent
-    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@v1
 `,
   });
   const bridgeFindings = await lintRepository({
@@ -266,7 +266,7 @@ permissions: {}
 jobs:
   run-cross:
     name: Run Cross
-    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@v1
 `,
   });
   const unwaived = await lintRepository({

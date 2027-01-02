@@ -19,14 +19,14 @@ const workflow = (patterns) => `on: pull_request
 jobs:
   preflight:
     steps:
-      - uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
+      - uses: melodic-software/ci-workflows/.github/actions/detect-changes@v1
         with:
           filters: |
             code:
 ${patterns.map((pattern) => `              ${pattern}`).join("\n")}
   ci-status:
     steps:
-      - uses: melodic-software/ci-workflows/.github/actions/check-filter-coverage@main
+      - uses: melodic-software/ci-workflows/.github/actions/check-filter-coverage@v1
         with:
           documentation-roots: |
             README.md

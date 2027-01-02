@@ -60,8 +60,6 @@ function makeGit(t, cwd) {
 }
 
 const RETIRED_BLOB = "1".repeat(40);
-const DAILY_SCHEDULE = "17 6 * * 0,2-6";
-const MONDAY_SCHEDULE = "17 6 * * 1";
 
 const SYNC_ISSUES =
   "repos/melodic-software/standards/issues?state=open&labels=standards-sync&per_page=100";
@@ -69,13 +67,7 @@ const SYNC_ISSUES =
 function runScript(
   t,
   responses,
-  {
-    args = [],
-    schedule = DAILY_SCHEDULE,
-    targets = ["alpha", "vault"],
-    privateTargetsPaused = "",
-    targetOptions = "",
-  } = {},
+  { args = [], targets = ["alpha", "vault"], privateTargetsPaused = "", targetOptions = "" } = {},
 ) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
@@ -119,7 +111,6 @@ ${targets.map((name) => `  melodic-software/${name}:\n    managed:\n      - base
     encoding: "utf8",
     env: {
       ...env,
-      SCHEDULE: schedule,
       PRIVATE_TARGETS_PAUSED: privateTargetsPaused,
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
@@ -224,18 +215,14 @@ test("the nightly run leaves an up-to-date public target alone", (t) => {
 });
 
 test("while private targets are paused, every scheduled run leaves them out and says so", (t) => {
-  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
-    const paused = (tree) =>
-      runNightly(
-        t,
-        { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: tree },
-        { schedule, privateTargetsPaused: "true" },
-      );
-    const outdated = paused(OUTDATED_TREE);
-    assert.equal(outdated.status, 0, outdated.stderr);
-    assert.equal(outdated.output, "run=true\ntargets=melodic-software/alpha\n");
-    assert.match(outdated.stdout, /^::notice::.*melodic-software\/vault/mu);
-  }
+  const outdated = runNightly(
+    t,
+    { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: OUTDATED_TREE },
+    { privateTargetsPaused: "true" },
+  );
+  assert.equal(outdated.status, 0, outdated.stderr);
+  assert.equal(outdated.output, "run=true\ntargets=melodic-software/alpha\n");
+  assert.match(outdated.stdout, /^::notice::.*melodic-software\/vault/mu);
 
   const nothingToSync = runNightly(
     t,
@@ -265,16 +252,6 @@ test("the nightly run checks a root shared-files.json even when managed files ma
   });
   assert.equal(failing.status, 0, failing.stderr);
   assert.equal(failing.output, "run=true\ntargets=melodic-software/vault\n");
-});
-
-test("the Monday run syncs an up-to-date public target too, so that its lock advances", (t) => {
-  const monday = runNightly(
-    t,
-    { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE },
-    { schedule: MONDAY_SCHEDULE },
-  );
-  assert.equal(monday.status, 0, monday.stderr);
-  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
 });
 
 test("the nightly run syncs a public target again after a deferred sync", (t) => {
@@ -334,29 +311,10 @@ test("the nightly run skips only the public target whose sync pull request fails
   );
 });
 
-test("the Monday run skips no target, because a newer action in its lock may be the fix", (t) => {
-  const monday = runNightly(
-    t,
-    { ...ALPHA_FAILS, [alphaTree("abc123")]: CURRENT_TREE },
-    { schedule: MONDAY_SCHEDULE },
-  );
-  assert.equal(monday.status, 0, monday.stderr);
-  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
-});
-
 test("the nightly run syncs a failing sync pull request with older files again", (t) => {
-  for (const schedule of [DAILY_SCHEDULE, MONDAY_SCHEDULE]) {
-    const nightly = runNightly(
-      t,
-      { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE },
-      { schedule },
-    );
-    assert.equal(nightly.status, 0, nightly.stderr);
-    assert.equal(
-      nightly.output,
-      "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n",
-    );
-  }
+  const nightly = runNightly(t, { ...ALPHA_FAILS, [alphaTree("abc123")]: OUTDATED_TREE });
+  assert.equal(nightly.status, 0, nightly.stderr);
+  assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
 });
 
 const ALPHA_ACTIONS = "https://github.com/melodic-software/alpha/actions/runs";
@@ -437,7 +395,7 @@ test("the report names the failed check, links it, and tells the two ways to rep
   assert.match(opened.body, /^- .*`base\.txt`.* repair it in this repository/imu);
   assert.match(
     opened.body,
-    /^- .*`actions\.lock` pins.* in the repository of that action\..*advance-own on/mu,
+    /^- .*melodic-software\/ci-workflows: repair it there\..*`v1` tag.*re-run all jobs/mu,
   );
   assert.match(opened.body, /^- .*melodic-software\/alpha owns it/mu);
   assert.doesNotMatch(opened.body, /Auto-merge is off/u);
@@ -627,9 +585,7 @@ test("the sync starts once a night or by hand, and only the nightly run asks thi
   const select = steps.find(({ id }) => id === "select");
 
   assert.deepEqual(Object.keys(on), ["workflow_dispatch", "schedule"]);
-  assert.deepEqual(on.schedule, [{ cron: MONDAY_SCHEDULE }, { cron: DAILY_SCHEDULE }]);
-  assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
-  assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
+  assert.deepEqual(on.schedule, [{ cron: "17 6 * * *" }]);
   assert.match(select.env.GH_TOKEN, /github\.token/u);
   assert.deepEqual(
     steps.map((step) => step.if),

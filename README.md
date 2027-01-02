@@ -63,6 +63,14 @@ and aggregates into the required `CI Status` check
 - **Caller tests ([`check-caller-tests.ts`](.github/capabilities/ci-tools/check-caller-tests.ts)):**
   PRs changing `components/`, `distribution/`, or `harness/` fail if a
   `ci-workflows` test that passes on base regresses.
+- **Contract versions ([`check-contract-versions.ts`](.github/capabilities/ci-tools/check-contract-versions.ts)):**
+  PRs changing `policy.json`, the pull request template or the
+  `preflight-providers` manifest that leads to them run `PR Check Contract`
+  in every version that a public repository calls, and in `main` of
+  `ci-workflows`. A finished text in the new form and one in the form before
+  this change must pass, and the untouched template must fail, both before and
+  after the template syncs. Private repositories are covered by the synced
+  caller, because this job has no access to them.
 - **Scheduled maintenance:** Workflows fail on drift without filing issues
   except the allowlist enforced by
   [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs)

@@ -28,7 +28,6 @@ const PROGRAM_KINDS = [
   "lua",
   "gdscript",
   "sql",
-  "wgsl",
 ];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
 const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS, "html"];
