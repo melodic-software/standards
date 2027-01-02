@@ -33,8 +33,9 @@ function git(directory, ...args) {
   return stdout.trim();
 }
 
-function commitFile(directory, name) {
-  writeFileSync(path.join(directory, name), "text\n");
+function commitFile(directory, name, text = "text\n") {
+  mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
+  writeFileSync(path.join(directory, name), text);
   git(directory, "add", name);
   git(directory, "commit", "-q", "-m", `test: add ${name}`);
   return git(directory, "rev-parse", "HEAD");
@@ -56,7 +57,13 @@ function makeShallowRepository() {
 
 function copyScriptWithBudgets(gitHookBudgetMs) {
   const components = path.join(temp, "components");
-  for (const component of ["check-defaults", "command-timing"])
+  for (const component of [
+    "check-defaults",
+    "command-timing",
+    "lefthook/lib",
+    "literal-ban-policy/lib",
+    "max-file-lines",
+  ])
     cpSync(new URL(`../${component}`, import.meta.url), path.join(components, component), {
       recursive: true,
     });
@@ -118,6 +125,69 @@ for (const [slowHook, budgets] of [
     assert.deepEqual(
       stdout.split("\n").filter((line) => line.startsWith("NOTICE")),
       [`NOTICE: this computer needs more than the 1 s budget of ${slowHook}.`],
+    );
+  });
+}
+
+function timeWithSettings(settings, file = "automation.json") {
+  stubTimes({ base: 2, change: 2 });
+  git(shallow, "checkout", "-q", "--detach", base);
+  const commit = commitFile(shallow, file, JSON.stringify(settings));
+  const script = copyScriptWithBudgets({ "pre-commit": 3000, "pre-push": 1000 });
+  const trees = mkdtempSync(path.join(temp, "override-"));
+  const { status, stdout, stderr } = run("bash", script, trees, shallow, "origin/main", commit);
+  const notices = stdout.split("\n").filter((line) => line.startsWith("NOTICE"));
+  return { status, stderr, notices };
+}
+
+const noticeOf = (hook, seconds) =>
+  `NOTICE: this computer needs more than the ${seconds} s budget of ${hook}.`;
+
+for (const [description, settings, expected, file] of [
+  [
+    "an override of pre-commit keeps the default of pre-push",
+    { checks: { gitHookBudgetMs: { "pre-commit": 1500 } } },
+    [noticeOf("pre-commit", 1.5), noticeOf("pre-push", 1)],
+  ],
+  [
+    "overrides of both hooks replace the defaults",
+    { checks: { gitHookBudgetMs: { "pre-commit": 1500, "pre-push": 2500 } } },
+    [noticeOf("pre-commit", 1.5)],
+  ],
+  [
+    "an override in .github/automation.json counts",
+    { checks: { gitHookBudgetMs: { "pre-push": 1500 } } },
+    [noticeOf("pre-push", 1.5)],
+    ".github/automation.json",
+  ],
+  [
+    "a budget outside checks is ignored",
+    { gitHookBudgetMs: { "pre-commit": 1, "pre-push": 0 }, checks: {} },
+    [noticeOf("pre-push", 1)],
+  ],
+]) {
+  test(description, () => {
+    const { status, stderr, notices } = timeWithSettings(settings, file);
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(notices, expected);
+  });
+}
+
+for (const gitHookBudgetMs of [
+  { "pre-push": 0 },
+  { "pre-push": 1.5 },
+  { "pre-push": "1500" },
+  { "pre-push": null },
+  1500,
+  null,
+  [1500],
+]) {
+  test(`the override ${JSON.stringify(gitHookBudgetMs)} is refused`, () => {
+    const { status, stderr } = timeWithSettings({ checks: { gitHookBudgetMs } });
+    assert.equal(status, 1);
+    assert.match(
+      stderr,
+      /change.automation\.json: checks\.gitHookBudgetMs\["pre-push"\] must be a whole number above 0.* Fix: below checks, write "gitHookBudgetMs": \{ "pre-push": <milliseconds> \}/u,
     );
   });
 }
